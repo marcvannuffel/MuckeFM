@@ -1,0 +1,148 @@
+From fd92f81c8755acdeadcc5ccffc7df903f48d7c35 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 20:56:49 +0000
+Subject: [PATCH 7/7] Motion recording: REC + PLAY records knob and MIDI moves
+ as step locks
+
+A turned engine value, level or pan becomes a lock on the step the track
+plays; a synth track's locks now take effect at their step's start even
+without a note there, so recorded sweeps play over held notes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ docs/MANUAL.md      |  3 +++
+ src/kreisel.c       | 12 ++++++++++++
+ src/kreisel.h       |  2 ++
+ src/kreisel_audio.c |  2 ++
+ src/kreisel_param.c | 12 ++++++++++++
+ tests/play_test.c   | 17 +++++++++++++++++
+ 6 files changed, 48 insertions(+)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 88234b9..043e228 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -105,6 +105,9 @@ turn is DRUM, then the tracker view.
+     as it is.
+   - On a drum track K1 is the hit's strength (Soft, Mid, Hard; drawn darker or brighter), K2–K4 lock the lane's values.
+     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
++  - Motion recording (MuckeFM): with REC on while it plays, turning a value of the track's sound, its level or pan (a knob, a
++    MIDI control) keeps the move as locks on the steps the track plays meanwhile. They play back from the start of their step,
++    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off.
+   - A song holds 128 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
+     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
+ - **The tracker view** shows the same notes as a table: a row per step, a column per track.
+diff --git a/src/kreisel.c b/src/kreisel.c
+index d3183ed..ee24c0c 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -521,6 +521,16 @@ int k_engine_macro(int index, int k) {   /* an engine's macros are its own decla
+     return m < k_engine_at(index)->nparams ? m : 0;
+ }
+ int k_page_rowed(KPage page) { return K_IS_HOME(page) || page == K_PAGE_SOUND || page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 || page == K_PAGE_FX || page == K_PAGE_LFO; }
++void k_motion_rec(KApp *a, KParamRef r)   /* (MuckeFM) motion recording: REC and PLAY, a turned value of the track's sound, level or pan
++                                          * a lock on the step its track plays now; played back on that step, a note there or not */
++{
++    const int t = r.track % K_TRACKS, k = k_ref_lock_k(a, r);
++    int s;
++    if (!a->recording || !a->playing || a->count_in || k < 0) return;
++    s = k_track_step(a, t);
++    if (s < 0) return;
++    k_lock_set(a, t, (a->pattern[t] & 3) << 4 | s, k_is_drum(a, t) ? a->cur_lane[t] & (K_LANES - 1) : 0, k, *k_param_at(a, r));
++}
+ int k_track_len(const KApp *a, int t)   /* (MuckeFM) the track's pattern length, 1..16 (SCALE's LEN) */
+ {
+     const int l = a->params[t][K_PAGE_SCL][4] + 1;
+@@ -1352,6 +1362,7 @@ void k_level_in(KApp *a,int t,int v) {
+ static void add_param_raw(KApp *a,KPage page,int i,int delta) {
+     if(k_page_unused(a,page))return;   /* (ORGAN's ENV and LFO: none) */
+     k_ref_turn(a,k_param_ref(a,page,i),delta);   /* within its range in the table, one at a time where there are few values */
++    k_motion_rec(a,k_param_ref(a,page,i));   /* (MuckeFM: REC and PLAY: the move kept on the step that plays) */
+ }
+ /* SONG: entry e's scene (k 0, K1) or bars (k 1, K2) turned by d; on the end's column K1 adds an entry (the scene sounding, else the last
+  * entry's; 4 bars), K2 is the end: Stop or Loop */
+@@ -1586,6 +1597,7 @@ void k_mod_in(KApp *a,int v127){
+     if(!k_param_props(a,r,&p))return;
+     v127=clamp(v127,0,127);
+     k_ref_set(a,r,p.lo+((int)p.hi-p.lo)*v127/127);
++    k_motion_rec(a,r);   /* (MuckeFM: a MIDI control recorded as a knob is) */
+ }
+ void k_bend_in(KApp *a,int v14){k_link_emit(a,K_LINK_BEND,v14,0);a->bend[a->track]=(int16_t)(clamp(v14,0,16383)-8192);}
+ void k_note_in(KApp *a,int note,int vel){
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 09ec3b1..d72d01c 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -840,6 +840,8 @@ typedef struct { uint8_t id, track, page, idx, view; } KParamRef;
+ typedef struct { KParamDesc d; int16_t lo, hi, reset, center; uint8_t flags; } KParamProps;
+ KParamRef k_param_ref(const KApp *app, KPage page, int i);
+ KVal *k_param_at(KApp *app, KParamRef r);
++int k_ref_lock_k(const KApp *a, KParamRef r);   /* (MuckeFM) the step lock a value is (KLock.k), -1 none */
++void k_motion_rec(KApp *a, KParamRef r);   /* (MuckeFM) REC and PLAY: a turned value kept as a lock on the step that plays */
+ int k_param_props(const KApp *app, KParamRef r, KParamProps *out);   /* 0: nothing to set, turn or show (no plugin, past the engine's) */
+ int k_ref_set(KApp *app, KParamRef r, int v);      /* k_param_set's */
+ int k_ref_reset(KApp *app, KParamRef r);           /* k_param_reset's */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index ef64fe1..1d8e258 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -1763,6 +1763,8 @@ static void fire_step(KAudio *a, int gstep)
+         if(pat != a->loop_pat[t]) { a->loop_pat[t] = (uint8_t)pat; a->loop_n[t] = 0; }   /* the passes: from its first (begun, switched to) */
+         else if(step == 0) a->loop_n[t]++;
+         if(a->ov_at[t] != 0xFF && a->ov_at[t] != at) lock_off(a, t);   /* the step before's locks let go */
++        if(a->ov_at[t] != at && (a->lk_steps[t][pat & 3] >> step & 1u) && !is_drum(a->sound[t])) lock_apply(a, t, at);   /* (MuckeFM: a step's locks
++                                                         * from its start, a note there or not: a recorded move plays over the notes held) */
+         if(a->cond_next[t] && a->early_at[t] == at) go = a->cond_next[t] == 1;   /* (thrown in the step before, for its early hits) */
+         else go = cond_now(a, t, pat, step, a->loop_n[t]);
+         a->cond_next[t] = 0;
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 670ea74..c97ee5a 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -268,6 +268,18 @@ static void packed(KApp *a, KParamRef r)   /* (a value kept packed elsewhere: ba
+     }
+     if (T[r.id < K_P_COUNT ? r.id : K_P_RAW].at == AT_CHANCE) k_chance_set(a, t, a->pattern[t] & 3, a->cur[t] & 15, a->chance_ui);
+ }
++int k_ref_lock_k(const KApp *a, KParamRef r)   /* (MuckeFM) the lock a value is as a step's (KLock.k), -1 none: an engine's value, the level, the pan */
++{
++    const Entry *e = &T[r.id < K_P_COUNT ? r.id : K_P_RAW];
++    if (r.id == K_P_LEVEL) return K_LOCK_LEVEL;
++    if (r.id == K_P_PAN) return K_LOCK_PAN;
++    if (e->src == SRC_ENGINE) {
++        const KEngine *en = k_engine_at(a->sound[r.track % K_TRACKS]);
++        if (k_track_missing(a, r.track % K_TRACKS) || r.idx >= en->nparams || r.idx >= K_ENGINE_PARAMS || en->edit[r.idx].fmt == KF_LINK_FENV) return -1;
++        return r.idx;
++    }
++    return -1;
++}
+ int k_ref_set(KApp *a, KParamRef r, int v)
+ {
+     KParamProps p;
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 4cadb6f..96e55d6 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -490,5 +490,22 @@ int main(void)
+         for (u = 1; u < K_TRACKS; u++) if (!k_is_drum(&a, u)) assert(a.params[u][K_PAGE_SCL][0] == 5);
+         assert(a.params[0][K_PAGE_SCL][0] == 7);
+     }
++    {   /* (MuckeFM) motion recording: REC and PLAY, a value turned on SOUND a lock on the step the track plays; stopped, none */
++        static KApp a;
++        KParamRef r;
++        int n0;
++        k_init(&a); a.track = 0; k_open_page(&a, K_PAGE_SOUND);
++        r = k_param_ref(&a, K_PAGE_SOUND, 0);
++        assert(k_ref_lock_k(&a, r) == 0 && k_ref_lock_k(&a, k_param_ref(&a, K_PAGE_MIXER, 0)) == K_LOCK_LEVEL);
++        n0 = a.n_locks;
++        k_param_set(&a, K_PAGE_SOUND, 0, 2); k_motion_rec(&a, r);
++        assert(a.n_locks == n0);   /* (not recording) */
++        a.recording = 1; a.playing = 1; a.step = 6; a.last_idx = 22; a.params[0][K_PAGE_SCL][4] = 7;   /* (8 steps: 22 % 8 = 6) */
++        k_param_set(&a, K_PAGE_SOUND, 0, 5); k_motion_rec(&a, r);
++        assert(a.n_locks == n0 + 1 && k_lock_find(&a, 0, (a.pattern[0] & 3) << 4 | 6, 0, 0) >= 0);
++        a.last_idx = 21;   /* (step 5 of 8) */
++        k_param_set(&a, K_PAGE_SOUND, 0, 9); k_motion_rec(&a, r);
++        assert(a.n_locks == n0 + 2 && a.locks[k_lock_find(&a, 0, (a.pattern[0] & 3) << 4 | 5, 0, 0)].v == 9);
++    }
+     return 0;
+ }
