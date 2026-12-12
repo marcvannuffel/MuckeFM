@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+/* MUTTER: a percussion voice in the manner of a semi-modular analogue drum synth with two VCOs and a ladder filter, as a Fune
+ * engine plugin (docs/PLUGIN_SDK.md in Fune). Integer only, so it runs on the FM-1 (no FPU). Version 1 is a first model: the
+ * signal path and the controls follow the original's panel; times, ranges and curves are approximations still to be measured
+ * against recordings (plugins/dfam/README.md).
+ *
+ * Signal path, per sample at twice the host's rate (the two samples averaged):
+ *   VCO 1 (triangle or square) --FM (linear, through zero)--> VCO 2 (triangle or square), VCO 2 hard-synced to VCO 1 if SYNC
+ *   mixer: VCO 1, VCO 2, white noise -> input gain (resonance make-up) -> tanh -> 4-pole ladder (resonance as feedback from the
+ *   last stage), low-pass = the last stage, high-pass = the binomial sum of the stages; noise also moves the cutoff (NMOD)
+ *   -> VCA (its own envelope: attack fast or slow, then an exponential decay) -> the host (its velocity scales the level).
+ * Three envelopes, all struck at each note and running free whatever the note's length (the original is trigger-based):
+ *   VCO EG (pitch, decay VDCY, depth EG1 / EG2 per VCO), VCF EG (cutoff, decay FDCY, depth VEG scaled by the velocity),
+ *   VCA EG (attack ATK, decay ADCY).
+ * With FRQ at 0 a VCO plays the host's note (C4 = C4). The sequencer's pitch (the host's note, relative to C4) goes to both VCOs, none or VCO 2 only (SEQP), as the panel's switch.
+ *
+ * State: ph[0] ph[1] the two VCOs' phases, ph[2] flags (bit 0: the VCA's attack runs); s[0..3] the ladder's stages,
+ * s[4] VCO EG, s[5] VCF EG, s[6] VCA EG (all Q24), s[7] the noise's seed. Mono (poly 1): each note restarts the one voice;
+ * the ladder, the VCA's level and the noise are kept (keep), so a retrigger does not click. The voice lives as long as the VCA
+ * sounds: the amp hook holds the host's envelope open meanwhile (as Mini does). */
+#include "kreisel_sdk.h"
+#include "dfam_tables.h"
+
+enum { D_SEQP, D_VDCY, D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_FM, D_SYNC, D_WAVE, D_LV1, D_LV2, D_NOIS,
+       D_CUT, D_RES, D_MODE, D_VEG, D_FDCY, D_NMOD, D_ATK, D_ADCY, D_N };
+#define P(k) (t->p[P_E0 + (k)])
+#define DFAM_ONE (1 << 24)
+#define DFAM_Y (1 << 17)                 /* a guard on the ladder's stages */
+#define DFAM_OCT_MAX ((DFAM_G_N - 2) * 16)
+#define D127(x) (((x) * 258) >> 15)        /* x / 127 without a divide (the FM-1 has no divider): 258 / 32768 = 1 / 127.0 */
+
+static uint32_t dfam_inc(int32_t p16) { return cents_inc(clamp(p16, 0, 2047), 0, 0); }
+
+/* the ladder's coefficient at a cutoff in octaves over 20 Hz (Q8), interpolated in 1/16 octaves */
+static int32_t dfam_g(int32_t oct)
+{
+    const int32_t o = clamp(oct, 0, DFAM_OCT_MAX), i = o >> 4, f = o & 15;
+    return DFAM_G[i] + (((DFAM_G[i + 1] - DFAM_G[i]) * f) >> 4);
+}
+
+static void dfam_note_on(track_t *t, voice_t *v)
+{
+    (void)t;
+    if (!v->env_out) {   /* a voice from silence: the filter and the VCA from rest (a retrigger keeps them: keep) */
+        v->s[0] = v->s[1] = v->s[2] = v->s[3] = 0;
+        v->s[6] = 0;
+        v->s[7] = (int32_t)(0x9E3779B9u ^ (v->age * 2654435761u));
+        if (!v->s[7]) v->s[7] = 1;
+    }
+    v->s[4] = DFAM_ONE;      /* the VCO and VCF envelopes jump to the top: decay-only */
+    v->s[5] = DFAM_ONE;
+    v->ph[2] |= 1u;          /* the VCA's attack, from where it is */
+}
+
+/* the host's envelope: held at full while the VCA sounds (the voice stays), then the voice is let go */
+static int32_t dfam_amp(track_t *t, voice_t *v, int32_t adsr)
+{
+    (void)t;
+    if (v->stage == 4) return adsr;                       /* (given up by the host: its own fade) */
+    if ((v->ph[2] & 1u) || v->s[6] > (1 << 12)) {
+        v->env = 1 << 24;
+        if (v->stage == 0) v->stage = 2;
+        return 32767;
+    }
+    v->active = 0; v->stage = 0; v->env = 0;
+    return 0;
+}
+
+static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    const int32_t seqp = P(D_SEQP), seq16 = m->pitch16 - 60 * 16;
+    const int32_t b1 = 60 * 16 + P(D_FRQ1) * 16 + (seqp == 0 ? seq16 : 0);
+    const int32_t b2 = 60 * 16 + P(D_FRQ2) * 16 + (seqp != 1 ? seq16 : 0);
+    const int32_t eg1 = D127(P(D_EG1) * 960), eg2 = D127(P(D_EG2) * 960);     /* +- 60 semitones, in 1/16 */
+    const int32_t veg = D127(P(D_VEG) * (int32_t)v->vel);                     /* the velocity scales the VCF EG */
+    const int32_t egf = D127(veg * 2048);                                     /* +- 8 octaves, Q8 */
+    const int32_t base = D127(P(D_CUT) * 2551);                               /* 20 Hz .. 20 kHz, octaves Q8 */
+    const uint32_t k = (uint32_t)D127(P(D_RES) * 16384);                    /* feedback 0 .. 4, Q12 */
+    const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
+    const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
+    const int32_t fm = P(D_FM) * 516;                                         /* 0 .. 2.0, Q15 */
+    const int sq1 = (P(D_WAVE) & 1) != 0, sq2 = (P(D_WAVE) & 2) != 0, sync = P(D_SYNC) != 0, hp = P(D_MODE) != 0;
+    int32_t eV0 = v->s[4], eF0 = v->s[5], eA0 = v->s[6], eV1, eF1, eA1;
+    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[2], y4 = v->s[3], seed = v->s[7];
+    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
+    int32_t i1, i2, di1, di2, g, dg, a, da;
+
+    /* the envelopes over the block */
+    eV1 = mulsh_32(eV0, DFAM_DCY[P(D_VDCY) & 127], 16);
+    eF1 = mulsh_32(eF0, DFAM_DCY[P(D_FDCY) & 127], 16);
+    if (v->ph[2] & 1u) {
+        eA1 = eA0 + (P(D_ATK) ? DFAM_ATK_SLOW : DFAM_ATK_FAST);
+        if (eA1 >= DFAM_ONE) { eA1 = DFAM_ONE; v->ph[2] &= ~1u; }
+    } else {
+        eA1 = mulsh_32(eA0, DFAM_DCY[P(D_ADCY) & 127], 16);
+    }
+    /* the pitches (half increments: two samples a host sample) and the cutoff at the block's ends, ramped across it */
+    {
+        const uint32_t a1 = dfam_inc(b1 + ((eg1 * (eV0 >> 12)) >> 12)) >> 1, z1 = dfam_inc(b1 + ((eg1 * (eV1 >> 12)) >> 12)) >> 1;
+        const uint32_t a2 = dfam_inc(b2 + ((eg2 * (eV0 >> 12)) >> 12)) >> 1, z2 = dfam_inc(b2 + ((eg2 * (eV1 >> 12)) >> 12)) >> 1;
+        const int32_t g0 = dfam_g(base + ((egf * (eF0 >> 12)) >> 12)), g1 = dfam_g(base + ((egf * (eF1 >> 12)) >> 12));
+        i1 = (int32_t)a1; di1 = ((int32_t)z1 - (int32_t)a1) >> 5;
+        i2 = (int32_t)a2; di2 = ((int32_t)z2 - (int32_t)a2) >> 5;
+        g = g0; dg = (g1 - g0) >> 5;
+        a = eA0 >> 9; da = ((eA1 >> 9) - a) >> 5;          /* Q15 */
+    }
+    for (i = 0; i < n; i++) {
+        int32_t acc = 0, j, s;
+        for (j = 0; j < 2; j++) {
+            const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2;
+            const int32_t o1 = sq1 ? osc_pulse(ph1, u1, 0x80000000u) : osc_tri_bl(ph1, u1);
+            const int32_t o2 = sq2 ? osc_pulse(ph2, u2, 0x80000000u) : osc_tri_bl(ph2, u2);
+            const int32_t nz = (int32_t)(noise32(&seed) >> 16) - 32768;
+            const int32_t f = ((o1 >> 1) * fm) >> 14;                      /* VCO 1 into VCO 2's frequency, +- 2.0 */
+            const uint32_t c2 = u2 > 0x3FFFFFFFu ? 0x3FFFFFFFu : u2;
+            const uint32_t nx = ph1 + u1;
+            int32_t ge, x, mix;
+            if (sync && nx < ph1) ph2 = 0;                                 /* VCO 1 wrapped: VCO 2 starts again */
+            else ph2 += u2 + (uint32_t)((int32_t)(c2 >> 15) * f);
+            ph1 = nx;
+            mix = mulq15(o1, l1) + mulq15(o2, l2) + mulq15(nz, ln);
+            ge = g + (((g >> 1) * ((nz * nmod) >> 15)) >> 14);            /* the noise moves the cutoff */
+            ge = clamp(ge, 0, 62000);
+            x = softclip(mulsh_32(mix, gin, 12) - mulsh_32(y4, k, 12));
+            y1 += mulsh_32(x - y1, (uint32_t)ge, 16);
+            y2 += mulsh_32(y1 - y2, (uint32_t)ge, 16);
+            y3 += mulsh_32(y2 - y3, (uint32_t)ge, 16);
+            y4 += mulsh_32(y3 - y4, (uint32_t)ge, 16);
+            y1 = clamp(y1, -DFAM_Y, DFAM_Y); y2 = clamp(y2, -DFAM_Y, DFAM_Y);
+            y3 = clamp(y3, -DFAM_Y, DFAM_Y); y4 = clamp(y4, -DFAM_Y, DFAM_Y);
+            acc += hp ? x - 4 * y1 + 6 * y2 - 4 * y3 + y4 : y4;
+        }
+        s = soft_knee(acc << 1, 49152);                                  /* (x 2 the two samples' mean x 4: about Acid's loudness) */
+        s = clamp(s, -65535, 65535);
+        s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
+        out[i] += voice_amp(s, m, i);
+        i1 += di1; i2 += di2; g += dg; a += da;
+    }
+    v->ph[0] = ph1; v->ph[1] = ph2;
+    v->s[0] = y1; v->s[1] = y2; v->s[2] = y3; v->s[3] = y4;
+    v->s[4] = eV1; v->s[5] = eF1; v->s[6] = eA1; v->s[7] = seed;
+}
+
+static const engine_t DFAM_DSP = {
+    .name = "Mutter",
+    .note_on = dfam_note_on,
+    .render = dfam_render,
+    .amp = dfam_amp,
+    .poly = 1,
+    .keep = 0xCF,            /* s[0..3] the ladder, s[6] the VCA, s[7] the noise */
+};
+
+static const char *const SEQP_N[] = {"1+2", "Aus", "2", 0};
+static const char *const WAVE_N[] = {"T T", "S T", "T S", "S S", 0};
+static const char *const MODE_N[] = {"LP", "HP", 0};
+static const char *const ATK_N[] = {"Fast", "Slow", 0};
+static const KEngine DFAM_DESC = {
+    .name = "Mutter",
+    .uid = K_UID('m', 'u', 't', 'r'),
+    .page_title = {"", "", ""},
+    .edit = {
+        {"SEQP", KF_ENUM, 0, 2, 0, SEQP_N, 0},      /* the sequencer's pitch to VCO 1+2, none, VCO 2 */
+        {"VDCY", KF_PCT, 0, 127, 40, 0, 0},         /* VCO EG decay */
+        {"FRQ1", KF_SEMI, -48, 48, 0, 0, 0},
+        {"EG1", KF_BIPCT, -127, 127, 30, 0, 0},     /* VCO EG to VCO 1 */
+        {"FRQ2", KF_SEMI, -48, 48, 7, 0, 0},
+        {"EG2", KF_BIPCT, -127, 127, 10, 0, 0},
+        {"FM", KF_PCT, 0, 127, 20, 0, 0},           /* VCO 1 to VCO 2 */
+        {"SYNC", KF_ONOFF, 0, 1, 0, 0, 0},          /* VCO 2 hard-synced to VCO 1 */
+        {"WAVE", KF_ENUM, 0, 3, 0, WAVE_N, 0},      /* VCO 1, VCO 2: triangle or square */
+        {"LV1", KF_PCT, 0, 127, 100, 0, 0},
+        {"LV2", KF_PCT, 0, 127, 70, 0, 0},
+        {"NOIS", KF_PCT, 0, 127, 10, 0, 0},
+        {"CUT", KF_PCT, 0, 127, 70, 0, 0},
+        {"RES", KF_PCT, 0, 127, 40, 0, 0},
+        {"MODE", KF_ENUM, 0, 1, 0, MODE_N, 0},
+        {"VEG", KF_BIPCT, -127, 127, 60, 0, 0},     /* VCF EG depth (x velocity) */
+        {"FDCY", KF_PCT, 0, 127, 50, 0, 0},         /* VCF EG decay */
+        {"NMOD", KF_PCT, 0, 127, 0, 0, 0},          /* noise to the cutoff */
+        {"ATK", KF_ENUM, 0, 1, 0, ATK_N, 0},        /* VCA EG attack */
+        {"ADCY", KF_PCT, 0, 127, 55, 0, 0},         /* VCA EG decay */
+    },
+    .macro = {D_CUT, D_VEG, D_FM, D_ADCY},          /* K1..K4 in the live mode: cutoff, VCF EG, FM, VCA decay */
+    .nparams = D_N,
+    .page2 = D_CUT,                                 /* the VCOs and the mixer on SOUND, the filter and the VCA on EDIT */
+    .nomod = K_NOMOD_FILTER | K_NOMOD_SHAPE,
+    .gate = 1,
+};
+
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+                             FS, 0, 45, 0};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
+
+KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

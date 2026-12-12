@@ -1,12 +1,13 @@
 #!/bin/sh
 # Build the static website in site/: the web demo (fm1-emu in the browser, running our firmware)
-# and the web installer. Run tools/build-fm1.sh first (it makes the .fwsc).
+# and the web installer. Builds the device image first (tools/build-fm1.sh).
 #   tools/build-web.sh && (cd site && python3 -m http.server 8642)
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
+# always the device image (boot check on): never ship an EMU=1 build
+EMU=0 "$ROOT/tools/build-fm1.sh"
 FWSC="$ROOT/extern/Fune/build/fm1/kreisel.fwsc"
-[ -f "$FWSC" ] || { echo "no $FWSC: run tools/build-fm1.sh first"; exit 1; }
 rm -rf "$ROOT/site" && mkdir -p "$ROOT/site"
 # demo: the emulator's page built to WebAssembly, with our catalog and package
 docker volume create fm1-live-cargo >/dev/null

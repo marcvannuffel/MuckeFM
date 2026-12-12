@@ -1,0 +1,15 @@
+# MuckeFM's engines: every folder <name>/<name>.c is a desktop plugin (a shared library) built against Fune's SDK.
+cmake_minimum_required(VERSION 3.16)
+project(muckefm_plugins C)
+set(FUNE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../extern/Fune" CACHE PATH "a Fune checkout")
+file(GLOB _dirs LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/*")
+foreach(_d ${_dirs})
+  get_filename_component(_n "${_d}" NAME)
+  if(IS_DIRECTORY "${_d}" AND EXISTS "${_d}/${_n}.c")
+    add_library(mfm_${_n} MODULE "${_d}/${_n}.c")
+    target_include_directories(mfm_${_n} PRIVATE "${FUNE_DIR}/sdk" "${FUNE_DIR}/src" "${_d}")
+    target_compile_options(mfm_${_n} PRIVATE -Wall -Wextra -O2)
+    set_target_properties(mfm_${_n} PROPERTIES PREFIX "" OUTPUT_NAME ${_n} C_VISIBILITY_PRESET hidden
+                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins")
+  endif()
+endforeach()
