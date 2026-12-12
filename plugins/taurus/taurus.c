@@ -223,12 +223,41 @@ static const KPreset TAU_PRESETS[] = {
                  "LATK=5 LDCY=60 LSUS=110"},
 };
 
+/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+static const KWidget TA_SOUND_W[] = {
+    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
+    {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 1, 1, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 2, 2, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 3, 3, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0},
+};
+static const KWidget TA_EDIT_W[] = {
+    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
+    {K_W_KNOB, 0, 8, 0, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 9, 1, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 10, 2, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 11, 3, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 12, 0, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 13, 1, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 14, 2, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 15, 3, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 16, 0, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 17, 1, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 18, 2, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 19, 3, 4, 1, 1, 0},
+};
+static const KLayout TA_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_SOUND, 4, 4, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 5, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
 static const KPluginExt TAU_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
+    .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]),
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, 0, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

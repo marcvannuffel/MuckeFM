@@ -36,7 +36,7 @@
 #include "kreisel_sdk.h"
 #include "plaits_tables.h"
 
-enum { E_TONE, E_DCAY, E_CHAR, E_TUNE, E_LVL, E_N };
+enum { E_TONE, E_DCAY, E_CHAR, E_TUNE, E_LVL, E_DENS, E_N };   /* (DENS, MuckeFM: the lane's density, a hit's chance) */
 enum { M_ABD, M_SBD, M_ASD, M_SSD, M_HH };
 #define P(k) (t->p[P_E0 + (k)])
 #define NLANE 8
@@ -723,6 +723,10 @@ static void ks_note_on(track_t *t, voice_t *v)
         s->model = (uint8_t)(LANES[lane].model + 1);
         s->rng = 0x21u + 0x9E3779B9u * (uint32_t)(lane + 1);
     }
+    if (P(E_DENS) < 127) {   /* the density: a hit kept with chance DENS / 127 (the lane's own noise, so lanes do not fall together) */
+        s->rng = s->rng * 1664525u + 1013904223u;
+        if ((int32_t)((s->rng >> 24) & 127u) >= P(E_DENS)) return;   /* (left out: the lane rings on as it was) */
+    }
     s->owner = v;   /* the lane's voice now (one that played it before falls silent: Plaits' drums are mono) */
     s->alive = 1; s->quiet = 0; s->age = 0; s->choke = 0;
     s->lvl = P(E_LVL) * 328;   /* 100 -> 1.0, Q15 */
@@ -802,18 +806,30 @@ static const KEngine KS_DESC = {
         {"CHAR", KF_PCT, 0, 127, 64, 0, 0},     /* HARMONICS: BD punch / FM, snares snap, hats noise */
         {"TUNE", KF_SEMI, -24, 24, 0, 0, 0},
         {"LVL", KF_PCT, 0, 127, 100, 0, 0},
+        {"DENS", KF_PCT, 0, 127, 127, 0, 0},   /* the lane's density: 127 every hit, lower hits left out by chance (thinner hats live) */
     },
     .drum = 1,
     .lanes = {"BD", "B2", "SD", "S2", "CH", "OH", "LT", "RS"},
-    .macro = {E_TONE, E_DCAY, E_CHAR, E_TUNE},
+    .macro = {E_TONE, E_DCAY, E_DENS, E_TUNE},   /* (K3 the density: MuckeFM's live knobs) */
     .nparams = E_N,
     .page2 = E_N,
     .nomod = K_NOMOD_FILTER | K_NOMOD_SHAPE,
     .gate = 1,
 };
 
-static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, 0, 0, 0, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+static const KWidget KI_SOUND_W[] = {
+    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
+    {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 1, 1, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 2, 2, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 3, 3, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
+};
+static const KLayout KI_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
+static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), 0, 0, 0, "Kiesel Drums", 0};
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *), 30, 0, LANE_NOTES, &KS_EXT};
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

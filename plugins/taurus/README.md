@@ -72,3 +72,8 @@ Quellen:
 - Rechenzeit auf dem FM-1 (`tools/measure-plugin.sh taurus`)
 - Owner's Manual: echte Bereiche, Sustain-Schalter, Wellenform, Preset-Einstellungen
 - Selbstoszillation bei EMPH-Maximum (nicht ohne Eingang gemessen), Basseinbruch bei hoher Resonanz
+
+
+## Seiten (MuckeFM)
+
+SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.

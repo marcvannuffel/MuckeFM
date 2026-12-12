@@ -81,3 +81,10 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
 - Hortator (github.com/DeadActive/hortator) hat eigene Integer-Ports derselben Modelle; deren Dateien tragen
   `SPDX-License-Identifier: GPL-3.0-only` (LICENSING.md nennt sie MIT). Wegen dieses Widerspruchs ist hier nichts
   daraus übernommen: alles ist direkt aus dem MIT-Original portiert.
+
+
+## MuckeFM-Ergänzungen (v2)
+
+- **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
+  ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
+- Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.

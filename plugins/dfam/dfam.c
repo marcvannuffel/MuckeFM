@@ -197,11 +197,39 @@ static const KEngine DFAM_DESC = {
 };
 
 #include "dfam_presets.h"
+/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+static const KWidget DF_SOUND_W[] = {
+    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
+    {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 1, 1, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 2, 2, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 3, 3, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 8, 0, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 9, 1, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 10, 2, 4, 1, 1, 0},
+    {K_W_KNOB, 0, 11, 3, 4, 1, 1, 0},
+};
+static const KWidget DF_EDIT_W[] = {
+    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
+    {K_W_KNOB, 0, 12, 0, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 13, 1, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 14, 2, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 15, 3, 2, 1, 1, 0},
+    {K_W_KNOB, 0, 16, 0, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 17, 1, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 18, 2, 3, 1, 1, 0},
+    {K_W_KNOB, 0, 19, 3, 3, 1, 1, 0},
+};
+static const KLayout DF_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof DF_EDIT_W / sizeof DF_EDIT_W[0]), DF_EDIT_W}};
 static const KPluginExt DFAM_EXT = {
-    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, 0, 0, 0,
+    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

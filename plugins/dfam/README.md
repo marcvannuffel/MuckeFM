@@ -47,3 +47,8 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 - EG-Tiefen (±60 Halbtöne), FM-Tiefe (bis 2×) und FM-Typ (linear oder exponentiell), VCF-EG (±8 Oktaven)
 - Charakter von Sättigung und Resonanz im Ladder-Filter
 - Ein eigener 8-Step-Sequencer braucht Tempo und Takt vom Host (Fune-Erweiterung, Konzept Phase 3)
+
+
+## Seiten (MuckeFM)
+
+SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
