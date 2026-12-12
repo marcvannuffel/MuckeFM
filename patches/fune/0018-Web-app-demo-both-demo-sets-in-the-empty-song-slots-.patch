@@ -1,0 +1,41 @@
+From d8497a4036939b570fcbb386a66a3e87aa7e94d5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 22:44:17 +0000
+Subject: [PATCH 18/19] Web app #demo: both demo sets in the empty song slots
+ (the live set works at once)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/web/app.html | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/web/app.html b/platforms/web/app.html
+index 9220c30..018dd96 100644
+--- a/platforms/web/app.html
++++ b/platforms/web/app.html
+@@ -711,10 +711,21 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+   if (boot < 0) toast(boot === -3 ? 'Song made by a newer Fune' : 'Song not readable');   // (refused: the empty song; the saved one kept as it is)
+   addEventListener('resize', () => fit(false));
+   if (FM1) fm1View();
+-  {   // (MuckeFM) ?song=URL opens a song file (the demo set), ?live=1 starts in the live mode
+-    const q = new URLSearchParams(location.hash === '#demo' ? 'song=demo/mucke-acid.krs&live=1' : location.search);   // (#demo: where no query reaches the page)
++  {   // (MuckeFM) ?song=URL opens a song file (the demo set), ?live=1 starts in the live mode; #demo: the demo sets also go into the
++      // empty song slots 1, 2 (the live mode's set: black keys 9 10 pick, 11 loads), the first opened, the live mode on.
++      // window.MFM_DEMOS (a page that cannot fetch: path -> base64) stands in for the files
++    const q = new URLSearchParams(location.hash === '#demo' ? 'song=demo/mucke-acid.krs&live=1' : location.search);
++    const DEMOS = ['demo/mucke-acid.krs', 'demo/vier-muetter.krs'];
++    const bytes = path => window.MFM_DEMOS && window.MFM_DEMOS[path] ? Promise.resolve(unb64(window.MFM_DEMOS[path]).buffer)
++      : fetch(path).then(r => r.ok ? r.arrayBuffer() : Promise.reject());
+     fn('stage', null, ['number']);
+-    if (q.get('song')) fetch(q.get('song')).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
++    const slots = location.hash === '#demo' ? Promise.all(DEMOS.map(d => bytes(d).catch(() => null))).then(list => {
++      let put = 0;
++      list.forEach((b, i) => { if (!b || b.byteLength > f.store_cap() || store.get('slot.0.' + i, null)) return;
++        M.HEAPU8.set(new Uint8Array(b), f.store_slot(0, i)); f.store_put(0, i, b.byteLength); put++; });
++      if (put) f.store_start(-1);   // (the store looked at again: the slots the sets went into are used now)
++    }) : Promise.resolve();
++    if (q.get('song')) slots.then(() => bytes(q.get('song')))
+       .then(b => importFile(new File([b], q.get('song').split('/').pop()))).then(() => { if (q.get('live') === '1') { f.stage(1); dirty = true; } })
+       .catch(() => toast('The song could not be fetched'));
+     else if (q.get('live') === '1') f.stage(1);
