@@ -1,0 +1,205 @@
+From 5920dd7cd46375fee35492552fa89fa91a3bbc7c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 21:05:32 +0000
+Subject: [PATCH 9/9] Transfer page: WebUSB fallback for phones (CDC-ACM serial
+ over WebUSB)
+
+Chrome on Android has no Web Serial for a cable before Android 17; the
+page drives the FM-1's CDC-ACM console over WebUSB instead. Tested
+against a simulated device (tests/usbserial_test.mjs); not yet on a phone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ CMakeLists.txt                      |  1 +
+ platforms/web/transfer/index.html   |  2 +-
+ platforms/web/transfer/page.js      |  6 ++-
+ platforms/web/transfer/usbserial.js | 65 +++++++++++++++++++++++++++++
+ tests/usbserial_test.mjs            | 52 +++++++++++++++++++++++
+ 5 files changed, 123 insertions(+), 3 deletions(-)
+ create mode 100644 platforms/web/transfer/usbserial.js
+ create mode 100644 tests/usbserial_test.mjs
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d0e6c7e..35a6474 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -435,6 +435,7 @@ if(KREISEL_BUILD_UI)
+   find_program(NODE_EXECUTABLE node)
+   if(NODE_EXECUTABLE)
+     add_test(NAME transfer_test COMMAND ${NODE_EXECUTABLE} --no-warnings ${CMAKE_CURRENT_SOURCE_DIR}/tests/transfer_test.mjs ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/coldwire.krs)
++  add_test(NAME usbserial_test COMMAND ${NODE_EXECUTABLE} --no-warnings ${CMAKE_CURRENT_SOURCE_DIR}/tests/usbserial_test.mjs)   # (MuckeFM: the transfer page over WebUSB)
+     # the web app's plugin installer: its linker against fm1_plugin.py, its console code against a pretend FM-1 (tests/fm1_plugins_test.mjs)
+     add_test(NAME fm1_plugins_web_test COMMAND ${NODE_EXECUTABLE} --no-warnings ${CMAKE_CURRENT_SOURCE_DIR}/tests/fm1_plugins_test.mjs)
+   endif()
+diff --git a/platforms/web/transfer/index.html b/platforms/web/transfer/index.html
+index 0d12214..8be16ec 100644
+--- a/platforms/web/transfer/index.html
++++ b/platforms/web/transfer/index.html
+@@ -72,7 +72,7 @@ footer a + a { margin-left: 16px; }
+ <main>
+   <p class="lead">Songs and presets</p>
+ 
+-  <section class="panel" id="noserial" hidden><p>Needs Chrome or Edge on a computer.</p></section>
++  <section class="panel" id="noserial" hidden><p>Needs Chrome or Edge (a computer, or an Android phone over USB).</p></section>
+ 
+   <section class="panel" id="s1">
+     <div class="row-top">
+diff --git a/platforms/web/transfer/page.js b/platforms/web/transfer/page.js
+index e000edc..d136873 100644
+--- a/platforms/web/transfer/page.js
++++ b/platforms/web/transfer/page.js
+@@ -3,6 +3,7 @@
+ // The transfer page's behaviour (index.html beside it): connect, the slots, a slot to a file, a file to a slot, all to a zip.
+ // <html lang="ja"> gives Japanese, any other lang English. The page owns the look; this script every string it writes.
+ import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
++import { UsbSerialPort } from "./usbserial.js";   // (MuckeFM: a phone without Web Serial for a cable: WebUSB)
+ 
+ const LANG = (document.documentElement.lang || "").toLowerCase().startsWith("ja") ? "ja" : "en";
+ const TEXT = {
+@@ -177,7 +178,7 @@ $("connect").onclick = async () => {
+   if (busy) return;
+   if (con) { await con.close(); disconnected(); }
+   let port;
+-  try { port = await navigator.serial.requestPort(); } catch (_) { status(T.noport, "bad"); return; }
++  try { port = navigator.serial ? await navigator.serial.requestPort() : await UsbSerialPort.request(); } catch (_) { status(T.noport, "bad"); return; }
+   $("found").textContent = T.looking;
+   status("");
+   busy = true; enable();
+@@ -199,5 +200,6 @@ $("connect").onclick = async () => {
+ };
+ 
+ if (navigator.serial) navigator.serial.addEventListener("disconnect", (ev) => { if (con && ev.target === con.port) { disconnected(); status(T.lost, "bad"); } });
+-if (!navigator.serial || !window.isSecureContext) { $("noserial").hidden = false; $("s1").hidden = true; }
++if (navigator.usb) navigator.usb.addEventListener("disconnect", (ev) => { if (con && con.port.device === ev.device) { disconnected(); status(T.lost, "bad"); } });
++if ((!navigator.serial && !navigator.usb) || !window.isSecureContext) { $("noserial").hidden = false; $("s1").hidden = true; }
+ $("found").textContent = T.none;
+diff --git a/platforms/web/transfer/usbserial.js b/platforms/web/transfer/usbserial.js
+new file mode 100644
+index 0000000..3b3edf2
+--- /dev/null
++++ b/platforms/web/transfer/usbserial.js
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: MPL-2.0
++// Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
++// The FM-1's console over WebUSB, for a browser that has no Web Serial for a cable (Chrome on Android before Android 17): the
++// device's CDC-ACM serial function driven directly, as a port-like object with what transfer.js's Console uses (open, close,
++// readable, writable, setSignals). Bulk endpoints for the data, SET_LINE_CODING and SET_CONTROL_LINE_STATE (DTR: the FM-1 speaks
++// only while it is up) on the communication interface. Experimental: to be tried on a phone with an FM-1 (MuckeFM's phase 6).
++
++const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
++
++export class UsbSerialPort {
++  static async request() {   // the browser's device chooser, narrowed to devices with a CDC data interface
++    const device = await navigator.usb.requestDevice({ filters: [{ classCode: CDC_DATA }, { classCode: CDC_COMM }] });
++    return new UsbSerialPort(device);
++  }
++  constructor(device) { this.device = device; this.readable = null; this.writable = null; }
++  findInterfaces() {
++    const cfg = this.device.configuration;
++    let comm = null, data = null;
++    for (const itf of cfg.interfaces) {
++      const alt = itf.alternates[0];
++      if (alt.interfaceClass === CDC_COMM && comm === null) comm = itf;
++      if (alt.interfaceClass === CDC_DATA && data === null && alt.endpoints.some((e) => e.direction === "in" && e.type === "bulk")) data = itf;
++    }
++    if (!data) throw Object.assign(new Error("notdevice"), { code: "notdevice" });
++    const eps = data.alternates[0].endpoints;
++    return { comm, data, epIn: eps.find((e) => e.direction === "in" && e.type === "bulk"), epOut: eps.find((e) => e.direction === "out" && e.type === "bulk") };
++  }
++  async control(request, value, data) {
++    if (this.commIndex === null) return;
++    await this.device.controlTransferOut({ requestType: "class", recipient: "interface", request, value, index: this.commIndex }, data);
++  }
++  async open({ baudRate = 115200 } = {}) {
++    const d = this.device;
++    await d.open();
++    if (d.configuration === null) await d.selectConfiguration(1);
++    const f = this.findInterfaces();
++    this.commIndex = null;
++    if (f.comm) { try { await d.claimInterface(f.comm.interfaceNumber); this.commIndex = f.comm.interfaceNumber; } catch (_) { /* (held elsewhere: the data alone) */ } }
++    await d.claimInterface(f.data.interfaceNumber);
++    const coding = new Uint8Array([baudRate & 255, (baudRate >> 8) & 255, (baudRate >> 16) & 255, (baudRate >>> 24) & 255, 0, 0, 8]);   // (1 stop bit, no parity, 8 bits)
++    try { await this.control(SET_LINE_CODING, 0, coding); } catch (_) {}
++    let stop = false;
++    this.readable = new ReadableStream({
++      pull: async (ctl) => {
++        while (!stop) {
++          const r = await d.transferIn(f.epIn.endpointNumber, f.epIn.packetSize || 64);
++          if (r.status === "stall") { await d.clearHalt("in", f.epIn.endpointNumber); continue; }
++          if (r.data && r.data.byteLength) { ctl.enqueue(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength)); return; }
++        }
++        ctl.close();
++      },
++      cancel: () => { stop = true; },
++    });
++    this.writable = new WritableStream({ write: async (chunk) => { await d.transferOut(f.epOut.endpointNumber, chunk); } });
++    this.stop = () => { stop = true; };
++  }
++  async setSignals({ dataTerminalReady = true, requestToSend = false } = {}) {
++    await this.control(SET_CONTROL_LINE_STATE, (dataTerminalReady ? 1 : 0) | (requestToSend ? 2 : 0));
++  }
++  async close() {
++    if (this.stop) this.stop();
++    try { await this.setSignals({ dataTerminalReady: false }); } catch (_) {}
++    try { await this.device.close(); } catch (_) {}
++  }
++}
+diff --git a/tests/usbserial_test.mjs b/tests/usbserial_test.mjs
+new file mode 100644
+index 0000000..1abbe60
+--- /dev/null
++++ b/tests/usbserial_test.mjs
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: MPL-2.0
++// Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
++// The transfer page's WebUSB port (platforms/web/transfer/usbserial.js) against a simulated FM-1: a USB device with a CDC-ACM
++// function (a communication and a data interface) whose console answers `slots`. Checks: the interfaces claimed, the line coding
++// and DTR sent, a console line out and its reply in, DTR dropped and the device closed at the end.
++import { UsbSerialPort } from "../platforms/web/transfer/usbserial.js";
++import { Console, listSlots } from "../platforms/web/transfer/transfer.js";
++
++let fails = 0;
++const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails++; };
++const log = { claimed: [], control: [], closed: false };
++let pending = [];
++const enc = new TextEncoder(), dec = new TextDecoder();
++const device = {
++  configuration: null,
++  async open() {},
++  async selectConfiguration() {
++    this.configuration = { interfaces: [
++      { interfaceNumber: 0, alternates: [{ interfaceClass: 1, endpoints: [] }] },   // (audio: passed over)
++      { interfaceNumber: 2, alternates: [{ interfaceClass: 2, endpoints: [{ direction: "in", type: "interrupt", endpointNumber: 3 }] }] },
++      { interfaceNumber: 3, alternates: [{ interfaceClass: 10, endpoints: [{ direction: "in", type: "bulk", endpointNumber: 4, packetSize: 64 },
++                                                                          { direction: "out", type: "bulk", endpointNumber: 4, packetSize: 64 }] }] },
++    ] };
++  },
++  async claimInterface(n) { log.claimed.push(n); },
++  async controlTransferOut(setup, data) { log.control.push({ request: setup.request, value: setup.value, index: setup.index, data: data ? [...data] : null }); },
++  async transferOut(ep, chunk) {
++    const line = dec.decode(chunk).trim();
++    if (line === "slots") pending.push(enc.encode("ok s1=MUCKE_ACID s2=- s3=* s4=- s5=- s6=-\r\n"));
++    return { status: "ok" };
++  },
++  async transferIn(ep, n) {
++    for (let i = 0; i < 200 && !pending.length; i++) await new Promise((r) => setTimeout(r, 2));
++    const b = pending.shift() || new Uint8Array(0);
++    return { status: "ok", data: new DataView(b.buffer, b.byteOffset, b.byteLength) };
++  },
++  async clearHalt() {},
++  async close() { log.closed = true; },
++};
++const port = new UsbSerialPort(device);
++const con = new Console(port);
++await con.open();
++check(log.claimed.includes(2) && log.claimed.includes(3), "the CDC interfaces claimed (communication 2, data 3)");
++const lc = log.control.find((c) => c.request === 0x20);
++check(lc && lc.index === 2 && lc.data[0] === (115200 & 255) && lc.data[6] === 8, "SET_LINE_CODING 115200 8N1 on the communication interface");
++check(log.control.some((c) => c.request === 0x22 && (c.value & 1)), "DTR up (the FM-1 speaks only then)");
++const slots = await listSlots(con);
++check(slots.song[0] === "MUCKE ACID" && slots.song[1] === null && slots.song[2] === "", "a console line out, its reply in: the slots");
++await con.close();
++check(log.closed && log.control.some((c) => c.request === 0x22 && !(c.value & 1)), "closed: DTR down, the device closed");
++console.log(fails ? `${fails} failed` : "all passed");
++process.exit(fails ? 1 : 0);

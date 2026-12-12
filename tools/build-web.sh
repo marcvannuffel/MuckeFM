@@ -23,4 +23,13 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
   fm1-live/build bash platforms/web/installer/build.sh /site/install
 python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
 cp "$ROOT/web/index.html" "$ROOT/site/index.html"
-echo "site/: demo/ (web demo), install/ (installer)"
+# archive: Fune's transfer page (slots <-> files; MuckeFM: while playing, and over WebUSB on a phone)
+mkdir -p "$ROOT/site/archiv" "$ROOT/site/plugins" "$ROOT/site/demo-set"
+cp "$FUNE"/platforms/web/transfer/*.js "$FUNE"/platforms/web/transfer/index.html "$ROOT/site/archiv/"
+cp "$FUNE/platforms/web/icon-192.png" "$ROOT/site/icon-192.png"
+sed -i 's|<b>Fune</b>|<b>MuckeFM</b>|; s|<a href="../">Installer</a>|<a href="../install/">Installer</a><a href="../">MuckeFM</a>|; s|<title>[^<]*</title>|<title>MuckeFM Archiv</title>|' "$ROOT/site/archiv/index.html"
+# the plugins and the demo set
+"$ROOT/tools/build-kpl.sh" >/dev/null
+cp "$ROOT"/build/kpl/*.kpl "$ROOT/site/plugins/"
+cp "$ROOT"/web/demo/mucke-acid.krs "$ROOT"/web/demo/mucke-acid.mp3 "$ROOT/site/demo-set/"
+echo "site/: demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"
