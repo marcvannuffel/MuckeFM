@@ -60,6 +60,7 @@ const CSS = `
 #plugsheet .er.armed { background: #e5484d; color: #fff; padding: 0 10px; font-weight: 600; font-size: 13px; }
 #plugsheet .empty { color: #5a5d63; padding: 18px 0; text-align: center; border-bottom: 1px solid #2a2b30; }
 #plugsheet .empty svg { width: 32px; height: 32px; }
+#plugsheet .mfmrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 #plugsheet .ft { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 #plugsheet .file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #111214; color: #8b8f96; min-height: 40px; box-sizing: border-box; }
 #plugsheet .file b { color: #e8e9eb; font-weight: 600; }
@@ -190,12 +191,19 @@ function footHtml() {
     card = `<div class="file${f && !f.ok ? " no" : ""}">${svg(I[k.kindText] ? k.kindText : "synth")}<span class="nm"><b>${esc(k.name)}</b><small>'${esc(k.uidText)}' &middot; v${k.version} &middot; ${cap(k.kindText)} &middot; ${kb(k.size)}${f && f.later ? " &middot; " + svg("restart") : ""}</small></span></div>`;
   }
   const pick = `<button class="pick" data-act="pick">${svg("file")}<span>Choose</span></button>`;
+  // (MuckeFM) window.MFM_PLUGINS: [{name, url}] the page brings along; one click takes one (then the install button sends it)
+  const mine = (window.MFM_PLUGINS || []).map((m, i) => `<button class="pick mfm" data-act="mfm" data-i="${i}"${b ? " disabled" : ""}>${svg("box")}<span>${esc(m.name)}</span></button>`).join("");
   if (S.playing) return `<div class="ft">${card}<div class="stop" aria-label="Stop the FM-1"><span class="key lit">${svg("play")}</span>${svg("arrow", "arrow")}<span class="key">${svg("stopsq")}</span></div></div>`;
+  if (mine) return `<div class="mfmrow">${mine}</div><div class="ft">${card}${pick}${go_(file, f, b)}</div>`;
+  if (S.playing) return `<div class="ft">${card}<div class="stop" aria-label="Stop the FM-1"><span class="key lit">${svg("play")}</span>${svg("arrow", "arrow")}<span class="key">${svg("stopsq")}</span></div></div>`;
+  return `<div class="ft">${card}${pick}${go_(file, f, b)}</div>`;
+}
+
+function go_(file, f, b) {
   const p = b ? b.p : 0, C = 2 * Math.PI * 28;
   const can = file?.k && S.dev && (!f || f.ok) && !b;
   const ring = `<svg class="ring" viewBox="0 0 60 60"><circle cx="30" cy="30" r="28" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - p)).toFixed(1)}"/></svg>`;
-  const go = `<button class="go${b ? " busy" : S.done ? " done" : ""}" data-act="install" aria-label="Install"${can ? "" : " disabled"}>${S.done && !b ? svg("check") : svg("down")}${b ? ring : ""}</button>`;
-  return `<div class="ft">${card}${pick}${go}</div>`;
+  return `<button class="go${b ? " busy" : S.done ? " done" : ""}" data-act="install" aria-label="Install"${can ? "" : " disabled"}>${S.done && !b ? svg("check") : svg("down")}${b ? ring : ""}</button>`;
 }
 
 function render() {
@@ -279,6 +287,12 @@ async function onClick(e) {
   if (act === "close") { close(); return; }
   if (act === "connect") { await connect(true); return; }
   if (act === "pick") { pickEl.click(); return; }
+  if (act === "mfm") {
+    const m = (window.MFM_PLUGINS || [])[+btn.dataset.i];
+    try { const r = await fetch(m.url); if (!r.ok) throw new Error(r.status); await takeFile(new File([await r.arrayBuffer()], m.url.split("/").pop())); }
+    catch (err) { S.fail = { code: "fetch", reply: m.url + " " + err.message }; render(); }
+    return;
+  }
   if (act === "erase" && S.armed !== n) { S.armed = n; render(); setTimeout(() => { if (S.armed === n) { S.armed = 0; render(); } }, 3000); return; }
   S.armed = 0; S.fail = null;
   if (act === "install") {
@@ -313,4 +327,6 @@ function hook() {
   }, true);
 }
 hook();
+// (MuckeFM) #plugins opens the sheet (the Connect button then asks for the port)
+if (location.hash === "#plugins" && (navigator.serial || window.__funePlugTest)) addEventListener("load", () => open(null, false));
 window.funePlugins = { open, close, state: () => ({ conn: S.conn, dev: S.dev, playing: S.playing, busy: !!S.busy, fail: S.fail, file: S.file && (S.file.k?.uidText || S.file.bad) }), takeFile };
