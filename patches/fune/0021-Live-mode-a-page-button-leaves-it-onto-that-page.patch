@@ -1,0 +1,69 @@
+From 658ff149a1237867a7f8db1fb250eda31aacefe3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 23:39:00 +0000
+Subject: [PATCH 21/21] Live mode: a page button leaves it, onto that page
+
+---
+ docs/MANUAL.md    | 4 ++--
+ src/kreisel.c     | 3 ++-
+ tests/play_test.c | 3 ++-
+ tests/save_test.c | 3 +++
+ 4 files changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 2cefd33..8e104f7 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -152,8 +152,8 @@ taps counted. Following an outside clock, the taps change nothing.
+ 
+ ## Live mode (MuckeFM)
+ 
+-HOME held + GLO turns the live mode on; HOME alone (or HOME + GLO again) turns it off. Every control has one job there, and
+-nothing can be erased or a page opened by mistake:
++HOME held + GLO turns the live mode on; HOME alone (or HOME + GLO again) turns it off. A page button (SEQ, SEL, EDIT, ENV, LFO,
++FX, ARP, GLO) leaves it too, onto that page. Every other control has one job there, and nothing can be erased by mistake:
+ 
+ | Control | Does |
+ | --- | --- |
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 17bbad7..666d1c9 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1937,7 +1937,8 @@ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the l
+         if(e.a){a->track=clamp(t+(e.a>0?1:-1),0,K_TRACKS-1);layout(a);}
+         return 1;
+     case K_ACT_BACK:k_stage(a,0);return 1;
+-    case K_ACT_PAGE_GROUP_DOWN:case K_ACT_PAGE_GROUP_UP:case K_ACT_PAGE_MENU:case K_ACT_TOOLS:case K_ACT_STEP_TOGGLE:
++    case K_ACT_PAGE_GROUP_DOWN:k_stage(a,0);return 0;   /* (a page button: out of the live mode, onto that page; HOME held + GLO: back) */
++    case K_ACT_PAGE_GROUP_UP:case K_ACT_PAGE_MENU:case K_ACT_TOOLS:case K_ACT_STEP_TOGGLE:
+     case K_ACT_STEP_HOLD:case K_ACT_GRAB:case K_ACT_ACCEPT:case K_ACT_UP:case K_ACT_DOWN:case K_ACT_LEFT:case K_ACT_RIGHT:
+     case K_ACT_FOCUS_NEXT:case K_ACT_FOCUS_PREV:case K_ACT_LANE_SELECT:
+         return 1;   /* (one job a control: no page, menu, tool or step here) */
+diff --git a/tests/play_test.c b/tests/play_test.c
+index dc9085a..4e175f3 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -526,7 +526,8 @@ int main(void)
+         act(&a, K_ACT_KEY, 3, 1, 90);
+         assert(a.scene_now == 3 && a.pattern[1] == 2);
+         act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 100); act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 110);
+-        assert(a.stage && a.page == K_PAGE_HOME);   /* (a page key: nothing) */
++        assert(!a.stage && a.page != K_PAGE_HOME);   /* (a page key: out of the live mode, onto its page) */
++        k_stage(&a, 1);
+         act(&a, K_ACT_HOME_DOWN, 0, 0, 200); act(&a, K_ACT_HOME_UP, 0, 0, 260);
+         assert(!a.stage);
+     }
+diff --git a/tests/save_test.c b/tests/save_test.c
+index 7d6d12a..22186d6 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -105,6 +105,9 @@ static void transfer_test(void)
+         assert(k_save_used(K_STORE_SONG, c.set_sel) && c.set_sel != 0);
+         { const int s = c.set_sel; c.playing = 1; k_dispatch(&c, (KAction){K_ACT_KEY, 26, 1, 110}); assert(c.set_next == s);
+           c.playing = 0; k_save_tick(&c, 200); assert(c.set_next == -1 && c.stage && c.song_from == s + 1); }   /* (song_from: the slot + 1) */
++        /* a page button leaves the live mode and opens its page */
++        k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0, 300}); k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0, 320});
++        assert(!c.stage && c.page == K_PAGE_FX);
+     }
+     /* a preset: out of a track, into a slot; a track that played that slot no longer says it does */
+     k_track_engine(&xa, 2, 1 % k_engine_count());
