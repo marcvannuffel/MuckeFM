@@ -77,7 +77,7 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t veg = D127(P(D_VEG) * (int32_t)v->vel);                     /* the velocity scales the VCF EG */
     const int32_t egf = D127(veg * 2048);                                     /* +- 8 octaves, Q8 */
     const int32_t base = D127(P(D_CUT) * 2551);                               /* 20 Hz .. 20 kHz, octaves Q8 */
-    const uint32_t k = (uint32_t)D127(P(D_RES) * 17408);                    /* feedback 0 .. 4.25, Q12: self-oscillates at the top */
+    const uint32_t k = (uint32_t)D127(P(D_RES) * 20480);                    /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
     const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
     const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
     const int32_t fm = P(D_FM) * 516;                                         /* 0 .. 2.0, Q15 */
@@ -87,14 +87,16 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
     int32_t i1, i2, di1, di2, g, dg, a, da;
 
-    /* the envelopes over the block */
-    eV1 = mulsh_32(eV0, DFAM_DCY[P(D_VDCY) & 127], 16);
-    eF1 = mulsh_32(eF0, DFAM_DCY[P(D_FDCY) & 127], 16);
+    /* the envelopes over the block. The velocity also shortens the decays (manual: it is a voltage on the EGs' amplitude and
+     * decay time): at full velocity the knob's time, lower down up to 24 steps shorter (about 3.7 x; the amount is an assumption) */
+    const int32_t vd = D127((vq - 127) * 24);
+    eV1 = mulsh_32(eV0, DFAM_DCY[clamp(P(D_VDCY) + vd, 0, 127)], 16);
+    eF1 = mulsh_32(eF0, DFAM_DCY[clamp(P(D_FDCY) + vd, 0, 127)], 16);
     if (v->ph[2] & 1u) {
         eA1 = eA0 + (P(D_ATK) ? DFAM_ATK_SLOW : DFAM_ATK_FAST);
         if (eA1 >= DFAM_ONE) { eA1 = DFAM_ONE; v->ph[2] &= ~1u; }
     } else {
-        eA1 = mulsh_32(eA0, DFAM_DCY[P(D_ADCY) & 127], 16);
+        eA1 = mulsh_32(eA0, DFAM_DCY[clamp(P(D_ADCY) + vd, 0, 127)], 16);
     }
     /* the pitches (half increments: two samples a host sample) and the cutoff at the block's ends, ramped across it */
     {
@@ -189,7 +191,7 @@ static const KEngine DFAM_DESC = {
     .gate = 1,
 };
 
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

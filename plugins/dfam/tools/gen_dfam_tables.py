@@ -20,9 +20,9 @@ for i in range(128):
     t60 = 0.010 * (1000.0 ** (i / 127.0))
     DCY.append(min(65535, q(10 ** (-3.0 * BLK / t60), 16)))
 
-# VCA attack, Q24 per block: fast 1 ms (manual), slow ~60 ms (assumption, to check)
+# VCA attack, Q24 per block: fast 1 ms (manual), slow 100 ms (manual)
 ATK_FAST = q(BLK / 0.001, 24) if BLK / 0.001 < 1 else (1 << 24)
-ATK_SLOW = q(BLK / 0.060, 24)
+ATK_SLOW = q(BLK / 0.100, 24)
 
 # ladder one-pole coefficient g = 1 - exp(-2 pi f / FSO) against the cutoff in octaves above 20 Hz, 1/16 octave a step,
 # 0 .. 12 octaves (20 Hz .. 81.9 kHz, clamped at 18 kHz)

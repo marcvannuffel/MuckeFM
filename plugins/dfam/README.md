@@ -36,13 +36,14 @@ Live-Modus (Makros): CUT, VEG, FM, ADCY.
 
 ## Version 2 (nach dem Handbuch)
 
-Velocity skaliert alle drei Hüllkurven; Decay 10 ms bis 10 s; VCO-Bereich ±5 Oktaven; Filter selbstoszillierend.
+Velocity skaliert Höhe und Decay aller drei Hüllkurven; Decay 10 ms bis 10 s; Slow-Attack 100 ms; VCO-Bereich ±5 Oktaven;
+Filter selbstoszillierend ab etwa 80 % Resonanz (Version 3).
 Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFERENZEN.md).
 
 ## Noch zu prüfen (gegen Aufnahmen eines echten Geräts)
 
-- Kurvenform der Decays, langsamer Attack (angenommen 60 ms)
+- Kurvenform der Decays; wie stark die Velocity die Decay-Zeiten verkürzt (angenommen bis 3,7×)
+- HP-Resonanz-Skalierung und Selbstoszillation erst ab ~1 kHz bei voller Resonanz
 - EG-Tiefen (±60 Halbtöne), FM-Tiefe (bis 2×) und FM-Typ (linear oder exponentiell), VCF-EG (±8 Oktaven)
-- Ob die Velocity auch die Decay-Zeiten ändert (Handbuch-Fassungen uneinheitlich)
 - Charakter von Sättigung und Resonanz im Ladder-Filter
 - Ein eigener 8-Step-Sequencer braucht Tempo und Takt vom Host (Fune-Erweiterung, Konzept Phase 3)

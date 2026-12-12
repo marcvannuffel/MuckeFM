@@ -1,19 +1,19 @@
 # Mutter: Referenzen und Messprotokoll
 
-Stand 12.12.2026. Ziel: die Engine Mutter gegen das Original (Moog DFAM) abgleichen.
+Stand 12.12.2026, nach dem offiziellen Handbuch (Ausgabe 2017). Ziel: die Engine Mutter gegen das Original (Moog DFAM) abgleichen.
 
 ## Fakten aus dem Handbuch und Tests
 
 | Thema | Original | Mutter v2 | Quelle |
 | --- | --- | --- | --- |
-| VCO-Bereich | 10 Oktaven pro VCO | ±5 Oktaven (FRQ ±60 Halbtöne) | Handbuch ([ManualsLib](https://www.manualslib.com/manual/1351954/Moog-Drummer-From-Another-Mother.html)) |
+| VCO-Bereich | 10 Oktaven pro VCO; Sequencer-PITCH ±5 V (10 Oktaven) | ±5 Oktaven (FRQ ±60 Halbtöne); Sequencer-Tonhöhe über die Note | offizielles Handbuch S. 12, 22 |
+| Tempo | 10–10'000 BPM | Fune-Tempo | offizielles Handbuch S. 40 |
 | VCF-Decay | 10 ms bis 10 s | 10 ms bis 10 s, alle drei EGs | Handbuch ([ManualMachine](https://manualmachine.com/moog/dfam/2556908-user-manual/)) |
-| VCA-Attack | Schalter Fast/Slow, Fast = 1 ms | Fast 1 ms, Slow 60 ms (Annahme) | Handbuch |
-| Velocity | setzt die Höhe aller drei Hüllkurven (VCO, VCF, VCA) | alle drei | Handbuch ([Moog-PDF](https://cdn.inmusicbrands.com/Moog/DFAM/DFAM_Manual.pdf)) |
-| Velocity und Decay | Handbuch-Versionen uneinheitlich, ob die Velocity auch die Decay-Zeiten beeinflusst | nein | Handbuch, verschiedene Fassungen |
+| Attack | VCA: Fast 1 ms, Slow 100 ms; VCO- und VCF-EG: 1 ms | VCA wie Original; VCO-/VCF-EG springen sofort hoch (unter einem Block) | offizielles Handbuch S. 20 |
+| Velocity | Spannung auf Höhe **und** Decay-Zeit aller drei Hüllkurven | Höhe aller drei; Decay bis 24 Stufen kürzer bei kleiner Velocity (Mass angenommen) | offizielles Handbuch ([Moog-PDF](https://cdn.inmusicbrands.com/Moog/DFAM/DFAM_Manual.pdf)), S. 15, 18, 20 |
 | EG-Tiefen | VCO- und VCF-EG-Amount bipolar | bipolar | [Sound On Sound](https://www.soundonsound.com/reviews/moog-dfam) |
 | Noise/VCF-Mod | unipolar, Nullpunkt nicht in der Mitte | unipolar | Sound On Sound |
-| Filter | 4-Pol-Transistor-Ladder, 20 Hz–20 kHz, LP/HP umschaltbar, selbstoszillierend | 4-Pol, 20 Hz–20 kHz, LP/HP, Rückkopplung bis 4,25 | Sound On Sound, [B&H](https://www.bhphotovideo.com/c/product/1379246-REG/moog_mod_dfam_01_drummer_from_another_mother.html) |
+| Filter | 4-Pol-Ladder (−24 dB/Okt.), 20 Hz–20 kHz, LP/HP; Selbstoszillation im LP ab etwa 3 Uhr; im HP andere Resonanz-Skalierung; bei maximaler Resonanz setzt die Selbstoszillation erst ab etwa 1 kHz Cutoff ein | 4-Pol, 20 Hz–20 kHz, LP/HP, Rückkopplung bis 5 (Selbstoszillation ab etwa 80 %); HP-Skalierung und 1-kHz-Effekt noch nicht nachgebildet | offizielles Handbuch S. 18, 40 |
 | Hard Sync | VCO 2 folgt VCO 1 | VCO 2 auf VCO 1 | Handbuch |
 | 1→2 FM | VCO 1 moduliert VCO 2; linear oder exponentiell nicht belegt | linear, durch null | Handbuch; Typ offen |
 
@@ -21,8 +21,8 @@ Stand 12.12.2026. Ziel: die Engine Mutter gegen das Original (Moog DFAM) abgleic
 
 Nur zum Abhören und Messen. Nicht ins Repo legen: Die Lizenzen erlauben in der Regel keine Weitergabe.
 
-- [The Motherdrummer](https://soundpacks.com/free-sound-packs/the-motherdrummer): 92 Minuten Patterns und Sequenzen, 62 Stems, WAV, „Name your price“ ([Synthtopia](https://www.synthtopia.com/content/2021/12/28/free-sample-library-the-motherdrummer-features-92-minutes-of-sounds-from-the-moog-dfam/))
-- [50 Free Moog DFAM Samples](https://www.elektronauts.com/t/50-free-moog-dfam-samples/142128): 50 Einzelhits, unbearbeitet, direkt aus dem Gerät. Am besten für den Abgleich geeignet
+- [The Motherdrummer](https://soundpacks.com/free-sound-packs/the-motherdrummer): 92 Minuten Patterns und Sequenzen, 62 Stems, WAV, „Name your price“ über den [Shop von Drum Depot](https://store.drumdepot.net/p/the-motherdrummer-92-minutes-of-moog-dfam/) ([Synthtopia](https://www.synthtopia.com/content/2021/12/28/free-sample-library-the-motherdrummer-features-92-minutes-of-sounds-from-the-moog-dfam/))
+- [50 Free Moog DFAM Samples](https://www.elektronauts.com/t/50-free-moog-dfam-samples/142128): 50 unbearbeitete Einzelhits; der Google-Drive-Ordner ist nicht mehr erreichbar (Stand 12.12.2026)
 - [DFAM Sample Pack](https://soundpacks.com/free-sound-packs/dfam-sample-pack): Kicks, Sub-Bässe, Snares, Hats
 - [Vice Cooler: DFAM Sample Folder](https://vicecooler.bandcamp.com/album/dfam-sample-folder): 300 One-Shots und 36 Loops (Preis prüfen)
 
