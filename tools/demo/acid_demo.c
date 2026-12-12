@@ -120,6 +120,10 @@ int main(int argc, char **argv)
         for (i = 0; i < 4; i++) { k_roll_fill(&g, t, i, 0, 60); memset(k_lanes_mut(&g, t, i), 0, sizeof(uint16_t) * K_LANES); }
     }
     snprintf(g.song_name, sizeof g.song_name, "MUCKE ACID");
+    {   /* the tracks named, as their presets (what HOME, the mixer and the live mode show) */
+        static const char *const NAME[4] = {"DRUMS", "ACID LINE", "PERC SEQ", "SUB BASS"};
+        for (t = 0; t < 4; t++) snprintf(g.preset_name[t], sizeof g.preset_name[t], "%s", NAME[t]);
+    }
     g.bpm = 128; g.swing = 8;
 
     /* the sounds */
