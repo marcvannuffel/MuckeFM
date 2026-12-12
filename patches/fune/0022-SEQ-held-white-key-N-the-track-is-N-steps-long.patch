@@ -1,0 +1,61 @@
+From 115d93ec8d14e4bb4a9a29b984e5261a3b23446f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 23:43:47 +0000
+Subject: [PATCH 22/23] SEQ held + white key N: the track is N steps long
+
+---
+ docs/MANUAL.md    | 3 +++
+ src/kreisel.c     | 6 ++++++
+ tests/play_test.c | 8 ++++++++
+ 3 files changed, 17 insertions(+)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 8e104f7..2144d32 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -76,6 +76,9 @@ The top line of the screen shows:
+ 
+ ## The sequencer (SEQ)
+ 
++**A track's length (MuckeFM):** hold SEQ and press white key N: the track plays N steps (1–16), each track its own (8 against 16,
++7 against 16 …). Also ARP twice, the row LEN.
++
+ A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
+ the picture's corner; a note that does not fit is refused with a shaking balloon (a note and 0).
+ 
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 666d1c9..4f542a9 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2140,6 +2140,12 @@ static void dispatch(KApp *a,KAction e) {
+             a->lane_mute[a->track]^=(uint8_t)(1u<<(e.a-K_STEPS));
+             a->group_combo=1;return;
+         }
++        if(e.b && a->group_held==K_GROUP_PATTERN && e.a>=0 && e.a<K_STEPS && !a->menu_open){
++            /* (MuckeFM) SEQ held + white key N: the track is N steps long (SCALE's LEN, also ARP twice) */
++            if(a->tools_open)tools_close(a,0);
++            a->params[a->track][K_PAGE_SCL][4]=(KVal)e.a;
++            a->group_combo=1;layout(a);return;
++        }
+         if(e.b && (a->menu_open||a->group_held>=0))return;   /* no new note under a menu or a held page key; a release always goes through */
+         if(a->rows_view&&k_is_drum(a,a->track)&&(a->page==K_PAGE_DRUM||a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP)&&e.a>=0&&e.a<K_LANES){
+             /* the tracker on a drum track (its keys were the lane's steps, not a row's): the first eight white keys
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 4e175f3..991e698 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -530,6 +530,14 @@ int main(void)
+         k_stage(&a, 1);
+         act(&a, K_ACT_HOME_DOWN, 0, 0, 200); act(&a, K_ACT_HOME_UP, 0, 0, 260);
+         assert(!a.stage);
++        /* SEQ held + white key N: the track is N steps long; the release turns no page */
++        { const int pg = a.page;
++          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 300); act(&a, K_ACT_KEY, 7, 1 | 100 << 8, 310); act(&a, K_ACT_KEY, 7, 0, 320);
++          act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 330);
++          assert(k_track_len(&a, a.track) == 8 && a.page == pg);
++          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 400); act(&a, K_ACT_KEY, 15, 1 | 100 << 8, 410); act(&a, K_ACT_KEY, 15, 0, 420);
++          act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 430);
++          assert(k_track_len(&a, a.track) == 16); }
+     }
+     {   /* (MuckeFM) the tracks' names go with the song (TNAM) */
+         static KApp a, b;

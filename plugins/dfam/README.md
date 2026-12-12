@@ -46,9 +46,14 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 - HP-Resonanz-Skalierung und Selbstoszillation erst ab ~1 kHz bei voller Resonanz
 - EG-Tiefen (±60 Halbtöne), FM-Tiefe (bis 2×) und FM-Typ (linear oder exponentiell), VCF-EG (±8 Oktaven)
 - Charakter von Sättigung und Resonanz im Ladder-Filter
-- Ein eigener 8-Step-Sequencer braucht Tempo und Takt vom Host (Fune-Erweiterung, Konzept Phase 3)
 
 
 ## Seiten (MuckeFM)
 
 SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+
+## Steps: 8 oder 16 (oder jede Länge)
+
+Mutter spielt vom Sequencer der Spur: bis 16 Steps, jeder mit eigener Tonhöhe (SEQP) und Velocity, wie die zwei
+Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N** macht die Spur N Steps lang:
+8 wie das Original, 16, oder 5, 7 … gegen die anderen Spuren (Demo-Set VIER MUETTER: 8/7/6/5).

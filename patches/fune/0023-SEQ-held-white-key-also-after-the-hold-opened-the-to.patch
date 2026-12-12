@@ -1,0 +1,72 @@
+From a32287584e02b32d461c643c906bd10e053c5a10 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 23:48:17 +0000
+Subject: [PATCH 23/23] SEQ held + white key: also after the hold opened the
+ tools
+
+---
+ src/kreisel.c     | 14 ++++++++------
+ src/kreisel.h     |  1 +
+ tests/play_test.c |  5 +++--
+ 3 files changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 4f542a9..c92d1b2 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2021,6 +2021,14 @@ static void dispatch(KApp *a,KAction e) {
+         k_balloon_show(&a->balloon,K_BALLOON_TEMPO,e.time_ms);
+         return;
+     }
++    if(e.type==K_ACT_KEY && e.b && a->group_held==K_GROUP_PATTERN && e.a>=0 && e.a<K_STEPS && !a->menu_open && !a->settings_open &&
++       !a->save_open && !a->save_ask && !a->name_open){
++        /* (MuckeFM) SEQ held + white key N: the track is N steps long (SCALE's LEN, also ARP twice); the tools a long hold opened give way */
++        if(a->tools_open)tools_close(a,0);
++        a->params[a->track][K_PAGE_SCL][4]=(KVal)e.a;
++        a->group_combo=1;a->seq_len_key|=1u<<e.a;layout(a);return;
++    }
++    if(e.type==K_ACT_KEY && !e.b && e.a>=0 && e.a<K_STEPS && (a->seq_len_key>>e.a&1u)){a->seq_len_key&=~(1u<<e.a);return;}   /* (its release: nothing) */
+     if(a->hold_step>=0 && hold_ok(a) && hold_dispatch(a,e))return;   /* a step held: the knobs on it alone (kreisel_step.c) */
+     if(a->home_held && e.type==K_ACT_PARAM_DELTA && e.b && a->page!=K_PAGE_SONG && !a->tools_open && !a->menu_open && !a->save_open &&
+        !a->save_ask && !a->name_open && (!a->settings_open || a->home_fired==2)){   /* HOME held + K1..K4: that value back at its default
+@@ -2140,12 +2148,6 @@ static void dispatch(KApp *a,KAction e) {
+             a->lane_mute[a->track]^=(uint8_t)(1u<<(e.a-K_STEPS));
+             a->group_combo=1;return;
+         }
+-        if(e.b && a->group_held==K_GROUP_PATTERN && e.a>=0 && e.a<K_STEPS && !a->menu_open){
+-            /* (MuckeFM) SEQ held + white key N: the track is N steps long (SCALE's LEN, also ARP twice) */
+-            if(a->tools_open)tools_close(a,0);
+-            a->params[a->track][K_PAGE_SCL][4]=(KVal)e.a;
+-            a->group_combo=1;layout(a);return;
+-        }
+         if(e.b && (a->menu_open||a->group_held>=0))return;   /* no new note under a menu or a held page key; a release always goes through */
+         if(a->rows_view&&k_is_drum(a,a->track)&&(a->page==K_PAGE_DRUM||a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP)&&e.a>=0&&e.a<K_LANES){
+             /* the tracker on a drum track (its keys were the lane's steps, not a row's): the first eight white keys
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 0a9d409..a9ee960 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -385,6 +385,7 @@ typedef struct KApp {
+     KBalloon balloon;       /* what changed last, over the tempo in the header, briefly */
+     KBalloon hint;          /* the hint on its own (K_BALLOON_HINT): a drum track arrived at, its black keys pick the lane (beside the balloon) */
+     int group_held;         /* -1 when none. */
++    uint16_t seq_len_key;   /* (MuckeFM) the white keys that went down as a length under SEQ: their release does nothing */
+     uint8_t group_combo;    /* the held page key was used with a key of the bed (GLO + black key: mute/solo); its release does nothing */
+     uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (1; 2: it opened the settings) */
+     int8_t preset_slot[K_TRACKS];   /* the user preset a track's sound came from (PRESETS steps on from it), -1 none */
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 991e698..f118afa 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -535,8 +535,9 @@ int main(void)
+           act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 300); act(&a, K_ACT_KEY, 7, 1 | 100 << 8, 310); act(&a, K_ACT_KEY, 7, 0, 320);
+           act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 330);
+           assert(k_track_len(&a, a.track) == 8 && a.page == pg);
+-          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 400); act(&a, K_ACT_KEY, 15, 1 | 100 << 8, 410); act(&a, K_ACT_KEY, 15, 0, 420);
+-          act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 430);
++          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 400); k_tick(&a, 1400); assert(a.tools_open);   /* (held long: the tools open) */
++          act(&a, K_ACT_KEY, 15, 1 | 100 << 8, 1410); assert(!a.tools_open); act(&a, K_ACT_KEY, 15, 0, 1420);
++          act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 1430);
+           assert(k_track_len(&a, a.track) == 16); }
+     }
+     {   /* (MuckeFM) the tracks' names go with the song (TNAM) */
