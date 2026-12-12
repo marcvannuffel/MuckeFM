@@ -14,13 +14,13 @@ FSO = FS * OS
 def q(x, bits):
     return int(round(x * (1 << bits)))
 
-# decay: knob 0..127 -> time to -60 dB, 5 ms .. 10 s, exponential; per-block multiplier, Q16
+# decay: knob 0..127 -> time to -60 dB, 10 ms .. 10 s (manual: the VCF decay, 10 ms to 10 s), exponential; per-block multiplier, Q16
 DCY = []
 for i in range(128):
-    t60 = 0.005 * (2000.0 ** (i / 127.0))
+    t60 = 0.010 * (1000.0 ** (i / 127.0))
     DCY.append(min(65535, q(10 ** (-3.0 * BLK / t60), 16)))
 
-# VCA attack, Q24 per block: fast ~1 ms, slow ~60 ms (assumption, to check)
+# VCA attack, Q24 per block: fast 1 ms (manual), slow ~60 ms (assumption, to check)
 ATK_FAST = q(BLK / 0.001, 24) if BLK / 0.001 < 1 else (1 << 24)
 ATK_SLOW = q(BLK / 0.060, 24)
 

@@ -34,11 +34,15 @@ Live-Modus (Makros): CUT, VEG, FM, ADCY.
 - Rechenzeit `tools/measure-plugin.sh dfam`: rund 11'500 Instruktionen pro 32-Sample-Block, also etwa
   1,7 Retro-Stimmen, mindestens 36 µs von 120 µs pro Spur. 4× Mutter ≈ 33 % CPU0 (Emulator).
 
+## Version 2 (nach dem Handbuch)
+
+Velocity skaliert alle drei Hüllkurven; Decay 10 ms bis 10 s; VCO-Bereich ±5 Oktaven; Filter selbstoszillierend.
+Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFERENZEN.md).
+
 ## Noch zu prüfen (gegen Aufnahmen eines echten Geräts)
 
-- Decay-Bereiche (angenommen 5 ms bis 10 s auf −60 dB), langsamer Attack (angenommen 60 ms)
-- Bereiche von FRQ (±48 Halbtöne), EG-Tiefen (±60 Halbtöne), FM-Tiefe (bis 2×), Cutoff (20 Hz–20 kHz), VCF-EG (±8 Oktaven)
-- Richtung des Hard Sync und das Verhalten der FM (linear, durch null)
-- Wohin die Velocity im Original wirkt (hier: VCF-EG-Tiefe und Lautstärke)
+- Kurvenform der Decays, langsamer Attack (angenommen 60 ms)
+- EG-Tiefen (±60 Halbtöne), FM-Tiefe (bis 2×) und FM-Typ (linear oder exponentiell), VCF-EG (±8 Oktaven)
+- Ob die Velocity auch die Decay-Zeiten ändert (Handbuch-Fassungen uneinheitlich)
 - Charakter von Sättigung und Resonanz im Ladder-Filter
 - Ein eigener 8-Step-Sequencer braucht Tempo und Takt vom Host (Fune-Erweiterung, Konzept Phase 3)

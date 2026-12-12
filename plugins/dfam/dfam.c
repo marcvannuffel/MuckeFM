@@ -11,8 +11,8 @@
  *   last stage), low-pass = the last stage, high-pass = the binomial sum of the stages; noise also moves the cutoff (NMOD)
  *   -> VCA (its own envelope: attack fast or slow, then an exponential decay) -> the host (its velocity scales the level).
  * Three envelopes, all struck at each note and running free whatever the note's length (the original is trigger-based):
- *   VCO EG (pitch, decay VDCY, depth EG1 / EG2 per VCO), VCF EG (cutoff, decay FDCY, depth VEG scaled by the velocity),
- *   VCA EG (attack ATK, decay ADCY).
+ *   VCO EG (pitch, decay VDCY, depth EG1 / EG2 per VCO), VCF EG (cutoff, decay FDCY, depth VEG), VCA EG (attack ATK, decay
+ *   ADCY). The velocity sets the height of all three (manual: it "sets the amplitude of all three envelope generators").
  * With FRQ at 0 a VCO plays the host's note (C4 = C4). The sequencer's pitch (the host's note, relative to C4) goes to both VCOs, none or VCO 2 only (SEQP), as the panel's switch.
  *
  * State: ph[0] ph[1] the two VCOs' phases, ph[2] flags (bit 0: the VCA's attack runs); s[0..3] the ladder's stages,
@@ -61,7 +61,7 @@ static int32_t dfam_amp(track_t *t, voice_t *v, int32_t adsr)
     if ((v->ph[2] & 1u) || v->s[6] > (1 << 12)) {
         v->env = 1 << 24;
         if (v->stage == 0) v->stage = 2;
-        return 32767;
+        return 32767;   /* (the host multiplies by the velocity: that is the VCA EG's height, as on the original) */
     }
     v->active = 0; v->stage = 0; v->env = 0;
     return 0;
@@ -72,11 +72,12 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t seqp = P(D_SEQP), seq16 = m->pitch16 - 60 * 16;
     const int32_t b1 = 60 * 16 + P(D_FRQ1) * 16 + (seqp == 0 ? seq16 : 0);
     const int32_t b2 = 60 * 16 + P(D_FRQ2) * 16 + (seqp != 1 ? seq16 : 0);
-    const int32_t eg1 = D127(P(D_EG1) * 960), eg2 = D127(P(D_EG2) * 960);     /* +- 60 semitones, in 1/16 */
+    const int32_t vq = (int32_t)v->vel;                                       /* the velocity: the height of all three EGs */
+    const int32_t eg1 = D127(D127(P(D_EG1) * 960) * vq), eg2 = D127(D127(P(D_EG2) * 960) * vq);     /* +- 60 semitones, in 1/16 */
     const int32_t veg = D127(P(D_VEG) * (int32_t)v->vel);                     /* the velocity scales the VCF EG */
     const int32_t egf = D127(veg * 2048);                                     /* +- 8 octaves, Q8 */
     const int32_t base = D127(P(D_CUT) * 2551);                               /* 20 Hz .. 20 kHz, octaves Q8 */
-    const uint32_t k = (uint32_t)D127(P(D_RES) * 16384);                    /* feedback 0 .. 4, Q12 */
+    const uint32_t k = (uint32_t)D127(P(D_RES) * 17408);                    /* feedback 0 .. 4.25, Q12: self-oscillates at the top */
     const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
     const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
     const int32_t fm = P(D_FM) * 516;                                         /* 0 .. 2.0, Q15 */
@@ -162,9 +163,9 @@ static const KEngine DFAM_DESC = {
     .edit = {
         {"SEQP", KF_ENUM, 0, 2, 0, SEQP_N, 0},      /* the sequencer's pitch to VCO 1+2, none, VCO 2 */
         {"VDCY", KF_PCT, 0, 127, 40, 0, 0},         /* VCO EG decay */
-        {"FRQ1", KF_SEMI, -48, 48, 0, 0, 0},
+        {"FRQ1", KF_SEMI, -60, 60, 0, 0, 0},       /* +- 5 octaves (manual: a ten-octave range) */
         {"EG1", KF_BIPCT, -127, 127, 30, 0, 0},     /* VCO EG to VCO 1 */
-        {"FRQ2", KF_SEMI, -48, 48, 7, 0, 0},
+        {"FRQ2", KF_SEMI, -60, 60, 7, 0, 0},
         {"EG2", KF_BIPCT, -127, 127, 10, 0, 0},
         {"FM", KF_PCT, 0, 127, 20, 0, 0},           /* VCO 1 to VCO 2 */
         {"SYNC", KF_ONOFF, 0, 1, 0, 0, 0},          /* VCO 2 hard-synced to VCO 1 */
@@ -175,7 +176,7 @@ static const KEngine DFAM_DESC = {
         {"CUT", KF_PCT, 0, 127, 70, 0, 0},
         {"RES", KF_PCT, 0, 127, 40, 0, 0},
         {"MODE", KF_ENUM, 0, 1, 0, MODE_N, 0},
-        {"VEG", KF_BIPCT, -127, 127, 60, 0, 0},     /* VCF EG depth (x velocity) */
+        {"VEG", KF_BIPCT, -127, 127, 60, 0, 0},     /* VCF EG depth (its height x velocity) */
         {"FDCY", KF_PCT, 0, 127, 50, 0, 0},         /* VCF EG decay */
         {"NMOD", KF_PCT, 0, 127, 0, 0, 0},          /* noise to the cutoff */
         {"ATK", KF_ENUM, 0, 1, 0, ATK_N, 0},        /* VCA EG attack */
@@ -188,7 +189,7 @@ static const KEngine DFAM_DESC = {
     .gate = 1,
 };
 
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }
