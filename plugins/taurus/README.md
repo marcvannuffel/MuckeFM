@@ -1,0 +1,74 @@
+# Stier
+
+Monophone Bass-Stimme im Stil eines Bass-Pedal-Synthesizers der 1970er (Vorbild: Moog Taurus I, 1975).
+Fune-Engine-Plugin, nur Ganzzahl-Rechnung, läuft auf dem FM-1. Der Name auf dem Gerät ist „Stier“ (id `stir`);
+fremde Marken stehen nicht im Plugin.
+
+## Signalweg
+
+VCO 1 und VCO 2 (Sägezahn, wahlweise Rechteck) → VCO 2 im Intervall INTV und um BEAT Cent verstimmt → Balance →
+Drive (weiche Sättigung, „verzerrter Sägezahn“) → 4-Pol-Ladder-Tiefpass (24 dB/Okt., EMPH als Rückkopplung, Keyboard-Tracking)
+→ VCA. Oszillatoren und Filter laufen mit doppelter Abtastrate.
+
+Zwei eigene Hüllkurven (Filter-Contour, Loudness-Contour), je Attack, Decay auf einen Sustain-Pegel, Release.
+REL (der DECAY-Schalter) An: das Loslassen klingt mit der Decay-Zeit aus; Aus: in 8 ms.
+Single Triggering: Eine Note, die kommt, während die letzte noch gehalten ist (`voice_t.legato`), startet keine Hüllkurve neu,
+sie gleitet nur. GLID ist ein Portamento auf jede Note, solange die Stimme noch klingt (aus der Stille kein Gleiten).
+Velocity: Das Original hat keine. VEL 0 nimmt die Velocity des Hosts heraus (Amp-Hook), VEL 127 lässt sie durch.
+
+**Hüllkurven-Wahl:** Die Engine rechnet ihre Hüllkurven selbst (wie Mutter): Der Amp-Hook hält die Hüllkurve des Hosts offen,
+solange eine Taste gehalten ist oder die Loudness-Contour klingt, und lässt die Stimme danach los. `.gate = 1`: Die ENV-Seiten
+des Tracks werden nicht gebraucht. Die Cutoff-Modulation des Hosts (LFO → FLT) wirkt.
+
+## Parameter
+
+| Seite | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| SOUND 1 | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
+| SOUND 2 | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
+| EDIT 1 | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
+| EDIT 2 | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
+| EDIT 3 | LATK | LDCY | LSUS | VEL |
+
+Live-Modus (Makros): CUT, EMPH, CAMT, GLID.
+
+Factory-Presets: „Stier“ (der namensgebende Preset des Originals: kräftiges Brüllen, das bei gehaltenem Pedal zu einem runden
+Schnurren abklingt), „Tuba“, „Bass“ (gezupft, schneller Decay), „Posaune“ und „Variabel“ (die Grundeinstellung).
+
+## Was belegt ist, was angenommen
+
+Belegt (mehrere Quellen übereinstimmend):
+- 13 Pedale, monophon, zwei Oszillatoren, 24-dB-Ladder-Tiefpass mit Cutoff, Emphasis und Contour (Amount, Attack, Decay).
+- Drei feste Presets und ein variabler Klang; die Presets heissen in den Quellen **Bass, Tuba und Taurus**.
+- Regler für Oszillator-Balance und BEAT (Verstimmung); Schalter GLIDE, DECAY (Release an/aus) und OCTAVE (eine Oktave höher).
+- Keyboard-Tracking des Filters (Wikipedia).
+
+Annahmen:
+- Wellenform: Wikipedia nennt nur einen „verzerrten Sägezahn“, vintagesynth.com „Rechteck und Sägezahn“. Hier: Sägezahn,
+  Rechteck wählbar; die Verzerrung als DRV.
+- Sustain: Die Quellen nennen für den VCA „Attack + Decay + Sustain“, aber nicht, ob Sustain ein Schalter oder ein Pegel ist.
+  Hier ein Pegel je Contour (0 und 127 decken beide Schalterstellungen ab).
+- „Trombone“ und „Bass Guitar“ als Preset-Namen fanden wir nicht belegt; „Posaune“ ist zusätzlich, „Bass“ steht für den
+  gezupften Bass. Die Einstellungen aller Presets sind nach Gehör geschätzt, nicht nachgemessen.
+- Alle Zeiten und Bereiche (Attack 1 ms … 4 s, Decay 10 ms … 10 s, Glide bis 1,5 s, Cutoff bis 10 kHz, Contour bis +7 Okt.,
+  BEAT bis 50 ct, VCO-2-Intervall, Single Triggering) sind Annahmen nach Minimoog-Art.
+- Lautstärke-Pedal und Cutoff-Pedal des Originals: hier LVL und CUT (CUT ist Makro K1).
+
+Quellen:
+- Wikipedia, „Moog Taurus“: https://en.wikipedia.org/wiki/Moog_Taurus
+- Sound On Sound, „Moog Taurus“ (Test): https://www.soundonsound.com/reviews/moog-taurus
+- Vintage Synth Explorer, „Moog Taurus I“: https://www.vintagesynth.com/moog/taurus-i
+- Das Owner's/Service Manual (Modell 205A) ist verzeichnet (manualslib, lost-manuals.com), aber nicht eingesehen.
+
+## Stand Version 1
+
+- Prüfung `tools/check-plugins.sh taurus`: bestanden, 0 Fehler, 0 Warnungen; alle Noten gehalten: Spitze 0,24,
+  RMS −20,6 dBFS (Dauerton, daher höher als Mutters perkussives −30 dBFS); kein DC, keine Übersteuerung.
+- FM-1-Image `tools/build-kpl.sh taurus`: 7'400 Bytes, kein eigener RAM.
+- Rechenzeit: noch nicht gemessen; angegeben 45 µs (geschätzt nach Mutter, gleicher Aufbau ohne Rauschen und FM).
+
+## Noch zu prüfen
+
+- Rechenzeit auf dem FM-1 (`tools/measure-plugin.sh taurus`)
+- Owner's Manual: echte Bereiche, Sustain-Schalter, Wellenform, Preset-Einstellungen
+- Selbstoszillation bei EMPH-Maximum (nicht ohne Eingang gemessen), Basseinbruch bei hoher Resonanz

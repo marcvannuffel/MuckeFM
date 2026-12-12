@@ -15,8 +15,9 @@
  *   ADCY). The velocity sets the height of all three (manual: it "sets the amplitude of all three envelope generators").
  * With FRQ at 0 a VCO plays the host's note (C4 = C4). The sequencer's pitch (the host's note, relative to C4) goes to both VCOs, none or VCO 2 only (SEQP), as the panel's switch.
  *
- * State: ph[0] ph[1] the two VCOs' phases, ph[2] flags (bit 0: the VCA's attack runs); s[0..3] the ladder's stages,
- * s[4] VCO EG, s[5] VCF EG, s[6] VCA EG (all Q24), s[7] the noise's seed. Mono (poly 1): each note restarts the one voice;
+ * State: ph[0] ph[1] the two VCOs' phases; s[0] s[1] s[4] s[5] the ladder's stages, s[2] VCO EG, s[3] VCF EG with the VCA's
+ * attack flag in bit 30 (DFAM_ATK), s[6] VCA EG, s[7] the noise's seed. (The host restores ph[] and the kept s[] after note_on
+ * on a retrigger, never s[2] s[3]: what note_on must set lives there, so a retrigger re-runs the attack.) The envelopes are Q24. Mono (poly 1): each note restarts the one voice;
  * the ladder, the VCA's level and the noise are kept (keep), so a retrigger does not click. The voice lives as long as the VCA
  * sounds: the amp hook holds the host's envelope open meanwhile (as Mini does). */
 #include "kreisel_sdk.h"
@@ -26,6 +27,7 @@ enum { D_SEQP, D_VDCY, D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_FM, D_SYNC, D_WAVE, D_LV1
        D_CUT, D_RES, D_MODE, D_VEG, D_FDCY, D_NMOD, D_ATK, D_ADCY, D_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
+#define DFAM_ATK (1 << 30)               /* in s[3]: the VCA's attack runs */
 #define DFAM_Y (1 << 17)                 /* a guard on the ladder's stages */
 #define DFAM_DRIVE 8                     /* the mixer drives the ladder's input: high levels saturate it, as on the original
                                             (fitted to recorded DFAM kicks: spectral centroid 240-400 Hz, refs: REFERENZEN.md) */
@@ -45,14 +47,13 @@ static void dfam_note_on(track_t *t, voice_t *v)
 {
     (void)t;
     if (!v->env_out) {   /* a voice from silence: the filter and the VCA from rest (a retrigger keeps them: keep) */
-        v->s[0] = v->s[1] = v->s[2] = v->s[3] = 0;
+        v->s[0] = v->s[1] = v->s[4] = v->s[5] = 0;
         v->s[6] = 0;
         v->s[7] = (int32_t)(0x9E3779B9u ^ (v->age * 2654435761u));
         if (!v->s[7]) v->s[7] = 1;
     }
-    v->s[4] = DFAM_ONE;      /* the VCO and VCF envelopes jump to the top: decay-only */
-    v->s[5] = DFAM_ONE;
-    v->ph[2] |= 1u;          /* the VCA's attack, from where it is */
+    v->s[2] = DFAM_ONE;                  /* the VCO and VCF envelopes jump to the top: decay-only */
+    v->s[3] = DFAM_ONE | DFAM_ATK;       /* and the VCA's attack starts, from where it is */
 }
 
 /* the host's envelope: held at full while the VCA sounds (the voice stays), then the voice is let go */
@@ -60,7 +61,7 @@ static int32_t dfam_amp(track_t *t, voice_t *v, int32_t adsr)
 {
     (void)t;
     if (v->stage == 4) return adsr;                       /* (given up by the host: its own fade) */
-    if ((v->ph[2] & 1u) || v->s[6] > (1 << 12)) {
+    if ((v->s[3] & DFAM_ATK) || v->s[6] > (1 << 12)) {
         v->env = 1 << 24;
         if (v->stage == 0) v->stage = 2;
         return 32767;   /* (the host multiplies by the velocity: that is the VCA EG's height, as on the original) */
@@ -84,8 +85,9 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
     const int32_t fm = P(D_FM) * 516;                                         /* 0 .. 2.0, Q15 */
     const int sq1 = (P(D_WAVE) & 1) != 0, sq2 = (P(D_WAVE) & 2) != 0, sync = P(D_SYNC) != 0, hp = P(D_MODE) != 0;
-    int32_t eV0 = v->s[4], eF0 = v->s[5], eA0 = v->s[6], eV1, eF1, eA1;
-    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[2], y4 = v->s[3], seed = v->s[7];
+    int32_t atk = v->s[3] & DFAM_ATK;
+    int32_t eV0 = v->s[2], eF0 = v->s[3] & ~DFAM_ATK, eA0 = v->s[6], eV1, eF1, eA1;
+    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5], seed = v->s[7];
     uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
     int32_t i1, i2, di1, di2, g, dg, a, da;
 
@@ -94,9 +96,9 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t vd = D127((vq - 127) * 24);
     eV1 = mulsh_32(eV0, DFAM_DCY[clamp(P(D_VDCY) + vd, 0, 127)], 16);
     eF1 = mulsh_32(eF0, DFAM_DCY[clamp(P(D_FDCY) + vd, 0, 127)], 16);
-    if (v->ph[2] & 1u) {
+    if (atk) {
         eA1 = eA0 + (P(D_ATK) ? DFAM_ATK_SLOW : DFAM_ATK_FAST);
-        if (eA1 >= DFAM_ONE) { eA1 = DFAM_ONE; v->ph[2] &= ~1u; }
+        if (eA1 >= DFAM_ONE) { eA1 = DFAM_ONE; atk = 0; }
     } else {
         eA1 = mulsh_32(eA0, DFAM_DCY[clamp(P(D_ADCY) + vd, 0, 127)], 16);
     }
@@ -144,8 +146,8 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         i1 += di1; i2 += di2; g += dg; a += da;
     }
     v->ph[0] = ph1; v->ph[1] = ph2;
-    v->s[0] = y1; v->s[1] = y2; v->s[2] = y3; v->s[3] = y4;
-    v->s[4] = eV1; v->s[5] = eF1; v->s[6] = eA1; v->s[7] = seed;
+    v->s[0] = y1; v->s[1] = y2; v->s[4] = y3; v->s[5] = y4;
+    v->s[2] = eV1; v->s[3] = eF1 | atk; v->s[6] = eA1; v->s[7] = seed;
 }
 
 static const engine_t DFAM_DSP = {
@@ -154,7 +156,7 @@ static const engine_t DFAM_DSP = {
     .render = dfam_render,
     .amp = dfam_amp,
     .poly = 1,
-    .keep = 0xCF,            /* s[0..3] the ladder, s[6] the VCA, s[7] the noise */
+    .keep = 0xF3,            /* s[0] s[1] s[4] s[5] the ladder, s[6] the VCA, s[7] the noise */
 };
 
 static const char *const SEQP_N[] = {"1+2", "Aus", "2", 0};
@@ -199,7 +201,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, 0, 0, 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

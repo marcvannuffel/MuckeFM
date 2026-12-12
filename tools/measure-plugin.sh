@@ -11,7 +11,7 @@ E="$ROOT/tools/fm1-emu/target/release/fm1-emu"
 W="$ROOT/build/emu"; rm -rf "$W"; mkdir -p "$W"
 EMU=1 "$ROOT/tools/build-fm1.sh" >/dev/null
 cp "$ROOT/extern/Fune/build/fm1/kreisel.fwsc" "$ROOT/extern/Fune/build/fm1/kreisel.bin" "$W/"
-"$ROOT/tools/build-kpl.sh" >/dev/null
+"$ROOT/tools/build-kpl.sh" "$N" >/dev/null
 (cd "$W" && FM1_FWSC_XIP=xip.bin "$E" --fwsc kreisel.fwsc --ms 100 --quiet >/dev/null 2>&1 || true)
 python3 "$ROOT/extern/Fune/extern/fune-plugins/macro/dev/emu_flash.py" "$W/xip.bin" "$W/flash.bin" "$ROOT/build/kpl/$N.kpl"
 SEL="300:SCL"; i=0; while [ $i -lt 16 ]; do SEL="$SEL,$((500 + i * 100)):ALGORITHM:+1"; i=$((i + 1)); done

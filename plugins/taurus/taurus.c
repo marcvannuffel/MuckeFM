@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+/* STIER: a monophonic bass voice in the manner of the Moog Taurus I bass pedal synthesizer (1975), as a Fune engine plugin
+ * (docs/PLUGIN_SDK.md in Fune). Integer only, so it runs on the FM-1 (no FPU, no divider). Version 1 is a first model: the
+ * signal path and the controls follow what we could confirm of the original's panel; times, ranges and curves are assumptions
+ * (plugins/taurus/README.md).
+ *
+ * Signal path, per sample at twice the host's rate (the two samples summed):
+ *   VCO 1 and VCO 2 (sawtooth, or square: WAVE), VCO 2 at an interval (INTV) and detuned by BEAT cents -> balance (BAL)
+ *   -> drive (DRV: a soft clip, the original's "distorted sawtooth") -> resonance make-up -> tanh -> 4-pole ladder low-pass
+ *   (EMPH as feedback from the last stage; the cutoff from CUT, the keyboard (KTRK), the filter contour x CAMT and the host's
+ *   cutoff modulation) -> VCA (the loudness contour) x LVL -> the host.
+ * Two contours, each attack / decay to a sustain level / release (Moog style: REL On releases with the decay's time, Off in 8 ms).
+ * Single triggering: a note that comes while the last is held (voice_t.legato) restarts no contour, it only glides. GLID is a
+ * portamento on every note while the voice still sounds (a one-pole on the pitch, as a Moog's glide), none from silence.
+ * The original has no velocity: VEL 0 undoes the host's (the amp hook), 127 lets it through.
+ *
+ * State: ph[0] ph[1] the two VCOs' phases, ph[2] the glided pitch (1/16 semitone, Q16; 0: none yet); s[0] s[1] s[4] s[5] the
+ * ladder's stages, s[6] the filter contour, s[7] the loudness contour (Q24), all kept over a retrigger (keep); s[2] the flags
+ * (bit 0 the filter contour's attack runs, bit 1 the loudness contour's), set by note_on (s[2] is never kept by the host).
+ * Mono (poly 1). The voice lives while a key is held or the loudness contour sounds: the amp hook holds the host's envelope
+ * open meanwhile (as Mutter does). */
+#include "kreisel_sdk.h"
+#include "taurus_tables.h"
+
+enum { T_OCT, T_INTV, T_BEAT, T_BAL, T_WAVE, T_DRV, T_GLID, T_LVL,
+       T_CUT, T_EMPH, T_CAMT, T_KTRK, T_FATK, T_FDCY, T_FSUS, T_REL, T_LATK, T_LDCY, T_LSUS, T_VEL, T_N };
+#define P(k) (t->p[P_E0 + (k)])
+#define TAU_ONE (1 << 24)
+#define TAU_Y (1 << 17)                    /* a guard on the ladder's stages */
+#ifndef TAU_IN
+#define TAU_IN 14                          /* the ladder's input at a quarter of the mix: headroom for the resonance in the tanh */
+#endif
+#define TAU_OCT_MAX ((TAU_G_N - 2) * 16)
+#define TAU_P_MAX (2046 << 16)              /* the highest pitch (1/16 semitone Q16): pitch_inc's table and one above it */
+#define D127(x) (((x) * 258) >> 15)          /* x / 127 without a divide: 258 / 32768 = 1 / 127.0 */
+#define F_FATK 1u
+#define F_LATK 2u
+
+/* the phase increment at a pitch in 1/16 semitone, Q16: the host's table between its 1/16 semitones, interpolated */
+static uint32_t tau_inc(int32_t pq)
+{
+    const int32_t p = clamp(pq, 0, TAU_P_MAX), i = p >> 16;
+    const uint32_t a = pitch_inc((uint32_t)i), b = pitch_inc((uint32_t)i + 1u);
+    return a + (uint32_t)mulsh_32((int32_t)(b - a), (uint32_t)(p & 0xFFFF), 16);
+}
+
+/* the ladder's coefficient at a cutoff in octaves over 20 Hz (Q8), interpolated in 1/16 octaves */
+static int32_t tau_g(int32_t oct)
+{
+    const int32_t o = clamp(oct, 0, TAU_OCT_MAX), i = o >> 4, f = o & 15;
+    return TAU_G[i] + (((TAU_G[i + 1] - TAU_G[i]) * f) >> 4);
+}
+
+/* a contour one block on: attack (a linear rise to the top), decay to the sustain level, release to 0 (all Q24) */
+static int32_t tau_env(int32_t e, uint32_t *fl, uint32_t bit, uint32_t atk, uint32_t dcy, int32_t sus, int gate, uint32_t rel)
+{
+    if (!gate) { *fl &= ~bit; return mulsh_32(e, rel, 16); }
+    if (*fl & bit) {
+        e += (int32_t)atk;
+        if (e >= TAU_ONE) { e = TAU_ONE; *fl &= ~bit; }
+        return e;
+    }
+    return sus + mulsh_32(e - sus, dcy, 16);
+}
+
+static void tau_note_on(track_t *t, voice_t *v)
+{
+    (void)t;
+    if (!v->env_out) {   /* a voice from silence: the filter, the contours and the glide from rest (a retrigger keeps them) */
+        v->s[0] = v->s[1] = v->s[4] = v->s[5] = 0;
+        v->s[6] = v->s[7] = 0;
+        v->ph[2] = 0;
+        v->s[2] = 0;
+    }
+    if (!v->legato) v->s[2] = (int32_t)(F_FATK | F_LATK);   /* single triggering: a legato note restarts no contour */
+}
+
+/* the host's envelope: held at full while a key is held or the loudness contour sounds (the voice stays), then the voice is
+ * let go. The host's velocity is undone as far as VEL says (the original has none) */
+static int32_t tau_amp(track_t *t, voice_t *v, int32_t adsr)
+{
+    if (v->stage == 4) return adsr;                       /* (given up by the host: its own fade) */
+    if (v->gate || (v->s[2] & (int32_t)F_LATK) || v->s[7] > (1 << 12)) {
+        const int32_t vi = (int32_t)TAU_VINV[v->vel & 127];
+        const int32_t f = vi + (((4096 - vi) * clamp(P(T_VEL), 0, 127)) >> 7);   /* Q12: 127 / vel .. 1 */
+        v->env = 1 << 24;
+        if (v->stage == 0) v->stage = 2;
+        return (32767 * f) >> 12;
+    }
+    v->active = 0; v->stage = 0; v->env = 0;
+    return 0;
+}
+
+static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    const int gate = v->gate != 0, wave = P(T_WAVE), sq1 = wave == 2, sq2 = wave != 0;
+    const int32_t bal = clamp(P(T_BAL), 0, 127);
+    const int32_t l1 = bal > 64 ? (127 - bal) * 512 : 32767, l2 = bal < 64 ? bal * 512 : 32767;   /* Q15: both full at the middle */
+    const uint32_t gdrv = 4096u + (uint32_t)clamp(P(T_DRV), 0, 127) * 160u;     /* the drive's gain 1 .. 6, Q12 */
+    const uint32_t k = (uint32_t)D127(clamp(P(T_EMPH), 0, 127) * 18432);       /* feedback 0 .. 4.5, Q12 (the edge of self-oscillation near the top) */
+    const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
+    const int32_t base = D127(clamp(P(T_CUT), 0, 127) * 2304);                /* 20 Hz .. 10 kHz, octaves Q8 */
+    const int32_t camt = D127(clamp(P(T_CAMT), 0, 127) * 1792);               /* the contour: up to +7 octaves */
+    const int32_t lvl = clamp(P(T_LVL), 0, 127) * 258;                       /* Q15 */
+    const uint32_t rel = P(T_REL) ? 0u : TAU_REL_FAST;
+    const int32_t det = P(T_INTV) * (1 << 20) + clamp(P(T_BEAT), 0, 50) * 10486;  /* VCO 2: semitones (16 << 16) + cents (1/100 of it) */
+    uint32_t fl = (uint32_t)v->s[2];
+    int32_t eF0 = v->s[6], eL0 = v->s[7], eF1, eL1;
+    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5];
+    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
+    int32_t p0 = (int32_t)v->ph[2], p1, i1, i2, di1, di2, g, dg, a, da;
+
+    /* the contours over the block */
+    {
+        const uint32_t fd = TAU_DCY[clamp(P(T_FDCY), 0, 127)], ld = TAU_DCY[clamp(P(T_LDCY), 0, 127)];
+        eF1 = tau_env(eF0, &fl, F_FATK, TAU_ATK[clamp(P(T_FATK), 0, 127)], fd, clamp(P(T_FSUS), 0, 127) * 132104, gate, rel ? rel : fd);
+        eL1 = tau_env(eL0, &fl, F_LATK, TAU_ATK[clamp(P(T_LATK), 0, 127)], ld, clamp(P(T_LSUS), 0, 127) * 132104, gate, rel ? rel : ld);
+    }
+    /* the pitch: the host's note (with its bend and LFO) an octave switch away, glided */
+    {
+        const int32_t target = clamp(m->pitch16 + P(T_OCT) * 192, 0, 2046) << 16;
+        if (p0 <= 0) p0 = target;                                             /* (from silence: at once) */
+        p1 = p0 + mulsh_32(target - p0, TAU_GLD[clamp(P(T_GLID), 0, 127)], 16);
+        if (p1 - target < 4096 && target - p1 < 4096) p1 = target;
+    }
+    /* the increments (half: two samples a host sample) and the cutoff at the block's ends, ramped across it */
+    {
+        const uint32_t a1 = tau_inc(p0) >> 1, z1 = tau_inc(p1) >> 1, a2 = tau_inc(p0 + det) >> 1, z2 = tau_inc(p1 + det) >> 1;
+        const int32_t ktrk = clamp(P(T_KTRK), 0, 2);
+        const int32_t key = ktrk ? ((((p1 >> 16) - 60 * 16) * 1365) >> 10) >> (2 - ktrk) : 0;   /* 1/16 st -> octaves Q8 (x 4/3) */
+        const int32_t c = base + key + ((m->cutoff * 18) >> 8);                       /* + the host's: 0 .. 127 << 8 over 9 octaves */
+        const int32_t g0 = tau_g(c + ((camt * (eF0 >> 12)) >> 12)), g1 = tau_g(c + ((camt * (eF1 >> 12)) >> 12));
+        i1 = (int32_t)a1; di1 = ((int32_t)z1 - (int32_t)a1) >> 5;
+        i2 = (int32_t)a2; di2 = ((int32_t)z2 - (int32_t)a2) >> 5;
+        g = g0; dg = (g1 - g0) >> 5;
+        a = mulq15(eL0 >> 9, lvl); da = (mulq15(eL1 >> 9, lvl) - a) >> 5;     /* Q15 */
+    }
+    for (i = 0; i < n; i++) {
+        int32_t acc = 0, j, s;
+        for (j = 0; j < 2; j++) {
+            const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2;
+            const int32_t o1 = sq1 ? osc_pulse(ph1, u1, 0x80000000u) : osc_saw(ph1, u1);
+            const int32_t o2 = sq2 ? osc_pulse(ph2, u2, 0x80000000u) : osc_saw(ph2, u2);
+            const int32_t mix = (mulq15(o1, l1) + mulq15(o2, l2)) >> 1;
+            const int32_t pre = softclip(mulsh_32(mix, gdrv, 12));
+            const int32_t x = softclip(mulsh_32(pre, gin, TAU_IN) - mulsh_32(y4, k, 12));
+            ph1 += u1; ph2 += u2;
+            y1 += mulsh_32(x - y1, (uint32_t)g, 16);
+            y2 += mulsh_32(y1 - y2, (uint32_t)g, 16);
+            y3 += mulsh_32(y2 - y3, (uint32_t)g, 16);
+            y4 += mulsh_32(y3 - y4, (uint32_t)g, 16);
+            y1 = clamp(y1, -TAU_Y, TAU_Y); y2 = clamp(y2, -TAU_Y, TAU_Y);
+            y3 = clamp(y3, -TAU_Y, TAU_Y); y4 = clamp(y4, -TAU_Y, TAU_Y);
+            acc += y4;
+        }
+        s = soft_knee(acc << 1, 49152);                                    /* (x 2 the two samples' sum: back from the quarter in) */
+        s = clamp(s, -65535, 65535);
+        s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
+        out[i] += voice_amp(s, m, i);
+        i1 += di1; i2 += di2; g += dg; a += da;
+    }
+    v->ph[0] = ph1; v->ph[1] = ph2; v->ph[2] = (uint32_t)p1;
+    v->s[0] = y1; v->s[1] = y2; v->s[4] = y3; v->s[5] = y4;
+    v->s[6] = eF1; v->s[7] = eL1; v->s[2] = (int32_t)fl;
+}
+
+static const engine_t TAU_DSP = {
+    .name = "Stier",
+    .note_on = tau_note_on,
+    .render = tau_render,
+    .amp = tau_amp,
+    .poly = 1,               /* mono: every note on one voice, legato and glide */
+    .keep = 0xF3,            /* s[0] s[1] s[4] s[5] the ladder, s[6] s[7] the contours */
+};
+
+static const char *const WAVE_N[] = {"Saw", "S+Q", "Sqr", 0};   /* VCO 1 + VCO 2: both saw, saw + square, both square */
+static const char *const KTRK_N[] = {"Off", "Half", "Full", 0};
+static const KEngine TAU_DESC = {
+    .name = "Stier",
+    .uid = K_UID('s', 't', 'i', 'r'),
+    .page_title = {"", "", ""},
+    .edit = {
+        {"OCT", KF_INT, -3, 1, 0, 0, "oct"},       /* the octave switch (the original: up an octave) */
+        {"INTV", KF_SEMI, -12, 12, 0, 0, 0},       /* VCO 2's interval (the original sets it inside, per preset) */
+        {"BEAT", KF_INT, 0, 50, 6, 0, "ct"},       /* VCO 2 detuned against VCO 1 */
+        {"BAL", KF_PCT, 0, 127, 64, 0, 0},         /* VCO 1 .. both .. VCO 2 */
+        {"WAVE", KF_ENUM, 0, 2, 0, WAVE_N, 0},
+        {"DRV", KF_PCT, 0, 127, 30, 0, 0},         /* the oscillators' level into the filter: a soft clip */
+        {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 5 ms .. 1.5 s, 0 off */
+        {"LVL", KF_PCT, 0, 127, 110, 0, 0},
+        {"CUT", KF_PCT, 0, 127, 40, 0, 0},         /* 20 Hz .. 10 kHz */
+        {"EMPH", KF_PCT, 0, 127, 40, 0, 0},        /* resonance */
+        {"CAMT", KF_PCT, 0, 127, 70, 0, 0},        /* the filter contour, up to +7 octaves */
+        {"KTRK", KF_ENUM, 0, 2, 2, KTRK_N, 0},     /* the cutoff follows the note */
+        {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 4 s */
+        {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 10 ms .. 10 s */
+        {"FSUS", KF_PCT, 0, 127, 30, 0, 0},
+        {"REL", KF_ONOFF, 0, 1, 1, 0, 0},          /* the DECAY switch: the release takes the decay's time, else 8 ms */
+        {"LATK", KF_PCT, 0, 127, 5, 0, 0},
+        {"LDCY", KF_PCT, 0, 127, 60, 0, 0},
+        {"LSUS", KF_PCT, 0, 127, 110, 0, 0},
+        {"VEL", KF_PCT, 0, 127, 0, 0, 0},          /* 0: no velocity (as the original) */
+    },
+    .macro = {T_CUT, T_EMPH, T_CAMT, T_GLID},      /* K1..K4 in the live mode */
+    .nparams = T_N,
+    .page2 = T_CUT,                                /* the VCOs on SOUND, the filter and the contours on EDIT */
+    .nomod = K_NOMOD_SHAPE,                        /* (it reads the host's cutoff modulation) */
+    .gate = 1,
+};
+
+/* the original's three presets and its variable sound, as we read them (README: assumptions) */
+static const KPreset TAU_PRESETS[] = {
+    {"Stier", "OCT=-1 INTV=0 BEAT=9 BAL=64 WAVE=Saw DRV=70 GLID=0 CUT=30 EMPH=75 CAMT=95 KTRK=Full FATK=8 FDCY=82 FSUS=25 "
+              "REL=1 LATK=4 LDCY=70 LSUS=100"},
+    {"Tuba", "OCT=-1 INTV=0 BEAT=4 BAL=40 WAVE=S+Q DRV=20 GLID=0 CUT=24 EMPH=20 CAMT=55 KTRK=Full FATK=40 FDCY=60 FSUS=45 "
+             "REL=1 LATK=30 LDCY=60 LSUS=115"},
+    {"Bass", "OCT=-1 INTV=0 BEAT=3 BAL=50 WAVE=Saw DRV=35 GLID=0 CUT=28 EMPH=35 CAMT=80 KTRK=Full FATK=0 FDCY=50 FSUS=10 "
+             "REL=0 LATK=0 LDCY=72 LSUS=0"},
+    {"Posaune", "OCT=0 INTV=0 BEAT=7 BAL=64 WAVE=Saw DRV=45 GLID=20 CUT=38 EMPH=30 CAMT=70 KTRK=Full FATK=45 FDCY=65 FSUS=70 "
+                "REL=1 LATK=25 LDCY=60 LSUS=120"},
+    {"Variabel", "OCT=-1 INTV=0 BEAT=6 BAL=64 WAVE=Saw DRV=30 GLID=0 CUT=40 EMPH=40 CAMT=70 FATK=10 FDCY=60 FSUS=30 REL=1 "
+                 "LATK=5 LDCY=60 LSUS=110"},
+};
+
+static const KPluginExt TAU_EXT = {
+    .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
+    .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
+};
+
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+                            FS, 0, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
+
+KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }
