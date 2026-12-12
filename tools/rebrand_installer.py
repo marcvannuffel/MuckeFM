@@ -12,6 +12,8 @@ for a, b in [
     ('<meta property="og:title" content="Fune Installer">', '<meta property="og:title" content="MuckeFM Installer">'),
     ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
     ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p>'),
+    ('<p><a href="transfer/">Songs and presets</a>',
+     '<p class="lead" style="font-size:1rem;margin-top:24px">Danach: <a href="../app/#plugins">Schritt 2 – Plugins installieren (Mutter, Stier, Kiesel, Mops)</a></p>\n    <p><a href="../archiv/">Songs and presets</a>'),
     ("<p>Fune is custom firmware (CFW).", "<p>MuckeFM is custom firmware (CFW), based on Fune by Hügelton Instruments; it is not made or endorsed by them."),
 ]:
     if a not in s:

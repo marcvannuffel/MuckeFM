@@ -35,4 +35,13 @@ cp "$ROOT"/web/demo/*.krs "$ROOT"/web/demo/*.mp3 "$ROOT/site/demo-set/"
 # the app: Fune's web app with MuckeFM (tools/build-webapp.sh)
 "$ROOT/tools/build-webapp.sh" >/dev/null
 cp -r "$ROOT/build/webapp" "$ROOT/site/app"
+# the app's Plugins sheet (app/#plugins) offers our plugins with one click each: window.MFM_PLUGINS
+python3 - "$ROOT/site" <<'PY'
+import json, os, sys
+names = {"dfam": "Mutter", "taurus": "Stier", "plaits": "Kiesel", "mops": "Mops"}
+site = sys.argv[1]
+ks = [k for k in ("dfam", "taurus", "plaits", "mops") if os.path.exists(os.path.join(site, "plugins", k + ".kpl"))]
+lst = [{"name": names.get(k, k), "url": "../plugins/%s.kpl" % k} for k in ks]
+open(os.path.join(site, "app", "mfm_plugins.js"), "w").write("window.MFM_PLUGINS = %s;\n" % json.dumps(lst, ensure_ascii=False))
+PY
 echo "site/: app/ (MuckeFM in the browser), demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"

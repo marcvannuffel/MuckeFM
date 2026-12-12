@@ -5,6 +5,7 @@
 # Leaves build/fune-src/build/fm1 with the DEVICE image again at the end.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/docker-env.sh"
 N="${1:?plugin name}"
 E="$ROOT/tools/fm1-emu/target/release/fm1-emu"
 [ -x "$E" ] || "$ROOT/tools/build-emu.sh"

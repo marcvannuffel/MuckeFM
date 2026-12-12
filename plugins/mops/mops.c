@@ -289,16 +289,16 @@ static const KEngine MOPS_DESC = {
     .page_title = {"", "", ""},
     .edit = {
         {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
-        {"WAV1", KF_ENUM, 0, 4, 2, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
+        {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
         {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
-        {"WAV2", KF_ENUM, 0, 3, 2, WAV2_N, 0},
+        {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
         {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
         {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
-        {"WAV3", KF_ENUM, 0, 4, 3, WAV3_N, 0},
+        {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
         {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
         {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
-        {"LV3", KF_PCT, 0, 127, 100, 0, 0},
-        {"NOIS", KF_BIPCT, -63, 63, -40, 0, 0},      /* > 0 white, < 0 pink-ish */
+        {"LV3", KF_PCT, 0, 127, 0, 0, 0},
+        {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
         {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
         {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
         {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
@@ -324,8 +324,8 @@ static const KPluginExt MOPS_EXT = {
 };
 
 static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
-                             FS, 4, 75, 0, 0, &MOPS_EXT};   /* ram: the noise's generator. fm1-emu (measure/mops.txt): ~18.2 k
-                                                             * instructions a block at the defaults (>= 57 us), ~22.3 k with all three
-                                                             * oscillators square, the noise on (>= 70 us): declared the heavy case */
+                             FS, 4, 75, 0, 0, &MOPS_EXT};   /* ram: the noise's generator. fm1-emu (measure/mops.txt): ~18.5 k
+                                                             * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
+                                                             * oscillators square, the noise on (>= 71 us): declared the heavy case */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &MOPS; }

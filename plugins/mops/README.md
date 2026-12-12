@@ -61,17 +61,18 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Das Mod-Rad des Originals ist MOD (fest, nicht gespielt); Pitch-Bend kommt vom Host.
 - Alle Zeiten und Bereiche (Attack 1 ms … 10 s, Decay 4 ms … 30 s, Glide bis 3 s, Cutoff 20 Hz … 14,5 kHz, Contour bis +6 Okt.,
   LFO 0,2 … 20 Hz, schmaler Puls 12,5 %) sind Näherungen nach den veröffentlichten Bereichen, nicht nachgemessen.
-- Selbstoszillation: ab EMPH ≈ 110 sicher bis etwa 2 kHz Cutoff, darüber erst nahe 127; die Tonhöhe liegt einige Prozent über
-  dem Cutoff (die Filter-Pfeife ist nicht gestimmt).
+- Selbstoszillation: ab EMPH ≈ 105 bei jedem Cutoff bis 10 kHz (die Rückkopplung wird mit dem Cutoff nachgeführt, Tabelle
+  `MOPS_KC`); die Tonhöhe liegt über dem Cutoff (+3 % bei 270 Hz, +8 % bei 2 kHz, bei 10 kHz weit darüber): die Filter-Pfeife
+  ist nicht gestimmt.
 
 ## Stand Version 1
 
 - Prüfung `tools/check-plugins.sh mops`: bestanden, 0 Fehler, 0 Warnungen; alle Noten gehalten: Spitze 0,16,
   RMS −27,6 dBFS (mit S = 50 % der Prüf-Hüllkurve), A4 = 439,8 Hz (Nulldurchgänge); kein DC, keine Übersteuerung.
-- FM-1-Image `tools/build-kpl.sh mops`: 9'944 Bytes (3 Sektoren), 4 Bytes RAM (der Rauschgenerator), keine Division,
+- FM-1-Image `tools/build-kpl.sh mops`: 10'424 Bytes (3 Sektoren), 4 Bytes RAM (der Rauschgenerator), keine Division,
   keine Gleitkomma- oder 64-Bit-Bibliotheksaufrufe.
-- Rechenzeit (fm1-emu, `measure/mops.txt`): 18'180 Instruktionen pro Block in der Grundeinstellung (≥ 57 µs),
-  22'296 mit drei Rechteck-Oszillatoren und Rauschen (≥ 70 µs). Angegeben: 75 µs (der schwere Fall plus Reserve).
+- Rechenzeit (fm1-emu, `measure/mops.txt`): 18'523 Instruktionen pro Block in der Grundeinstellung (≥ 58 µs),
+  22'639 mit drei Rechteck-Oszillatoren und Rauschen (≥ 71 µs). Angegeben: 75 µs (der schwere Fall plus Reserve).
 - `tools/render.sh mops` (A4 Dreieck: 440,0 Hz; Presets C3/C4: Spitze 0,21 … 0,68, RMS −20 … −9 dBFS, Stier −15 dBFS).
 
 ## Noch zu prüfen
