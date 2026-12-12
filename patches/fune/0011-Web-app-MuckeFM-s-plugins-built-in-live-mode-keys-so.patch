@@ -1,0 +1,145 @@
+From 50456adda62253ed830bedbfc943bb1b061d2470 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 21:17:03 +0000
+Subject: [PATCH 11/11] Web app: MuckeFM's plugins built in, live mode keys,
+ ?song= and ?live=1
+
+EXTRA_PLUGINS in platforms/web/build.sh compiles more plugins into both
+modules; < toggles the live mode, 1-0 scenes, qwer mute, asdf track,
+o/p pattern; the stage page's name column wider on a big screen.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/web/app.html      |  8 ++++++++
+ platforms/web/build.sh      | 14 ++++++++++++++
+ platforms/web/kreisel_web.c | 14 ++++++++++++++
+ platforms/web/web_plugins.c |  2 ++
+ src/ui/draw_mixer.c         |  4 ++--
+ 5 files changed, 40 insertions(+), 2 deletions(-)
+
+diff --git a/platforms/web/app.html b/platforms/web/app.html
+index 07fd8d1..cf5fdec 100644
+--- a/platforms/web/app.html
++++ b/platforms/web/app.html
+@@ -577,6 +577,14 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+   const boot = f.store_start(store.get('latest', -1));   // (nothing saved: the empty song, a first start)
+   if (boot < 0) toast(boot === -3 ? 'Song made by a newer Fune' : 'Song not readable');   // (refused: the empty song; the saved one kept as it is)
+   addEventListener('resize', () => fit(false));
++  {   // (MuckeFM) ?song=URL opens a song file (the demo set), ?live=1 starts in the live mode
++    const q = new URLSearchParams(location.search);
++    fn('stage', null, ['number']);
++    if (q.get('song')) fetch(q.get('song')).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
++      .then(b => importFile(new File([b], q.get('song').split('/').pop()))).then(() => { if (q.get('live') === '1') { f.stage(1); dirty = true; } })
++      .catch(() => toast('The song could not be fetched'));
++    else if (q.get('live') === '1') f.stage(1);
++  }
+   draw(); draw(); loop();   // (the first frame places the focus rectangles)
+ }).catch(e => fail('Fune could not start here (' + e.message + ').'));
+ </script>
+diff --git a/platforms/web/build.sh b/platforms/web/build.sh
+index b3e9bbd..4970590 100755
+--- a/platforms/web/build.sh
++++ b/platforms/web/build.sh
+@@ -18,6 +18,18 @@ for p in epiano acid macro ensemble vector; do   # (not MINI: GPL-3.0, it would
+   emcc -O2 -std=gnu11 -c -Isdk -Isrc -Iextern/fune-plugins/$p -Dkreisel_plugin=kplug_$p extern/fune-plugins/$p/$p.c -o platforms/web/dist/obj/$p.o
+   PLUG_OBJ="$PLUG_OBJ platforms/web/dist/obj/$p.o"
+ done
++# (MuckeFM) more plugins from outside: EXTRA_PLUGINS="name=path/to/name.c ...", each built as the official ones and registered after
++# them (dist/web_extra.c, made here every build; empty when none)
++EXTRA_C=platforms/web/dist/web_extra.c
++{ echo '#include "kreisel_plugin.h"'; for e in ${EXTRA_PLUGINS:-}; do echo "const KPlugin *kplug_x_${e%%=*}(void);"; done
++  echo 'static const KPlugin *(*const extra[])(void) = {'; for e in ${EXTRA_PLUGINS:-}; do echo "    kplug_x_${e%%=*},"; done; echo '    0};'
++  echo 'int kw_extra_plugins(void) { int i, n = 0; for (i = 0; extra[i]; i++) if (k_plugin_register(extra[i]()) >= 0) n++; return n; }'; } > $EXTRA_C
++for e in ${EXTRA_PLUGINS:-}; do
++  n=${e%%=*}; src=${e#*=}
++  emcc -O2 -std=gnu11 -c -Isdk -Isrc -I"$(dirname "$src")" -Dkreisel_plugin=kplug_x_$n "$src" -o platforms/web/dist/obj/x_$n.o
++  PLUG_OBJ="$PLUG_OBJ platforms/web/dist/obj/x_$n.o"
++done
++PLUG_OBJ="$PLUG_OBJ $EXTRA_C"
+ EXPORTS=$(grep -o 'EMSCRIPTEN_KEEPALIVE [a-z0-9_ *]*kw_[a-z0-9_]*' platforms/web/kreisel_web.c | sed 's/.* \**//' | sed 's/^/_/' | paste -sd, -),_malloc,_free   # (malloc: the page hands bytes in, plugins.html)
+ emcc -O2 -std=gnu11 -Isrc -Isrc/ui -Ibuild/gen -Ithird_party/pendel-dsp \
+   $WEB_DEF $WEB_SRC $PLUG_OBJ \
+@@ -40,7 +52,9 @@ python3 - <<'PY'
+ import re
+ js = open('platforms/web/dist/kreisel.js').read().replace('</script>', '<\\/script>')
+ au = open('platforms/web/dist/kreisel_audio.js').read()
++import os
+ for src, out in (('index.html', 'standalone.html'), ('plugins.html', 'plugins.html')):
++    if not os.path.exists('platforms/web/' + src): continue   # (MuckeFM: a page this checkout does not have)
+     html = open('platforms/web/' + src).read()
+     html = html.replace('<script src="dist/kreisel.js"></script>', '<script>' + js + '</script>')
+     html = html.replace('<script src="dist/kreisel_audio.js"></script>', '<script>' + au + '</script>')
+diff --git a/platforms/web/kreisel_web.c b/platforms/web/kreisel_web.c
+index ec4b398..b574824 100644
+--- a/platforms/web/kreisel_web.c
++++ b/platforms/web/kreisel_web.c
+@@ -421,6 +421,7 @@ EMSCRIPTEN_KEEPALIVE int kw_home_held(void) { return app.home_held; }
+ EMSCRIPTEN_KEEPALIVE int kw_scene_now(void) { return app.scene_now; }
+ EMSCRIPTEN_KEEPALIVE int kw_scene_next(void) { return app.scene_next; }
+ EMSCRIPTEN_KEEPALIVE int kw_song_changed(void) { return app.song_changed; }
++EMSCRIPTEN_KEEPALIVE void kw_stage(int on) { k_stage(&app, on); }   /* (MuckeFM) the live mode (?live=1) */
+ EMSCRIPTEN_KEEPALIVE void kw_open_page(int p) { if (p >= 0 && p < K_PAGE_COUNT) k_open_page(&app, (KPage)p); }
+ EMSCRIPTEN_KEEPALIVE int kw_value(int page, int i) { return page >= 0 && page < K_PAGE_COUNT ? k_param_get(&app, (KPage)page, i) : 0; }   /* (a value of the track in hand, for the tests) */
+ EMSCRIPTEN_KEEPALIVE void kw_select_track(int t) { if (track_ok_(t)) app.track = (uint8_t)t; }
+@@ -504,6 +505,19 @@ EMSCRIPTEN_KEEPALIVE int kw_key(int k, int down, int repeat, int mods, uint32_t
+         if (ui_tempo_open()) { ui_tempo_close(); return 1; }
+         if (app.live.page) { app.live.page = 0; return 1; }
+     }
++    if (!cmd && !(mods & 4) && k == '<') {   /* (MuckeFM) < : the live mode on and off (the FM-1's HOME held + GLO) */
++        if (down && !repeat) k_stage(&app, !app.stage);
++        return 1;
++    }
++    if (app.stage && !cmd && !(mods & 4) && !ui_popup_open() && !app.settings_open && !app.save_open && !app.save_ask && !app.name_open) {
++        /* (MuckeFM) the live mode at a computer's keyboard: 1..9 0 scenes 1..10, q w e r mute, a s d f the track, o p the pattern */
++        static const char MUTE[] = "qwer", PICK[] = "asdf";
++        int id = -1, i;
++        if (k >= '1' && k <= '9') id = k - '1'; else if (k == '0') id = 9;
++        for (i = 0; i < 4; i++) { if (k == MUTE[i]) id = 16 + i; if (k == PICK[i]) id = 20 + i; }
++        if (id >= 0) { if (!repeat) k_dispatch(&app, (KAction){K_ACT_KEY, id, down ? 1 : 0, ms}); return 1; }
++        if (k == 'o' || k == 'p') { if (down && !repeat) k_dispatch(&app, (KAction){K_ACT_TYPE_DELTA, k == 'p' ? 1 : -1, 0, ms}); return 1; }
++    }
+     if (down && !ui_popup_open()) {   /* ROLL's selection (D6): Delete, Cmd+A, Cmd+D, the arrows (Shift: an octave), Esc (taken only where it is ROLL's) */
+         const int w = k == WK_DEL && !cmd ? 0 : cmd && k == 'a' ? 1 : cmd && k == 'd' ? 2 : !cmd && k == WK_LEFT ? 3 : !cmd && k == WK_RIGHT ? 4 :
+                       !cmd && k == WK_UP ? 5 : !cmd && k == WK_DOWN ? 6 : !cmd && k == WK_ESC && !repeat ? 7 : -1;
+diff --git a/platforms/web/web_plugins.c b/platforms/web/web_plugins.c
+index 96da084..ec376d6 100644
+--- a/platforms/web/web_plugins.c
++++ b/platforms/web/web_plugins.c
+@@ -17,6 +17,7 @@ const KPlugin *kplug_vector(void);
+ 
+ static const KPlugin *(*const official[])(void) = {kplug_epiano, kplug_acid, kplug_macro, kplug_ensemble, kplug_vector};
+ 
++int kw_extra_plugins(void);   /* (MuckeFM: platforms/web/dist/web_extra.c, made by build.sh from EXTRA_PLUGINS) */
+ int kw_official_plugins(void)
+ {
+     static int done, n;
+@@ -25,5 +26,6 @@ int kw_official_plugins(void)
+     done = 1;
+     for (i = 0; i < sizeof official / sizeof official[0]; i++)
+         if (k_plugin_register(official[i]()) >= 0) n++;
++    n += kw_extra_plugins();
+     return n;
+ }
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index cf1e2d2..ca6a567 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -362,7 +362,7 @@ void pic_stage(KApp *a)
+         const int y = pic.y + top_h + gap + t * (rh + gap), x = pic.x, w = pic.w, cur = t == a->track;
+         const int muted = (a->mute >> t) & 1, len = k_track_len(a, t), st = k_track_step(a, t), lvl = track_meter(a, t);
+         const uint32_t hue = track_hue(t), dim = muted ? k_mix(th.bg, hue, 35) : hue;
+-        const int bx = x + 92, bw = w - 92 - 22, by = y + rh - 9, cw = bw / K_STEPS;
++        const int nw = w >= 400 ? 150 : 60, bx = x + 32 + nw, bw = w - 32 - nw - 22, by = y + rh - 9, cw = bw / K_STEPS;
+         const char *nm = k_track_missing(a, t) ? gone_word(a, t) : k_engine_long_name(a->sound[t]);
+         int i;
+         k_set_bounds(a, K_NODE_TRACK, t, (KRect){x, y, w, rh});
+@@ -371,7 +371,7 @@ void pic_stage(KApp *a)
+         g_rrect(&cv, x + 5, y + 5, 5, rh - 10, 2, dim);   /* the colour */
+         snprintf(b, sizeof b, "%d", t + 1);
+         g_text_box(&cv, x + 13, y + 3, 14, rh / 2, GF_M, b, muted ? th.mid : th.text, -1);
+-        g_text_box(&cv, x + 30, y + 3, 60, rh / 2, GF_S, nm, muted ? th.mid : th.text, -1);
++        g_text_box(&cv, x + 30, y + 3, nw, rh / 2, GF_S, nm, muted ? th.mid : th.text, -1);
+         if (a->pat_next[t] && a->pat_next[t] - 1 != a->pattern[t]) snprintf(b, sizeof b, "%c>%c", 'A' + (a->pattern[t] & 3), 'A' + ((a->pat_next[t] - 1) & 3));
+         else snprintf(b, sizeof b, "%c", 'A' + (a->pattern[t] & 3));
+         g_text_box(&cv, x + 13, y + rh / 2, 76, rh / 2 - 2, GF_M, b, muted ? th.mid : hue, -1);
