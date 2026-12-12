@@ -1,0 +1,100 @@
+From 9618a864cc1bf4ac48e8562d07cf62ef28370207 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 20:53:35 +0000
+Subject: [PATCH 6/6] Settings: Key Global (default) or Track
+
+Global: SCALE's ROOT, SCL and TRN turned on a melodic track move every
+melodic track's, so the song stays in one key; drum tracks keep theirs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ src/kreisel.c       |  2 ++
+ src/kreisel.h       |  1 +
+ src/kreisel_param.c |  7 ++++++-
+ tests/play_test.c   | 16 ++++++++++++++++
+ 4 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5869084..d3183ed 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -807,6 +807,7 @@ static const char *const SV_ONOFF[2]={"On","Off"}, *const SV_LEDS[3]={"On","Dim"
+ static const char *const SV_SCREEN[5]={"Never","5 min","15 min","30 min","60 min"};
+ static const char *const SV_USB[2]={"Fixed","Volume"};
+ static const char *const SV_VEL[3]={"Fixed","Keys","Soft"};   /* (the keys' strength: 100 always; read, a normal or a soft curve: A1) */   /* (the USB audio: at full level, or as the volume knob) */
++static const char *const SV_KEY[2]={"Global","Track"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
+ #if K_WITH_CONNECT
+ static const char *const SV_MIDI_IN[3]={"All","None","Named"}, *const SV_MIDI_CH[17]={"All","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
+@@ -827,6 +828,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+ #if K_WITH_PLUG_LIST
+     {"Plugins",1,0,0},
+ #endif
++    {"Key",1,2,SV_KEY},   /* (MuckeFM: Global, Track) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 8f29bae..09ec3b1 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -143,6 +143,7 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+ #if K_WITH_PLUG_LIST
+        K_SET_PLUGINS,    /* an action: OK opens the list of the outside plugins (k_plug_host); its value how many */
+ #endif
++       K_SET_KEY,        /* (MuckeFM) the key: Global (SCALE's ROOT, SCL and TRN turned on one track move every melodic track's), Track */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 0447488..670ea74 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -261,6 +261,11 @@ int k_param_props(const KApp *a, KParamRef r, KParamProps *p)
+ static void packed(KApp *a, KParamRef r)   /* (a value kept packed elsewhere: back where it lives, after a write through k_param_at) */
+ {
+     const int t = r.track % K_TRACKS;
++    if ((r.id == K_P_SCL + 0 || r.id == K_P_SCL + 1 || r.id == K_P_SCL + 3) && !a->set_v[K_SET_KEY] && !k_is_drum(a, t)) {
++        const int i = r.id - K_P_SCL;   /* (MuckeFM: the key is the song's, Settings' Key Global: every melodic track takes it) */
++        int u;
++        for (u = 0; u < K_TRACKS; u++) if (u != t && !k_is_drum(a, u)) a->params[u][K_PAGE_SCL][i] = a->params[t][K_PAGE_SCL][i];
++    }
+     if (T[r.id < K_P_COUNT ? r.id : K_P_RAW].at == AT_CHANCE) k_chance_set(a, t, a->pattern[t] & 3, a->cur[t] & 15, a->chance_ui);
+ }
+ int k_ref_set(KApp *a, KParamRef r, int v)
+@@ -277,7 +282,7 @@ int k_ref_reset(KApp *a, KParamRef r)
+     KParamProps p;
+     if (!k_param_props(a, r, &p) || (p.flags & K_PF_NORESET)) return 0;
+     *k_param_at(a, r) = p.reset;
+-    packed(a, r);
++    packed(a, r);   /* (the key's reset: every track's too) */
+     if (p.flags & K_PF_DIRTY_RESET) a->preset_dirty[a->track] = 1;
+     return 1;
+ }
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 2ffebf0..4cadb6f 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -474,5 +474,21 @@ int main(void)
+     test_scale();
+     test_knob_speed();
+     printf("play_test ok\n");
++    {   /* (MuckeFM) the key, Global: ROOT, SCL, TRN on one melodic track move every melodic track's; a drum track's stays. Track: its own */
++        static KApp a;
++        int u, before[K_TRACKS];
++        k_init(&a); a.track = 0; k_open_page(&a, K_PAGE_SCL);
++        for (u = 0; u < K_TRACKS; u++) before[u] = a.params[u][K_PAGE_SCL][0];
++        assert(!k_is_drum(&a, 0) && a.set_v[K_SET_KEY] == 0 && !strcmp(k_setting_value(&a, K_SET_KEY), "Global"));
++        assert(k_param_set(&a, K_PAGE_SCL, 0, 5) && k_param_set(&a, K_PAGE_SCL, 3, -2));
++        for (u = 0; u < K_TRACKS; u++) {
++            assert(a.params[u][K_PAGE_SCL][0] == (k_is_drum(&a, u) ? before[u] : 5));
++            if (!k_is_drum(&a, u)) assert(a.params[u][K_PAGE_SCL][3] == -2);
++        }
++        a.set_v[K_SET_KEY] = 1;
++        assert(k_param_set(&a, K_PAGE_SCL, 0, 7));
++        for (u = 1; u < K_TRACKS; u++) if (!k_is_drum(&a, u)) assert(a.params[u][K_PAGE_SCL][0] == 5);
++        assert(a.params[0][K_PAGE_SCL][0] == 7);
++    }
+     return 0;
+ }
