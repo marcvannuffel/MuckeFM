@@ -27,6 +27,8 @@ enum { D_SEQP, D_VDCY, D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_FM, D_SYNC, D_WAVE, D_LV1
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
 #define DFAM_Y (1 << 17)                 /* a guard on the ladder's stages */
+#define DFAM_DRIVE 8                     /* the mixer drives the ladder's input: high levels saturate it, as on the original
+                                            (fitted to recorded DFAM kicks: spectral centroid 240-400 Hz, refs: REFERENZEN.md) */
 #define DFAM_OCT_MAX ((DFAM_G_N - 2) * 16)
 #define D127(x) (((x) * 258) >> 15)        /* x / 127 without a divide (the FM-1 has no divider): 258 / 32768 = 1 / 127.0 */
 
@@ -125,7 +127,7 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
             mix = mulq15(o1, l1) + mulq15(o2, l2) + mulq15(nz, ln);
             ge = g + (((g >> 1) * ((nz * nmod) >> 15)) >> 14);            /* the noise moves the cutoff */
             ge = clamp(ge, 0, 62000);
-            x = softclip(mulsh_32(mix, gin, 12) - mulsh_32(y4, k, 12));
+            x = softclip(mulsh_32(mix * DFAM_DRIVE, gin, 12) - mulsh_32(y4, k, 12));
             y1 += mulsh_32(x - y1, (uint32_t)ge, 16);
             y2 += mulsh_32(y1 - y2, (uint32_t)ge, 16);
             y3 += mulsh_32(y2 - y3, (uint32_t)ge, 16);
@@ -134,7 +136,8 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
             y3 = clamp(y3, -DFAM_Y, DFAM_Y); y4 = clamp(y4, -DFAM_Y, DFAM_Y);
             acc += hp ? x - 4 * y1 + 6 * y2 - 4 * y3 + y4 : y4;
         }
-        s = soft_knee(acc << 1, 49152);                                  /* (x 2 the two samples' mean x 4: about Acid's loudness) */
+        s = soft_knee(acc >> 1, 49152);                                  /* (the two samples' mean: the saturated ladder peaks near
+                                                                            full scale, -3 dBFS after the voice level) */
         s = clamp(s, -65535, 65535);
         s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
         out[i] += voice_amp(s, m, i);
@@ -155,7 +158,7 @@ static const engine_t DFAM_DSP = {
 };
 
 static const char *const SEQP_N[] = {"1+2", "Aus", "2", 0};
-static const char *const WAVE_N[] = {"T T", "S T", "T S", "S S", 0};
+static const char *const WAVE_N[] = {"T/T", "S/T", "T/S", "S/S", 0};   /* VCO 1 / VCO 2: triangle or square */
 static const char *const MODE_N[] = {"LP", "HP", 0};
 static const char *const ATK_N[] = {"Fast", "Slow", 0};
 static const KEngine DFAM_DESC = {
@@ -191,7 +194,12 @@ static const KEngine DFAM_DESC = {
     .gate = 1,
 };
 
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
-                             FS, 0, 45, 0};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
+#include "dfam_presets.h"
+static const KPluginExt DFAM_EXT = {
+    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, 0, 0, 0,
+    DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
+};
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+                             FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

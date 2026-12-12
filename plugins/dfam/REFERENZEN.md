@@ -76,3 +76,19 @@ Erste Messung (`tools/analysis/hits.py`), Pack 37897, auf A gestimmt:
 Folgerung für Mutter: Ein typischer DFAM-Kick fällt in rund 120 ms um etwa 1,3 Oktaven auf den Grundton
 (A1, 55 Hz) und ist nach 230–365 ms 40 dB leiser. Die FM-Kicks haben keinen Pitch-Drop, ihr Charakter kommt aus der FM.
 Nächster Schritt: Mutter mit passenden Einstellungen rendern und mit denselben Kennzahlen vergleichen.
+
+## Kalibrierung Version 4 (12.12.2026)
+
+Renderer `tools/render.sh` spielt Mutter mit festen Einstellungen; gemessen mit `tools/analysis/hits.py` (Tonhöhe über
+Nulldurchgänge in 12-ms-Fenstern nach Tiefpass, damit schnelle Pitch-Sweeps stimmen).
+
+| | Tonhöhe 8 ms | 30 ms | 120 ms | Schwerpunkt | −20 dB |
+| --- | --- | --- | --- | --- | --- |
+| DFAM Kick 1, 3, 4 (A), Original | 205–206 Hz | 129–133 Hz | 67–69 Hz | 240–400 Hz | 259–282 ms |
+| Mutter, Preset „Kick“ (EG1 58, VDCY 68, CUT 90, VEG 60, FDCY 40, ADCY 80) | 201 Hz | 135 Hz | 67 Hz | 263 Hz | ~230 ms |
+
+Erkenntnisse:
+- Die VCO-Hüllkurve des Originals fällt exponentiell (Zeitkonstante ~55–60 ms aus zwei Intervallen gleich): passt zum Modell.
+- Die Helligkeit des DFAM-Kicks kommt aus der Sättigung am Filtereingang: Mutter treibt den Ladder jetzt mit dem Mixer
+  (DFAM_DRIVE 8); ohne Drive lag der Schwerpunkt bei 150 Hz.
+- Der Ausklang der Original-Dateien ist nicht verlässlich (alle Dateien 0,43 s lang, vermutlich abgeschnitten).
