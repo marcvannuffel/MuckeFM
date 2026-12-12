@@ -128,7 +128,19 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
     const st = document.getElementById('stage').getBoundingClientRect();   // (the screen is centred: a window taller than it leaves room above,
     r.setProperty('--top', Math.max(0, st.top + (st.height - m.cssH) / 2) + 'px');   // so the rail rides the screen's header, not the window's top)
   }
+  // (MuckeFM) the FM-1 view: #fm1 or #demo (or ?fm1=1): the device drawn round its own 240 x 240 screen, its controls as on the FM-1
+  const FM1 = location.hash === '#fm1' || location.hash === '#demo' || new URLSearchParams(location.search).get('fm1') === '1';
   function fit(first) {
+    if (FM1) {
+      if (!first) return;
+      fn('init_fm1', 'number', ['number']);
+      if (!f.init_fm1(2)) { fail('Could not start: not enough memory.'); return; }
+      U = { w: 240, h: 240, s: 2 };
+      cv.width = 480; cv.height = 480;
+      img = ctx.createImageData(cv.width, cv.height);
+      dirty = true;
+      return;
+    }
     const m = measure();
     place(m);
     if (!first && m.w === U.w && m.h === U.h && m.s === U.s) return;
@@ -147,7 +159,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
     img.data.set(M.HEAPU8.subarray(p, p + n));
     ctx.putImageData(img, 0, 0);
   }
-  function loop() { audioPump(); if (window.funeLinked) seqPoll(); if (dirty || busy) { dirty = false; draw(); if (tabLit) tabLit(); liveSync(); renameOpen(); } requestAnimationFrame(loop); }
+  function loop() { audioPump(); if (window.funeLinked) seqPoll(); if (dirty || busy) { dirty = false; draw(); if (tabLit) tabLit(); liveSync(); renameOpen(); if (window.fm1Sync) window.fm1Sync(); } requestAnimationFrame(loop); }
 
   /* ---- every finger (or a mouse) on the screen, in units: the surface keeps what each holds (draw_surface.c) ---- */
   fn('finger', null, ['number', 'number', 'number', 'number', 'number']);
@@ -374,6 +386,122 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
     } catch (e) { toast('Could not read it'); }
   }
   window.funeFile = { exportSong, importFile };
+  /* ---- (MuckeFM) the FM-1 drawn round its screen: MASTER, OCT, the page keys, HOME, SAVE on the left; SELECT, PRESETS, ALGORITHM,
+   * PLAY and REC on the right; K1..K4 under the screen; the 27 keys (F3..G5) below. Each sends what the FM-1's own does
+   * (platforms/fm1hw/fm1_main.c): a page key held and let go, an encoder's detents, a key with its strength. In the live mode the
+   * keys say what they do ---- */
+  function fm1View() {
+    fn('action', null, ['number', 'number', 'number', 'number']); fn('action_id', 'number', ['number']); fn('group_id', 'number', ['number']);
+    fn('stage_on', 'number', []); fn('step', 'number', ['number']);
+    const A = i => f.action_id(i), G = i => f.group_id(i);
+    const act = (t, a, b) => { audioWake(); f.action(t, a, b, now()); dirty = true; audioPump(); };
+    document.getElementById('rail').style.display = 'none';
+    document.getElementById('stage').style.display = 'none';
+    const css = document.createElement('style');
+    css.textContent = `
+      body { background: radial-gradient(ellipse at 50% 30%, #23252a, #0b0b0c 70%); }
+      #fm1wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+      #fm1 { position: relative; width: 1000px; height: 660px; flex: none; border-radius: 28px; background: linear-gradient(#3a3d43, #24262a);
+             box-shadow: 0 30px 80px #000a, inset 0 1px 0 #ffffff22, inset 0 -2px 0 #0006; font: 600 11px/1 -apple-system, system-ui, sans-serif; color: #b9bdc4; }
+      #fm1 .lcdbox { position: absolute; left: 350px; top: 22px; width: 300px; height: 300px; border-radius: 14px; background: #0a0a0b;
+             box-shadow: inset 0 0 0 2px #000, inset 0 3px 10px #000c, 0 1px 0 #ffffff1a; }
+      #fm1 canvas { position: absolute; left: 15px; top: 15px; width: 270px; height: 270px; image-rendering: auto; pointer-events: none; }
+      #fm1 .brand { position: absolute; left: 30px; top: 637px; width: 300px; text-align: left !important; text-align: center; letter-spacing: .5px; color: #8b9098; }
+      #fm1 .brand b { color: #e8e9eb; font-size: 13px; }
+      #fm1 .knob { position: absolute; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #5a5e66, #1c1d20 70%);
+             box-shadow: 0 4px 10px #0009, inset 0 1px 1px #ffffff33; cursor: ns-resize; touch-action: none; }
+      #fm1 .knob i { position: absolute; left: 50%; top: 8%; width: 3px; height: 30%; margin-left: -1.5px; border-radius: 2px; background: #e8e9eb; transform-origin: 50% 140%; }
+      #fm1 .lab { position: absolute; text-align: center; width: 90px; margin-left: -45px; }
+      #fm1 .btn { position: absolute; width: 58px; height: 30px; border-radius: 7px; background: linear-gradient(#4a4d54, #2e3034); box-shadow: 0 3px 0 #111, inset 0 1px 0 #ffffff26;
+             display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; color: #dfe2e6; font-size: 10.5px; }
+      #fm1 .btn.down { transform: translateY(2px); box-shadow: 0 1px 0 #111; }
+      #fm1 .btn.play { background: linear-gradient(#3f6b4c, #26402e); } #fm1 .btn.rec { background: linear-gradient(#7a3437, #4a1f21); }
+      #fm1 .btn.on { color: #fff; box-shadow: 0 3px 0 #111, 0 0 12px #5fd38a; }
+      #fm1 .btn.rec.on { box-shadow: 0 3px 0 #111, 0 0 12px #ff4d55; }
+      #fm1 .keys { position: absolute; left: 30px; top: 420px; width: 940px; height: 210px; }
+      #fm1 .w, #fm1 .b { position: absolute; cursor: pointer; touch-action: none; display: flex; align-items: flex-end; justify-content: center; font-size: 10px; }
+      #fm1 .w { top: 0; height: 210px; border-radius: 0 0 8px 8px; background: linear-gradient(#f2f3f5, #d7d9dd); box-shadow: inset 0 -6px 0 #b9bcc2, 0 2px 0 #111; color: #3a3d43; padding-bottom: 14px; box-sizing: border-box; }
+      #fm1 .b { top: 0; height: 128px; z-index: 2; border-radius: 0 0 6px 6px; background: linear-gradient(#2a2c30, #111214); box-shadow: inset 0 -5px 0 #000, 0 2px 0 #000; color: #c2c6cc; padding-bottom: 10px; box-sizing: border-box; }
+      #fm1 .w.lit { background: linear-gradient(#fff, var(--lit)); } #fm1 .b.lit { background: linear-gradient(#2a2c30, var(--lit)); }
+      #fm1 .w.down { background: #c9ccd1; } #fm1 .b.down { background: #000; }
+      #fm1 .w em, #fm1 .b em { font-style: normal; font-weight: 700; }
+      #fm1 .hint { position: absolute; right: 30px; top: 637px; color: #8b9098; font-weight: 500; }`;
+    document.head.appendChild(css);
+    const wrap = document.createElement('div'); wrap.id = 'fm1wrap';
+    const dev = document.createElement('div'); dev.id = 'fm1'; wrap.appendChild(dev); document.body.appendChild(wrap);
+    const box = document.createElement('div'); box.className = 'lcdbox'; box.appendChild(cv); dev.appendChild(box);
+    const brand = document.createElement('div'); brand.className = 'brand'; brand.innerHTML = '<b>MuckeFM</b> &nbsp;on FM-1'; dev.appendChild(brand);
+    const hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = 'Live: HOME halten + GLO'; dev.appendChild(hint);
+    const el = (cls, x, y, html) => { const d = document.createElement('div'); d.className = cls; d.style.left = x + 'px'; d.style.top = y + 'px'; if (html) d.innerHTML = html; dev.appendChild(d); return d; };
+    const label = (x, y, t) => { const l = el('lab', x, y); l.textContent = t; return l; };
+    // a knob or an encoder: a drag up or down (9 px a detent) or the wheel, its detents sent as step(d)
+    const knob = (x, y, size, name, step) => {
+      const k = el('knob', x - size / 2, y - size / 2, '<i></i>'); k.style.width = k.style.height = size + 'px';
+      let ang = 0, y0 = 0, acc = 0;
+      const turn = d => { if (!d) return; ang += d * 12; k.firstChild.style.transform = 'rotate(' + ang + 'deg)'; step(d); };
+      k.addEventListener('pointerdown', e => { k.setPointerCapture(e.pointerId); y0 = e.clientY; acc = 0; audioWake(); });
+      k.addEventListener('pointermove', e => { if (!k.hasPointerCapture(e.pointerId)) return; acc += (y0 - e.clientY) / scale; y0 = e.clientY; const d = Math.trunc(acc / 9); if (d) { acc -= d * 9; turn(d); } });
+      k.addEventListener('wheel', e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+      label(x, y + size / 2 + 8, name);
+      return k;
+    };
+    const btn = (x, y, name, down, up, cls) => {
+      const b = el('btn' + (cls ? ' ' + cls : ''), x, y); b.textContent = name;
+      b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); b.classList.add('down'); down(); });
+      const let_go = () => { if (!b.classList.contains('down')) return; b.classList.remove('down'); if (up) up(); };
+      b.addEventListener('pointerup', let_go); b.addEventListener('pointercancel', let_go);
+      return b;
+    };
+    const page = g => [() => act(A(12), G(g), 0), () => act(A(13), G(g), 0)];
+    // the left: MASTER, OCT, the page keys, HOME and SAVE
+    knob(90, 80, 74, 'MASTER', d => act(A(16), d * 2, 0));
+    btn(40, 160, 'OCT -', () => act(A(17), -1, 0)); btn(110, 160, 'OCT +', () => act(A(17), 1, 0));
+    const PAGES = [['SEQ', 0], ['GLO', 1], ['SOUND', 2], ['EDIT', 5], ['ENV', 3], ['LFO', 6], ['FX', 4], ['ARP', 7]];
+    PAGES.forEach(([n, g], i) => btn(40 + (i % 2) * 70, 210 + Math.floor(i / 2) * 42, n, ...page(g)));
+    btn(190, 210, 'HOME', () => act(A(23), 0, 0), () => act(A(24), 0, 0));
+    btn(190, 252, 'SAVE', () => act(A(19), 0, 0));
+    // the right: SELECT, PRESETS, ALGORITHM, PLAY, REC
+    knob(820, 90, 92, 'SELECT', d => act(A(26), d, 0));
+    knob(740, 230, 58, 'PRESETS', d => act(A(15), d, 0));
+    knob(900, 230, 58, 'ALGORITHM', d => act(A(27), d, 0));
+    const playB = btn(735, 320, 'PLAY', () => act(A(8), 0, 0), null, 'play');
+    const recB = btn(865, 320, 'REC', () => act(A(20), 0, 0), null, 'rec');
+    playB.style.width = recB.style.width = '80px'; playB.style.height = recB.style.height = '38px';
+    // K1..K4 under the screen
+    for (let i = 0; i < 4; i++) knob(395 + i * 70, 358, 44, 'K' + (i + 1), d => act(A(11), i, d * 2));
+    // the keys: F3 .. G5, the white ones 0..15 left to right, the black ones 16..26
+    const kb = document.createElement('div'); kb.className = 'keys'; dev.appendChild(kb);
+    const WW = 940 / 16, BW = 34, keys = [];
+    const AFTER = [0, 1, 2, 4, 5];   // (in an octave of whites from F: the black after F, G, A, C, D)
+    for (let i = 0; i < 16; i++) keys[i] = Object.assign(document.createElement('div'), { className: 'w' });
+    for (let i = 0; i < 16; i++) { keys[i].style.left = (i * WW) + 'px'; keys[i].style.width = (WW - 2) + 'px'; kb.appendChild(keys[i]); }
+    let bi = 16;
+    for (let o = 0; o < 3; o++) for (const a of AFTER) { const w = o * 7 + a; if (w >= 15 || bi > 26) continue;
+      const k = Object.assign(document.createElement('div'), { className: 'b' }); k.style.left = ((w + 1) * WW - BW / 2 - 1) + 'px'; k.style.width = BW + 'px'; kb.appendChild(k); keys[bi++] = k; }
+    keys.forEach((k, id) => {
+      const down = e => { k.setPointerCapture(e.pointerId); k.classList.add('down'); act(A(22), id, 1 | 100 << 8); };
+      const up = () => { if (!k.classList.contains('down')) return; k.classList.remove('down'); act(A(22), id, 0); };
+      k.addEventListener('pointerdown', down); k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
+    });
+    // the keys' words in the live mode; the lit keys (the FM-1's LEDs) and PLAY, REC lit, each frame
+    let stageWas = -1;
+    const TRACK = ['#ff2e9a', '#ff7a1a', '#22b5ff', '#c03cff'];
+    function fm1Sync() {
+      const st = f.stage_on();
+      if (st !== stageWas) {
+        stageWas = st;
+        keys.forEach((k, id) => { k.innerHTML = !st ? '' : id < 16 ? '<em>' + (id + 1) + '</em>' : id < 20 ? 'M' + (id - 15) : id < 24 ? 'T' + (id - 19) : ''; });
+      }
+      keys.forEach((k, id) => { const v = f.step(id); k.classList.toggle('lit', !!v); if (v) k.style.setProperty('--lit', id >= 16 && id < 24 && st ? TRACK[(id - 16) % 4] : '#ffd34d'); });
+      playB.classList.toggle('on', !!f.playing()); recB.classList.toggle('on', !!f.recording());
+    }
+    fn('playing', 'number', []); fn('recording', 'number', []);
+    window.fm1Sync = fm1Sync;
+    // the whole device scaled to the window
+    let scale = 1;
+    const fitDev = () => { scale = Math.min(innerWidth / 1040, innerHeight / 700); dev.style.transform = 'scale(' + scale + ')'; };
+    addEventListener('resize', fitDev); fitDev();
+  }
   document.getElementById('f-out').addEventListener('click', exportSong);
   document.getElementById('f-in').addEventListener('click', () => pick.click());
   pick.addEventListener('change', () => { if (pick.files[0]) importFile(pick.files[0]); pick.value = ''; });
@@ -578,6 +706,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
   const boot = f.store_start(store.get('latest', -1));   // (nothing saved: the empty song, a first start)
   if (boot < 0) toast(boot === -3 ? 'Song made by a newer Fune' : 'Song not readable');   // (refused: the empty song; the saved one kept as it is)
   addEventListener('resize', () => fit(false));
+  if (FM1) fm1View();
   {   // (MuckeFM) ?song=URL opens a song file (the demo set), ?live=1 starts in the live mode
     const q = new URLSearchParams(location.hash === '#demo' ? 'song=demo/mucke-acid.krs&live=1' : location.search);   // (#demo: where no query reaches the page)
     fn('stage', null, ['number']);
