@@ -18,5 +18,5 @@ cp "$FUNE"/platforms/web/dist/kreisel.js "$FUNE"/platforms/web/dist/kreisel_audi
 for f in manifest.webmanifest icon.svg icon-180.png icon-192.png icon-512.png sw.js fm1_plugins_sheet.js fm1_plugins.js fune_library.js; do cp "$FUNE/platforms/web/$f" "$W/"; done
 cp "$FUNE"/platforms/web/transfer/*.js "$W/transfer/"
 sed 's|<title>Fune</title>|<title>MuckeFM</title>\n<meta name="claude:search" content="MuckeFM, a live firmware for the M-VAVE FM-1 groovebox, running in the browser: four tracks with a drum synth, acid bass line, bass and drums, a live mode to launch scenes, mute tracks and turn macros, an on-screen keyboard. A groovebox or sequencer app in a dark studio look.">|' "$FUNE/platforms/web/app.html" > "$W/index.html"
-cp "$ROOT/web/demo/mucke-acid.krs" "$W/demo/"
+cp "$ROOT"/web/demo/*.krs "$W/demo/"
 echo "build/webapp: index.html (?song=demo/mucke-acid.krs&live=1)"

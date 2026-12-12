@@ -31,7 +31,7 @@ sed -i 's|<b>Fune</b>|<b>MuckeFM</b>|; s|<a href="../">Installer</a>|<a href="..
 # the plugins and the demo set
 "$ROOT/tools/build-kpl.sh" >/dev/null
 cp "$ROOT"/build/kpl/*.kpl "$ROOT/site/plugins/"
-cp "$ROOT"/web/demo/mucke-acid.krs "$ROOT"/web/demo/mucke-acid.mp3 "$ROOT/site/demo-set/"
+cp "$ROOT"/web/demo/*.krs "$ROOT"/web/demo/*.mp3 "$ROOT/site/demo-set/"
 # the app: Fune's web app with MuckeFM (tools/build-webapp.sh)
 "$ROOT/tools/build-webapp.sh" >/dev/null
 cp -r "$ROOT/build/webapp" "$ROOT/site/app"

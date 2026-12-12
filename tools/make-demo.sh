@@ -12,4 +12,7 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh
   cmake --build build/fune-test --target kreisel_core kreisel_plugin_load kreisel_plugin_acid -j"$(nproc)" >/dev/null
   cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk tools/demo/acid_demo.c -o build/demo/acid_demo \
      build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
-  build/demo/acid_demo web/demo/mucke-acid.krs build/demo/mucke-acid.wav build/plugins/plugins build/fune-test/plugins_acid'
+  build/demo/acid_demo web/demo/mucke-acid.krs build/demo/mucke-acid.wav build/plugins/plugins build/fune-test/plugins_acid
+  cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk tools/demo/mutter_demo.c -o build/demo/mutter_demo \
+     build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
+  build/demo/mutter_demo web/demo/vier-muetter.krs build/demo/vier-muetter.wav build/plugins/plugins'

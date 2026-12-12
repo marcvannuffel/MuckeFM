@@ -2,7 +2,9 @@
 /* render: play one of our engine plugins outside Fune, with chosen parameters and notes, into a WAV (16-bit mono).
  * Built per plugin by tools/render.sh (the plugin's C file included). A simple host: one track, its voices, the amp hook,
  * the block of 32 samples; no LFO, no host envelopes beyond a gate (the engines here bring their own).
- *   render OUT.wav MS "t:note:vel:len,..." [NAME=value ...]   (times in ms; NAME a parameter's label, case-insensitive) */
+ *   render OUT.wav MS "t:note:vel:len,..." [NAME=value ...]   (times in ms; NAME a parameter's label, case-insensitive)
+ * A= D= S= R= (0 .. 100, as the ENV 1 page and the presets write them; 50 each by default, as a factory preset starts) set the
+ * track's ENV 1 values the engine may read (t->p[P_ATK ..], in the host's 0 .. 127: A quadratic, the others linear). */
 #include PLUGIN_C
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,12 +42,17 @@ int main(int argc, char **argv)
     if (argc < 4) { fprintf(stderr, "render OUT.wav MS \"t:note:vel:len,...\" [NAME=value ...]\n"); return 2; }
     ms = (uint32_t)atoi(argv[2]);
     for (k = 0; k < d->nparams; k++) T.p[P_E0 + k] = d->edit[k].def;
+    T.p[P_ATK] = 32; T.p[P_DEC] = T.p[P_SUS] = T.p[P_REL] = 64;   /* (ENV 1 at 50 each: the host's env_quad / env_lin) */
     for (j = 4; j < argc; j++) {
         char *eq = strchr(argv[j], '=');
         int found = 0;
         if (!eq) continue;
         *eq = 0;
         for (k = 0; k < d->nparams; k++) if (!strcasecmp(d->edit[k].label, argv[j])) { T.p[P_E0 + k] = (int16_t)atoi(eq + 1); found = 1; }
+        if (!found && argv[j][0] && !argv[j][1] && strchr("ADSRadsr", argv[j][0])) {   /* ENV 1, as the host converts it */
+            const int v = atoi(eq + 1) < 0 ? 0 : atoi(eq + 1) > 100 ? 100 : atoi(eq + 1), w = strchr("Aa", argv[j][0]) ? 0 : 1 + (int)(strchr("DSRdsr", argv[j][0]) - "DSRdsr") % 3;
+            T.p[P_ATK + w] = (int16_t)(w ? (v * 127 + 50) / 100 : (v * v * 127 + 5000) / 10000); found = 1;
+        }
         if (!found) { fprintf(stderr, "no parameter %s\n", argv[j]); return 2; }
     }
     spec = strdup(argv[3]);
