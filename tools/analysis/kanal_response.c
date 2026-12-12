@@ -1,4 +1,4 @@
-/* Frequency response of KANAL (plugins/kanal) at a few settings: cc -O2 -Ibuild/fune-src/sdk -Ibuild/fune-src/src -Iplugins/kanal tools/analysis/kanal_response.c -lm */
+/* Frequency response of KANAL (dsp/kanal) at a few settings: cc -O2 -Ibuild/fune-src/sdk -Ibuild/fune-src/src -Idsp/kanal tools/analysis/kanal_response.c -lm */
 #include <stdio.h>
 #include <math.h>
 #include "kanal.c"

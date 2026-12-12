@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tables for KANAL (plugins/kanal): the DJ filter's TPT state-variable coefficients, the EQ's crossovers and gains.
-   python3 tools/gen_kanal_tables.py > plugins/kanal/kanal_tables.h"""
+"""Tables for KANAL (dsp/kanal): the DJ filter's TPT state-variable coefficients, the EQ's crossovers and gains.
+   python3 tools/gen_kanal_tables.py > dsp/kanal/kanal_tables.h"""
 import math
 FS = 44100.0
 NRES = 8

@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work/build/fune-src muckefm/dev sh -c '
   cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build/native --target kreisel_fonts kreisel_fx_tables -j"$(nproc)" >/dev/null
   mkdir -p build/gen && cp -r build/native/gen/. build/gen/'
-EXTRA="dfam=/work/plugins/dfam/dfam.c taurus=/work/plugins/taurus/taurus.c plaits=/work/plugins/plaits/plaits.c kanal=/work/plugins/kanal/kanal.c"
+EXTRA="dfam=/work/plugins/dfam/dfam.c taurus=/work/plugins/taurus/taurus.c plaits=/work/plugins/plaits/plaits.c"
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work/build/fune-src -e EXTRA_PLUGINS="$EXTRA" emscripten/emsdk:latest \
   sh -c 'sh platforms/web/build.sh'
 W="$ROOT/build/webapp"

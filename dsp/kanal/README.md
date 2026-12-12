@@ -1,6 +1,9 @@
 # Kanal – Kanalzug (DJ-EQ + DJ-Filter)
 
-Insert-Effekt für jede Spur: der Kanalzug des MuckeFM-Mischpults. Eigene Entwicklung (MPL-2.0), nur Ganzzahlen.
+Der Kanalzug des MuckeFM-Mischpults, **fest in die Firmware eingebaut** (Effekt-Typ 16, gleich nach Funes 15 Effekten): in neuen
+Songs steht er auf jeder Spur in Insert 2, neutral (alle Regler 50: keine Rechenzeit). Eigene Entwicklung (MPL-2.0), nur Ganzzahlen.
+Quelle hier; `tools/kanal-builtin.py` schreibt daraus `src/fx_kanal.c` im Fune-Baum. Ein fester Typ statt eines Plugins, weil Songs
+einen Effekt nur als Nummer speichern: ein nachinstalliertes Effekt-Plugin hätte je nach Installationsreihenfolge eine andere.
 
 | Regler | Wirkung |
 |---|---|
@@ -13,6 +16,7 @@ Insert-Effekt für jede Spur: der Kanalzug des MuckeFM-Mischpults. Eigene Entwic
 - Linkwitz-Riley-Weiche 24 dB/Okt. wie ein DJ-Isolator: alle Bänder auf 0 dB ergeben wieder flachen Frequenzgang.
 - Alle Regler auf 50: der Kanalzug ist ausgeschaltet (Bit für Bit das Eingangssignal, keine Rechenzeit).
 - Beim Wählen von KANL setzt MuckeFM den MIX des Inserts auf 100 % (Fune-Patch 0005).
+- Ausgabe Stereo-Bild: Einstellungen › Stereo (Normal, Breit, Mono) in der Summe, vor dem Limiter.
 
 Gemessen (`tools/analysis/kanal_response.c`, dB):
 

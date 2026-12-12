@@ -136,6 +136,7 @@ int main(int argc, char **argv)
     for (t = ACID; t <= STIR; t++) g.params[t][K_PAGE_SCL][0] = 9;   /* the key: A (Settings' Key Global) */
     g.params[DRUM][K_PAGE_MIXER][0] = 96; g.params[ACID][K_PAGE_MIXER][0] = 76; g.params[MUTR][K_PAGE_MIXER][0] = 82; g.params[STIR][K_PAGE_MIXER][0] = 77;   /* (88 is 0 dB, a step half a dB) */
     g.params[ACID][K_PAGE_MIXER][3] = 22;   /* the delay's send */
+    for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* KANAL, the channel strip, built in: insert 2 */
     g.params[MUTR][K_PAGE_MIXER][2] = 18; g.params[MUTR][K_PAGE_MIXER][1] = 62;   /* a little room, a little right */
 
     /* the drums */
