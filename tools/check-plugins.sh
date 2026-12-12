@@ -1,19 +1,26 @@
 #!/bin/sh
-# Build our engines for the desktop and run Fune's fune-plugin-check on each (in Docker):
-# a WAV, a JSON report and screenshots per plugin in build/check/<name>/.
+# Build our engines for the desktop and run Fune's fune-plugin-check on each (in Docker).
+#   tools/check-plugins.sh            all plugins
+#   tools/check-plugins.sh taurus     one plugin (its own build folder: safe to run beside another)
+# Output: build/check/<name>/ (WAV, JSON report, screenshots).
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
+ONLY="${1:-}"
 docker build -q $BUILD_ARGS -t muckefm/dev -f "$ROOT/docker/dev.Dockerfile" "$ROOT/docker" >/dev/null
 mkdir -p "$ROOT/build"
-docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh -c '
+docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work -e ONLY="$ONLY" muckefm/dev sh -c '
   set -e
-  cmake -S extern/Fune -B build/fune -DCMAKE_BUILD_TYPE=Release >/dev/null
-  cmake --build build/fune --target fune_plugin_check -j"$(nproc)" >/dev/null
-  cmake -S plugins -B build/plugins -DCMAKE_BUILD_TYPE=Release >/dev/null
-  cmake --build build/plugins -j"$(nproc)"
-  for so in build/plugins/plugins/*.so; do
-    n=$(basename "$so" .so); mkdir -p build/check/$n
+  if [ ! -x build/fune/fune-plugin-check ]; then
+    cmake -S extern/Fune -B build/fune -DCMAKE_BUILD_TYPE=Release >/dev/null
+    cmake --build build/fune --target fune_plugin_check -j"$(nproc)" >/dev/null
+  fi
+  B=build/plugins${ONLY:+-$ONLY}
+  cmake -S plugins -B $B -DCMAKE_BUILD_TYPE=Release ${ONLY:+-DONLY=$ONLY} >/dev/null
+  cmake --build $B -j"$(nproc)"
+  for so in $B/plugins/*.so; do
+    n=$(basename "$so" .so); [ -n "$ONLY" ] && [ "$n" != "$ONLY" ] && continue
+    mkdir -p build/check/$n
     build/fune/fune-plugin-check "$so" --src plugins/$n/$n.c --wav build/check/$n/$n.wav \
       --json build/check/$n/$n.json --shots build/check/$n || echo "CHECK FAILED: $n"
   done'
