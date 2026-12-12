@@ -1,0 +1,15 @@
+#!/bin/sh
+# MuckeFM's demo set "MUCKE ACID": built through Fune's API (tools/demo/acid_demo.c), saved as the FM-1 saves it, rendered to listen.
+#   tools/make-demo.sh   ->  web/demo/mucke-acid.krs (in the repo), build/demo/mucke-acid.wav
+set -e
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/tools/docker-env.sh"
+"$ROOT/tools/check-plugins.sh" >/dev/null   # (the plugins' .so, against the patched Fune)
+mkdir -p "$ROOT/build/demo" "$ROOT/web/demo"
+docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh -c '
+  set -e
+  [ -f build/fune-test/CMakeCache.txt ] || cmake -S build/fune-src -B build/fune-test -DCMAKE_BUILD_TYPE=Release >/dev/null
+  cmake --build build/fune-test --target kreisel_core kreisel_plugin_load kreisel_plugin_acid -j"$(nproc)" >/dev/null
+  cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk tools/demo/acid_demo.c -o build/demo/acid_demo \
+     build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
+  build/demo/acid_demo web/demo/mucke-acid.krs build/demo/mucke-acid.wav build/plugins/plugins build/fune-test/plugins_acid'
