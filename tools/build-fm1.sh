@@ -2,15 +2,18 @@
 # Build Fune's FM-1 image in Docker.
 #   tools/build-fm1.sh            image for a real FM-1
 #   EMU=1 tools/build-fm1.sh      image for fm1-emu (boot check off: never install on a device)
-# Needs the JieLi Linux toolchain in $JIELI_TOOLCHAIN (default ~/.jieli/toolchain).
+# Needs the JieLi Linux toolchain in $JIELI_TOOLCHAIN (default ~/.jieli/toolchain)
+# and, for the installable .fwsc, the JieLi AC79 SDK in $AC79_SDK (default ~/.jieli/ac79-sdk).
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
 TC="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
 [ -x "$TC/pi32v2/bin/clang" ] || { echo "no JieLi toolchain in $TC"; exit 1; }
+SDK="${AC79_SDK:-$HOME/.jieli/ac79-sdk}"
+SDKV=""; [ -d "$SDK" ] && SDKV="-v $SDK:/opt/ac79-sdk:ro -e AC79_SDK=/opt/ac79-sdk"
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
 docker run --rm $DOCKER_NET $DOCKER_ENV \
   -v "$ROOT/extern/Fune:/work" -v "$TC:/opt/jieli:ro" \
-  -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 \
+  -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 $SDKV \
   -e KREISEL_FM1_BOOTCHECK="$([ "${EMU:-0}" = 1 ] && echo 0 || echo 1)" \
   fm1-live/build sh platforms/fm1hw/build.sh

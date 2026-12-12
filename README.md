@@ -1,4 +1,4 @@
-# fm1-live
+# MuckeFM
 
 Live-Firmware für das M-VAVE FM-1: 4 Spuren, jede Engine frei und mehrfach wählbar
 (DFAM-Voice, Acid/303, Taurus-Bass, Mini, Plaits-Drums), einfache Live-Bedienung,
@@ -21,8 +21,8 @@ Konzept: siehe Konzeptdokument „Konzept: Live-Firmware für das M-VAVE FM-1“
 ## Einrichten
 
 ```sh
-git clone --recurse-submodules git@github.com:marcvannuffel/fm1-live.git
-cd fm1-live
+git clone --recurse-submodules git@github.com:marcvannuffel/muckefm.git
+cd muckefm
 ```
 
 JieLi-Linux-Toolchain (für den FM-1-Build) nach `~/.jieli/toolchain` legen:
