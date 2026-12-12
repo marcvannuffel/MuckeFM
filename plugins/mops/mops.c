@@ -9,7 +9,8 @@
  *   OSC 1, OSC 2, OSC 3 (each a range 32' .. 2' and a waveform: triangle, saw, square, narrow pulse, OSC 3 also a reverse saw;
  *   polyBLEP on every edge), OSC 2 and OSC 3 detuned in cents; white or pink-ish noise -> mixer (OSC 1 on or off, OSC 2, OSC 3
  *   and the noise at levels) -> a soft clip (the mixer driven hard saturates, as the original's) -> resonance make-up -> tanh ->
- *   4-pole ladder low-pass (EMPH as feedback from the last stage up to self-oscillation; the cutoff from CUT, the keyboard
+ *   4-pole ladder low-pass (EMPH as feedback from the last stage, scaled with the cutoff so that it self-oscillates near the top
+ *   at any cutoff up to 10 kHz; the cutoff from CUT, the keyboard
  *   (KTRK: off, 1/3, 2/3, full), the filter contour x CAMT, OSC 3's modulation and the host's cutoff modulation) -> VCA (the
  *   loudness contour) -> the host.
  * Two contours, attack / decay to a sustain level, the original's ADS: the filter contour from FATK FDCY FSUS, the loudness
@@ -69,6 +70,13 @@ static int32_t mops_g(int32_t oct)
 {
     const int32_t o = clamp(oct, 0, MOPS_OCT_MAX), i = o >> 4, f = o & 15;
     return MOPS_G[i] + (((MOPS_G[i + 1] - MOPS_G[i]) * f) >> 4);
+}
+
+/* the emphasis' compensation at a cutoff (Q12, 1 .. 2.3): the feedback the loop needs to sing grows with the cutoff */
+static uint32_t mops_kc(int32_t oct)
+{
+    const int32_t o = clamp(oct, 0, MOPS_OCT_MAX), i = o >> 4, f = o & 15;
+    return (uint32_t)(MOPS_KC[i] + (((MOPS_KC[i + 1] - MOPS_KC[i]) * f) >> 4));
 }
 
 /* a saw with its wrap band-limited (polyBLEP, two samples): x = the distance to the wrap in samples (Q15), from the reciprocal */
@@ -163,8 +171,8 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t l2 = clamp(P(M_LV2), 0, 127) * 258, l3 = lo ? 0 : clamp(P(M_LV3), 0, 127) * 258;   /* Q15 */
     const int32_t nois = clamp(P(M_NOIS), -63, 63), ln = (nois < 0 ? -nois : nois) * 520, pink = nois < 0;   /* Q15 */
     const int on1 = w1 != W_OFF, on2 = l2 != 0, on3 = l3 != 0;
-    const uint32_t k = (uint32_t)D127(clamp(P(M_EMPH), 0, 127) * 20480);       /* feedback 0 .. 5, Q12 (self-oscillation from ~4) */
-    const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
+    const uint32_t k0 = (uint32_t)D127(clamp(P(M_EMPH), 0, 127) * 20480);      /* feedback 0 .. 5, Q12 (self-oscillation from ~4) */
+    const uint32_t gin = 4096u + (k0 >> 1);                                   /* make-up for the ladder's loss */
     const int32_t base = D127(clamp(P(M_CUT), 0, 127) * 2432);                /* 20 Hz .. 14.5 kHz, octaves Q8 */
     const int32_t camt = D127(clamp(P(M_CAMT), 0, 127) * 1536);               /* the contour: up to +6 octaves */
     const int32_t mod = clamp(P(M_MOD), -63, 63);
@@ -176,6 +184,7 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5];
     uint32_t ph1 = v->ph[0], ph2 = v->ph[1], ph3 = v->ph[2], r1, r2, r3, i;
     int32_t p0 = v->s[3] & MOPS_PMASK, p1, i1, i2, i3, di1, di2, di3, g, dg, a, da;
+    uint32_t k;                                                               /* the feedback at this block's cutoff */
     int32_t mf0 = 0, mf1 = 0, mp0 = 0, mp1 = 0;                               /* OSC 3's modulation: filter (octaves Q8), pitch */
 
     /* the contours over the block: the filter's from its own knobs, the loudness from the track's ENV 1 (A D S, R the DECAY switch) */
@@ -215,7 +224,9 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         const uint32_t a3 = on3 ? mops_inc(p0 + o3) >> 1 : 0, z3 = on3 ? mops_inc(p1 + o3) >> 1 : 0;
         const int32_t key = (((p1 >> 16) - 60 * 16) * KTRK_Q10[clamp(P(M_KTRK), 0, 3)]) >> 10;   /* around C4 */
         const int32_t c = base + key + ((m->cutoff * 18) >> 8);                       /* + the host's: 0 .. 127 << 8 over 9 octaves */
-        const int32_t g0 = mops_g(c + mf0 + ((camt * (eF0 >> 12)) >> 12)), g1 = mops_g(c + mf1 + ((camt * (eF1 >> 12)) >> 12));
+        const int32_t c0 = c + mf0 + ((camt * (eF0 >> 12)) >> 12), c1 = c + mf1 + ((camt * (eF1 >> 12)) >> 12);
+        const int32_t g0 = mops_g(c0), g1 = mops_g(c1);
+        k = (k0 * mops_kc(c1)) >> 12;                                                 /* (up to 11.5, Q12) */
         r1 = mops_rcp(hi + o1); r2 = mops_rcp(hi + o2); r3 = mops_rcp((p0 > p1 ? p0 : p1) + o3);   /* (the higher end's: x <= 1) */
         i1 = (int32_t)a1; di1 = ((int32_t)z1 - (int32_t)a1) >> 5;
         i2 = (int32_t)a2; di2 = ((int32_t)z2 - (int32_t)a2) >> 5;
@@ -278,16 +289,16 @@ static const KEngine MOPS_DESC = {
     .page_title = {"", "", ""},
     .edit = {
         {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
-        {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
+        {"WAV1", KF_ENUM, 0, 4, 2, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
         {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
-        {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
+        {"WAV2", KF_ENUM, 0, 3, 2, WAV2_N, 0},
         {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
         {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
-        {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
+        {"WAV3", KF_ENUM, 0, 4, 3, WAV3_N, 0},
         {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
         {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
-        {"LV3", KF_PCT, 0, 127, 0, 0, 0},
-        {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
+        {"LV3", KF_PCT, 0, 127, 100, 0, 0},
+        {"NOIS", KF_BIPCT, -63, 63, -40, 0, 0},      /* > 0 white, < 0 pink-ish */
         {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
         {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
         {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
@@ -313,6 +324,8 @@ static const KPluginExt MOPS_EXT = {
 };
 
 static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
-                             FS, 4, 90, 0, 0, &MOPS_EXT};   /* ram: the noise's generator; cost: fm1-emu, measure/mops.txt */
+                             FS, 4, 75, 0, 0, &MOPS_EXT};   /* ram: the noise's generator. fm1-emu (measure/mops.txt): ~18.2 k
+                                                             * instructions a block at the defaults (>= 57 us), ~22.3 k with all three
+                                                             * oscillators square, the noise on (>= 70 us): declared the heavy case */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &MOPS; }

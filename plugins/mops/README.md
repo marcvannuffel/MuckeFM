@@ -1,0 +1,81 @@
+# Mops
+
+Monophone Synth-Stimme mit drei Oszillatoren, nach Art des Minimoog Model D (1970).
+Fune-Engine-Plugin, nur Ganzzahl-Rechnung, keine Division im DSP, läuft auf dem FM-1. Der Name auf dem Gerät ist „Mops“
+(id `mops`); fremde Marken stehen nicht im Plugin.
+
+## Signalweg
+
+OSC 1, OSC 2, OSC 3 (je Fusslage 32' … 2' und Wellenform Dreieck, Sägezahn, Rechteck, schmaler Puls; OSC 3 auch fallender
+Sägezahn; Kanten mit PolyBLEP bandbegrenzt), OSC 2 und OSC 3 in Cent verstimmt, Rauschen (weiss oder rosa-ähnlich) →
+Mixer (OSC 1 an/aus, OSC 2, OSC 3 und Rauschen mit Pegel) → weiche Sättigung (voll aufgedrehter Mixer übersteuert wie beim
+Original) → 4-Pol-Ladder-Tiefpass (24 dB/Okt., EMPH als Rückkopplung mit Softclip in der Schleife, bis zur Selbstoszillation)
+→ VCA. Oszillatoren und Filter laufen mit doppelter Abtastrate.
+
+Cutoff = CUT + Keyboard-Tracking (KTRK: aus, 1/3, 2/3, voll; Bezug C4) + Filter-Contour × CONT + Modulation durch OSC 3 +
+Cutoff-Modulation des Hosts (LFO → FLT).
+
+Zwei Contours wie beim Original, je Attack, Decay auf einen Sustain-Pegel:
+- **Filter-Contour:** FATK, FDCY, FSUS (EDIT-Seite).
+- **Loudness-Contour:** die ENV-1-Seite des Tracks, A, D, S. **R ist der DECAY-Schalter:** R = 0 aus (Loslassen in 8 ms),
+  R > 0 an (beide Contours klingen nach dem Loslassen mit ihrer Decay-Zeit aus). Der Wert von R über 0 spielt keine Rolle.
+
+Single Triggering: Eine Note, die kommt, während die letzte noch gehalten ist (`voice_t.legato`), startet keine Contour neu,
+sie gleitet nur. GLID ist ein Portamento auf jede Note, solange die Stimme klingt (aus der Stille kein Gleiten).
+Velocity: Das Original hat keine; der Amp-Hook nimmt die Velocity des Hosts heraus.
+
+**Modulation:** OCT3 = „Lo“ macht OSC 3 zum LFO: nicht mehr hörbar, frei laufend, Rate über DET3 (−50 … +50 → 0,2 … 20 Hz,
+0 = 2 Hz), Form über WAV3. MOD > 0 schickt ihn auf das Filter (bis ±3 Okt.), MOD < 0 auf die Tonhöhe von OSC 1 und OSC 2
+(bis ±1 Okt., quadratisch: feines Vibrato am Anfang des Wegs). Gerechnet einmal pro Block (0,73 ms), über den Block gerampt.
+
+**Hüllkurven-Wahl:** Die Engine rechnet ihre Contours selbst (wie Stier): Der Amp-Hook hält die Hüllkurve des Hosts offen,
+solange eine Taste gehalten ist oder die Loudness-Contour klingt, und lässt die Stimme danach los. Die ENV-1-Werte liest die
+Engine als Loudness-Contour (`t->p[P_ATK]` …); die Routings von ENV 1 (ENV DEST) sehen eine konstante Hüllkurve.
+
+## Parameter
+
+| Seite | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| SOUND 1 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
+| SOUND 2 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
+| SOUND 3 | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
+| EDIT 1 | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
+| EDIT 2 | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| ENV 1 | A (Loudness-Attack) | D (Loudness-Decay) | S (Loudness-Sustain) | R (DECAY-Schalter) |
+
+Live-Modus (Makros K1 … K4): CUT, EMPH, CONT, GLID (wie im Konzept für „Mini“: Cutoff, Emphasis, Contour, Glide).
+
+Factory-Presets (eigene Namen): „Fat Bass“, „Lead“, „Soft Pad“, „Brass“, „Sub“, „Pluck“, „Wobble“ (OSC 3 als LFO aufs Filter),
+„Whistle“ (Dreieck 4' mit Vibrato aus OSC 3). Die Bass-Presets (16') sind für C2 … C3 gedacht.
+
+## Was vom Original abweicht (20 Parameter sind die Grenze)
+
+Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf (`K_ENGINE_PARAMS` = 20). Deshalb:
+- Loudness-Contour und DECAY-Schalter liegen auf der ENV-1-Seite des Tracks (A, D, S, R), nicht auf eigenen Reglern.
+- OSC 1 hat keinen eigenen Mixer-Pegel: an (voller Pegel) oder aus (WAV1 = Off).
+- Rauschfarbe und Pegel teilen sich NOIS (Vorzeichen = Farbe); das Mod-Ziel und die Mod-Menge teilen sich MOD
+  (Vorzeichen = Ziel; „Filter und Tonhöhe zugleich“ gibt es nicht). Das Rauschen ist keine Mod-Quelle (das Original mischt
+  OSC 3 und Rauschen als Quelle).
+- OSC 2 und OSC 3 verstimmen um ±50 Cent (das Original: etwa ±7 Halbtöne); Intervalle nur in Oktaven.
+- OSC 3 moduliert nur in Lo (dann ist er stumm und folgt nicht der Tastatur); Audio-Rate-Modulation gibt es nicht.
+- Das Mod-Rad des Originals ist MOD (fest, nicht gespielt); Pitch-Bend kommt vom Host.
+- Alle Zeiten und Bereiche (Attack 1 ms … 10 s, Decay 4 ms … 30 s, Glide bis 3 s, Cutoff 20 Hz … 14,5 kHz, Contour bis +6 Okt.,
+  LFO 0,2 … 20 Hz, schmaler Puls 12,5 %) sind Näherungen nach den veröffentlichten Bereichen, nicht nachgemessen.
+- Selbstoszillation: ab EMPH ≈ 110 sicher bis etwa 2 kHz Cutoff, darüber erst nahe 127; die Tonhöhe liegt einige Prozent über
+  dem Cutoff (die Filter-Pfeife ist nicht gestimmt).
+
+## Stand Version 1
+
+- Prüfung `tools/check-plugins.sh mops`: bestanden, 0 Fehler, 0 Warnungen; alle Noten gehalten: Spitze 0,16,
+  RMS −27,6 dBFS (mit S = 50 % der Prüf-Hüllkurve), A4 = 439,8 Hz (Nulldurchgänge); kein DC, keine Übersteuerung.
+- FM-1-Image `tools/build-kpl.sh mops`: 9'944 Bytes (3 Sektoren), 4 Bytes RAM (der Rauschgenerator), keine Division,
+  keine Gleitkomma- oder 64-Bit-Bibliotheksaufrufe.
+- Rechenzeit (fm1-emu, `measure/mops.txt`): 18'180 Instruktionen pro Block in der Grundeinstellung (≥ 57 µs),
+  22'296 mit drei Rechteck-Oszillatoren und Rauschen (≥ 70 µs). Angegeben: 75 µs (der schwere Fall plus Reserve).
+- `tools/render.sh mops` (A4 Dreieck: 440,0 Hz; Presets C3/C4: Spitze 0,21 … 0,68, RMS −20 … −9 dBFS, Stier −15 dBFS).
+
+## Noch zu prüfen
+
+- Rechenzeit auf dem FM-1 (Wartezyklen fehlen im Emulator)
+- Presets am Gerät nach Gehör abstimmen; Pegel gegenüber Stier und Mutter
+- Kurven der Contours und des Glide gegen Aufnahmen des Originals

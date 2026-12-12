@@ -37,6 +37,29 @@ for i in range(12 * 16 + 2):
     f = min(18000.0, 20.0 * 2 ** (i / 16.0))
     G.append(min(65535, q(1 - math.exp(-2 * math.pi * f / FSO), 16)))
 
+# the emphasis' compensation over the cutoff: the loop (four one-poles as the DSP runs them, the last stage fed back a sample
+# late) needs more feedback to sing the higher the cutoff (4.0 at the bottom, 5.2 at 3.5 kHz, 9.2 at 10 kHz); its factor over 4,
+# Q12, held from 10 kHz up (so EMPH at the top self-oscillates over the whole range up to there)
+def kcrit(g):
+    import cmath
+    def loop(w):
+        z = cmath.exp(1j * w)
+        return (g / (1 - (1 - g) / z)) ** 4 / z
+    lo, n = 1e-6, 4000
+    ws = [lo * (math.pi / lo) ** (k / n) for k in range(n + 1)]
+    for a, b in zip(ws, ws[1:]):
+        if loop(a).imag * loop(b).imag <= 0 and loop(b).real < 0:
+            for _ in range(50):   # (bisection on the phase's crossing)
+                m = 0.5 * (a + b)
+                if loop(a).imag * loop(m).imag <= 0: b = m
+                else: a = m
+            return -1 / loop(a).real
+    return 4.0
+KC = []
+for i in range(len(G)):
+    f = min(10000.0, 20.0 * 2 ** (i / 16.0))
+    KC.append(q(kcrit(1 - math.exp(-2 * math.pi * f / FSO)) / 4.0, 12))
+
 # OSC 3 in its LO range: DET3 -50..+50 -> 0.2 .. 20 Hz (2 Hz at 0), the phase increment a block (2^32 a cycle)
 LFO = [q(2.0 * 10 ** (d / 50.0) * BLK, 32) for d in range(-50, 51)]
 
@@ -59,10 +82,11 @@ out = ["/* SPDX-License-Identifier: MPL-2.0 */",
        "static const uint16_t MOPS_DCY[128] = {" + ",".join(map(str, DCY)) + "};",
        "static const uint16_t MOPS_GLD[128] = {" + ",".join(map(str, GLD)) + "};",
        "static const uint16_t MOPS_G[MOPS_G_N] = {" + ",".join(map(str, G)) + "};",
+       "static const uint16_t MOPS_KC[MOPS_G_N] = {" + ",".join(map(str, KC)) + "};",
        "static const uint32_t MOPS_LFO[101] = {" + ",".join(map(str, LFO)) + "};",
        "static const uint16_t MOPS_RCP[192] = {" + ",".join(map(str, RCP)) + "};",
        "static const uint32_t MOPS_VINV[128] = {" + ",".join(map(str, VINV)) + "};",
        "#endif", ""]
 Path(__file__).resolve().parent.parent.joinpath("mops_tables.h").write_text("\n".join(out))
-print("mops_tables.h:", len(ATK), "attacks,", len(DCY), "decays,", len(GLD), "glides,", len(G), "cutoffs,", len(LFO), "LFO rates,",
+print("mops_tables.h:", len(ATK), "attacks,", len(DCY), "decays,", len(GLD), "glides,", len(G), "cutoffs (emphasis x", KC[0] / 4096, "..", KC[-1] / 4096, "),", len(LFO), "LFO rates,",
       len(RCP), "reciprocals (", min(RCP), "..", max(RCP), "); fast release", REL_FAST)
