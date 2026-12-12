@@ -1,0 +1,108 @@
+From 092fb593550168bc4f70498328b3bfae80874191 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 20:13:43 +0000
+Subject: [PATCH] Plugins: transport in KHostApi (version 3, interface 1.10)
+
+The host sets the tempo (bpm10), playing, the 16th in the bar (step) and the bars since PLAY
+(bar) once a block in mix_block, before the parts render. Appended at the end of KHostApi:
+older plugins and hosts are unaffected. For engines with a step sequencer of their own.
+---
+ docs/PLUGIN_SDK.md       | 7 +++++++
+ src/kreisel_audio.c      | 2 ++
+ src/kreisel_engine_api.h | 2 +-
+ src/kreisel_plugin_ui.h  | 9 ++++++++-
+ src/pagedefs.c           | 8 ++++++++
+ 5 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/docs/PLUGIN_SDK.md b/docs/PLUGIN_SDK.md
+index 535940b..ba8e3fe 100644
+--- a/docs/PLUGIN_SDK.md
++++ b/docs/PLUGIN_SDK.md
+@@ -200,6 +200,13 @@ static const engine_t MY_DSP = {.render = my_render, .mem = sizeof(Part), .post
+ The examples: `extern/fune-plugins/ensemble` (its chorus in `post`, the delay in the part's memory), `extern/fune-plugins/vector` (its morphed table in
+ the part's memory, remixed in `block`).
+ 
++### The transport: `KHostApi.bpm10`, `.playing`, `.step`, `.bar` (interface 1.10, MuckeFM)
++
++A host of `K_HOST_API_VERSION` 3 sets these once a block, before the parts render: the tempo in tenths of a BPM (0 not known),
++1 while the transport runs, the 16th in the bar (0 .. 15; 255 stopped or before the first step), the bars begun since PLAY.
++Read them in `block()` or `render()` through the pointer `attach` gave; check `size` first (an older host has no such fields).
++An engine with a sequencer of its own (a step pattern of eight, as on a semi-modular drum synth) follows `step` and `bar`.
++
+ ### A mono engine: `poly`, `voice_t.legato` (interface 1.7, 2026-11-22)
+ 
+ `poly = 1`: every note of the track goes to one voice. A note that comes while that voice's last note is still held (a live
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 2b7cb72..2bc6663 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -1257,8 +1257,10 @@ static void track_idle(KAudio *a, int t)   /* (track_quiet's track: what track_b
+     if(t == scope_t) { static const int32_t Z[CTL]; scope_take(Z, CTL); }
+ }
+ 
++void k_host_transport(int bpm, int playing, int step, unsigned bar);   /* (pagedefs.c) */
+ static void mix_block(KAudio *a)
+ {
++    k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
+     int32_t sl[CTL], sr[CTL], b[CTL], bus[2][CTL], ll[CTL], lr[CTL];
+     uint32_t i;
+     int t, k, mixed = 0;
+diff --git a/src/kreisel_engine_api.h b/src/kreisel_engine_api.h
+index 32fb9ff..97de2b9 100644
+--- a/src/kreisel_engine_api.h
++++ b/src/kreisel_engine_api.h
+@@ -65,7 +65,7 @@
+ #include "kreisel_plugin.h"
+ 
+ #define K_ENGINE_API_MAJOR K_PLUGIN_ABI
+-#define K_ENGINE_API_MINOR 9
++#define K_ENGINE_API_MINOR 10
+ #define K_ENGINE_API_VERSION ((K_ENGINE_API_MAJOR << 8) | K_ENGINE_API_MINOR)
+ #define K_ENGINE_VERSION_MAX 255   /* a song keeps an engine's version in a byte */
+ 
+diff --git a/src/kreisel_plugin_ui.h b/src/kreisel_plugin_ui.h
+index 0d373f3..067a566 100644
+--- a/src/kreisel_plugin_ui.h
++++ b/src/kreisel_plugin_ui.h
+@@ -13,7 +13,7 @@
+ #define KREISEL_PLUGIN_UI_H
+ #include <stdint.h>
+ 
+-#define K_HOST_API_VERSION 2     /* 2 (interface 1.5): part_mem */
++#define K_HOST_API_VERSION 3     /* 2 (interface 1.5): part_mem; 3 (1.10): the transport (bpm10, playing, step, bar) */
+ #define K_PLUGIN_EXT_VERSION 4   /* 2 (interface 1.5): presets; 3 (1.6): long_name; 4 (1.9): voices */
+ 
+ /* The kinds of screen (a layout says which it is for: a mask). SQUARE: the FM-1's 240 x 240. SMALL: wide and short, about 320 x
+@@ -40,6 +40,13 @@ typedef struct KHostApi {
+      * turns to an engine that asks for memory, kept across notes, values and blocks. Call it from the DSP (it is a few instructions,
+      * no lock); an older host has no such field (size): then the engine plays without its part's state or refuses to sound */
+     void *(*part_mem)(const void *part);
++    /* (version 3, interface 1.10) the transport, as the host plays it, set once a block before the parts render (read it in
++     * block() or render(); an older host has no such fields: check size). bpm10: the tempo in tenths of a BPM (0 not known);
++     * playing: 1 while the transport runs; step: the 16th in the bar, 0..15 (255 stopped or before the first step); bar: the bars
++     * begun since PLAY (0 in the first). With an outside clock the step follows it. */
++    uint16_t bpm10;
++    uint8_t playing, step;
++    uint32_t bar;
+ } KHostApi;
+ 
+ /* The widgets. `param` is an index into the descriptor's edit[] (a picture's: its own number, given to draw). A widget bound to
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index db7c443..71454dd 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -143,6 +143,14 @@ int k_plugin_lane_params(int index)
+ void *k_audio_part_mem(const void *part);          /* (kreisel_audio.c) */
+ static KHostApi host_api = {sizeof(KHostApi), K_HOST_API_VERSION, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, k_audio_part_mem};
+ const KHostApi *k_host_api(void) { return &host_api; }
++/* the transport for plugins (KHostApi version 3): kreisel_audio.c's mix_block, once a block */
++void k_host_transport(int bpm, int playing, int step, unsigned bar)
++{
++    host_api.bpm10 = (uint16_t)(bpm > 0 ? bpm * 10 : 0);
++    host_api.playing = (uint8_t)(playing != 0);
++    host_api.step = (uint8_t)(playing && step >= 0 && step < 16 ? step : 255);
++    host_api.bar = bar;
++}
+ static void host_room(void)
+ {
+     host_api.fs = caps_set ? caps.fs : 0; host_api.ram = caps_set ? caps.ram : 0; host_api.cost = caps_set ? caps.cost : 0;
