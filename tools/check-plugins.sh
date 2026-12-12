@@ -11,12 +11,12 @@ docker build -q $BUILD_ARGS -t muckefm/dev -f "$ROOT/docker/dev.Dockerfile" "$RO
 mkdir -p "$ROOT/build"
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work -e ONLY="$ONLY" muckefm/dev sh -c '
   set -e
-  if [ ! -x build/fune/fune-plugin-check ]; then
-    cmake -S extern/Fune -B build/fune -DCMAKE_BUILD_TYPE=Release >/dev/null
+  {   # (rebuilt each time: incremental; from build/fune-src, our patches in)
+    cmake -S build/fune-src -B build/fune -DCMAKE_BUILD_TYPE=Release >/dev/null
     cmake --build build/fune --target fune_plugin_check -j"$(nproc)" >/dev/null
-  fi
+  }
   B=build/plugins${ONLY:+-$ONLY}
-  cmake -S plugins -B $B -DCMAKE_BUILD_TYPE=Release ${ONLY:+-DONLY=$ONLY} >/dev/null
+  cmake -S plugins -B $B -DCMAKE_BUILD_TYPE=Release -DFUNE_DIR=/work/build/fune-src ${ONLY:+-DONLY=$ONLY} >/dev/null
   cmake --build $B -j"$(nproc)"
   for so in $B/plugins/*.so; do
     n=$(basename "$so" .so); [ -n "$ONLY" ] && [ "$n" != "$ONLY" ] && continue

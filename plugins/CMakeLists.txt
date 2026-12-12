@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(muckefm_plugins C)
 set(ONLY "" CACHE STRING "build only this plugin")
-set(FUNE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../extern/Fune" CACHE PATH "a Fune checkout")
+set(FUNE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/fune-src" CACHE PATH "a Fune checkout")
 file(GLOB _dirs LIST_DIRECTORIES true "${CMAKE_CURRENT_SOURCE_DIR}/*")
 foreach(_d ${_dirs})
   get_filename_component(_n "${_d}" NAME)

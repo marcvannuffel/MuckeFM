@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
 # always the device image (boot check on): never ship an EMU=1 build
 EMU=0 "$ROOT/tools/build-fm1.sh"
-FWSC="$ROOT/extern/Fune/build/fm1/kreisel.fwsc"
+FWSC="$FUNE/build/fm1/kreisel.fwsc"
 rm -rf "$ROOT/site" && mkdir -p "$ROOT/site"
 # demo: the emulator's page built to WebAssembly, with our catalog and package
 docker volume create fm1-live-cargo >/dev/null
@@ -19,7 +19,7 @@ cp "$ROOT/web/demo-firmwares.json" "$ROOT/site/demo/firmwares.json"
 cp "$FWSC" "$ROOT/site/demo/firmware/muckefm.fwsc"
 # installer: Fune's web installer with our package (rebranding follows once the name is fixed)
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
-docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT/extern/Fune:/work" -v "$ROOT/site:/site" \
+docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
   fm1-live/build bash platforms/web/installer/build.sh /site/install
 python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
 cp "$ROOT/web/index.html" "$ROOT/site/index.html"

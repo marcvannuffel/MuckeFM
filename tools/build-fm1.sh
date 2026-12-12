@@ -13,7 +13,7 @@ SDK="${AC79_SDK:-$HOME/.jieli/ac79-sdk}"
 SDKV=""; [ -d "$SDK" ] && SDKV="-v $SDK:/opt/ac79-sdk:ro -e AC79_SDK=/opt/ac79-sdk"
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
 docker run --rm $DOCKER_NET $DOCKER_ENV \
-  -v "$ROOT/extern/Fune:/work" -v "$TC:/opt/jieli:ro" \
+  -v "$FUNE:/work" -v "$TC:/opt/jieli:ro" \
   -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 $SDKV \
   -e KREISEL_FM1_BOOTCHECK="$([ "${EMU:-0}" = 1 ] && echo 0 || echo 1)" \
   fm1-live/build sh platforms/fm1hw/build.sh

@@ -16,3 +16,6 @@ else
 fi
 BUILD_ARGS="$DOCKER_NET"
 for v in http_proxy https_proxy no_proxy; do eval "val=\${$v:-}"; [ -n "$val" ] && BUILD_ARGS="$BUILD_ARGS --build-arg $v=$val"; done
+# The Fune tree every build uses: the submodule with patches/fune applied (tools/fune-src.sh makes it when it is missing)
+FUNE="$ROOT/build/fune-src"
+[ -f "$FUNE/CMakeLists.txt" ] || sh "$ROOT/tools/fune-src.sh"

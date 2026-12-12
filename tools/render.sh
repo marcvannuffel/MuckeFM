@@ -6,6 +6,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
 N="$1"; shift
 docker run --rm -v "$ROOT:/work" -w /work muckefm/dev sh -c "
-  mkdir -p build/render && cc -O2 -std=gnu11 -Iextern/Fune/sdk -Iextern/Fune/src -Iplugins/$N \
+  mkdir -p build/render && cc -O2 -std=gnu11 -Ibuild/fune-src/sdk -Ibuild/fune-src/src -Iplugins/$N \
     -DPLUGIN_C='\"/work/plugins/$N/$N.c\"' tools/render/render.c -o build/render/$N -lm &&
   build/render/$N $(printf "'%s' " "$@")"
