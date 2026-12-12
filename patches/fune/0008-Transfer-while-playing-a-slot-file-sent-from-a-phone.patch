@@ -1,0 +1,221 @@
+From e2a6dc2d18f5be04ffcfe330c8ce7d843edbbcfd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 21:03:56 +0000
+Subject: [PATCH 8/8] Transfer while playing: a slot file sent from a
+ phone/computer waits for the stop
+
+k_save_put_later keeps a checked song/preset in RAM while the transport
+runs and k_save_tick writes it once stopped (as SAVE's K2 wait); one at a
+time. Console slotput answers 'ok queued slot=N'; the transfer page says so.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/fm1_console.c      |  7 +++++--
+ platforms/web/transfer/page.js     | 11 ++++++-----
+ platforms/web/transfer/transfer.js |  2 ++
+ src/kreisel_save.c                 | 23 +++++++++++++++++++++++
+ src/kreisel_save.h                 |  7 ++++++-
+ tests/save_test.c                  | 11 +++++++++++
+ tests/transfer_test.mjs            |  7 ++++---
+ 7 files changed, 57 insertions(+), 11 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 48e05a8..1afc639 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -29,7 +29,8 @@
+  *   slotget song|preset N    a slot's bytes as kept (k_save_get) into the transfer buffer: ok bytes=N crc=0x... (zlib CRC-32)
+  *   slotdata OFF             64 of them from OFF as hex: ok OFF HEX (fm1_slots.py pull)
+  *   slotput song|preset N CRC   the bytes sent (songput, songdata) into slot N, when their CRC-32 is CRC and the load would take
+- *                            them (k_save_put: k_song_check / k_preset_check); refused while playing (fm1_slots.py push)
++ *                            them (k_save_put: k_song_check / k_preset_check); while playing kept in RAM and written at the stop: ok queued slot=N
++ *                            (MuckeFM, k_save_put_later; one at a time, another: err slotput busy)
+  *   songget                  the song as it is now (k_song_save: the RAM's, not a slot's) into the transfer buffer, as slotget says it:
+  *                            ok bytes=N crc=0x... (zlib CRC-32); slotdata OFF reads it (the web app's link: platforms/web)
+  *   act T A B [TRACK PAGE]   the core's action T (KActionType) with a and b, from the other screen, in that track and page (k_link_apply)
+@@ -739,8 +740,10 @@ static void con_exec(const char *p)
+             if (up.out || !up.len || up.n != up.len) { con_err("slotput: nothing sent (songput, songdata)"); return; }
+             if (ks_crc32(up.b, up.n) != (uint32_t)b) { con_err("slotput crc"); return; }
+             input_seen = 1;
+-            rc = k_save_put(&app, kind, (int)a - 1, up.b, up.n);
++            rc = k_save_put_later(&app, kind, (int)a - 1, up.b, up.n);   /* (MuckeFM: playing, kept until the stop) */
+             up.len = up.n = 0;
++            if (rc == K_SAVE_QUEUED) { con_puts("ok queued slot="); con_dec((int32_t)a); con_end(); return; }
++            if (rc == K_SAVE_ERR_BUSY) { con_err("slotput busy (one waits for the stop)"); return; }
+             if (rc == K_SAVE_ERR_PLAYING) { con_err("slotput playing (stop first)"); return; }
+             if (rc) { con_puts("err slotput "); con_dec(rc); con_kv("store", ks_last.rc); con_end(); return; }
+             con_puts("ok slot=");
+diff --git a/platforms/web/transfer/page.js b/platforms/web/transfer/page.js
+index d839556..e000edc 100644
+--- a/platforms/web/transfer/page.js
++++ b/platforms/web/transfer/page.js
+@@ -13,13 +13,14 @@ const TEXT = {
+     used: (n, all) => `${n} of ${all}`, showempty: "Show empty slots", hideempty: "Hide empty slots",
+     confirm: (kind, n, name) => `Replace ${kind} ${n}${name ? ` (${name})` : ""}? It can't be undone.`,
+     pulled: (f) => `Saved ${f}`, pushed: (kind, n, name) => `Loaded ${name || "the file"} into ${kind} ${n}`,
++    queued: (kind, n, name) => `${name || "The file"} waits for ${kind} ${n}: written when the FM-1 stops`,
+     backedup: (n, f) => `Backed up ${n} file${n === 1 ? "" : "s"} to ${f}`, nothing: "Nothing to back up.",
+     reading: (kind, n) => `Reading ${kind} ${n}…`, writing: (kind, n) => `Writing ${kind} ${n}…`,
+     kind: { song: "song", preset: "preset" },
+     err: {
+       notfune: "Not a Fune song or preset.", version: "Made by a newer Fune. Update the FM-1 first.", short: "The file is cut short.",
+       damaged: "The file is damaged.", noengine: "A preset with no engine in it.", wrongkind: (k) => `That file is a ${k}. Drop it on a ${k} slot.`,
+-      playing: "The FM-1 is playing. Stop it, then try again.", garbled: "The data came over damaged. Try again.",
++      playing: "The FM-1 is playing. Stop it, then try again.", busy: "A file already waits for the FM-1 to stop. Stop it, then send this one.", garbled: "The data came over damaged. Try again.",
+       refused: "The FM-1 refused the file.", toobig: "The file is too big for the FM-1.", noreply: "The FM-1 did not answer. Replug it and connect again.",
+       device: "The FM-1 gave an unexpected answer. Try again.",
+     },
+@@ -30,7 +31,7 @@ const TEXT = {
+     empty: "（空き）", noname: "（名前なし）", download: "保存", replace: "置き換え", load: "読み込み",
+     used: (n, all) => `${n} / ${all}`, showempty: "空きスロットも表示", hideempty: "空きスロットを隠す",
+     confirm: (kind, n, name) => `${kind} ${n}${name ? `（${name}）` : ""}を置き換えますか？元に戻せません。`,
+-    pulled: (f) => `${f} を保存しました`, pushed: (kind, n, name) => `${name || "ファイル"}を ${kind} ${n} に読み込みました`,
++    pulled: (f) => `${f} を保存しました`, queued: (kind, n, name) => `${name || "ファイル"}は停止後に ${kind} ${n} に書き込まれます`, pushed: (kind, n, name) => `${name || "ファイル"}を ${kind} ${n} に読み込みました`,
+     backedup: (n, f) => `${n} 個を ${f} にバックアップしました`, nothing: "バックアップするものがありません。",
+     reading: (kind, n) => `${kind} ${n} を読んでいます…`, writing: (kind, n) => `${kind} ${n} に書いています…`,
+     kind: { song: "ソング", preset: "プリセット" },
+@@ -38,7 +39,7 @@ const TEXT = {
+       notfune: "Fune のソングでもプリセットでもありません。", version: "新しい Fune で作られています。先に FM-1 を更新してください。",
+       short: "ファイルが途中で切れています。", damaged: "ファイルが壊れています。", noengine: "エンジンの入っていないプリセットです。",
+       wrongkind: (k) => `このファイルは${TEXT.ja.kind[k]}です。${TEXT.ja.kind[k]}のスロットにドロップしてください。`,
+-      playing: "FM-1 が再生中です。止めてから、もう一度お試しください。", garbled: "データが壊れて届きました。もう一度お試しください。",
++      playing: "FM-1 が再生中です。止めてから、もう一度お試しください。", busy: "別のファイルが停止を待っています。止めてから送ってください。", garbled: "データが壊れて届きました。もう一度お試しください。",
+       refused: "FM-1 がファイルを受け付けませんでした。", toobig: "FM-1 には大きすぎるファイルです。",
+       noreply: "FM-1 が応答しません。挿し直して、もう一度接続してください。", device: "FM-1 から想定外の応答がありました。もう一度お試しください。",
+     },
+@@ -139,9 +140,9 @@ async function loadFile(file, to) {
+   await run(async () => {
+     status(T.writing(T.kind[to.kind], to.n));
+     try {
+-      await push(con, to.kind, to.n, f.data, progress(to.li));
++      const res = await push(con, to.kind, to.n, f.data, progress(to.li));
+       await refresh();
+-      status(T.pushed(T.kind[to.kind], to.n, f.name), "ok");
++      status((res.queued ? T.queued : T.pushed)(T.kind[to.kind], to.n, f.name), "ok");
+     } finally { done(to.li); }
+   });
+ }
+diff --git a/platforms/web/transfer/transfer.js b/platforms/web/transfer/transfer.js
+index b1938dc..a10fa8b 100644
+--- a/platforms/web/transfer/transfer.js
++++ b/platforms/web/transfer/transfer.js
+@@ -155,6 +155,8 @@ export async function push(con, kind, n, file, progress = () => {}) {
+     progress(Math.min(i + 24, data.length) / data.length * 0.9);
+   }
+   r = await con.ask(`slotput ${kind} ${n} 0x${crc32(data).toString(16).toUpperCase().padStart(8, "0")}`, 6000);   // (an erase and a write)
++  if (r.startsWith("ok queued")) { progress(1); return Object.assign(f, { queued: true }); }   // (MuckeFM: written when the FM-1 stops)
++  if (r.startsWith("err slotput busy")) throw err("busy");
+   if (r.startsWith("err slotput playing")) throw err("playing");
+   if (r.startsWith("err slotput crc")) throw err("garbled");
+   if (!r.startsWith("ok")) throw err("refused", { reply: r });
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 793cba9..b376d7c 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -260,6 +260,21 @@ int k_save_put(KApp *a, int kind, int slot, const uint8_t *b, size_t n)
+     if (kind == K_STORE_PRESET) slot_follow(a, slot, 0, -1);   /* (a track that played the old one keeps its sound, no longer that slot's) */
+     return K_SONG_OK;
+ }
++static struct { uint8_t b[K_SAVE_BUF]; size_t len; int8_t kind, slot; uint8_t on; uint32_t ms; } later;   /* (MuckeFM) a file waiting for the stop */
++int k_save_put_later(KApp *a, int kind, int slot, const uint8_t *b, size_t n)
++{
++    size_t len;
++    int rc;
++    if (!a || (kind != K_STORE_SONG && kind != K_STORE_PRESET) || slot < 0 || slot >= slots(kind) || !b) return K_SONG_ERR_ARG;
++    if (!a->playing) return k_save_put(a, kind, slot, b, n);
++    if ((rc = check_kind(kind, b, n, &len)) != K_SONG_OK) return rc;
++    if (later.on) return K_SAVE_ERR_BUSY;
++    if (len > sizeof later.b) return K_SONG_ERR_TRUNC;
++    memcpy(later.b, b, len); later.len = len; later.kind = (int8_t)kind; later.slot = (int8_t)slot; later.on = 1; later.ms = a->clock_ms;
++    say(a, K_BALLOON_SAVE_WAIT);
++    return K_SAVE_QUEUED;
++}
++int k_save_later(int *slot) { if (slot) *slot = later.on ? later.slot : -1; return later.on ? 1 + later.kind : 0; }
+ int k_save_open_file(KApp *a, const uint8_t *b, size_t n)
+ {
+     char name[K_NAME_LEN + 1];
+@@ -589,6 +604,14 @@ void k_save_tick(KApp *a, uint32_t ms)
+             say(a, rc == 0 ? K_BALLOON_SAVED : K_BALLOON_SAVE_FAIL);
+         }
+     }
++    if (later.on) {   /* (MuckeFM) a file sent while it played: into its slot once stopped, as a waiting SAVE */
++        if (a->playing) later.ms = ms;
++        else if ((uint32_t)(ms - later.ms) >= K_SAVE_SETTLE_MS) {
++            const int rc = k_save_put(a, later.kind, later.slot, later.b, later.len);
++            later.on = 0;
++            say(a, rc == 0 ? K_BALLOON_SAVED : K_BALLOON_SAVE_FAIL);
++        }
++    }
+     if (!a->song_sum) { a->song_sum = song_print(a); a->song_changed = 0; a->song_look_ms = ms; }
+     else if ((uint32_t)(ms - a->song_look_ms) >= K_SONG_LOOK_MS) { a->song_look_ms = ms; a->song_changed = song_print(a) != a->song_sum; }
+ }
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index 2f8dcd6..767ce4c 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -55,11 +55,16 @@ int k_save_preset_load(KApp *app, int slot);  /* a user preset by its slot onto
+ 
+ /* Files moved to and from a computer (the FM-1's console and fm1_slots.py; a desktop's open): the bytes exactly as a slot keeps
+  * them, a "KRSG" song or a "KRSP" preset (kreisel_song.h), the same on every device (a .fune file). */
+-enum { K_SAVE_ERR_PLAYING = -20, K_SAVE_ERR_WRITE = -21 };
++enum { K_SAVE_ERR_PLAYING = -20, K_SAVE_ERR_WRITE = -21, K_SAVE_ERR_BUSY = -22, K_SAVE_QUEUED = 1 };
+ long k_save_get(int kind, int slot, uint8_t *out, size_t cap);   /* a slot's bytes: their count, 0 empty, < 0 an error */
+ /* a file into a slot: refused (K_SONG_ERR_*) unless the load would take it as that kind, while the transport runs
+  * (K_SAVE_ERR_PLAYING: the FM-1's flash erase), or when the store fails (K_SAVE_ERR_WRITE); bytes past the file's end are dropped */
+ int k_save_put(KApp *app, int kind, int slot, const uint8_t *buf, size_t n);
++/* (MuckeFM) the same for a live set: stopped, written at once (0); playing, the file is checked and kept in RAM, and k_save_tick
++ * writes it once the transport has stopped (K_SAVE_QUEUED, the header's save mark waits as SAVE's does). One file waits at a time:
++ * another while one waits, K_SAVE_ERR_BUSY. k_save_later: 1 + the kind of the file waiting, 0 none */
++int k_save_put_later(KApp *app, int kind, int slot, const uint8_t *buf, size_t n);
++int k_save_later(int *slot);
+ /* a file opened as it is (a desktop's drop, its command line): a song replaces the song (no slot's), a preset goes onto the track
+  * in hand with its engine; 0, else K_SONG_ERR_* and nothing changed */
+ int k_save_open_file(KApp *app, const uint8_t *buf, size_t n);
+diff --git a/tests/save_test.c b/tests/save_test.c
+index 9b74336..ddc99d3 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -86,6 +86,17 @@ static void transfer_test(void)
+     /* a song is no preset (and back), a slot out of range, and none while playing */
+     assert(k_save_put(&xb, K_STORE_PRESET, 0, xf, (size_t)n) == K_SONG_ERR_MAGIC && k_save_put(&xb, K_STORE_SONG, K_SONG_SLOTS, xf, (size_t)n) == K_SONG_ERR_ARG);
+     xb.playing = 1; w = writes; assert(k_save_put(&xb, K_STORE_SONG, 3, xf, (size_t)n) == K_SAVE_ERR_PLAYING && writes == w); xb.playing = 0;
++    {   /* (MuckeFM) a file sent while it plays: kept, written at the stop (settled), one at a time; stopped, at once */
++        int sl;
++        xb.playing = 1; xb.clock_ms = 1000; w = writes;
++        assert(k_save_put_later(&xb, K_STORE_SONG, 3, xf, (size_t)n) == K_SAVE_QUEUED && writes == w && k_save_later(&sl) == 1 + K_STORE_SONG && sl == 3);
++        assert(k_save_put_later(&xb, K_STORE_SONG, 2, xf, (size_t)n) == K_SAVE_ERR_BUSY);
++        assert(k_save_put_later(&xb, K_STORE_SONG, 2, xf, 5) != K_SAVE_QUEUED);   /* (a file cut short: refused, not kept) */
++        k_save_tick(&xb, 1100); k_save_tick(&xb, 5000); assert(writes == w && k_save_later(0));   /* (playing: it waits) */
++        xb.playing = 0; k_save_tick(&xb, 5100); assert(writes == w);   /* (just stopped: the tails heard out first) */
++        k_save_tick(&xb, 5100 + 300); assert(writes == w + 1 && !k_save_later(0) && k_save_used(K_STORE_SONG, 3));
++        assert(k_save_put_later(&xb, K_STORE_SONG, 3, xf, (size_t)n) == 0 && writes == w + 2);   /* (stopped: at once) */
++    }
+     /* a preset: out of a track, into a slot; a track that played that slot no longer says it does */
+     k_track_engine(&xa, 2, 1 % k_engine_count());
+     pn = k_preset_save(&xa, 2, "WIRE", xf, sizeof xf); assert(pn > 0);
+diff --git a/tests/transfer_test.mjs b/tests/transfer_test.mjs
+index 0a130aa..73c28a6 100644
+--- a/tests/transfer_test.mjs
++++ b/tests/transfer_test.mjs
+@@ -71,7 +71,7 @@ function simDevice() {
+     if (w[0] === "slotput") {
+       const d = Uint8Array.from(st.up.b);
+       if (X.crc32(d) !== parseInt(w[3], 16)) return "err slotput crc";
+-      if (st.playing) return "err slotput playing (stop first)";
++      if (st.playing) { if (st.queued) return "err slotput busy (one waits for the stop)"; st.queued = true; return `ok queued slot=${w[2]}`; }   // (MuckeFM)
+       st[w[1]][+w[2] - 1] = d;
+       return `ok slot=${w[2]} bytes=${d.length} name=${nameOf(d)}`;
+     }
+@@ -126,8 +126,9 @@ if (!portArg) {
+   check(s.song[3] === name && hex(st.song[3]) === hex(song), "push song 4: kept as sent");
+   await throwsCode(() => X.push(con, "preset", 1, song), "wrongkind", "a song into a preset slot");
+   st.playing = true;
+-  await throwsCode(() => X.push(con, "song", 5, song), "playing", "refused while playing");
+-  st.playing = false;
++  check((await X.push(con, "song", 5, song)).queued === true, "playing: kept until the stop (queued)");
++  await throwsCode(() => X.push(con, "song", 4, song), "busy", "a second while one waits: busy");
++  st.playing = false; st.queued = false;
+   const bad = song.slice(); bad[12] ^= 0x55;
+   await throwsCode(() => X.push(con, "song", 5, bad), "damaged", "a damaged file is not sent");
+   await throwsCode(() => X.push(con, "song", 5, Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])), "notfune", "not a Fune file");
