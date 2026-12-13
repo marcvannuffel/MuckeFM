@@ -8,12 +8,14 @@ import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfe
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
-/* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share, 5 songs); what happens moves on by itself */
+/* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share, 5 songs, 6 claude; #songs etc. opens one); what happens moves on by itself */
 function tab(t) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("sel", p.dataset.tab === t));
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("sel", b.dataset.tab === t));
   scrollTo({ top: 0, behavior: "smooth" });
 }
+const asked = /^#(connect|now|rec|takes|songs|claude)$/.test(location.hash) ? location.hash.slice(1) : null;   // (a link to a tab: it stays, connecting too)
+if (asked) setTimeout(() => tab(asked), 0);
 document.getElementById("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) tab(b.dataset.tab); };
 document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) tab(g.dataset.go); });
 function status(t, c = "") { $("status").textContent = t; $("status").className = c; }
@@ -73,7 +75,7 @@ function parseStat(r) {
 async function poll() {
   if (polling) return; polling = true;
   while (con) {
-    if (busy) { await new Promise((r) => setTimeout(r, 300)); continue; }   // (a transfer: the line is its own)
+    if (busy || Date.now() - claudeAt < 1500) { await new Promise((r) => setTimeout(r, 300)); continue; }   // (a transfer: the line is its own)
     try {
       const st = parseStat(await con.ask("stat", 1500));
       if (st) { onState(st); last = st; }
@@ -116,7 +118,7 @@ async function firmwareCheck(v) {
 async function attach(port, quiet) {
   try {
     con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
-    await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); tab("now");
+    await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); if (!asked || asked === "connect") tab("now");
     try { info.ins = await instrumentStatus(con); drawInfo(); } catch (_) {}
     refreshSlots(); poll(); return true;
   }
@@ -403,3 +405,44 @@ $("sfin").onchange = async () => {
 };
 document.querySelector('#tabs [data-tab="songs"]').addEventListener("click", () => { if (con && !busy) refreshSlots(); });
 migrateCompanion().catch(() => {}).then(() => { drawSlots(); drawSongs(); });
+
+/* ---------- 6 · claude: the MCP server on this computer (mcp/src/bridge.js) asks the FM-1 through this page ---------- */
+let claudeWs = null, claudeAt = 0, claudeN = 0, claudeTimer = null;
+const CLAUDE_URL = "ws://127.0.0.1:7466";
+function claudeShow(t, on) { $("claudest").textContent = t; $("claudest").classList.toggle("on", !!on); }
+function claudeTry() {
+  clearTimeout(claudeTimer);
+  if (!$("claudeon").checked) { claudeShow("Off."); return; }
+  if (claudeWs) return;
+  let ws;
+  try { ws = new WebSocket(CLAUDE_URL); } catch (_) { claudeShow("This browser won't reach the MCP server."); return; }
+  claudeWs = ws;
+  ws.onopen = () => { ws.send(JSON.stringify({ hello: "muckefm-companion" })); claudeShow(con ? "Claude connected. Ask away." : "Claude connected – connect the FM-1 (tab 1).", true); };
+  ws.onmessage = async (ev) => {
+    let o; try { o = JSON.parse(ev.data); } catch (_) { return; }
+    if (typeof o.id !== "number" || typeof o.cmd !== "string" || o.cmd.length > 200 || /[\r\n]/.test(o.cmd)) return;
+    const answer = (x) => { try { ws.send(JSON.stringify({ id: o.id, ...x })); } catch (_) {} };
+    if (!con) { answer({ code: "lost", message: "The FM-1 is not connected in the Companion (tab 1)." }); return; }
+    if (busy) { answer({ code: "noreply", message: "The Companion is busy with a transfer. Try again in a moment." }); return; }
+    claudeAt = Date.now();
+    const t = Math.min(Math.max(+o.t || 1500, 500), 60000);
+    try {
+      const r = o.op === "lines" ? await con.askLines(o.cmd, (l) => +((/ n=(\d+)/.exec(l) || [0, 0])[1]), t) : await con.ask(o.cmd, t);
+      claudeAt = Date.now(); claudeN++; answer({ r });
+      claudeShow(`Claude connected · ${claudeN} command${claudeN === 1 ? "" : "s"} · last: ${o.cmd.split(" ")[0]}`, true);
+    } catch (e) { answer({ code: e.code || "noreply", message: e.message }); if (e.code === "lost") gone(); }
+  };
+  ws.onclose = () => {
+    const was = claudeWs === ws; claudeWs = null;
+    if (!$("claudeon").checked) { claudeShow("Off."); return; }
+    claudeShow("Waiting for Claude: the MCP server starts with Claude Desktop / Claude Code (setup below).");
+    if (was) claudeTimer = setTimeout(claudeTry, 4000);
+  };
+}
+$("claudeon").checked = localStorage.getItem("muckefm-claude") === "1";
+$("claudeon").onchange = () => {
+  localStorage.setItem("muckefm-claude", $("claudeon").checked ? "1" : "0");
+  if ($("claudeon").checked) claudeTry(); else { const w = claudeWs; claudeWs = null; w && w.close(); claudeShow("Off."); }
+};
+claudeTry();
+document.querySelectorAll("code.cp").forEach((c) => { c.title = "Copy"; c.onclick = async () => { try { await navigator.clipboard.writeText(c.textContent); status("Copied.", "ok"); } catch (_) {} }; });

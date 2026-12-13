@@ -67,7 +67,7 @@ async function song() {
     const had = slots.song.findIndex((x) => x === "NACHTZUG") + 1;
     if (had) n = had;   // (put on before: the same slot again)
     if (!n) {
-      if (!confirm(`All six song slots are used. Replace slot 6 (“${slots.song[5] || "unnamed"}”) with Nachtzug?`)) { say3("Nothing changed. Free a slot in the Archiv (Songs and presets), then again.", "bad"); return; }
+      if (!confirm(`All six song slots are used. Replace slot 6 (“${slots.song[5] || "unnamed"}”) with Nachtzug?`)) { say3("Nothing changed. Free a slot in the Companion (tab 5, Songs), then again.", "bad"); return; }
       n = 6;
     }
     say3(`Writing Nachtzug into song slot ${n}…`);
