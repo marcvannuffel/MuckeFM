@@ -125,8 +125,15 @@ async function listInputs() {
 }
 $("perm").onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); await listInputs(); } catch (e) { status("No audio permission.", "bad"); } };
 navigator.mediaDevices?.addEventListener?.("devicechange", () => listInputs().catch(() => {}));
+// the FM-1's own count of its USB audio (console `uac`): underruns = its ring ran dry (the render too slow: a crackle in the
+// recording only), overruns, missed packets; r48 = it sends 48 kHz, else 44.1. Read before and after a take: who crackled
+async function uacStat() {
+  if (!con) return null;
+  try { const r = await con.ask("uac", 1500); if (!/^uac /.test(r)) return null; const o = {}; for (const m of r.matchAll(/(\w+)=(-?\d+)/g)) o[m[1]] = +m[2]; return o; } catch (_) { return null; }
+}
 async function startRec(how) {
   if (recording) return;
+  const uac0 = await uacStat();
   try {
     // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
     // the processing off as a must (exact), so Android takes its unprocessed path, not the voice one (mono, a gate, automatic level:
@@ -146,7 +153,7 @@ async function startRec(how) {
     { const mute = ac.createGain(); mute.gain.value = 0; node.connect(mute).connect(ac.destination); }   // (pulled by the output, silent: a steady clock)
     const tr = stream.getAudioTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
     recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0,
-      zero: 0, gaps: 0, gapSamples: 0, heard: false, fx: ["noiseSuppression", "autoGainControl", "echoCancellation"].filter((k) => set[k] === true), ch: set.channelCount || 0, strict };
+      zero: 0, gaps: 0, gapSamples: 0, heard: false, uac0, fx: ["noiseSuppression", "autoGainControl", "echoCancellation"].filter((k) => set[k] === true), ch: set.channelCount || 0, strict };
     node.port.onmessage = (e) => {
       const [l, r] = e.data, n = l.length, b = new Int16Array(n * 2); let pk = 0;
       for (let i = 0; i < n; i++) { const a = Math.max(-1, Math.min(1, l[i])), c = Math.max(-1, Math.min(1, r[i])); b[2 * i] = a * 32767; b[2 * i + 1] = c * 32767; pk = Math.max(pk, Math.abs(a), Math.abs(c)); }
@@ -181,16 +188,24 @@ async function stopRec() {
   const pcm = new Int16Array(r.n * 2); let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
   const song = r.song || "—";
-  try { await addTake({ name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 }); }
+  try { await addTake({ uac: r.uac || null, name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 }); }
   catch (e) {   // (the browser's storage full, most likely): the take not lost yet, offered as a WAV right away
     status("Could not keep the take in this browser (storage full?): downloading it as WAV instead.", "bad");
     const b = new AudioBuffer({ numberOfChannels: 2, length: r.n, sampleRate: r.sr }), L = b.getChannelData(0), Rr = b.getChannelData(1);
     for (let i = 0; i < r.n; i++) { L[i] = pcm[2 * i] / 32768; Rr[i] = pcm[2 * i + 1] / 32768; }
     download(`MUCKE FM take ${new Date(r.t0).toLocaleString()}.wav`, wav(b)); return;
   }
+  const uac1 = await uacStat(), u0 = r.uac0;
+  let fm1 = "";
+  if (u0 && uac1) {
+    const d = (k) => (uac1[k] || 0) - (u0[k] || 0), under = d("underruns"), over = d("overruns"), missed = d("missed");
+    r.uac = { rate: uac1.r48 ? 48000 : 44100, under, over, missed, phone: r.sr };
+    fm1 = under + over + missed ? ` The FM-1 itself counted ${under} underruns, ${over} overruns, ${missed} missed packets: it could not keep up (sends ${r.uac.rate / 1000} kHz).`
+                                : ` The FM-1 sent cleanly (${r.uac.rate / 1000} kHz, no underruns): the cuts happened in the phone (it records at ${r.sr / 1000} kHz).`;
+  }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
-  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).`, "bad");
-  else status(`Take kept${r.ch === 1 ? " (the phone gave the FM-1's sound in mono)" : ""}. Press ▶ Listen; RAW against a master.`, "ok");
+  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
+  else status(`Take kept${r.ch === 1 ? " (the phone gave the FM-1's sound in mono)" : ""}. Press ▶ Listen; RAW against a master.${fm1}`, fm1 && r.uac && r.uac.under + r.uac.over + r.uac.missed ? "bad" : "ok");
   tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));
