@@ -1,0 +1,358 @@
+From 7e6854764b844c15983b6838fcab195326d6482d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 06:57:36 +0000
+Subject: [PATCH 32/32] Style (Techno, DnB, Prog, Goa) for the sound dice;
+ Groove: a style's pattern to start from
+
+---
+ docs/MANUAL.md        |  16 +++--
+ src/kreisel.h         |   3 +-
+ src/kreisel_seqtool.c | 132 +++++++++++++++++++++++++++++++++++++-----
+ src/ui/draw_sheets.c  |   4 +-
+ tests/play_test.c     |  11 ++++
+ tests/seqtool_test.c  |  16 ++++-
+ 6 files changed, 158 insertions(+), 24 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 258cd16..45659ae 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -236,10 +236,18 @@ A page button held + SELECT opens that page's tools and picks a row; let go, and
+ - K1–K4 set the tool's values. You hear the result at once.
+ - SAVE does it; HOME lets it go (the list's foot shows both keys). OCT+ / OCT- stay the octave.
+ 
+-**Techno (MuckeFM)**, the first tool of SEL and EDIT: a new sound at random, but only inside ranges that sound as Berlin
+-techno does: Mutter kicks, toms and metal; Stier rumble and sub; Acid squelch; Kiesel tight or metallic drums (all eight lanes,
+-a hit dropped now and then); Mops dark stabs and drones. K1 (AMT) says how far: 100 % a new sound, less a nudge. Each SAVE
+-rolls again; HOME lets it go; HOME + REC undoes it. An engine without techno ranges gets a gentle Random.
++**Style (MuckeFM)**, the first tool of SEL and EDIT: a new sound at random, but only inside ranges a style has. K1 (AMT)
++how far (100 % a new sound, less a nudge), K2 (STYL) the style: **Techno** (Mutter kicks and metal, Stier rumble, Acid squelch,
++Kiesel tight or metallic, Mops dark stabs, Nebel dark pads), **DnB** (reese basses: detuned, gliding; snappy high drums; wide
++bright pads), **Prog** (smoother, filters half open, long tails, slow pads), **Goa** (rolling plucked basses, screaming resonant
++leads, bright shimmering pads, punchy short drums). Each SAVE rolls again; HOME lets it go; HOME + REC undoes it.
++
++**Groove (MuckeFM)**, a tool of SEQ: a pattern to start from in a style (K1: Techno, DnB, Prog, Goa), in the pattern in hand.
++A drum track gets all eight lanes (Techno: four to the floor, rumble kick, clap, offbeat hats; DnB: the two-step with snares on 2
++and 4; Prog: four to the floor, offbeat hats, a rim; Goa: four to the floor, sixteenth hats). A synth track gets what its engine is
++for, in the track's key: a bassline (Stier, Acid, Mops, the others; Goa: the gallop between the kicks; DnB: long reese notes),
++chords (Nebel: dub stabs, offbeat stabs, a long pad), a percussion line (Mutter). Tempo is yours: Techno ~130, Prog ~124,
++Goa ~145, DnB ~174.
+ 
+ The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+ Dynamite's K1 says how much: on a synth track the pattern in hand (One) or every pattern of the track (All); on a drum track
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 4de4a78..6aa926e 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -461,7 +461,7 @@ typedef struct KApp {
+     uint8_t tools_open;     /* the tools' list over a SEQ page (K_ACT_TOOLS): its row in hand, the one tried on the track (live, -1 none) */
+     int8_t tools_sel, tools_try;
+     uint8_t tools_stage, tools_which;   /* K_LAY_SHEET_CURSOR: 0 the list, 1 the tool's values (tools_which the one in hand) */
+-    int16_t tool_x[35], tool_y[35];   /* each tool's values (K_TOOL_COUNT), kept while the device is on */
++    int16_t tool_x[36], tool_y[36];   /* each tool's values (K_TOOL_COUNT), kept while the device is on */
+     uint8_t boom, boom_tool; int8_t boom_track, boom_x, boom_y; uint32_t boom_ms;   /* Dynamite (the clear tools): lit, it
+                                      * goes off after K_BOOM_MS (the rings drawn); pressed again before, nothing is cleared */
+ 
+@@ -519,6 +519,7 @@ typedef enum {
+     K_TOOL_FX_DUP,     /* the inserts onto track x */
+     K_TOOL_VIEW,       /* SEQ: the tracker view on or off (KApp.rows_view; not a change: no undo) */
+     K_TOOL_SN_TECHNO,  /* (MuckeFM) SOUND: a sound at random inside ranges that sound as Berlin techno does (each engine its own; a drum: every lane); x % of the way */
++    K_TOOL_GROOVE,     /* (MuckeFM) SEQ: a pattern to start from in a style x (Techno, DnB, Prog, Goa): drums, a bassline, chords, a percussion line */
+     K_TOOL_CHANCE,     /* SEQ: x % (25, 50, 75, 100) the chance of the step in hand (y 0) or of every step of the pattern (y 1) */
+     K_TOOL_SC_TAKE,    /* SONG: the scenes launched since PLAY, with their bars, become the chain */
+     K_TOOL_SC_STORE,   /* SONG: the combination sounding now over the entry in hand's scene */
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index a762717..b0a8e3e 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -245,9 +245,55 @@ static const TechnoRange TECHNO[] = {
+     {K_UID('m','o','p','s'), "EMPH", 20, 100}, {K_UID('m','o','p','s'), "CONT", 30, 110}, {K_UID('m','o','p','s'), "FATK", 0, 10},
+     {K_UID('m','o','p','s'), "FDCY", 12, 70}, {K_UID('m','o','p','s'), "FSUS", 0, 50}, {K_UID('m','o','p','s'), "GLID", 0, 15},
+ };
+-static const TechnoRange *techno_range(uint32_t uid, const char *lab) {
++/* (MuckeFM) the other styles: where they differ from techno's (a value not named here keeps techno's range). 1 DnB, 2 Prog, 3 Goa */
++typedef struct { uint8_t style; uint32_t uid; const char *lab; int16_t lo, hi; } StyleRange;
++#define U4(a, b, c, d) K_UID(a, b, c, d)
++static const StyleRange STYLES[] = {
++    /* Drum'n'Bass: reese basses (detuned, gliding), snappy high drums, wide bright pads */
++    {1, U4('s','t','i','r'), "OCT", -2, -1}, {1, U4('s','t','i','r'), "BEAT", 4, 20}, {1, U4('s','t','i','r'), "DRV", 40, 120},
++    {1, U4('s','t','i','r'), "GLID", 10, 50}, {1, U4('s','t','i','r'), "CUT", 20, 70}, {1, U4('s','t','i','r'), "EMPH", 10, 60},
++    {1, U4('s','t','i','r'), "LDCY", 60, 120}, {1, U4('s','t','i','r'), "LSUS", 90, 127},
++    {1, U4('m','o','p','s'), "DET2", -25, 25}, {1, U4('m','o','p','s'), "DET3", -25, 25}, {1, U4('m','o','p','s'), "GLID", 10, 40},
++    {1, U4('m','o','p','s'), "CUT", 20, 70}, {1, U4('m','o','p','s'), "EMPH", 10, 70}, {1, U4('m','o','p','s'), "FSUS", 20, 80},
++    {1, U4('k','i','e','s'), "TONE", 40, 100}, {1, U4('k','i','e','s'), "DCAY", 10, 50}, {1, U4('k','i','e','s'), "CHAR", 30, 127},
++    {1, U4('k','i','e','s'), "TUNE", 0, 5}, {1, U4('k','i','e','s'), "DENS", 110, 127},
++    {1, U4('m','u','t','r'), "VDCY", 5, 35}, {1, U4('m','u','t','r'), "FRQ1", -12, 12}, {1, U4('m','u','t','r'), "CUT", 50, 120},
++    {1, U4('m','u','t','r'), "ADCY", 8, 45},
++    {1, U4('n','e','b','l'), "BRIT", 50, 100}, {1, U4('n','e','b','l'), "ATK", 30, 100}, {1, U4('n','e','b','l'), "REL", 60, 120},
++    {1, U4('n','e','b','l'), "ENS", 80, 127}, {1, U4('n','e','b','l'), "DTUN", 10, 35},
++    {1, U4('a','c','i','d'), "CUT", 20, 80}, {1, U4('a','c','i','d'), "RES", 40, 100}, {1, U4('a','c','i','d'), "ENV", 30, 90},
++    /* Prog: smoother, the filters half open, longer tails, slow pads */
++    {2, U4('s','t','i','r'), "OCT", -1, 0}, {2, U4('s','t','i','r'), "CUT", 20, 55}, {2, U4('s','t','i','r'), "EMPH", 20, 70},
++    {2, U4('s','t','i','r'), "FDCY", 20, 60}, {2, U4('s','t','i','r'), "LDCY", 25, 60}, {2, U4('s','t','i','r'), "LSUS", 20, 80},
++    {2, U4('m','o','p','s'), "CUT", 25, 65}, {2, U4('m','o','p','s'), "EMPH", 20, 70}, {2, U4('m','o','p','s'), "CONT", 30, 90},
++    {2, U4('m','o','p','s'), "FDCY", 20, 80}, {2, U4('m','o','p','s'), "GLID", 0, 10},
++    {2, U4('a','c','i','d'), "CUT", 15, 55}, {2, U4('a','c','i','d'), "RES", 50, 95}, {2, U4('a','c','i','d'), "ENV", 20, 70},
++    {2, U4('k','i','e','s'), "TONE", 25, 70}, {2, U4('k','i','e','s'), "DCAY", 20, 70}, {2, U4('k','i','e','s'), "CHAR", 10, 70},
++    {2, U4('m','u','t','r'), "CUT", 30, 80}, {2, U4('m','u','t','r'), "RES", 20, 70}, {2, U4('m','u','t','r'), "ADCY", 15, 60},
++    {2, U4('n','e','b','l'), "ATK", 40, 110}, {2, U4('n','e','b','l'), "REL", 70, 120}, {2, U4('n','e','b','l'), "BRIT", 35, 80},
++    {2, U4('n','e','b','l'), "ENS", 70, 120},
++    /* Goa: rolling plucked basses, screaming resonant leads, bright shimmering pads, punchy short drums */
++    {3, U4('s','t','i','r'), "OCT", -1, 0}, {3, U4('s','t','i','r'), "BEAT", 0, 6}, {3, U4('s','t','i','r'), "CUT", 25, 70},
++    {3, U4('s','t','i','r'), "EMPH", 40, 110}, {3, U4('s','t','i','r'), "FDCY", 8, 35}, {3, U4('s','t','i','r'), "FSUS", 0, 20},
++    {3, U4('s','t','i','r'), "LDCY", 15, 45}, {3, U4('s','t','i','r'), "LSUS", 0, 50}, {3, U4('s','t','i','r'), "GLID", 0, 5},
++    {3, U4('a','c','i','d'), "CUT", 20, 80}, {3, U4('a','c','i','d'), "RES", 90, 127}, {3, U4('a','c','i','d'), "ENV", 60, 127},
++    {3, U4('a','c','i','d'), "ACC", 70, 127}, {3, U4('a','c','i','d'), "DRV", 10, 60},
++    {3, U4('m','o','p','s'), "OCT1", 1, 3}, {3, U4('m','o','p','s'), "DET2", -10, 10}, {3, U4('m','o','p','s'), "EMPH", 60, 115},
++    {3, U4('m','o','p','s'), "CUT", 25, 80}, {3, U4('m','o','p','s'), "FDCY", 8, 45}, {3, U4('m','o','p','s'), "FSUS", 0, 40},
++    {3, U4('k','i','e','s'), "TONE", 30, 80}, {3, U4('k','i','e','s'), "DCAY", 10, 45}, {3, U4('k','i','e','s'), "CHAR", 20, 90},
++    {3, U4('k','i','e','s'), "TUNE", -2, 2}, {3, U4('k','i','e','s'), "DENS", 110, 127},
++    {3, U4('m','u','t','r'), "VDCY", 5, 30}, {3, U4('m','u','t','r'), "FM", 20, 100}, {3, U4('m','u','t','r'), "RES", 40, 110},
++    {3, U4('m','u','t','r'), "ADCY", 8, 40},
++    {3, U4('n','e','b','l'), "OCT", 1, 2}, {3, U4('n','e','b','l'), "BRIT", 60, 110}, {3, U4('n','e','b','l'), "ATK", 0, 30},
++    {3, U4('n','e','b','l'), "REL", 30, 80}, {3, U4('n','e','b','l'), "ENS", 70, 127}, {3, U4('n','e','b','l'), "MODE", 2, 2},
++};
++static const char *const STYLE_N[] = {"Techno", "DnB", "Prog", "Goa"};
++static int style_range(int style, uint32_t uid, const char *lab, int *lo, int *hi) {
+     unsigned k;
+-    for (k = 0; k < sizeof TECHNO / sizeof TECHNO[0]; k++) if (TECHNO[k].uid == uid && !strcmp(TECHNO[k].lab, lab)) return &TECHNO[k];
++    for (k = 0; style && k < sizeof STYLES / sizeof STYLES[0]; k++)
++        if (STYLES[k].style == style && STYLES[k].uid == uid && !strcmp(STYLES[k].lab, lab)) { *lo = STYLES[k].lo; *hi = STYLES[k].hi; return 1; }
++    for (k = 0; k < sizeof TECHNO / sizeof TECHNO[0]; k++)
++        if (TECHNO[k].uid == uid && !strcmp(TECHNO[k].lab, lab)) { *lo = TECHNO[k].lo; *hi = TECHNO[k].hi; return 1; }
+     return 0;
+ }
+ static int techno_known(uint32_t uid) { unsigned k; for (k = 0; k < sizeof TECHNO / sizeof TECHNO[0]; k++) if (TECHNO[k].uid == uid) return 1; return 0; }
+@@ -355,7 +401,7 @@ static int put_back(KApp *a, int swap) {
+     default: return 0;
+     }
+ }
+-static int page_tool(KApp *a, KTool tool, int x) {   /* SONG, SOUND, MIXER, FX's: 1 done, 0 nothing to do; -1 not one of them */
++static int page_tool(KApp *a, KTool tool, int x, int y) {   /* SONG, SOUND, MIXER, FX's: 1 done, 0 nothing to do; -1 not one of them */
+     const int t = a->track;
+     int i, k;
+     switch (tool) {
+@@ -398,15 +444,15 @@ static int page_tool(KApp *a, KTool tool, int x) {   /* SONG, SOUND, MIXER, FX's
+         const int amt = clampi(x, 0, 100), lanes = k_is_drum(a, t) && e->uid != K_UID('D', 'R', 'U', 'M') ? K_LANES : 1;
+         int l;
+         if (k_track_missing(a, t)) return 0;
+-        if (!techno_known(e->uid)) return page_tool(a, K_TOOL_SN_RANDOM, 40);   /* (an engine with no techno ranges: a gentle Random) */
++        if (!techno_known(e->uid)) return page_tool(a, K_TOOL_SN_RANDOM, 40, 0);   /* (an engine with no techno ranges: a gentle Random) */
+         keep_kind(a, 3, t);
+         for (l = 0; l < lanes; l++)
+             for (i = 0; i < e->nparams; i++) {
+                 const KParamDesc *d = &e->edit[i];
+-                const TechnoRange *r = d->label ? techno_range(e->uid, d->label) : 0;
+-                KVal *v = snd_val(a, t, lanes > 1 ? l : a->cur_lane[t], i); int to;
+-                if (!r) continue;
+-                to = r->lo + (int)(rnd(a) % (unsigned)(r->hi - r->lo + 1));
++                int lo, hi, to;
++                KVal *v = snd_val(a, t, lanes > 1 ? l : a->cur_lane[t], i);
++                if (!d->label || !style_range(clampi(y, 0, 3), e->uid, d->label, &lo, &hi)) continue;
++                to = lo + (int)(rnd(a) % (unsigned)(hi - lo + 1));
+                 *v = k_param_clamp(d, *v + (to - *v) * amt / 100);
+             }
+         a->preset_dirty[t] = 1;
+@@ -482,13 +528,66 @@ static int page_tool(KApp *a, KTool tool, int x) {   /* SONG, SOUND, MIXER, FX's
+     }
+ }
+ 
++/* (MuckeFM) Groove: a pattern to start from, in a style (0 Techno, 1 DnB, 2 Prog, 3 Goa): a drum track's eight lanes (BD B2 SD S2
++ * CH OH LT RS) as the style plays them; a synth track by what its engine is for: a bassline (Stier, Acid, Mops, the others),
++ * chord stabs or a pad (Nebel), a percussion line (Mutter). In the track's key (SCALE's ROOT), minor; the pattern in hand */
++#define B16(...) groove_bits((const int[]){__VA_ARGS__, -1})
++static uint16_t groove_bits(const int *s) { uint16_t b = 0; for (; *s >= 0; s++) b |= (uint16_t)(1u << *s); return b; }
++static int groove(KApp *a, int t, int p, int style) {
++    const uint32_t uid = k_engine_at(a->sound[t])->uid;
++    const int root = clampi(a->params[t][K_PAGE_SCL][0], 0, 11);
++    int i;
++    if (k_is_drum(a, t)) {
++        uint16_t *L = k_lanes_mut(a, t, p);
++        uint16_t g[K_LANES] = {0};
++        switch (style) {
++        case 1:   /* DnB: the two-step, snares on 2 and 4, eighth hats, a ghost snare */
++            g[0] = B16(0, 10); g[2] = B16(4, 12); g[3] = B16(7, 15); g[4] = B16(0, 2, 4, 6, 8, 10, 12, 14); g[5] = B16(14); g[7] = B16(9); break;
++        case 2:   /* Prog: four to the floor, a clap, offbeat hats, a rim before the bar */
++            g[0] = B16(0, 4, 8, 12); g[3] = B16(4, 12); g[4] = B16(1, 3, 5, 7, 9, 11, 13, 15); g[5] = B16(2, 6, 10, 14); g[7] = B16(15); break;
++        case 3:   /* Goa: four to the floor, sixteenth hats, open hat off the beat, a rim between */
++            g[0] = B16(0, 4, 8, 12); g[3] = B16(12); g[4] = 0xFFFF; g[5] = B16(2, 6, 10, 14); g[7] = B16(3, 11); break;
++        default:  /* Techno: four to the floor, a rumble kick behind it, clap on 2 and 4, offbeat open hats, off sixteenths */
++            g[0] = B16(0, 4, 8, 12); g[1] = B16(3, 7, 11, 15); g[3] = B16(4, 12); g[4] = B16(1, 3, 5, 7, 9, 11, 13, 15); g[5] = B16(2, 6, 10, 14); g[6] = B16(14); break;
++        }
++        for (i = 0; i < K_LANES; i++) L[i] = g[i];
++        a->chance[t][p] = 0;
++        return 1;
++    }
++    clear_pat(a, t, p);
++    a->chance[t][p] = 0;
++    if (uid == K_UID('n', 'e', 'b', 'l')) {   /* Nebel: minor chords, as the style has them */
++        const int c = 48 + root, m7[4] = {0, 3, 7, 10}, m9[4] = {0, 3, 10, 14};
++        int k;
++        if (style == 1) { for (k = 0; k < 4; k++) k_roll_add(a, t, p, 0, c + m9[k], 16, 90); }                       /* DnB: one long pad */
++        else if (style == 3) { for (k = 0; k < 3; k++) { k_roll_add(a, t, p, 0, c + m7[k], 8, 96); k_roll_add(a, t, p, 8, c - 2 + m7[k] - (k == 1), 8, 96); } }   /* Goa: i, then bVII */
++        else { const int st[4] = {2, 6, 10, 14}, n = style == 2 ? 4 : 2, at2[2] = {3, 10};   /* Prog: offbeat stabs; Techno: two dub stabs */
++            int s; for (s = 0; s < n; s++) for (k = 0; k < 4; k++) k_roll_add(a, t, p, style == 2 ? st[s] : at2[s], c + m7[k], style == 2 ? 2 : 1, 100); }
++    } else if (uid == K_UID('m', 'u', 't', 'r')) {   /* Mutter: a percussion line, accents on the strong ones */
++        static const int8_t PAT[4][16] = {   /* the step's pitch off C4 (-99: rest) */
++            {0, -99, -99, 7, -99, -99, 12, -99, -99, -99, 0, -99, 5, -99, -99, -99},   /* Techno */
++            {0, -99, -99, -99, -99, -99, 7, -99, -99, -99, 0, -99, -99, 12, -99, -99},   /* DnB */
++            {-99, -99, 0, -99, -99, -99, -99, 7, -99, -99, 0, -99, -99, -99, -99, 5},   /* Prog */
++            {0, 0, 7, 0, 0, 0, 12, 0, 0, 0, 7, 0, 0, 5, 0, 0}};                         /* Goa */
++        for (i = 0; i < K_STEPS; i++) if (PAT[style][i] > -99) k_roll_add(a, t, p, i, 60 + PAT[style][i], 1, i % 4 == 0 ? 120 : 84);
++    } else {   /* a bassline */
++        const int b = 36 + root;
++        switch (style) {
++        case 1: k_roll_add(a, t, p, 0, b, 6, 110); k_roll_add(a, t, p, 10, b + 3, 4, 100); k_roll_add(a, t, p, 14, b - 2, 2, 90); break;   /* DnB: long reese notes */
++        case 2: for (i = 2; i < K_STEPS; i += 4) { k_roll_add(a, t, p, i, b, 1, 105); k_roll_add(a, t, p, i + 1, i == 14 ? b + 7 : b, 1, 80); } break;   /* Prog: offbeat, rolling on */
++        case 3: for (i = 0; i < K_STEPS; i++) if (i % 4) k_roll_add(a, t, p, i, i >= 12 && i % 4 == 3 ? b + 12 : b, 1, i % 4 == 1 ? 118 : 92); break;   /* Goa: the gallop, the kick's step left free */
++        default: for (i = 2; i < K_STEPS; i += 4) k_roll_add(a, t, p, i, b, 1, 110); k_roll_add(a, t, p, 7, b + 12, 1, 80); k_roll_add(a, t, p, 15, b + 10, 1, 80); break;   /* Techno: offbeat, two answers */
++        }
++    }
++    return 1;
++}
+ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+     const int t = a->track, p = a->pattern[t] & 3, drum = k_is_drum(a, t), l = a->cur_lane[t];
+     int i, n = 0;
+     if (t < 0 || t >= K_TRACKS || (unsigned)tool >= K_TOOL_COUNT) return 0;
+     if (tool == K_TOOL_UNDO) return k_hist_undo(a);   /* (the history, D7: as HOME + REC, Cmd+Z) */   /* (a take undone: REC's LED dark again; UNDO again redoes it) */   /* the last tool's change, whatever page it was on (and the undone state kept: UNDO again redoes) */
+     if (tool == K_TOOL_VIEW) { a->rows_view = (uint8_t)!a->rows_view; return 1; }   /* (a view: nothing kept for undo) */
+-    { const int done = page_tool(a, tool, x); if (done >= 0) return done; }
++    { const int done = page_tool(a, tool, x, y); if (done >= 0) return done; }
+     if (tool == K_TOOL_COPY) {   /* the pattern's notes (their steps), or the lane's steps */
+         if (drum) { a->clip_kind = K_CLIP_LANE; a->clip_lane = a->lane_on[t][l]; return 1; }
+         for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && (a->roll[t][i].at >> 4) == p) { a->clip[n] = a->roll[t][i]; a->clip[n++].at &= 15; }
+@@ -520,6 +619,7 @@ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+         rebits(a, t);
+         return 1;
+     }
++    if (tool == K_TOOL_GROOVE) { keep(a, t); return groove(a, t, p, clampi(x, 0, 3)); }
+     if (drum && (tool == K_TOOL_TRANSPOSE)) return 0;
+     keep(a, t);
+     if (drum) {
+@@ -616,7 +716,8 @@ static const ToolDesc TD[K_TOOL_COUNT] = {   /* name, its values: label, range,
+     [K_TOOL_SC_STORE] = {"Store", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_INIT] = {"Init", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_RANDOM] = {"Random", "AMT", 0, 5, 100, 30, 0, 0, 0},
+-    [K_TOOL_SN_TECHNO] = {"Techno", "AMT", 0, 5, 100, 100, 0, 0, 0},
++    [K_TOOL_SN_TECHNO] = {"Style", "AMT", "STYL", 5, 100, 100, 0, 3, 0},
++    [K_TOOL_GROOVE] = {"Groove", "STYL", 0, 0, 3, 0, 0, 0, 0},
+     [K_TOOL_SN_COPY] = {"Copy", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_PASTE] = {"Paste", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_DUP] = {"Duplicate", "TO", 0, 0, 7, 1, 0, 0, 0},
+@@ -633,9 +734,9 @@ static const ToolDesc TD[K_TOOL_COUNT] = {   /* name, its values: label, range,
+     [K_TOOL_CHANCE] = {"Chance", "PCT", "STEPS", 25, 100, 50, 0, 1, 0},
+ };
+ static const KTool SYNTH_ROWS[] = {K_TOOL_FILL, K_TOOL_EUCLID, K_TOOL_RANDOM, K_TOOL_SHIFT, K_TOOL_TRANSPOSE, K_TOOL_HUMANIZE,
+-                                   K_TOOL_REVERSE, K_TOOL_DUP, K_TOOL_CLEAR, K_TOOL_UNDO};   /* (a step's chance: STEP's card; the tracker: SEQ's page key) */
++                                   K_TOOL_REVERSE, K_TOOL_DUP, K_TOOL_CLEAR, K_TOOL_GROOVE, K_TOOL_UNDO};   /* (a step's chance: STEP's card; the tracker: SEQ's page key) */
+ static const KTool DRUM_ROWS[] = {K_TOOL_FILL, K_TOOL_EUCLID, K_TOOL_RANDOM, K_TOOL_SHIFT, K_TOOL_REVERSE, K_TOOL_DUP, K_TOOL_CLEAR,
+-                                  K_TOOL_UNDO};   /* (copy and paste: a desktop's, k_edit; on a panel Duplicate takes the lane where it goes) */
++                                  K_TOOL_GROOVE, K_TOOL_UNDO};   /* (copy and paste: a desktop's, k_edit; on a panel Duplicate takes the lane where it goes) */
+ static const KTool SONG_ROWS[] = {K_TOOL_SC_INSERT, K_TOOL_SC_DUP, K_TOOL_SC_DELETE, K_TOOL_SC_TAKE, K_TOOL_SC_STORE, K_TOOL_SC_CLEAR,
+                                   K_TOOL_UNDO};   /* */
+ static const KTool SOUND_ROWS[] = {K_TOOL_SN_TECHNO, K_TOOL_SN_RANDOM, K_TOOL_SN_INIT, K_TOOL_SN_DUP, K_TOOL_UNDO};
+@@ -685,7 +786,8 @@ void k_tool_val_text(const KApp *a, KTool t, int which, char *out, int n) {
+     if (t == K_TOOL_CLEAR) snprintf(out, (size_t)n, "%s", v ? "All" : "One");
+     else if (t == K_TOOL_SC_CLEAR) snprintf(out, (size_t)n, "%s", v ? "All" : "Chain");   /* (the chain, or the scenes too) */
+     else if (t == K_TOOL_CHANCE) { if (which) { if (v) snprintf(out, (size_t)n, "All"); else snprintf(out, (size_t)n, "%d", step_in_hand(a, a->track) + 1); } else snprintf(out, (size_t)n, "%d%%", v); }   /* (the step in hand, numbered) */
+-    else if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || t == K_TOOL_SN_TECHNO) snprintf(out, (size_t)n, "%d%%", v);
++    else if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || (t == K_TOOL_SN_TECHNO && !which)) snprintf(out, (size_t)n, "%d%%", v);
++    else if ((t == K_TOOL_SN_TECHNO && which) || t == K_TOOL_GROOVE) snprintf(out, (size_t)n, "%s", STYLE_N[clampi(v, 0, 3)]);
+     else if (t == K_TOOL_FX_INIT) snprintf(out, (size_t)n, "%s", v == 2 ? "Both" : v ? "2" : "1");
+     else if (t == K_TOOL_DUP && !k_is_drum(a, a->track)) snprintf(out, (size_t)n, "%c", 'A' + (v & 3));   /* (where it goes: a pattern's letter, */
+     else if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP || t == K_TOOL_FX_DUP) snprintf(out, (size_t)n, "%d", v + 1);   /* a lane, track) */
+@@ -707,7 +809,7 @@ int k_tool_turn(KApp *a, KTool t, int which, int d) {
+     if (!k_tool_val_name(t, which, drum) || !d) return 0;
+     if (t == K_TOOL_CLEAR) { lo = 0; hi = 1; }
+     if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP) hi = drum ? K_LANES - 1 : t == K_TOOL_DUP ? 3 : K_TRACKS - 1;   /* (where it goes: a lane, a pattern, a track) */
+-    if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || t == K_TOOL_SN_TECHNO) d *= 5;   /* (density, amount in 5 % steps) */
++    if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || (t == K_TOOL_SN_TECHNO && !which)) d *= 5;   /* (density, amount in 5 % steps) */
+     if (t == K_TOOL_CHANCE && !which) d *= 25;   /* (a chance: 25 % steps) */
+     w = clampi(*v + d, lo, hi);
+     if (w == *v) return 0;
+@@ -727,7 +829,7 @@ int k_tool_set(KApp *a, KTool t, int which, int v) {
+     int lo, hi;
+     int16_t *p;
+     if (!k_tool_range(a, t, which, &lo, &hi)) return 0;
+-    if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || t == K_TOOL_SN_TECHNO) v = (v + 2) / 5 * 5;
++    if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || (t == K_TOOL_SN_TECHNO && !which)) v = (v + 2) / 5 * 5;
+     if (t == K_TOOL_CHANCE && !which) v = (v + 12) / 25 * 25;
+     v = clampi(v, lo, hi);
+     p = which ? &a->tool_y[t] : &a->tool_x[t];
+diff --git a/src/ui/draw_sheets.c b/src/ui/draw_sheets.c
+index f6e5aed..d065499 100644
+--- a/src/ui/draw_sheets.c
++++ b/src/ui/draw_sheets.c
+@@ -285,7 +285,7 @@ GIcon tool_icon(KTool t)
+         [K_TOOL_EUCLID] = GI_T_EUCLID, [K_TOOL_SHIFT] = GI_T_SHIFT, [K_TOOL_REVERSE] = GI_T_REVERSE, [K_TOOL_TRANSPOSE] = GI_P_TRANSPOSE,
+         [K_TOOL_COPY] = GI_T_COPY, [K_TOOL_PASTE] = GI_T_PASTE, [K_TOOL_HUMANIZE] = GI_T_HUMANIZE, [K_TOOL_UNDO] = GI_T_UNDO,
+         [K_TOOL_SC_INSERT] = GI_T_INSERT, [K_TOOL_SC_DUP] = GI_T_COPY, [K_TOOL_SC_DELETE] = GI_T_DELETE, [K_TOOL_SC_CLEAR] = GI_T_CLEAR, [K_TOOL_SC_TAKE] = GI_RECORD, [K_TOOL_SC_STORE] = GI_SAVE, [K_TOOL_DUP] = GI_T_COPY, [K_TOOL_SN_DUP] = GI_T_COPY, [K_TOOL_FX_DUP] = GI_T_COPY,
+-        [K_TOOL_SN_INIT] = GI_T_INIT, [K_TOOL_SN_RANDOM] = GI_T_RANDOM, [K_TOOL_SN_TECHNO] = GI_T_RANDOM, [K_TOOL_SN_COPY] = GI_T_COPY, [K_TOOL_SN_PASTE] = GI_T_PASTE,
++        [K_TOOL_SN_INIT] = GI_T_INIT, [K_TOOL_SN_RANDOM] = GI_T_RANDOM, [K_TOOL_SN_TECHNO] = GI_T_RANDOM, [K_TOOL_GROOVE] = GI_T_FILL, [K_TOOL_SN_COPY] = GI_T_COPY, [K_TOOL_SN_PASTE] = GI_T_PASTE,
+         [K_TOOL_MX_LEVELS] = GI_PAGE_MIXER, [K_TOOL_MX_PANS] = GI_T_PAN, [K_TOOL_MX_SENDS] = GI_PAGE_BUS, [K_TOOL_MX_UNMUTE] = GI_T_UNMUTE,
+         [K_TOOL_FX_SWAP] = GI_T_SWAP, [K_TOOL_FX_INIT] = GI_T_INIT, [K_TOOL_FX_COPY] = GI_T_COPY, [K_TOOL_FX_PASTE] = GI_T_PASTE,
+         [K_TOOL_VIEW] = GI_PAGE_PATTERN};
+@@ -305,7 +305,7 @@ static const char *tool_says(KTool t)
+     case K_TOOL_SC_CLEAR: return "The chain emptied"; case K_TOOL_SC_TAKE: return "What you played, as the chain";
+     case K_TOOL_SC_STORE: return "What plays, into this scene"; case K_TOOL_DUP: return "This one over another";
+     case K_TOOL_SN_DUP: return "This sound over another"; case K_TOOL_FX_DUP: return "These inserts on another track"; case K_TOOL_SN_INIT: return "The engine's defaults";
+-    case K_TOOL_SN_RANDOM: return "Values moved at random"; case K_TOOL_SN_TECHNO: return "A Berlin techno sound, at random"; case K_TOOL_SN_COPY: return "Keep the sound";
++    case K_TOOL_SN_RANDOM: return "Values moved at random"; case K_TOOL_SN_TECHNO: return "A sound at random, in a style"; case K_TOOL_GROOVE: return "A pattern to start from, in a style"; case K_TOOL_SN_COPY: return "Keep the sound";
+     case K_TOOL_SN_PASTE: return "The copied sound here"; case K_TOOL_MX_LEVELS: return "Every level at 0 dB";
+     case K_TOOL_MX_PANS: return "Every pan centred"; case K_TOOL_MX_SENDS: return "Nothing sent to B1, B2";
+     case K_TOOL_MX_UNMUTE: return "No mute, no solo"; case K_TOOL_FX_SWAP: return "Slot 1 and 2 swapped";
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 876bc01..33e976c 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -561,6 +561,17 @@ int main(void)
+               assert(moved >= 6);
+           } else { a.track = 0; k_open_page(&a, K_PAGE_SOUND); assert(k_seq_tool(&a, K_TOOL_SN_TECHNO, 100, 0)); }   /* (no Kiesel here: a gentle Random) */
+         }
++        /* Groove: a style's pattern (a synth track: a bassline in the key; Goa: the gallop, the kick's steps free) */
++        { int i, n = 0, on0 = 0; a.track = 1; k_open_page(&a, K_PAGE_ROLL);
++          assert(k_seq_tool(&a, K_TOOL_GROOVE, 3, 0));
++          for (i = 0; i < K_ROLL_NOTES; i++) if (a.roll[1][i].len && (a.roll[1][i].at >> 4) == (a.pattern[1] & 3)) { n++; on0 += (a.roll[1][i].at & 3) == 0; }
++          assert(n == 12 && on0 == 0);
++          assert(k_seq_tool(&a, K_TOOL_UNDO, 0, 0)); }
++        /* the names the tools show: Groove's style, Style's amount and style */
++        { char b[16]; a.tool_x[K_TOOL_GROOVE] = 1; k_tool_val_text(&a, K_TOOL_GROOVE, 0, b, sizeof b); assert(!strcmp(b, "DnB"));
++          a.tool_y[K_TOOL_SN_TECHNO] = 3; k_tool_val_text(&a, K_TOOL_SN_TECHNO, 1, b, sizeof b); assert(!strcmp(b, "Goa"));
++          a.tool_x[K_TOOL_SN_TECHNO] = 80; k_tool_val_text(&a, K_TOOL_SN_TECHNO, 0, b, sizeof b); assert(!strcmp(b, "80%"));
++          assert(!strcmp(k_tool_name(K_TOOL_GROOVE), "Groove") && !strcmp(k_tool_name(K_TOOL_SN_TECHNO), "Style")); }
+     }
+     {   /* (MuckeFM) the tracks' names go with the song (TNAM) */
+         static KApp a, b;
+diff --git a/tests/seqtool_test.c b/tests/seqtool_test.c
+index 696aa72..2a163cf 100644
+--- a/tests/seqtool_test.c
++++ b/tests/seqtool_test.c
+@@ -122,8 +122,8 @@ int main(void) {
+         }
+         {   int i; for (i = 0; i < k_tools_count(&b); i++) assert(k_tools_item(&b, i) != K_TOOL_VIEW && k_tools_item(&b, i) != K_TOOL_CHANCE); }   /* (a view and
+                                                  * a step's value are not the pattern's tools) */
+-        k_dispatch(&b, (KAction){K_ACT_TOOLS, 0, 0, 0}); b.tools_sel = 9; assert(k_tools_item(&b, 9) == K_TOOL_UNDO);
+-        k_dispatch(&b, (KAction){K_ACT_POINTER, -1, 9, 0}); assert(!b.tools_open && b.steps[0][0] == k_euclid(5, 1));   /* a tap on the row in hand: done */
++        k_dispatch(&b, (KAction){K_ACT_TOOLS, 0, 0, 0}); b.tools_sel = 10; assert(k_tools_item(&b, 9) == K_TOOL_GROOVE && k_tools_item(&b, 10) == K_TOOL_UNDO);
++        k_dispatch(&b, (KAction){K_ACT_POINTER, -1, 10, 0}); assert(!b.tools_open && b.steps[0][0] == k_euclid(5, 1));   /* a tap on the row in hand: done */
+         k_dispatch(&b, (KAction){K_ACT_TOOLS, 0, 0, 0}); b.tools_sel = 0;
+         k_dispatch(&b, (KAction){K_ACT_PARAM_DELTA, 0, 2, 0});
+         k_open_page(&b, K_PAGE_MIXER); assert(!b.tools_open && b.steps[0][0] == 0x8421);   /* another page: closed, the tried kept */
+@@ -377,5 +377,17 @@ int main(void) {
+         }
+     }
+     printf("seqtool_test: ok\n");
++        {   /* (MuckeFM) Groove on a drum track: DnB's two-step kick and its snares, every lane at once; undo brings them back */
++        static KApp g; int t, e;
++        k_init(&g);
++        for (e = 0; e < k_engine_count(); e++) if (k_engine_at(e)->uid == K_UID('D', 'R', 'U', 'M')) break;
++        if (e < k_engine_count()) {
++            t = 0; k_track_engine(&g, t, e); g.track = t;
++            { uint16_t was[K_LANES]; memcpy(was, k_lanes(&g, t, g.pattern[t] & 3), sizeof was);
++              assert(k_seq_tool(&g, K_TOOL_GROOVE, 1, 0));
++              assert(k_lanes(&g, t, g.pattern[t] & 3)[0] == ((1u << 0) | (1u << 10)) && k_lanes(&g, t, g.pattern[t] & 3)[2] == ((1u << 4) | (1u << 12)));
++              assert(k_seq_tool(&g, K_TOOL_UNDO, 0, 0) && !memcmp(was, k_lanes(&g, t, g.pattern[t] & 3), sizeof was)); }
++        }
++    }
+     return 0;
+ }
