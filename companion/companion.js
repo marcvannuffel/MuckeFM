@@ -26,7 +26,7 @@ const HELP = {
   DRUM: ["Eight lanes. Black keys pick a lane, white keys set its steps.", `Hold ${K("SEQ")} + black key = mute that lane.`, `Hold a step: ${K("K1")} = strength, ${K("ALGORITHM")} = ratchet.`],
   ROLL: ["Piano roll: the keys play notes here.", `${K("REC")} + ${K("PLAY")} = record what you play.`, `${K("SEQ")} again = STEP, again = tracker.`],
   SONG: ["Scenes and the chain (the song).", `Hold ${K("GLO")} + white key = launch a scene.`, `Groove ▸ Song writes a whole song in a style.`],
-  SYNTH: [`${K("ALGORITHM")} = engine, ${K("PRESETS")} = preset.`, `Hold ${K("SEL")} + turn ${K("SELECT")} → Style: a sound in a style; ${K("ALGORITHM")} rolls again.`, `${K("SAVE")} = store the preset.`],
+  SYNTH: [`${K("ALGORITHM")} = engine: MuckeFM's five, round. Hold ${K("SEL")} + turn ${K("ALGORITHM")}: the bin (Fune's engines).`, `${K("PRESETS")} = preset.`, `Hold ${K("SEL")} + turn ${K("SELECT")} → Style: a sound in a style; ${K("ALGORITHM")} rolls again.`, `${K("SAVE")} = store the preset.`],
   EDIT: ["The engine's other values.", `${K("HOME")} + ${K("K")} = back to default.`],
   "ENV 1": ["Envelope 1: attack, decay, sustain, release; lower row: where it goes.", `${K("ENV")} again = envelope 2.`],
   "ENV 2": ["Envelope 2.", `${K("ENV")} again = envelope 1.`],
