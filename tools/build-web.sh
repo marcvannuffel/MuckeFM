@@ -23,6 +23,8 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
   fm1-live/build bash platforms/web/installer/build.sh /site/install
 python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/site/"
+# the firmware's build, for the Archiv's update check (the console's ver says the FM-1's)
+printf '{"build": "%s"}\n' "$(cat "$ROOT/build/fm1-build.txt")" > "$ROOT/site/version.json"
 # archive: Fune's transfer page (slots <-> files; MuckeFM: while playing, and over WebUSB on a phone)
 mkdir -p "$ROOT/site/archiv" "$ROOT/site/plugins" "$ROOT/site/demo-set"
 # the Archiv: our page (web/archiv: the FM-1 and a library kept in this browser, share / download) on Fune's transfer.js

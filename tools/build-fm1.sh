@@ -12,7 +12,13 @@ TC="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
 SDK="${AC79_SDK:-$HOME/.jieli/ac79-sdk}"
 SDKV=""; [ -d "$SDK" ] && SDKV="-v $SDK:/opt/ac79-sdk:ro -e AC79_SDK=/opt/ac79-sdk"
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
+# (MuckeFM) the build's name (the console's ver, the website's version.json: the Archiv offers an update when they differ) and the
+# WebUSB landing page a browser offers when the FM-1 is plugged in
+MUCKEFM_BUILD="${MUCKEFM_BUILD:-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
+MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-marcvannuffel.github.io/MuckeFM/archiv/}"
+mkdir -p "$ROOT/build"; printf '%s\n' "$MUCKEFM_BUILD" > "$ROOT/build/fm1-build.txt"
 docker run --rm $DOCKER_NET $DOCKER_ENV \
+  -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
   -v "$FUNE:/work" -v "$TC:/opt/jieli:ro" \
   -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 $SDKV \
   -e KREISEL_FM1_BOOTCHECK="$([ "${EMU:-0}" = 1 ] && echo 0 || echo 1)" \

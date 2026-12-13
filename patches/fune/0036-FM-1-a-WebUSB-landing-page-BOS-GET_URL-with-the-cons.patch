@@ -1,0 +1,118 @@
+From 2ac0a522b991779e7b6d49f2bbbb2619c9aaa765 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 07:20:49 +0000
+Subject: [PATCH 36/36] FM-1: a WebUSB landing page (BOS, GET_URL) with the
+ console; ver says the MuckeFM build
+
+---
+ platforms/fm1hw/build.sh           |  2 +-
+ platforms/fm1hw/fm1_console.c      |  4 +++
+ third_party/felucca-bsp/chip/usb.c | 46 ++++++++++++++++++++++++++++--
+ 3 files changed, 48 insertions(+), 4 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index b037cb1..c0c66c5 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -86,7 +86,7 @@ MCPU=""
+ # snprintf as newlib's integer-only sniprintf: nothing here prints a float, and the float one pulled svfprintf, dtoa and mprec
+ # in (~9.6 KB of the app; 2026-11-21)
+ NOFLOATPRINTF="-Dsnprintf=sniprintf -Dvsnprintf=vsniprintf"
+-APPFLAGS="$CFLAGS $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
++APPFLAGS="$CFLAGS $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} ${MUCKEFM_BUILD:+-DMUCKEFM_BUILD=\"$MUCKEFM_BUILD\"} ${MUCKEFM_WEBUSB_URL:+-DFELUCCA_WEBUSB_URL=\"$MUCKEFM_WEBUSB_URL\"} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
+ OBJS=""
+ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
+     o="$OUT/obj/$(basename "$f" .c).o"
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 1afc639..62df884 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -615,7 +615,11 @@ static void con_exec(const char *p)
+         btn_event((uint32_t)i, 0, ms);
+         con_ok();
+     } else if (con_word(&p, "ver")) {                   /* ver: Kreisel's version (kreisel_version.h) */
++#ifdef MUCKEFM_BUILD
++        con_puts("ver " KREISEL_VERSION " muckefm=" MUCKEFM_BUILD);   /* (MuckeFM: the build, as the website's version.json says it) */
++#else
+         con_puts("ver " KREISEL_VERSION);
++#endif
+         con_end();
+     } else if (con_word(&p, "note")) {
+         if (!con_num(&p, &a) || !con_num(&p, &b) || a < 0 || a > 127 || b < 0 || b > 127) {
+diff --git a/third_party/felucca-bsp/chip/usb.c b/third_party/felucca-bsp/chip/usb.c
+index 9096d29..74d727b 100644
+--- a/third_party/felucca-bsp/chip/usb.c
++++ b/third_party/felucca-bsp/chip/usb.c
+@@ -431,12 +431,17 @@ typedef char cfg_plain_len_ok[sizeof CFG_DESC_PLAIN == CFG_LEN_PLAIN ? 1 : -1];
+ #define AUD_IF_CDC 0u
+ #define CDC_IF_CDC AUD_NIF
+ #endif
++#ifdef FELUCCA_WEBUSB_URL
++#define USB_BCD_CDC 0x0210                                 /* (MuckeFM) 2.1: a BOS with the WebUSB landing page */
++#else
++#define USB_BCD_CDC 0x0200
++#endif
+ #if FELUCCA_USB_LAYOUT == 2
+-static const uint8_t DEV_DESC[18] = {D_DEV(0x0200, 0x00, 0x00, 0x01, 1)};
++static const uint8_t DEV_DESC[18] = {D_DEV(USB_BCD_CDC, 0x00, 0x00, 0x01, 1)};
+ #elif FELUCCA_USB_LAYOUT == 3
+-static const uint8_t DEV_DESC[18] = {D_DEV(0x0200, 0x00, 0x00, 0x00, 1)};
++static const uint8_t DEV_DESC[18] = {D_DEV(USB_BCD_CDC, 0x00, 0x00, 0x00, 1)};
+ #else
+-static const uint8_t DEV_DESC[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 1)};   /* misc / IAD */
++static const uint8_t DEV_DESC[18] = {D_DEV(USB_BCD_CDC, 0xEF, 0x02, 0x01, 1)};   /* misc / IAD */
+ #endif
+ static const uint8_t CFG_DESC[] = {
+     D_CFG(CFG_LEN, USB_NIF),
+@@ -493,9 +498,36 @@ static int usb_str_desc(const char *s, const uint8_t **d, uint16_t *l)
+ }
+ #endif
+ 
++#if defined(FELUCCA_WEBUSB_URL) && FELUCCA_CDC
++/* (MuckeFM) WebUSB: a BOS with one platform capability, its UUID {3408b638-09a9-47a0-8bfd-a0768815b665}, version 1.0, the
++ * vendor request's code and the landing page's index 1; GET_URL (wIndex 2) answers with the URL (https://, then the rest). A
++ * browser that knows WebUSB offers the page when the FM-1 is plugged in. Only with the console (bcdUSB 2.1 there); the plain
++ * USB-MIDI device stays as it was */
++#define WEBUSB_VENDOR 0x22u
++static const uint8_t BOS_DESC[29] = {5, 15, 29, 0, 1,
++    24, 16, 5, 0, 0x38, 0xB6, 0x08, 0x34, 0xA9, 0x09, 0xA0, 0x47, 0x8B, 0xFD, 0xA0, 0x76, 0x88, 0x15, 0xB6, 0x65,
++    0x00, 0x01, WEBUSB_VENDOR, 1};
++static uint8_t webusb_url[3 + 120];
++static uint16_t webusb_url_desc(void)
++{
++    static const char U[] = FELUCCA_WEBUSB_URL;
++    uint32_t n = 0;
++    while (U[n] && n < 120u) { webusb_url[3 + n] = (uint8_t)U[n]; n++; }
++    webusb_url[0] = (uint8_t)(3 + n); webusb_url[1] = 3; webusb_url[2] = 1;   /* (1: https://) */
++    return (uint16_t)(3 + n);
++}
++#endif
+ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
+ {
+     switch (wvalue >> 8) {
++#if defined(FELUCCA_WEBUSB_URL) && FELUCCA_CDC
++    case 15:                                            /* (MuckeFM) BOS: with the console only */
++        if (!USB_CDC_ON)
++            return 0;
++        *d = BOS_DESC;
++        *l = sizeof BOS_DESC;
++        return 1;
++#endif
+     case 1:
+         *d = USB_CDC_ON ? DEV_DESC : DEV_DESC_PLAIN;
+         *l = 18;
+@@ -924,6 +956,14 @@ static void ep0_service(void)
+         e0_send(RATE, 3, wlength);
+         return;
+     }
++#endif
++#if defined(FELUCCA_WEBUSB_URL) && FELUCCA_CDC
++    case 0xC000u | WEBUSB_VENDOR:                       /* (MuckeFM) WebUSB GET_URL: wValue 1 (the landing page), wIndex 2 */
++        if (USB_CDC_ON && s[2] == 1u && (s[4] | s[5] << 8) == 2u) {
++            e0_send(webusb_url, webusb_url_desc(), wlength);
++            return;
++        }
++        goto stall;
+ #endif
+     default:
+         goto stall;
