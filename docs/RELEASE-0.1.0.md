@@ -1,6 +1,6 @@
 MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
 
-**Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, the demo song Nachtzug, the Companion (computer or Android).
+**Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, the demo song Beton, the Companion (computer or Android).
 
 **What's in it**
 - Four tracks, each with its own engine: FM, Mutter (DFAM-style drum voice, up to 16 steps), Stier (bass), Kiesel (percussion), Mops (mono synth), Nebel (pad)
@@ -13,7 +13,7 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Settings → Hold: how long HOME / SEQ must be held (Normal, Long, Short); a hold let go early changes nothing
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `3a991ff297099b8b3dc5b6820a2d3679efc56931efd38756ac51df8fb14e0ea5`.
+SHA-256 `328bff0552c548169101a8af9dc306ddb51ce7d2a00def9c6bd1302819cf1a02`.
 
 **Sounds:** none – all synthesised.
 

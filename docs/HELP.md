@@ -7,7 +7,7 @@ cable (not a charging-only one). Four steps on one page:
 
 1. **The firmware.** Connect, tick "At my own risk", Install. Do not unplug while it writes.
 2. **The instruments**: Mutter, Stier, Kiesel, Mops, Nebel, all at once, about a minute; ones already there at their version are kept.
-3. **A first song**: Nachtzug (techno, 130 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
+3. **A first song**: Beton (hard techno, 145 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 
 On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
@@ -77,7 +77,7 @@ record the same on a computer (Chrome, or any recording program: the FM-1 is a U
 
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
 go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
-"Add the demo sets" brings Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
+"Add the demo sets" brings Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
 and the five instruments are current (with the way to the installer when not).
 
 ## Claude in the Companion (tab 6)
@@ -90,7 +90,7 @@ page may reach this computer (the server listens on 127.0.0.1:7466 only, and let
 ## Archiv (presets, and everything at once)
 
 https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
-written at the stop), back up all as a zip, the demo sets (Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
+written at the stop), back up all as a zip, the demo sets (Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
 Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
 
 Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another. Claude
@@ -112,6 +112,8 @@ From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own 
 
 ## The demo songs
 
+- **Beton** (the installer's first song): hard warehouse techno, G minor, 145 BPM: Kiesel, Stier (the rumble under the kick),
+  Mutter (5-step metal against the 16), Mops (a short stab). Intro, rumble, metal, main, break, build, main; the chain loops.
 - **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
   break (no kick, by design), a build with a snare roll, back to main; it loops.
 - **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.

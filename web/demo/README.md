@@ -24,10 +24,17 @@ Viermal dieselbe Engine (Mutter) als Perkussions-Stück in D-Moll, 118 BPM: KICK
 Spurlängen, Kanalzug auf jeder Spur. `vier-muetter.krs` (683 Bytes), Hörprobe `vier-muetter.mp3`.
 
 
+# BETON (MUCKE HARD) – der erste Song des Installers
+
+Harter Warehouse-Techno, G-Moll, 145 BPM, nur unsere Instrumente: Kiesel (Drums), Stier (das Rumble unter der Kick), Mutter
+(5 Steps Metall gegen die 16), Mops (ein kurzer Stab). Eine eigene Komposition im Stil, kein Zitat. Szenen: Intro, Rumble, Metall,
+Main, Break, Build, Main 2; die Kette läuft im Kreis. Der Installer spielt ihn in Schritt 3 auf. Erzeugt mit `tools/make-demo.sh`
+(`tools/demo/hard_demo.c`). `mucke-hard.mp3`: die ersten 48 Takte, durch Funes Mix gerendert.
+
 # NACHTZUG (MUCKE TECHNO) – das dritte Demo-Set
 
 Eigene Komposition, F-Moll, 130 BPM, nur mit MuckeFMs eigenen Instrumenten – läuft also, sobald der Installer (Schritt 2) sie
-draufgespielt hat. Der Installer bietet ihn als Schritt 3 an. Erzeugt mit `tools/make-demo.sh` (`tools/demo/techno_demo.c`).
+draufgespielt hat. (Bis Dezember 2026 der erste Song des Installers.) Erzeugt mit `tools/make-demo.sh` (`tools/demo/techno_demo.c`).
 
 | Spur | Engine | Rolle |
 |---|---|---|
