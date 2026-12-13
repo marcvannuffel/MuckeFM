@@ -3,6 +3,8 @@
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { Console } from "./transfer.js";
 import { UsbSerialPort } from "./usbserial.js";
+import { takes, migrateCompanion } from "../lib/store.js";
+import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
 /* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share); what happens moves on by itself */
@@ -53,7 +55,7 @@ function showHelp(st) {
   if (st && st.tools) tips.unshift(`Tools open: turn a knob to try, ${K("ALGORITHM")} rolls the dice, ${K("SAVE")} keeps, ${K("HOME")} throws away.`);
   if (st && !st.live && ["SYNTH", "EDIT", "ENV 1", "ENV 2", "STEP", "DRUM", "ROLL"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
   $("where").textContent = st ? (st.live ? "Live mode" : name) : "—";
-  $("meta").innerHTML = st ? `Track <b>${st.track}</b> · ${engName(st.eng)} · ${st.bpm} BPM${st.playing ? ` · <b>playing</b> bar ${st.bar}` : ""}${st.rec ? " · <b>REC</b>" : ""}` : "Connect the FM-1 and the help follows the page you are on.";
+  $("meta").innerHTML = st ? `${st.song !== "—" ? `<b>${st.song.replace(/[<>&]/g, "")}</b> · ` : ""}Track <b>${st.track}</b> · ${engName(st.eng)} · ${st.bpm} BPM${st.playing ? ` · <b>playing</b> bar ${st.bar}` : ""}${st.rec ? " · <b>REC</b>" : ""}` : "Connect the FM-1 and the help follows the page you are on.";
   $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a href="../cheatsheet.html" style="color:inherit">The whole cheatsheet</a></li>';
 }
 showHelp(null);
@@ -64,7 +66,8 @@ function parseStat(r) {
   const g = (k) => { const m = new RegExp(`(?:^| )${k}=(-?\\w+)`).exec(r); return m ? m[1] : null; };
   if (!/^stat/.test(r)) return null;
   return { page: +(/page=(\d+)/.exec(r) || [0, 0])[1], track: +g("track") || 1, playing: g("playing") === "1", live: g("live") === "1",
-    rec: g("rec") === "1", tools: g("tools") === "1", eng: g("eng") || "?", bpm: +g("bpm") || 0, bar: +g("bar") || 0 };
+    rec: g("rec") === "1", tools: g("tools") === "1", eng: g("eng") || "?", bpm: +g("bpm") || 0, bar: +g("bar") || 0,
+    slot: +g("slot") || 0, song: ((/ song=(\S+)/.exec(r) || [])[1] || "—").replace(/_/g, " ").replace(/^-$/, "—") };
 }
 async function poll() {
   if (polling) return; polling = true;
@@ -118,7 +121,7 @@ async function startRec(how) {
     await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
     const src = ac.createMediaStreamSource(stream);
     node = new AudioWorkletNode(ac, "tap");
-    recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0 };
+    recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0 };
     node.port.onmessage = (e) => {
       const [l, r] = e.data, n = l.length, b = new Int16Array(n * 2); let pk = 0;
       for (let i = 0; i < n; i++) { const a = Math.max(-1, Math.min(1, l[i])), c = Math.max(-1, Math.min(1, r[i])); b[2 * i] = a * 32767; b[2 * i + 1] = c * 32767; pk = Math.max(pk, Math.abs(a), Math.abs(c)); }
@@ -145,120 +148,52 @@ function stopRec() {
   const r = recording; recording = null; cleanup();
   const pcm = new Int16Array(r.n * 2); let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
-  addTake({ name: `MUCKE FM ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm });
+  const song = r.song || "—";
+  addTake({ name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 });
   status("Take kept. Pick a master, listen, share.", "ok"); tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));
 $("stop").onclick = () => stopRec();
 
-/* ---------- the master: two passes in an OfflineAudioContext, loudness to a target, a ceiling at -1 dBFS ---------- */
-const MASTERS = {
-  Raw: null,
-  Clear: { lufs: -14, low: 0, high: 0.5, thr: -20, ratio: 2 },
-  Warm: { lufs: -12, low: 1.5, high: -1, thr: -18, ratio: 2.5 },
-  Club: { lufs: -9, low: 1, high: 1.5, thr: -16, ratio: 3.5 },
-};
-function toBuffer(take) {
-  const n = take.pcm.length / 2, b = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: take.sr });
-  const l = b.getChannelData(0), r = b.getChannelData(1);
-  for (let i = 0; i < n; i++) { l[i] = take.pcm[2 * i] / 32768; r[i] = take.pcm[2 * i + 1] / 32768; }
-  return b;
-}
-function trim(b) {   // silence off both ends (-54 dB), a short fade at the end
-  const th = 0.002, L = b.getChannelData(0), R = b.getChannelData(1);
-  let s = 0, e = b.length - 1;
-  while (s < e && Math.abs(L[s]) < th && Math.abs(R[s]) < th) s++;
-  while (e > s && Math.abs(L[e]) < th && Math.abs(R[e]) < th) e--;
-  s = Math.max(0, s - Math.floor(b.sampleRate * 0.01)); e = Math.min(b.length - 1, e + Math.floor(b.sampleRate * 0.3));
-  const out = new AudioBuffer({ length: e - s + 1, numberOfChannels: 2, sampleRate: b.sampleRate });
-  for (let c = 0; c < 2; c++) { const d = out.getChannelData(c); d.set(b.getChannelData(c).subarray(s, e + 1)); const f = Math.min(d.length, Math.floor(b.sampleRate * 0.05)); for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f; }
-  return out;
-}
-async function render(b, m, gain) {
-  const oc = new OfflineAudioContext(2, b.length, b.sampleRate), s = oc.createBufferSource(); s.buffer = b;
-  const hp = oc.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 25; hp.Q.value = 0.7;
-  const lo = oc.createBiquadFilter(); lo.type = "lowshelf"; lo.frequency.value = 110; lo.gain.value = m.low;
-  const hi = oc.createBiquadFilter(); hi.type = "highshelf"; hi.frequency.value = 8000; hi.gain.value = m.high;
-  const cp = oc.createDynamicsCompressor(); cp.threshold.value = m.thr; cp.ratio.value = m.ratio; cp.knee.value = 6; cp.attack.value = 0.02; cp.release.value = 0.25;
-  const g = oc.createGain(); g.gain.value = gain;
-  const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.ratio.value = 20; lim.knee.value = 0; lim.attack.value = 0.001; lim.release.value = 0.08;
-  s.connect(hp).connect(lo).connect(hi).connect(cp).connect(g).connect(lim).connect(oc.destination); s.start();
-  return oc.startRendering();
-}
-async function loudness(b) {   // an estimate of integrated loudness (K-weighting by two filters, 400 ms blocks, gated)
-  const oc = new OfflineAudioContext(2, b.length, b.sampleRate), s = oc.createBufferSource(); s.buffer = b;
-  const f1 = oc.createBiquadFilter(); f1.type = "highshelf"; f1.frequency.value = 1500; f1.gain.value = 4;
-  const f2 = oc.createBiquadFilter(); f2.type = "highpass"; f2.frequency.value = 38; f2.Q.value = 0.5;
-  s.connect(f1).connect(f2).connect(oc.destination); s.start();
-  const k = await oc.startRendering(), L = k.getChannelData(0), R = k.getChannelData(1), N = Math.floor(b.sampleRate * 0.4), ms = [];
-  for (let i = 0; i + N <= k.length; i += N >> 2) { let a = 0; for (let j = i; j < i + N; j++) a += L[j] * L[j] + R[j] * R[j]; ms.push(a / N); }
-  const lu = (z) => -0.691 + 10 * Math.log10(z + 1e-12), abs = ms.filter((z) => lu(z) > -70);
-  if (!abs.length) return -70;
-  const rel = lu(abs.reduce((p, z) => p + z, 0) / abs.length) - 10, g2 = abs.filter((z) => lu(z) > rel);
-  return lu(g2.reduce((p, z) => p + z, 0) / g2.length);
-}
-async function master(take, name) {
-  const m = MASTERS[name], b = trim(toBuffer(take));
-  if (!m) return b;
-  const first = await render(b, m, 1), lufs = await loudness(first);
-  let out = await render(b, m, Math.min(16, Math.pow(10, (m.lufs - lufs) / 20)));
-  let pk = 0; for (let c = 0; c < 2; c++) for (const x of out.getChannelData(c)) pk = Math.max(pk, Math.abs(x));
-  const ceil = Math.pow(10, -1 / 20); if (pk > ceil) for (let c = 0; c < 2; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= ceil / pk; }
-  return out;
-}
-function wav(b) {   // 16-bit PCM WAV
-  const n = b.length, buf = new ArrayBuffer(44 + n * 4), v = new DataView(buf), L = b.getChannelData(0), R = b.getChannelData(1);
-  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  w(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
-  v.setUint32(24, b.sampleRate, true); v.setUint32(28, b.sampleRate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 4, true);
-  for (let i = 0, o = 44; i < n; i++, o += 4) { v.setInt16(o, Math.max(-1, Math.min(1, L[i])) * 32767, true); v.setInt16(o + 2, Math.max(-1, Math.min(1, R[i])) * 32767, true); }
-  return new Blob([buf], { type: "audio/wav" });
-}
-function wave(cv, b) {
-  const c = cv.getContext("2d"), W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = 80 * devicePixelRatio, L = b.getChannelData(0), step = Math.max(1, Math.floor(L.length / W));
-  c.fillStyle = "#111"; c.fillRect(0, 0, W, H); c.fillStyle = "#c8ff00";
-  for (let x = 0; x < W; x++) { let mx = 0; for (let i = x * step; i < (x + 1) * step && i < L.length; i += 4) mx = Math.max(mx, Math.abs(L[i])); const h = mx * H; c.fillRect(x, (H - h) / 2, 1, Math.max(1, h)); }
-}
-
-/* ---------- takes: kept in this browser (IndexedDB), each with its master, share, download ---------- */
-let dbp = null;
-const db = () => dbp || (dbp = new Promise((ok, no) => { const r = indexedDB.open("muckefm-companion", 1); r.onupgradeneeded = () => r.result.createObjectStore("takes", { keyPath: "id", autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
-async function tx(mode, f) { const d = await db(); return new Promise((ok, no) => { const t = d.transaction("takes", mode), r = f(t.objectStore("takes")); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }); }
-async function addTake(t) { await tx("readwrite", (s) => s.add(t)); drawTakes(); }
+/* ---------- takes: in the site's store, filed under the song they were made with; a master, a format, share ---------- */
+async function addTake(t) { await takes.add(t); drawTakes(); }
 async function drawTakes() {
-  const all = (await tx("readonly", (s) => s.getAll())).reverse(), ul = $("takes");
+  const all = (await takes.all()).reverse(), ul = $("takes");
   ul.innerHTML = all.length ? "" : '<li class="note">No takes yet. Press PLAY on the FM-1 (auto) or ● Rec.</li>';
   for (const t of all) {
     const li = document.createElement("li"), secs = t.pcm.length / 2 / t.sr;
-    li.innerHTML = `<span class="name"></span><small>${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · ${t.sr} Hz</small><canvas></canvas>
-      <div class="seg">${Object.keys(MASTERS).map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
+    li.innerHTML = `<span class="name"></span><small></small><canvas></canvas>
+      <div class="seg m">${Object.keys(MASTERS).map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
       <audio controls preload="none"></audio>
-      <div class="row"><button class="hot" data-a="share">Share</button><button data-a="dl">Download .wav</button><button data-a="del">Delete</button></div>`;
+      <div class="seg f" style="margin-bottom:.5rem">${Object.keys(FORMATS).map((k) => `<button data-f="${k}"${k === (t.f || "MP3 320") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
+      <div class="row"><button class="hot" data-a="share">Share</button><button data-a="dl">Download</button><button data-a="del">Delete</button></div>`;
     li.querySelector(".name").textContent = t.name;
+    li.querySelector("small").textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · song ${t.song || "—"}${t.slot ? " (slot " + t.slot + ")" : ""} · in the Archiv under its song`;
     const au = li.querySelector("audio"), cv = li.querySelector("canvas");
     let cur = null;
     const go = async (m) => {
-      li.querySelectorAll(".seg button").forEach((b) => b.classList.toggle("sel", b.dataset.m === m));
+      li.querySelectorAll(".m button").forEach((b) => b.classList.toggle("sel", b.dataset.m === m));
       status(m === "Raw" ? "Raw take." : `Mastering: ${m}…`);
-      const b = await master(t, m); cur = { m, blob: wav(b) };
-      if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(cur.blob); wave(cv, b);
+      const b = await master(t, m); cur = { m, b };
+      if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(b)); wave(cv, b);
       status(m === "Raw" ? "Raw take, trimmed." : `${m} master ready: listen, then share.`, "ok");
-      t.m = m; tx("readwrite", (s) => s.put(t));
+      t.m = m; takes.put(t);
     };
-    li.querySelector(".seg").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.m); };
-    li.querySelector('[data-a="share"]').onclick = async () => { if (!cur) await go(t.m || "Club"); share(`${t.name} (${cur.m}).wav`, cur.blob); };
-    li.querySelector('[data-a="dl"]').onclick = async () => { if (!cur) await go(t.m || "Club"); download(`${t.name} (${cur.m}).wav`, cur.blob); };
-    li.querySelector('[data-a="del"]').onclick = async () => { if (confirm(`Delete “${t.name}”?`)) { await tx("readwrite", (s) => s.delete(t.id)); drawTakes(); } };
+    const out = async () => {
+      if (!cur) await go(t.m || "Club");
+      const f = t.f || "MP3 320"; status(`Encoding ${f}…`);
+      const e = await encode(cur.b, f, (v) => status(`Encoding ${f}… ${Math.round(v * 100)}%`));
+      return { name: `${t.name} (${cur.m}).${e.ext}`, blob: e.blob };
+    };
+    li.querySelector(".m").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.m); };
+    li.querySelector(".f").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; t.f = b.dataset.f; takes.put(t); li.querySelectorAll(".f button").forEach((x) => x.classList.toggle("sel", x === b)); };
+    li.querySelector('[data-a="share"]').onclick = async () => { const o = await out(); const r = await share(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "This browser can't share files here: downloaded instead." : "", "ok"); };
+    li.querySelector('[data-a="dl"]').onclick = async () => { const o = await out(); download(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); };
+    li.querySelector('[data-a="del"]').onclick = async () => { if (confirm(`Delete “${t.name}”?`)) { await takes.del(t.id); drawTakes(); } };
     ul.append(li);
     go(t.m || "Club").catch((e) => status("Master failed: " + e.message, "bad"));
   }
 }
-function download(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
-async function share(name, blob) {
-  const f = new File([blob], name.replace(/[\\/:*?"<>|]/g, "-"), { type: "audio/wav" });
-  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "MUCKE FM", text: "Fresh off the FM-1 🔊" }); return; } catch (e) { if (e.name === "AbortError") return; } }
-  download(f.name, blob); status("This browser can't share files here: downloaded instead.", "ok");
-}
-drawTakes();
+migrateCompanion().catch(() => {}).then(drawTakes);
 if (navigator.mediaDevices) listInputs().catch(() => {});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
