@@ -1,6 +1,6 @@
 #!/bin/sh
 # MuckeFM's demo set "MUCKE ACID": built through Fune's API (tools/demo/acid_demo.c), saved as the FM-1 saves it, rendered to listen.
-#   tools/make-demo.sh   ->  web/demo/mucke-acid.krs (in the repo), build/demo/mucke-acid.wav
+#   tools/make-demo.sh   ->  web/demo/mucke-acid.krs, vier-muetter.krs, mucke-techno.krs (in the repo), build/demo/*.wav
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
@@ -16,3 +16,8 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh
   cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk tools/demo/mutter_demo.c -o build/demo/mutter_demo \
      build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
   build/demo/mutter_demo web/demo/vier-muetter.krs build/demo/vier-muetter.wav build/plugins/plugins'
+docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh -c '
+  set -e
+  cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk tools/demo/techno_demo.c -o build/demo/techno_demo \
+     build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
+  build/demo/techno_demo web/demo/mucke-techno.krs build/demo/mucke-techno.wav build/plugins/plugins'

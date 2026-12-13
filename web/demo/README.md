@@ -22,3 +22,19 @@ Für das Gerät nötig: die Plugins Kiesel, Mutter, Stier (MuckeFM) und Acid (Fu
 Viermal dieselbe Engine (Mutter) als Perkussions-Stück in D-Moll, 118 BPM: KICK, SNARE, METALL, BASS. Jede Spur ist anders lang
 (8, 7, 6, 5 Steps), die vier laufen gegeneinander und treffen sich erst nach 840 Steps wieder. Zeigt: jede Engine mehrfach,
 Spurlängen, Kanalzug auf jeder Spur. `vier-muetter.krs` (683 Bytes), Hörprobe `vier-muetter.mp3`.
+
+
+# NACHTZUG (MUCKE TECHNO) – das dritte Demo-Set
+
+Eigene Komposition, F-Moll, 130 BPM, nur mit MuckeFMs eigenen Instrumenten – läuft also, sobald der Installer (Schritt 2) sie
+draufgespielt hat. Der Installer bietet ihn als Schritt 3 an. Erzeugt mit `tools/make-demo.sh` (`tools/demo/techno_demo.c`).
+
+| Spur | Engine | Rolle |
+|---|---|---|
+| 1 | Kiesel | Drums: A Groove, B voll, C Break (ohne Kick), D Build (Snare-Roll) |
+| 2 | Stier | Rolling Bass (die drei Sechzehntel nach jeder Kick); C lange Töne, D steigt |
+| 3 | Mutter | METALL: 7 Steps gegen die 16 |
+| 4 | Nebel | Pad: Fm – Db, im Break offen |
+
+Szenen und Kette (Schleife): Intro 4 → Groove 8 → Main 8 → Main 2 8 → Break 4 → Build 2 → Main 2 8 → Main 8 → Groove 4.
+`mucke-techno.mp3`: die ersten 36 Takte, durch Funes Mix gerendert.
