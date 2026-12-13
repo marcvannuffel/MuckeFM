@@ -1,0 +1,153 @@
+From 898746ddb85034a8458b947c8196561861134795 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 00:24:33 +0000
+Subject: [PATCH 28/28] Berlin look: a boot logo (MUCKE FM, acid strobe) on the
+ FM-1 and the web's FM-1 view; acid as the identity colour on black
+
+---
+ platforms/fm1hw/fm1_main.c  | 12 +++++++++++-
+ platforms/web/app.html      |  2 ++
+ platforms/web/kreisel_web.c | 10 +++++++++-
+ src/ui/draw.c               | 39 ++++++++++++++++++++++++++++++++++++-
+ src/ui/draw.h               |  1 +
+ 5 files changed, 61 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 2b1b8c2..a2db316 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1258,7 +1258,17 @@ static void app_main(void)
+     KSTAGE(KS_UI_INIT);
+     if (!ui_draw_init(fm1_profile(), K_THEME_DARK))
+         for (;;) fm1_wdt_feed();                /* no memory for the canvas: stay, the boot guard counts */
+-    band_valid = 0;                             /* (no splash: black, then HOME; the LEDs sweep on their own) */
++    band_valid = 0;
++    {   /* (MuckeFM) the boot logo, about a second: the strobe runs down, then it stands a moment */
++        uint32_t t0 = fm1_ticks(), t;
++        do {
++            t = (fm1_ticks() - t0) / FM1_TICKS_PER_US / 1000u;
++            ui_draw_splash(t);
++            lcd_present(ui_draw_canvas());
++            fm1_wdt_feed();
++        } while (t < 1100u);
++    }
++    band_valid = 0;
+     KSTAGE(KS_K_INIT);
+     k_init(&app);
+     k_set_shown(&app, fm1_profile()->shown);
+diff --git a/platforms/web/app.html b/platforms/web/app.html
+index 54d01d9..1608104 100644
+--- a/platforms/web/app.html
++++ b/platforms/web/app.html
+@@ -99,6 +99,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+   const fn = (name, ret, args) => f[name] = M.cwrap('kw_' + name, ret, args);
+   fn('init_touch', 'number', ['number', 'number', 'number']); fn('resize_touch', 'number', ['number', 'number', 'number']);
+   fn('touch', null, ['number', 'number', 'number', 'number']); fn('wheel', null, ['number', 'number', 'number', 'number']);
++  fn('splash', null, ['number']);
+   fn('frame', 'number', ['number']); fn('rgba', 'number', []); fn('canvas_w', 'number', []); fn('canvas_h', 'number', []);
+   fn('live', 'number', ['number']); fn('live_scope_ptr', 'number', []); fn('live_scope_size', 'number', []);   // (Live FX's page)
+   fn('app_ptr', 'number', []); fn('app_size', 'number', []); fn('take_note', 'number', []); fn('playhead', null, ['number']);
+@@ -130,6 +131,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+   }
+   // (MuckeFM) the FM-1 view: #fm1 or #demo (or ?fm1=1): the device drawn round its own 240 x 240 screen, its controls as on the FM-1
+   const FM1 = location.hash === '#fm1' || location.hash === '#demo' || new URLSearchParams(location.search).get('fm1') === '1';
++  if (FM1) f.splash(1);   // (MuckeFM) the boot logo first, as on the device
+   function fit(first) {
+     if (FM1) {
+       if (!first) return;
+diff --git a/platforms/web/kreisel_web.c b/platforms/web/kreisel_web.c
+index 01179c5..f6fcd75 100644
+--- a/platforms/web/kreisel_web.c
++++ b/platforms/web/kreisel_web.c
+@@ -118,9 +118,17 @@ EMSCRIPTEN_KEEPALIVE int kw_w(void) { return cw; }
+ EMSCRIPTEN_KEEPALIVE int kw_h(void) { return ch; }
+ 
+ /* draws a frame at the page's clock; 1 while something moves or waits on the clock */
++static uint32_t splash_t0, splash_on;   /* (MuckeFM) the FM-1 view starts with the boot logo, as the device does */
++EMSCRIPTEN_KEEPALIVE void kw_splash(int on) { splash_on = (uint32_t)on; splash_t0 = 0; }
+ EMSCRIPTEN_KEEPALIVE int kw_frame(uint32_t now)
+ {
+-    int busy = ui_draw(&app, &cursor, now);
++    int busy;
++    if (splash_on) {
++        if (!splash_t0) splash_t0 = now | 1u;
++        if (now - splash_t0 < 1400u) { ui_draw_splash(now - splash_t0); k_tick(&app, now); return 1; }
++        splash_on = 0;
++    }
++    busy = ui_draw(&app, &cursor, now);
+     if (surface_on) {
+         if (ui_surface_relayout()) { touch_screen(tw, th_, ts); busy = ui_draw(&app, &cursor, now); }   /* (the drawer moved: the page's room) */
+         ui_surface_frame(&app, now); busy |= 1;   /* (held buttons repeat on the clock: drawn every frame) */
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 04b442e..7729042 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -225,6 +225,41 @@ int ui_draw_set_scale(int s)
+     return 1;
+ }
+ const GCanvas *ui_draw_canvas(void) { return &cv; }
++
++/* (MuckeFM) the boot logo: MUCKE in white block letters, FM in acid, on black; a strobe line runs over it as t_ms goes (0 .. ~900).
++ * Own letters (5 x 7 cells), drawn as blocks: no font, no image in flash */
++static const uint8_t MF_GLYPH[][7] = {
++    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11},   /* M */
++    {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},   /* U */
++    {0x0F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0F},   /* C */
++    {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11},   /* K */
++    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F},   /* E */
++    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10},   /* F */
++};
++static void mf_word(int x, int y, int cell, const int *g, int n, uint32_t col)
++{
++    int i, r, c;
++    for (i = 0; i < n; i++)
++        for (r = 0; r < 7; r++)
++            for (c = 0; c < 5; c++)
++                if (MF_GLYPH[g[i]][r] >> (4 - c) & 1) g_fill(&cv, x + i * 6 * cell + c * cell, y + r * cell, cell - 1, cell - 1, col);
++}
++void ui_draw_splash(uint32_t t_ms)
++{
++    static const int MUCKE[] = {0, 1, 2, 3, 4}, FM[] = {5, 0};
++    const int w = cv.w, h = cv.h, cell = w >= 240 ? 7 : w / 34, mw = (5 * 6 - 1) * cell, fw = (2 * 6 - 1) * cell;
++    const int y0 = h / 2 - 7 * cell - cell, y1 = h / 2 + cell;
++    const uint32_t ACID = 0xC8FF00;
++    g_fill(&cv, 0, 0, w, h, 0x000000);
++    mf_word((w - mw) / 2, y0, cell, MUCKE, 5, 0xF2F2F2);
++    mf_word((w - mw) / 2 + mw - fw, y1, cell, FM, 2, ACID);
++    g_fill(&cv, (w - mw) / 2, y1 + 3 * cell, mw - fw - 2 * cell, 2, 0x3A3A3A);   /* a rule to the left of FM */
++    g_text_box(&cv, (w - mw) / 2, y1 + 7 * cell + 6, mw, 16, GF_S, "LIVE FIRMWARE / BERLIN", 0x8A8A8A, 0);
++    if (t_ms < 900u) {   /* the strobe: a white bar down the screen, and the first frames flash */
++        const int yb = (int)(t_ms * (uint32_t)h / 900u);
++        g_fill(&cv, 0, yb, w, 3, ACID);
++    }
++}
+ int inside(KRect r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+ int ui_hit_header(int x, int y) { return inside((KRect){header_page.x - 6, 0, header_page.w + 12, HEAD_H}, x, y); }
+ int ui_hit_menu_index(const KApp *a, int x, int y)
+@@ -286,11 +321,13 @@ static void tint_theme(const KApp *a)
+ {
+     uint32_t hue;
+     k_theme(&th, theme_id);
+-    hue = 0xC2C6CC;   /* the app's grey (was cyan, before that blue 0x4C8DFF). Every page the same: a track's colour names a track, never a page's tint */
++    hue = 0xC8FF00;   /* (MuckeFM) acid: the values, gauges and what is in hand; was the app's grey 0xC2C6CC (Fune: the app's grey (was cyan, before that blue 0x4C8DFF). Every page the same: a track's colour names a track, never a page's tint */
+     (void)a;
+     th.bg = 0x111214;   /* a near-black charcoal: the panels, menus and cards stand off it (;
+                          * was Logic's 0x1C1D1F) (ink stays black: it is the text on colour) */
+     th.theme = hue;
++    th.bg = 0x060606;   /* (MuckeFM) Berlin: black as a club at night, one acid light (values, gauges, what is in hand) */
++    th.accent = 0xC8FF00;
+     th.sel = k_mix(th.bg, hue, 80);
+     th.tint = k_mix(th.bg, 0xFFFFFF, 7);   /* the panels and menus a neutral grey, not blue ():
+                                          * the blue only for what is in hand (sel) and the accent */
+diff --git a/src/ui/draw.h b/src/ui/draw.h
+index b9378b7..34ae219 100644
+--- a/src/ui/draw.h
++++ b/src/ui/draw.h
+@@ -69,6 +69,7 @@ int ui_draw(KApp *app, KCursorVisual *cursor, uint32_t now_ms);   /* 0 still; 1
+ /* a platform may time the frame's parts: called at 0 (the start: the platform's own), 1 the ground drawn, 2 the header, 3 the page,
+  * 4 its cards; 0 (none) by default */
+ extern void (*ui_mark)(int section);
++void ui_draw_splash(uint32_t t_ms);   /* (MuckeFM) the boot logo into the canvas (t_ms: its strobe, 0 .. 900) */
+ const GCanvas *ui_draw_canvas(void);                  /* the last frame: 0xAARRGGBB, w x h of the profile (s > 1: pw x ph pixels) */
+ void ui_draw_shutdown(void);
+ void ui_tracks_faces(int v);   /* K13's TRACKS tiles, for the mockups (KREISEL_TRACKS_FACES: 0 the notes, the default; 1 face + notes; 2 face) */
