@@ -9,6 +9,17 @@
 // devices but not a USB cable (seen 2026-12-13: "no compatible devices"), and wherever there is no Web Serial at all.
 export const preferUsb = () => !!navigator.usb && (!navigator.serial || /Android/i.test(navigator.userAgent));
 export async function pickPort() { return preferUsb() ? UsbSerialPort.request() : navigator.serial.requestPort(); }
+// the FM-1 this page was allowed to use before (no chooser): one port, else null
+export async function knownPort() {
+  try {
+    if (preferUsb()) {
+      const ds = (await navigator.usb.getDevices()).filter((d) => !d.configuration || d.configuration.interfaces.some((i) => i.alternates[0].interfaceClass === CDC_DATA));
+      return ds.length === 1 ? new UsbSerialPort(ds[0]) : null;
+    }
+    const ps = navigator.serial ? await navigator.serial.getPorts() : [];
+    return ps.length === 1 ? ps[0] : null;
+  } catch (_) { return null; }
+}
 
 const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
 
