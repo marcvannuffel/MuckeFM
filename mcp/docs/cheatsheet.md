@@ -23,7 +23,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 ## Encoders & keys
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.
-- PRESETS: Next / previous preset. HOME+ = octave.
+- PRESETS: Next / previous sound: MuckeFM's instruments, then yours. SEL+ = Fune's sounds (bin). HOME+ = octave.
 - ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–D (SEQ).
 - SEL+ALGORITHM: The bin: Fune's engines and other plugins. ALGORITHM alone: back to ours.
 - OCT−OCT+: Octave, everywhere.

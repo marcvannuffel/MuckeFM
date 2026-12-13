@@ -187,7 +187,9 @@ The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, 
 
 - **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (marked *MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (marked *Fune* / *Plugin*), round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound
   back.
-- **PRESETS** steps through the factory sounds and your own. When a sound has changed since its preset, the name shows a `*`.
+- **PRESETS** steps through the sounds, round: MuckeFM's own instruments' presets (in ALGORITHM's order), then your own (MuckeFM).
+  SEL held + PRESETS: the bin's, Fune's factory sounds and other plugins' presets, round too; PRESETS alone from there: back to
+  MuckeFM's. A preset of another engine switches the track to it. When a sound has changed since its preset, the name shows a `*`.
 - **To keep a sound**: on a synth page press SAVE, then SAVE again in the dialog (HOME keeps the preset as it was). This overwrites the user preset in hand. A new
   user preset is made from the SAVE page.
 

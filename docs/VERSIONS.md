@@ -19,5 +19,5 @@ FM-1 says when it connects and offer the update.
 
 - **0.1.0** (2026-12-13): the first public release. Live mode with Live FX, scenes, snapshots; five instruments; style dice and Groove; the
   installer in four steps (firmware, instruments, the demo song Nachtzug, the Companion), on a computer or Android; own package identity
-  and USB name; the Hold setting; a step held + a later step sets the note's length; the Companion (help, recording, mastering, sharing) and the Archiv; the MCP server.
+  and USB name; the Hold setting; a step held + a later step sets the note's length; PRESETS starts with MuckeFM's instruments (SEL + PRESETS: Fune's); the Companion (help, recording, mastering, sharing) and the Archiv; the MCP server.
 - 0.0.3: Fune's number, used while MuckeFM was being built (not released).

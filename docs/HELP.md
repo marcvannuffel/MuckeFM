@@ -46,10 +46,17 @@ Not tried by us; follow their instructions.
 ## "INIT" after picking another instrument
 
 INIT is no fault: the new engine starts from its plain default sound (no preset loaded yet), and it plays. Then either:
-- turn **PRESETS** to go through its factory sounds (and your own), or
+- turn **PRESETS**: the presets of MuckeFM's five instruments (Mutter, Stier, Mops, Nebel have their own sounds; Kiesel's are its
+  lanes), then your own saved ones, round. **SEL held + PRESETS**: Fune's factory sounds (the bin, as SEL + ALGORITHM), or
 - shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
 To keep a sound: on the synth page SAVE, then SAVE again (a new user preset: from the SAVE page). A changed sound shows a `*` after its name.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
+
+## ALGORITHM and PRESETS
+
+ALGORITHM picks the **instrument** (the engine) of the track; PRESETS picks a **sound** (a preset: an instrument with its settings,
+so PRESETS can change the instrument too). Both start with MuckeFM's own; SEL held reaches the bin (Fune's engines and their
+77 factory sounds, other plugins). Your saved presets (24 slots, SAVE) are in PRESETS' plain list.
 
 ## Settings: Hold
 
