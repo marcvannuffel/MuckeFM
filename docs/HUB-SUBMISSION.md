@@ -13,7 +13,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 
 ## Before submitting (the Hub's requirements)
 
-1. **The source public.** The repository is private. The Hub lists open-source firmware only, with its complete source, and Fune's licence (MPL-2.0) asks for it anyway.
+1. **The source public: done** (2026-12-13), with a LICENSE (MPL-2.0); a fresh clone rebuilds the same source (Fune + patches).
 2. **A GitHub release with the .fwsc attached** (`site/install/muckefm-fm1.fwsc`). The Hub picks newer releases up by itself.
 3. **Its own identity: done.** `FM-1_6633000003` (FM-1_6633 + the version), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. The next version: `FM-1_6633000004`, and so on (`tools/build-fm1.sh`).
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
