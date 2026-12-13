@@ -38,9 +38,9 @@ cp -r "$ROOT/build/webapp" "$ROOT/site/app"
 # the app's Plugins sheet (app/#plugins) offers our plugins with one click each: window.MFM_PLUGINS
 python3 - "$ROOT/site" <<'PY'
 import json, os, sys
-names = {"dfam": "Mutter", "taurus": "Stier", "plaits": "Kiesel", "mops": "Mops"}
+names = {"dfam": "Mutter", "taurus": "Stier", "plaits": "Kiesel", "mops": "Mops", "nebel": "Nebel"}
 site = sys.argv[1]
-ks = [k for k in ("dfam", "taurus", "plaits", "mops") if os.path.exists(os.path.join(site, "plugins", k + ".kpl"))]
+ks = [k for k in ("dfam", "taurus", "plaits", "mops", "nebel") if os.path.exists(os.path.join(site, "plugins", k + ".kpl"))]
 lst = [{"name": names.get(k, k), "url": "../plugins/%s.kpl" % k} for k in ks]
 open(os.path.join(site, "app", "mfm_plugins.js"), "w").write("window.MFM_PLUGINS = %s;\n" % json.dumps(lst, ensure_ascii=False))
 PY

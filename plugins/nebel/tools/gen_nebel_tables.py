@@ -59,7 +59,7 @@ out = ["/* SPDX-License-Identifier: MPL-2.0 */",
        "static const uint16_t NEBEL_REL[128] = {" + ",".join(map(str, REL)) + "};",
        "static const uint16_t NEBEL_G[NEBEL_G_N] = {" + ",".join(map(str, G)) + "};",
        "static const uint16_t NEBEL_RCP[192] = {" + ",".join(map(str, RCP)) + "};",
-       "static const uint16_t NEBEL_VINV[128] = {" + ",".join(map(str, VINV)) + "};",
+       "static const uint32_t NEBEL_VINV[128] = {" + ",".join(map(str, VINV)) + "};",
        "static const uint16_t NEBEL_EMUL[128] = {" + ",".join(map(str, EMUL)) + "};",
        "static const uint16_t NEBEL_LOW[128] = {" + ",".join(map(str, LOW)) + "};",
        "#endif", ""]
