@@ -22,6 +22,78 @@ const WHY = { playing: "The FM-1 is playing: press STOP, then again.", noroom: "
   fetch: "Could not download it: are you online?" };
 let busy = false;
 
+// (MuckeFM) what step 2 does, in this order:
+//  1. tidy up: older versions of ours, and anything broken or left over (older, bad, refused, skipped), erased (none live is touched);
+//  2. ours, each at its latest version; where there is no room, room is made from what is not ours (not live: erased; live: switched
+//     off, gone after a restart). Our own older version still live: it goes at the next restart, then "Install again" finishes;
+//  3. the extras (EXTRAS), only where there is room left: none is pushed out for them.
+const EXTRAS = [{ name: "Acid (303)", url: "../plugins/extra/acid.kpl" }, { name: "E.Piano", url: "../plugins/extra/epiano.kpl" },
+                { name: "Macro", url: "../plugins/extra/macro.kpl" }];
+const LEFTOVER = new Set(["older", "bad", "refused", "skipped"]);
+async function fetchKpl(m) {
+  const r = await fetch(m.url); if (!r.ok) throw Object.assign(new Error(m.name), { code: "fetch" });
+  const data = new Uint8Array(await r.arrayBuffer());
+  return { m, data, k: P.parseKpl(data) };
+}
+// one pass over a connected FM-1: tidy, ours, extras. -> counts, and whether a restart would free more (old versions live, one switched off)
+async function pass(io, ours) {
+  const ourUid = new Set(ours.map((o) => o.k.uidText)), latest = Object.fromEntries(ours.map((o) => [o.k.uidText, o.k.version]));
+  let dev = await P.listPlugs(io);
+  const r = { fresh: 0, had: 0, erased: 0, extra: [], blocked: null, restart: false };
+  const erase = async (p) => { say(`Making room: ${p.name || p.uid} v${p.v} out…`); await P.plugCmd(io, "erase", p.n); r.erased++; dev = await P.listPlugs(io); };
+  // 1. tidy up (one at a time: the numbers move after an erase)
+  for (;;) {
+    const p = dev.plugs.find((q) => q.state !== "live" && (LEFTOVER.has(q.state) || (ourUid.has(q.uid) && q.v < latest[q.uid])));
+    if (!p) break;
+    await erase(p);
+  }
+  // 2. ours
+  for (let i = 0; i < ours.length; i++) {
+    const { m, data, k } = ours[i];
+    if (dev.plugs.some((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad")) { r.had++; continue; }
+    while (!P.fits(k, dev).ok) {   // room from what is not ours: not live first (erased), then a live one (off: gone after a restart)
+      const other = dev.plugs.filter((p) => !ourUid.has(p.uid));
+      const idle = other.find((p) => p.state !== "live");
+      if (idle) { await erase(idle); continue; }
+      const live = other.find((p) => p.state === "live" && p.on);
+      if (live) { say(`Making room: ${live.name || live.uid} off (gone after a restart)…`); await P.plugCmd(io, "off", live.n); dev = await P.listPlugs(io); }
+      r.blocked = m.name;
+      r.restart = !!live || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]);
+      return r;
+    }
+    await P.install(io, data, (p) => { say(`${m.name} (${i + 1}/${ours.length})… ${Math.round(p * 100)}%`); $("bar2").value = Math.round((i + p) / ours.length * 80); });
+    r.fresh++; dev = await P.listPlugs(io);
+  }
+  // 3. the extras, where there is room (none is pushed out for them)
+  for (let i = 0; i < EXTRAS.length; i++) {
+    let x;
+    try { x = await fetchKpl(EXTRAS[i]); } catch (_) { continue; }
+    if (dev.plugs.some((p) => p.uid === x.k.uidText && p.v >= x.k.version && p.state !== "bad")) continue;
+    if (!P.fits(x.k, dev).ok) continue;
+    try {
+      await P.install(io, x.data, (p) => { say(`Extra: ${x.m.name}… ${Math.round(p * 100)}%`); $("bar2").value = 80 + Math.round((i + p) / EXTRAS.length * 20); });
+      r.extra.push(x.m.name); dev = await P.listPlugs(io);
+    } catch (e) { if (e.code !== "noroom" && e.code !== "full" && e.code !== "noram") throw e; }
+  }
+  r.restart = dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]) ||
+              dev.plugs.some((p) => p.state === "older");
+  return r;
+}
+// the FM-1 restarted from here (its console's `reboot`, MuckeFM 0.1.0 on): the port closed, the FM-1 found again. 0: it does not know it
+async function restart(io) {
+  let r;
+  try { r = await io.ask("reboot", 2000); } catch (_) { return 0; }
+  if (!/^ok/.test(r)) return 0;
+  try { await io.close(); } catch (_) {}
+  say("Restarting the FM-1… (it comes back by itself, ~10 s)");
+  await new Promise((res) => setTimeout(res, 4000));
+  for (let t = 0; t < 30; t++) {   // (it comes back on USB after its boot: the same allowed device)
+    const port = await knownPort();
+    if (port) try { const nio = await P.consoleIo(port); await nio.ask("ver", 1500); return nio; } catch (_) {}
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  return null;
+}
 async function go() {
   if (busy) return;
   const list = window.MFM_PLUGINS || [];
@@ -36,22 +108,31 @@ async function go() {
     say("Connecting…");
     io = await P.consoleIo(port);
     if (await P.isPlaying(io)) throw Object.assign(new Error("playing"), { code: "playing" });
-    let dev = await P.listPlugs(io), fresh = 0, had = 0;
-    for (let i = 0; i < list.length; i++) {
-      const m = list[i];
-      const r = await fetch(m.url); if (!r.ok) throw Object.assign(new Error(m.name), { code: "fetch" });
-      const data = new Uint8Array(await r.arrayBuffer()), k = P.parseKpl(data);
-      if (dev.plugs.some((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad")) { had++; continue; }
-      if (!P.fits(k, dev).ok) throw Object.assign(new Error(m.name), { code: "noroom" });
-      await P.install(io, data, (p) => { say(`${m.name} (${i + 1}/${list.length})… ${Math.round(p * 100)}%`); $("bar2").value = Math.round((i + p) / list.length * 100); });
-      fresh++; dev = await P.listPlugs(io);
+    const ours = [];
+    for (const m of list) ours.push(await fetchKpl(m));
+    const tot = { fresh: 0, had: 0, erased: 0, extra: [] };
+    let r, restarts = 0, manual = false;
+    for (;;) {
+      r = await pass(io, ours);
+      tot.fresh += r.fresh; tot.erased += r.erased; tot.extra.push(...r.extra); tot.had = r.had;
+      if (!r.restart || restarts >= 3) break;
+      const nio = await restart(io);
+      if (nio === 0) { manual = true; break; }        // (an older firmware: no `reboot`)
+      if (!nio) { io = null; throw Object.assign(new Error("gone"), { code: "gone" }); }
+      io = nio; restarts++;
     }
     $("bar2").value = 100;
-    say(`Done: ${fresh} installed${had ? `, ${had} already there` : ""}. Pick them with ALGORITHM on the SYNTH page (one missing: restart the FM-1 once).`, "ok");
+    if (r.blocked && !r.restart) throw Object.assign(new Error(r.blocked), { code: "noroom" });
+    const done = `${tot.fresh} of ours installed${tot.had && !tot.fresh ? " (all there already)" : ""}${tot.erased ? `, ${tot.erased} old ones out` : ""}` +
+                 (tot.extra.length ? `; extras: ${tot.extra.join(", ")}` : "");
+    if (manual || r.restart)
+      say(`${done}. Restart the FM-1 once (off, on)${r.blocked ? ", then Install again: the rest goes on then" : ": then they are live"}.`, r.blocked ? "bad" : "ok");
+    else say(`Done: ${done}. Pick them with ALGORITHM on the SYNTH page.`, "ok");
     $("ins").textContent = "Install again";
-    light("s4");
+    if (!r.blocked) light("s4");
   } catch (e) {
-    say((WHY[e.code] || "Stopped: " + e.message) + (e.code === "noroom" ? ` (${e.message})` : ""), "bad");
+    say(e.code === "gone" ? "The FM-1 did not come back after its restart: unplug, plug in, then Install again." :
+        (WHY[e.code] || "Stopped: " + e.message) + (e.code === "noroom" ? ` (${e.message})` : ""), "bad");
   } finally {
     busy = false; $("ins").disabled = false;
     if (io) io.close().catch(() => {});
