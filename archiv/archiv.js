@@ -191,7 +191,20 @@ $("backup").onclick = () => run(async () => {
   status(`${files.length} files kept on this device, and ${name} downloaded.`, "ok"); drawLib();
 });
 $("allpresets").onclick = () => { showEmpty = !showEmpty; draw(); };
-function disconnected() { con = null; slots = null; $("found").textContent = "Not connected"; $("songs").hidden = $("presets").hidden = true; enable(); drawLib(); }
+// (MuckeFM) the FM-1's firmware (the console's ver: "ver 0.0.3 Alpha muckefm=2026.12.13-abc1234") against the website's
+// version.json: another build there, an update offered (the installer)
+async function checkUpdate() {
+  try {
+    const r = await con.ask("ver"), have = (/muckefm=(\S+)/.exec(r) || [])[1] || "";
+    const j = await (await fetch("../version.json", { cache: "no-store" })).json(), latest = j.build || "";
+    const box = $("update");
+    if (!latest) return;
+    if (!have) { box.innerHTML = `This FM-1 runs an older or other firmware${/^ver /.test(r) ? ` (<code>${r.slice(4).replace(/[<>&]/g, "")}</code>)` : ""}. <a href="../install/">Install MUCKE FM ${latest}</a>`; box.hidden = false; }
+    else if (have !== latest) { box.innerHTML = `Update available: <b>${latest}</b> (this FM-1: ${have}). Back up all first, then <a href="../install/">to the installer</a>.`; box.hidden = false; }
+    else { box.innerHTML = `Firmware up to date (${have}).`; box.className = "uptodate"; box.hidden = false; }
+  } catch (_) {}
+}
+function disconnected() { con = null; slots = null; $("update").hidden = true; $("update").className = ""; $("found").textContent = "Not connected"; $("songs").hidden = $("presets").hidden = true; enable(); drawLib(); }
 $("connect").onclick = async () => {
   if (busy) return;
   if (con) { await con.close(); disconnected(); }
@@ -201,6 +214,7 @@ $("connect").onclick = async () => {
   try {
     con = new Console(port); await con.open(); slots = await listSlots(con);
     $("found").innerHTML = '<span class="dev">FM-1</span> connected'; busy = false; draw();
+    checkUpdate();
   } catch (e) { if (con) await con.close(); disconnected(); status(e.code === "noreply" ? "That port is not the FM-1. Connect again and pick the FM-1." : errText(e), "bad"); }
   busy = false; enable();
 };
