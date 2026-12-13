@@ -14,13 +14,16 @@ SDKV=""; [ -d "$SDK" ] && SDKV="-v $SDK:/opt/ac79-sdk:ro -e AC79_SDK=/opt/ac79-s
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
 # (MuckeFM) the build's name (the console's ver, the website's version.json: the Archiv offers an update when they differ) and the
 # WebUSB landing page a browser offers when the FM-1 is plugged in
-MUCKEFM_BUILD="${MUCKEFM_BUILD:-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
+# MuckeFM's version: the file VERSION (semver: a fix the last number, new things the middle one, a break such as a new song
+# format the first). The build's name carries it: 0.1.0-2026.12.13-abc1234
+MUCKEFM_VERSION="$(tr -d ' \n' < "$ROOT/VERSION")"
+MUCKEFM_BUILD="${MUCKEFM_BUILD:-$MUCKEFM_VERSION-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
 MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-}"   # (off until tried on a real FM-1; MUCKEFM_WEBUSB_URL=marcvannuffel.github.io/MuckeFM/archiv/ turns it on)
-MUCKEFM_PRODUCT="${MUCKEFM_PRODUCT:-FM-1_6633000003}"   # the package's identity: FM-1_6633 + the version (0.0.3 = 000003), no other firmware's (Firmware Hub catalog, 2026-12-13)
+MUCKEFM_PRODUCT="${MUCKEFM_PRODUCT:-FM-1_6633$(echo "$MUCKEFM_VERSION" | awk -F. '{printf "%02d%02d%02d", $1, $2, $3}')}"   # the package's identity: FM-1_6633 + the version (0.1.0 = 000100), no other firmware's (Firmware Hub catalog, 2026-12-13)
 MUCKEFM_USB_NAME="${MUCKEFM_USB_NAME:-MuckeFM}"   # the name phones and computers show for the FM-1 on USB (one word: no spaces)
 mkdir -p "$ROOT/build"; printf '%s\n' "$MUCKEFM_BUILD" > "$ROOT/build/fm1-build.txt"
 docker run --rm $DOCKER_NET $DOCKER_ENV \
-  -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_PRODUCT="$MUCKEFM_PRODUCT" -e MUCKEFM_USB_NAME="$MUCKEFM_USB_NAME" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
+  -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_VERSION="$MUCKEFM_VERSION" -e MUCKEFM_PRODUCT="$MUCKEFM_PRODUCT" -e MUCKEFM_USB_NAME="$MUCKEFM_USB_NAME" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
   -v "$FUNE:/work" -v "$TC:/opt/jieli:ro" \
   -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 $SDKV \
   -e KREISEL_FM1_BOOTCHECK="$([ "${EMU:-0}" = 1 ] && echo 0 || echo 1)" \

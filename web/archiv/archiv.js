@@ -218,7 +218,7 @@ $("backup").onclick = () => run(async () => {
   status(`${files.length} files kept on this device, and ${name} downloaded.`, "ok"); migrateCompanion().catch(() => {}).then(drawLib);
 });
 $("allpresets").onclick = () => { showEmpty = !showEmpty; draw(); };
-// (MuckeFM) the FM-1's firmware (the console's ver: "ver 0.0.3 Alpha muckefm=2026.12.13-abc1234") against the website's
+// (MuckeFM) the FM-1's firmware (the console's ver: "ver 0.0.3 Alpha muckefm=0.1.0-2026.12.13-abc1234") against the website's
 // version.json: another build there, an update offered (the installer)
 async function checkUpdate() {
   try {

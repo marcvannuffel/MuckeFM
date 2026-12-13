@@ -70,6 +70,7 @@ for it in items:
         new = "muckefm-" + it["file"][len("fune-"):]
         os.rename(os.path.join(d, it["file"]), os.path.join(d, new))
         it["file"] = new
+    it["version"] = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "VERSION")).read().strip() + " Alpha"   # (MuckeFM's number, not Fune's)
 json.dump(pk, open(pj, "w"), indent=1, ensure_ascii=False)
 left = [l for l in s.splitlines() if "Fune" in l and "based on Fune" not in l]
 print("rebranded; lines still naming Fune:", len(left))
