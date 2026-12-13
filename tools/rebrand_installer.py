@@ -66,6 +66,9 @@ ps = ps.replace(b, b + """
     s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
       : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
     $("found").append(s); }""", 1)
+c = '"No device. Check the cable, close other MIDI apps, Connect again."'
+if c not in ps: sys.exit("rebrand: page.js notfound line not found")
+ps = ps.replace(c, '"No device. Check the cable; close the Companion and Archiv tabs and other MIDI apps, then Connect again. Android: unplug and plug in once."', 1)
 open(pj_, "w", encoding="utf-8").write(ps)
 open(p, "w", encoding="utf-8").write(s)
 for f in ("icon-192.png", "screens.jpg"):

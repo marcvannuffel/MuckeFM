@@ -6,6 +6,12 @@
 import * as P from "../app/fm1_plugins.js";
 import { pickPort, preferUsb, knownPort } from "../app/transfer/usbserial.js";
 import { Console, listSlots, push } from "../app/transfer/transfer.js";
+import { want, free } from "../lib/handoff.js";
+
+// (the Companion or the Archiv open in another tab holds the FM-1: asked to let go now, and before every button here; told when we leave)
+want("installer");
+document.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) want("installer"); }, true);
+addEventListener("pagehide", () => free("installer"));
 
 const $ = (id) => document.getElementById(id);
 const say = (t, c = "") => { $("status2").textContent = t; $("status2").className = c; };
@@ -21,6 +27,7 @@ async function go() {
   const list = window.MFM_PLUGINS || [];
   let io = null, port;
   say("");   // (an older message goes)
+  await want("installer");
   port = await knownPort();
   if (!port) say(preferUsb() ? "In the list at the top: tap MuckeFM, then Verbinden / Connect." : "Pick the FM-1 in the list, then Connect.");   // (allowed before: no list)
   if (!port) try { port = await pickPort(); } catch (_) { say("No FM-1 chosen. In the list, tap MuckeFM first – then Connect lights up. Not in the list: unplug, plug in, wait for the MUCKE FM logo, then again.", "bad"); return; }

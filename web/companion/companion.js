@@ -4,6 +4,7 @@
 import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
 import { takes, files, migrateCompanion } from "../lib/store.js";
+import { onWant, onFree } from "../lib/handoff.js";
 import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
@@ -446,3 +447,22 @@ $("claudeon").onchange = () => {
 };
 claudeTry();
 document.querySelectorAll("code.cp").forEach((c) => { c.title = "Copy"; c.onclick = async () => { try { await navigator.clipboard.writeText(c.textContent); status("Copied.", "ok"); } catch (_) {} }; });
+
+/* ---------- the installer in another tab wants the FM-1 (lib/handoff.js): let it go, take it back when it is done ---------- */
+let yielded = false;
+onWant(async () => {
+  if (!con) return;
+  yielded = true;
+  try { await con.close(); } catch (_) {}
+  gone(); status("The installer has the FM-1 now. Come back here afterwards: it connects again by itself.", "ok");
+});
+onFree(() => {
+  if (!yielded) return;
+  let n = 0;
+  const again = async () => {   // (after a firmware the FM-1 restarts: a few tries)
+    if (con || ++n > 12) return;
+    const p = await knownPort();
+    if (p && await attach(p, true)) { yielded = false; status("FM-1 connected again.", "ok"); } else setTimeout(again, 3000);
+  };
+  setTimeout(again, 2000);
+});
