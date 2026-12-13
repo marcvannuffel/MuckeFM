@@ -6,6 +6,7 @@ import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instrument
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { UsbSerialPort, pickPort, preferUsb } from "./usbserial.js";
 import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
+import { onWant } from "../lib/handoff.js";
 import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio, safeName } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -263,3 +264,6 @@ if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; i
 if ((!navigator.serial && !navigator.usb) || !window.isSecureContext) { $("noserial").hidden = false; $("s1").hidden = true; }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // (ask the browser not to clear it on its own)
 migrateCompanion().catch(() => {}).then(drawLib);
+
+// (the installer in another tab wants the FM-1: let go)
+onWant(async () => { if (!con) return; try { await con.close(); } catch (_) {} disconnected(); status("The installer has the FM-1 now. Connect again here afterwards.", "ok"); });

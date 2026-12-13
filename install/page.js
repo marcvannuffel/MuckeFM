@@ -27,7 +27,7 @@ const LANG = (document.documentElement.lang || "").toLowerCase().startsWith("ja"
 
 const TEXT = {
   en: {
-    notfound: "No device. Check the cable, close other MIDI apps, Connect again.",
+    notfound: "No device. Check the cable; close the Companion and Archiv tabs and other MIDI apps, then Connect again. Android: unplug and plug in once.",
     model: "Wrong package for this device.",
     stopped: "The device stopped. Nothing written. Replug and try again.",
     lost: "Disconnected. Replug and press Install again.",
