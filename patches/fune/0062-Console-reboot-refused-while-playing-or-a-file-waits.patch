@@ -1,0 +1,70 @@
+From ddd4ea2d4444b5d6a89dac11191f442ca91fde12 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 20:32:09 +0000
+Subject: [PATCH 62/62] Console: reboot (refused while playing or a file
+ waits): the installer restarts the FM-1 after plugins and goes on
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/fm1_console.c | 11 +++++++++++
+ platforms/fm1hw/fm1_main.c    | 10 ++++++++++
+ 2 files changed, 21 insertions(+)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 482b468..81f1a01 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -7,6 +7,7 @@
+  * (cdc_task), usb_poll moves the bytes. The baud rate is ignored.
+  *
+  * Line based, no echo, no prompt, each reply one line ending in CR LF:
++ *   reboot                   (MuckeFM) restart the FM-1 (refused while playing or a file waits to be written): ok, then gone
+  *   stat                     key=value pairs: stage, uptime, frames, frame ms (last / mean / max), audio, page, track, playing,
+  *                            step (the 16th, -1 stopped), scene (the one sounding, 1..; 0 none); the keys' strength (A1):
+  *                            vel_mode, key (the last note key), key_raw (its lowest driven reading), key_reads, key_vel
+@@ -554,6 +555,7 @@ static void link_task(void)
+         con_end();
+     }
+ }
++static uint32_t con_reboot_at;   /* (MuckeFM) `reboot`: the ms it restarts at (the main loop; 0 none) */
+ static void con_exec(const char *p)
+ {
+     int32_t a, b;
+@@ -567,6 +569,15 @@ static void con_exec(const char *p)
+             return;
+         }
+     }
++    if (con_word(&p, "reboot")) {   /* (MuckeFM) a restart from the computer (the installer, after plugins: the new ones live, the
++                                    * old ones free to erase). Refused while playing or while a file waits to be written */
++        if (app.playing) { con_err("reboot playing (stop first)"); return; }
++        if (k_save_later(0) || app.save_wait) { con_err("reboot busy (a file waits to be written)"); return; }
++        con_ok();
++        con_reboot_at = ms + 300u;   /* (the reply on its way first) */
++        if (!con_reboot_at) con_reboot_at = 1;
++        return;
++    }
+     if (con_word(&p, "stat"))
+         con_stat();
+     else if (con_word(&p, "page"))
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index a2db316..7aef4ba 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1367,6 +1367,16 @@ static void app_main(void)
+         poll_battery(now);
+         midi_service();
+         cdc_task();                             /* the USB serial console */
++        if (con_reboot_at && (int32_t)(now - con_reboot_at) >= 0) {   /* (MuckeFM) the console's `reboot`: an intentional reset */
++#if KREISEL_FM1_AUDIO
++            fm1_audio_stop();
++#endif
++            guard.pending = 0;
++            guard.failed = 0;
++            usb_detach();
++            fm1_delay_ms(30);
++            fm1_reboot();
++        }
+         k_tick(&app, now);
+ #if KREISEL_FM1_AUDIO
+         if (audio_enabled && audio_on) {

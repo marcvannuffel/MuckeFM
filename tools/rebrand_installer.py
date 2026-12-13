@@ -19,7 +19,7 @@ for a, b in [
     ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',
      '<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>\n\n'
      '  <section class="panel" id="s3">\n    <h2>Step 2 · The instruments</h2>\n'
-     '    <p id="s3hint">Mutter, Stier, Kiesel, Mops, Nebel: all at once, about a minute. After step 1 the FM-1 restarts: leave it plugged in, not playing.</p>\n'
+     '    <p id="s3hint">Mutter, Stier, Kiesel, Mops, Nebel: all at once, about a minute. Older versions go out; ours come first. Where there is room left, three from Fune: Acid (a 303), E.Piano, Macro. After step 1 the FM-1 restarts: leave it plugged in, not playing.</p>\n'
      '    <p><button class="primary" id="ins">Install the instruments</button></p>\n'
      '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s4">\n    <h2>Step 3 · A first song</h2>\n'
