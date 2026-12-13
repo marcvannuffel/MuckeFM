@@ -33,6 +33,8 @@ deren Filter ein langsamer LFO über die Takte öffnet, Nebel eine dunkle Fläch
 Dynamik des Genres (dunkel, der Sub immer da, kaum Höhen, Breaks ohne Kick), ohne Zitat. Szenen: Intro, Kick + Rumble, Acid, Main,
 Break, Build, Main 2, Outro; die Kette läuft im Kreis. Erzeugt mit `tools/make-demo.sh` (`tools/demo/hard_demo.c`).
 `mucke-hard.mp3`: 76 Takte, durch Funes Mix gerendert (MASTER ganz auf).
+Die Kick (zweite Fassung, 13.12.2026) tief und lang: Mutter fällt von 160 auf ~45 Hz (FRQ1 −5, die Percussion dafür eine Quinte
+höher geschrieben), klingt etwa ein Drittel eines Schlags aus und liegt im Mix ~8 dB über dem Rumble (Mutter und Stier auf 100).
 
 # NACHTZUG (MUCKE TECHNO) – das dritte Demo-Set
 

@@ -78,7 +78,8 @@ typedef struct { int note, vel; } Hit;
 static void hitline(int t, int pat, const Hit *h)
 {
     int s;
-    for (s = 0; s < 16; s++) if (h[s].vel) k_roll_add(&g, t, pat, s, h[s].note, 1, h[s].vel);
+    for (s = 0; s < 16; s++) if (h[s].vel) k_roll_add(&g, t, pat, s, h[s].note + (h[s].note > G1 ? 5 : 0), 1, h[s].vel);   /* (the percussion up
+                                                 * by the fifth the kick went down: FRQ1 -5 lowers every step) */
 }
 static void chord(int t, int pat, int step, int len, const int *notes, int n, int vel)
 {
@@ -109,7 +110,8 @@ int main(int argc, char **argv)
     g.bpm = 143; g.swing = 0;
 
     /* the sounds: the instruments' own presets, a few values over them */
-    preset(MUTR, "Kick");  tweak(MUTR, "NOIS=8 FM=12 LV2=18 FRQ2=7 CUT=64 RES=26 ADCY=76");   /* the kick, and a little VCO 2 and noise for the percussion */
+    preset(MUTR, "Kick");  tweak(MUTR, "NOIS=6 FM=10 LV2=14 FRQ2=7 FRQ1=-5 EG1=66 VDCY=70 CUT=66 RES=20 ADCY=90 VEG=50");   /* the kick deep and long (160 Hz falling
+                                                 * to ~45 Hz, its tail a third of a beat), a little VCO 2 and noise for the percussion */
     preset(STIR, "Stier"); tweak(STIR, "OCT=0 DRV=64 CUT=26 EMPH=24 CAMT=20 FDCY=30 LVL=127 LSUS=118 LDCY=80 REL=1");   /* low, driven, long: the rumble */
     sound(MOPS, "OCT1=8' WAV1=Saw LV2=0 LV3=0 NOIS=0 MOD=0 CUT=26 EMPH=100 CONT=86 KTRK=1/3 FATK=0 FDCY=34 FSUS=0 GLID=30");   /* the acid */
     g.params[MOPS][K_PAGE_ENV1][0] = 0; g.params[MOPS][K_PAGE_ENV1][1] = 60; g.params[MOPS][K_PAGE_ENV1][2] = 85; g.params[MOPS][K_PAGE_ENV1][3] = 12;
@@ -121,7 +123,7 @@ int main(int argc, char **argv)
         g.params[MUTR][K_PAGE_LFO][0] = 10; g.params[MUTR][K_PAGE_LFO][5] = 8;
     }
     /* the mixer: loud and low; the percussion and the acid into the room and the echo, the pad deep in the room */
-    g.params[MUTR][K_PAGE_MIXER][0] = 86; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MOPS][K_PAGE_MIXER][0] = 78; g.params[NEBL][K_PAGE_MIXER][0] = 72;
+    g.params[MUTR][K_PAGE_MIXER][0] = 100; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MOPS][K_PAGE_MIXER][0] = 78; g.params[NEBL][K_PAGE_MIXER][0] = 72;
     g.params[MUTR][K_PAGE_MIXER][2] = 22; g.params[MOPS][K_PAGE_MIXER][2] = 26; g.params[MOPS][K_PAGE_MIXER][3] = 30; g.params[NEBL][K_PAGE_MIXER][2] = 70;
     g.params[MOPS][K_PAGE_MIXER][1] = 42; g.params[NEBL][K_PAGE_MIXER][1] = 58;
     for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 70; g.params[t][K_PAGE_BUS1][1] = 72; g.params[t][K_PAGE_BUS1][2] = 30; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 46; }
