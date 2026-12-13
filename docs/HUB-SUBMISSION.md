@@ -17,7 +17,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 2. **A GitHub release with the .fwsc attached** (`site/install/muckefm-fm1.fwsc`). The Hub picks newer releases up by itself.
 3. **Its own identity: done.** `FM-1_6633000003` (FM-1_6633 + the version), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. The next version: `FM-1_6633000004`, and so on (`tools/build-fm1.sh`).
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
-5. **Tested on a real FM-1.** The Hub asks you to confirm you installed the release on a real FM-1 and that leaving it again works. Untested firmware is not listed. Only you can confirm this.
+5. **Tested on a real FM-1: half done.** Installed from an Android phone on 2026-12-13: firmware, instruments and the demo song work. Still to do: leaving it again (back to the stock firmware), which the Hub asks you to confirm.
 6. **fmhub.json: done.** In the repository's root, with `docs/hub/screen.png` (240×240, a screen of the demo song). The Hub's `verify` code comes from the submission's status page, after the form: add it then.
 
 ## The form's answers (draft)
