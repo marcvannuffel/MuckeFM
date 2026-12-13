@@ -32,7 +32,7 @@ const err = (code, extra = {}) => Object.assign(new Error(code), { code, ...extr
 export function fileInfo(d) {
   const tag = String.fromCharCode(...d.slice(0, 4));
   if (d.length < 10 || !KIND_OF[tag]) throw err("notfune");
-  if (r16(d, 4) !== 1) throw err("version");
+  if (r16(d, 4) < 1 || r16(d, 4) > 2) throw err("version");   // (MuckeFM: format 2 is the firmware's own since 0.0.3, K_SONG_FORMAT; 1 still read)
   const end = 8 + r16(d, 6);
   if (end + 2 > d.length) throw err("short");
   if (crc16(d.subarray(0, end)) !== r16(d, end)) throw err("damaged");
