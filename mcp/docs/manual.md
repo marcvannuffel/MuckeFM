@@ -1,0 +1,355 @@
+# Fune — user's guide
+
+Fune is a small groovebox. It has four tracks on the M-VAVE FM-1 and eight on a computer. Each track gets:
+- a 16-step sequencer with four patterns (a piano roll, steps, or eight drum lanes)
+- a synth engine or a drum kit
+- two insert effects
+
+A mixer with two effect buses sits over all the tracks. Songs and presets are saved on the device.
+
+The screens show no instructions. A key that does something is drawn as a keycap, so this guide is where the handling is written down. It is
+written for the FM-1 first. The computer, the Cardputer Zero and handhelds with a pad are covered at the end.
+
+## The FM-1's controls
+
+| Control | What it is for |
+| --- | --- |
+| K1–K4 | the four values of the row in hand: turned slowly, one step a detent (the tempo 1 BPM); turned fast, up to eight. A value with few steps (a list, a note) is always one a detent |
+| SELECT (encoder) | moves through rows; held HOME + SELECT changes the track |
+| ALGORITHM (encoder) | the engine on a synth page, the effect on FX, the pattern A–D on a sequencer page |
+| PRESETS (encoder) | the next or previous preset of the track in hand |
+| Page buttons | SEQ, GLO, HOME, SEL (sound), EDIT, ENV, LFO, FX, ARP: a press opens the family's first page, the next press its next page |
+| PLAY, REC | play (from the bar's first step) / stop; HOME held + PLAY plays on from where it stopped; arm recording |
+| OCT+ / OCT- | the octave of the keys, everywhere |
+| SAVE | save, load, name and erase songs; on a synth page, overwrite the preset in hand; when something asks, OK |
+| 27 keys | MuckeFM: the 16 lower keys are the steps of the track in hand on every page but ROLL (a drum track: of the lane in hand, the upper keys pick and play the lanes); on ROLL the keys play. Settings' *Keys: Play* plays them everywhere, as Fune did. In the live mode: scenes, mutes, tracks |
+
+Rules that hold everywhere:
+- **SAVE is OK, HOME is cancel.** Every question is a box in the middle of the screen with two keycaps at its foot: [HOME]
+  Cancel at the left, [SAVE] OK at the right (OK red where something is lost: erase, clear all). The tools, a name and the
+  SAVE page's menu answer the same way. While something asks, SAVE never opens the SAVE page and a HOME press never turns to
+  the mixer; SAVE and HOME blink.
+- **OCT+ / OCT-** only move the octave, also while something asks (the question stays).
+- **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
+- **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
+  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (1.2 s). Held
+  while something asks, HOME only cancels it.
+- **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+
+## First start
+
+On the first start Fune opens an empty song: every track on the same engine and sound (ANALOG at its defaults, as *Clear
+all* leaves it), 120 BPM, nothing playing. Play the keys to hear the track in hand. After that Fune opens the song you saved
+last, unless *Restore last* is off in the settings.
+
+The top line of the screen shows:
+- the track in hand (its number in its colour)
+- the transport
+- the preset's name
+- the tempo
+- the meters
+- the page
+
+## Tracks and the mixer
+
+- **HOME** opens the mixer: one row per track, with its level, pan and the sends to BUS 1 and BUS 2.
+- **HOME again** shows the track's four macros, its most-used values. A third press goes back to the mixer.
+- **Change track**: HOME held + SELECT. On HOME and the mixer, SELECT alone does it.
+- **Mute and solo**: GLO held + a black key.
+- **A drum lane's mute**: on a drum track, SEQ held + the lane's black key (again: back). The lane is dimmed and its steps
+  are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
+- **Scenes**: GLO held + a white key (see *Scenes and the song*).
+- **TRACKS** (in the page menu on a computer) lists the tracks one above another.
+
+## Playing and recording
+
+- The keys play the track in hand. OCT+ / OCT- move the octave; HOME held + PRESETS does the same.
+- On the FM-1 the keys play at 100 unless the settings' *Velocity* is Keys or Soft: then as hard as they are pressed (the seven highest keys, C#5 to G5, cannot be read: they play as hard as the last key that was). Recording keeps it.
+- To record live, press REC, then PLAY. Notes go into the pattern as you play, on the nearest step: a note played a little early lands on the beat. A note's length is how long you held it.
+- **Count-in**: with *Count-in* on in the settings' *Metro* tab, REC then PLAY counts a bar first. A balloon shows a red ring
+  whose arc is the bar still to come and the beats left inside it, an arrow, and the record circle; recording starts when it
+  runs out.
+- **A take can be undone**: one live recording pass (REC on, playing, until REC goes off or the transport stops) is one undo
+  step. After it, REC's light stays dim while HOME held + REC can take the whole pass back (held 0.6 s: it comes back).
+- **The metronome** sounds only with REC armed, while the transport runs (stopped, or not armed: silent). Turn it on in the settings' *Metro* tab. There you also choose its sound
+  (Beep, Click, Wood) and whether a bar is counted in before recording starts.
+
+## The sequencer (SEQ)
+
+**A track's length (MuckeFM):** hold SEQ and press white key N: the track plays N steps (1–16), each track its own (8 against 16,
+7 against 16 …). Also ARP twice, the row LEN.
+
+A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
+the picture's corner; a note that does not fit is refused with a shaking balloon (a note and 0).
+
+SEQ opens ROLL. Each further press moves on: ROLL, then STEP, then the tracker view, then ROLL again. On a drum track the
+turn is DRUM, then the tracker view.
+
+- **ROLL** is a piano roll. SELECT moves through the steps and the notes of a chord. K1–K4 set the note's time, pitch, length and
+  velocity. Time moves the note in twelfths of a step, a twelfth a detent (a fast turn crosses several); the card shows the step and the twelfths off it
+  (*5*, *5+3*, *5-2*), and past +6 or -5 the note goes on into the next or the previous step, so one knob takes it anywhere. The
+  chord's other notes and the length stay; HOME held + REC takes the turn back. A note's length stops at the next note.
+- **STEP** shows the steps of the track.
+- **DRUM** (on a drum track) has eight lanes. The black keys pick a lane, the white keys set its steps.
+- **Patterns**: ALGORITHM picks pattern A, B, C or D of the track. While the music plays the change waits for the next bar (the balloon shows a ring counting down the beats left, 4 3 2 1, and *A→B*; ALGORITHM again goes on from the one that waits, turning back to the one playing lets the wish go); stopped, it changes at once. Playing the chain, it leaves the chain; a track resting in a scene sounds again.
+- **Condition** (the Prob card): the fourth card on STEP and DRUM, for the step in hand. A step can play 100, 75, 50 or 25 % of
+  the time (drawn faint), or on some passes of its pattern: *1:2* and *2:2* every other pass, *1:4* .. *4:4* one pass in four,
+  *1st* only the first pass, *!1st* every pass but the first. Passes count from when the pattern starts playing or is switched
+  to. A step with a condition has a short line over it.
+- **Holding a step** (STEP and DRUM): hold a step's white key and the knobs work on that step alone; let go and they are back.
+  - K1–K4 *lock* the value on the card under them for this step only: the step plays it, the track keeps its own. The cards
+    show the last SOUND or EDIT row you looked at (or the mixer's Level and Pan, after you turned them there). A locked value
+    is white, the others faint, with a mark where the track's own value stands. A step with locks has a dot in its corner.
+  - HOME + K1–K4 takes that lock off.
+  - SELECT moves the step earlier or later, in twelfths of a step (5 early to 6 late): its line moves left or right.
+  - ALGORITHM strikes it 1, 2, 3 or 4 times within the step (a ratchet): 2 to 4 lines.
+  - Another step's key copies the step there: its notes, locks, timing, strength and condition.
+  - Let go without turning anything: the step switches on or off, as a press always did. Once you turned something it stays
+    as it is.
+  - On a drum track K1 is the hit's strength (Soft, Mid, Hard; drawn darker or brighter), K2–K4 lock the lane's values.
+    With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
+  - Motion recording (MuckeFM): with REC on while it plays, turning a value of the track's sound, its level or pan (a knob, a
+    MIDI control) keeps the move as locks on the steps the track plays meanwhile. They play back from the start of their step,
+    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off.
+  - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
+    show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
+- **The tracker view** shows the same notes as a table: a row per step, a column per track.
+  - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
+  - The keys write a note into the row.
+  - On a drum column the white keys are the lanes' pads.
+
+## Scenes and the song (GLO)
+
+A **scene** is what every track plays at once: a pattern (A–D) or a rest. There are sixteen, one on each white key.
+
+- **GLO held + a white key** launches that scene. While the music plays, every track changes together at the next bar
+  (the balloon shows the same ring and *3→5*); press the key again before the bar to let it go. Stopped, it changes at once. The scene
+  loops until you launch another.
+- **GLO held + an empty white key** keeps what plays now in that scene (the balloon: *Scene 5*). A used scene is never
+  overwritten from the keys: use SONG's *Store*.
+- A track that **rests** in a scene is silent while the scene plays; its mute is not touched. Changing that track's pattern
+  with ALGORITHM brings it back.
+- While GLO is held the key lights show the scenes (off: empty, dim: used, bright: playing, blinking: waiting for the bar)
+  and the mutes and solos on the black keys. Hold GLO a moment and a strip rises at the bottom of the screen with the same
+  picture, laid out as the keys.
+
+GLO opens SONG, then BUS 1, then BUS 2.
+
+**SONG** is the song, a **chain** of scenes: each column an entry, a scene played for so many bars (the ruler says *3x4*:
+scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
+- SELECT picks the entry. K1 sets its scene, K2 its bars (1–16).
+- On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop.
+- PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
+- Launching a scene while the chain plays leaves the chain: that scene loops.
+- **Play it, then keep it**: everything you launch after PLAY is remembered with its bars. SONG's tool **Take** makes
+  that the chain.
+
+SONG's tools (GLO held + SELECT): Insert (the scene playing, before the entry in hand), Duplicate, Delete, Take, Store (what
+plays now, into the entry's scene), Dynamite (the chain, or the chain and every scene) and Undo.
+
+The tempo, swing and clock source are on the cards of the SEQ and SONG pages.
+
+**Tap tempo**: hold SEQ and tap PLAY in time (the music keeps playing or stays stopped). From the second tap the tempo follows;
+it is the mean of the last four taps, and a pause of two seconds starts again. The balloon shows the tempo and, as dots, the
+taps counted. Following an outside clock, the taps change nothing.
+
+## Live mode (MuckeFM)
+
+HOME held + GLO turns the live mode on; HOME alone (or HOME + GLO again) turns it off. A page button (SEQ, SEL, EDIT, ENV, LFO,
+FX, ARP, GLO) leaves it too, onto that page. Every other control has one job there, and nothing can be erased by mistake:
+
+| Control | Does |
+| --- | --- |
+| White keys 1–16 | launch scene 1–16 (playing: at the next bar) |
+| Black keys 1–4 | mute track 1–4 |
+| Black keys 5–8 | pick track 1–4 |
+| K1–K4 | the picked track's four macros |
+| ALGORITHM | the picked track's pattern A–D (playing: at the next bar; shown as A>C until then) |
+| SELECT | the track before or after |
+| Black keys 9, 10 | the set: the song slot before / after (top right: its number and name) |
+| Black key 11 | load that song: stopped at once; playing, it waits (blinking) and loads at the stop; again: let go |
+| REC | a mark: the sound of all four tracks kept (values, effects, mixer; REC pulses, the screen says REC: ZURUECK). Turn what you like, here or on the pages; REC in the live mode again: everything back as it was. Tempo, key and length stay as they are now. (Motion recording: on the pages, not here) |
+| PLAY, PRESETS, MASTER, SAVE | as everywhere |
+| FX held + white keys | Live FX (Duck = the pump on the kick, Rpt/Roll = stutters, Low/High = filters…), tap twice = locked; FX held + black keys and K1–K4 as on any page. FX let go alone: out, onto the FX page |
+
+The screen shows the scene sounding and the one waiting, and a row a track: its engine, pattern, steps (as long as the track,
+the playhead in them), M when muted and its level.
+
+## Sounds
+
+Turning a knob shows a faint mark where the value stood before you touched it (on the knob's ring, a card's gauge, the
+mixer's fader), until you let go for a moment. PRESETS over a sound you changed still refuses the first turn (it shakes);
+the second turn lets the changes go, but HOME held + REC brings them back once.
+
+The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, ENV 1 / ENV 2 and LFO.
+
+- **ALGORITHM** on a synth page picks the engine. Each engine keeps its own values per track, so turning back brings the sound
+  back.
+- **PRESETS** steps through the factory sounds and your own. When a sound has changed since its preset, the name shows a `*`.
+- **To keep a sound**: on a synth page press SAVE, then SAVE again in the dialog (HOME keeps the preset as it was). This overwrites the user preset in hand. A new
+  user preset is made from the SAVE page.
+
+| Engine | Sound |
+| --- | --- |
+| Retro | two oscillators, a sub and noise into a filter |
+| Phase | phase distortion: two lines, each with its own DCO, DCW and DCA envelope |
+| Trio | three chip-style oscillators and a filter |
+| Lofi | a pulse with motion (sweep, vibrato, arpeggio) and noise |
+| Organ | nine drawbars, rotary, percussion and click; it plays as a gate (no envelope pages) |
+| Digital | two FM operators |
+| Formant | a sung vowel (three formants, a glide from one vowel to another), with a moving vocal tract on its page; on every device, the FM-1 too |
+| Drum | eight lanes of synthesised pieces (and three samples) |
+| Sampler | a WAV file across the keys or in slices, and recording (on a computer and the Cardputer Zero, not the FM-1) |
+| Granular | the Sampler's files as a cloud of grains (the same devices) |
+| SoundFont | a preset of an `.sf2` file (the same devices) |
+
+There are 77 factory presets: 12 each for Retro, Trio, Lofi and Digital, 11 for Phase, 8 for Formant, 4 for Organ, and 6 drum kits. There
+are 24 user preset slots.
+
+**ARP** opens the arpeggiator: Mode, Rate, Oct, Gate and, SELECT past Gate, **Hold**: on, the keys you let go keep the arp
+going; keys played after all were let go start a new set; turning Hold or the arp off, or stopping, lets them go. ARP again opens **SCL**, the scale: ROOT, SCL (the scale), QNT and TRN (semitones, moving
+the keys and MIDI in). QNT says how the scale plays:
+
+| QNT | The keys and MIDI in | The steps |
+| --- | --- | --- |
+| Off | as they are | as written |
+| Snap | the nearest note of the scale | as written |
+| White | the white keys walk the scale from C4, the root; the black keys are silent | as written |
+| Seq | as Snap | snapped to the scale as they play |
+| Seq+T | as Snap | moved by TRN, then snapped |
+
+With QNT on, the FM-1's keys show the scale: its notes dim, the root brighter.
+
+## Effects
+
+**FX** shows the track's two insert slots.
+- In an empty slot, turn ALGORITHM to insert an effect: Dist, Cho, Dly, Rev, Gain, Filter, Fuzz, Wah, Crush, Phaser,
+  Tremolo, Wobble, Noise, Pitch or Amp.
+- K1–K4 set its values. K4 is the mix.
+- A value with two positions is drawn as a switch.
+- A value that picks a wave is drawn as that wave.
+
+**BUS 1 and BUS 2** (GLO) are shared effects. Each track sends to them from the mixer.
+
+## Tools
+
+A page button held + SELECT opens that page's tools and picks a row; let go, and the list stays open. On SEQ, holding the button for half a second opens them as well.
+- K1–K4 set the tool's values. You hear the result at once.
+- SAVE does it; HOME lets it go (the list's foot shows both keys). OCT+ / OCT- stay the octave.
+
+**Style (MuckeFM)**, the first tool of SEL and EDIT: a new sound at random, but only inside ranges a style has. K1 (AMT)
+how far (100 % a new sound, less a nudge), K2 (STYL) the style (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic): **Techno** (Mutter kicks and metal, Stier rumble, Acid squelch,
+Kiesel tight or metallic, Mops dark stabs, Nebel dark pads), **DnB** (reese basses: detuned, gliding; snappy high drums; wide
+bright pads), **Prog** (smoother, filters half open, long tails, slow pads), **Goa** (rolling plucked basses, screaming resonant
+leads, bright shimmering pads, punchy short drums). **ALGORITHM rolls again** (each detent a new roll, heard at once, also while it plays); SAVE keeps the one you hear, HOME lets it go; HOME + REC undoes it later.
+
+**Groove (MuckeFM)**, a tool of SEQ: patterns to start from, in a style (K1: Techno, DnB, Prog, Goa, Dub, Jungle, Ambient,
+Balearic). K2 says what: **A-D** writes this track's four patterns as a song's parts (A intro, B main, C break, D build: the
+transition, a roll, the kick out before the drop, the bass running up); **This** the main part into the pattern in hand; **Song**
+every track's A-D, scenes 1-4 as those parts, the chain (intro 8, main 16, break 8, build 4, main 16, intro 8) and the style's
+tempo; HOME lets it go and HOME + REC takes the whole song back. Groove rolls too: ALGORITHM gives another take (ghost hits, other
+bass notes, another chord voicing) on the same parts.
+A drum track gets all eight lanes, a synth track what
+its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
+
+The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+Dynamite's K1 says how much: on a synth track the pattern in hand (One) or every pattern of the track (All); on a drum track
+the lane in hand or every lane. Undo brings all of it back.
+**Undo** with HOME held + REC: each press goes one step back (a value turned, a step, a tool, a recording pass, the sound a
+PRESETS turn let go). Keep REC held with HOME (0.6 s) to go one step forward again. While HOME is held and there is something to
+undo, REC blinks. The FM-1 keeps the last 32 steps, the other devices 256. A tool, a take and a PRESETS turn keep the whole track,
+one at a time: undoing past an older one stops there.
+
+A page button held for a moment (SEL, FX, EDIT) raises a strip from the bottom of the screen: the SELECT key, an arrow, and
+the pictures of the tools SELECT would open. GLO held shows the scenes and mutes instead.
+
+## Saving
+
+SAVE opens the song slots (six on the FM-1). Choose a slot with SELECT, then press SAVE for its menu (it opens on *Save*);
+SELECT picks the row, SAVE does it, HOME backs out a step. ALGORITHM switches between Song and Sound.
+
+| Action | Keys |
+| --- | --- |
+| Save where the song came from | SAVE, SAVE, SAVE |
+| Load | SAVE, the slot, PLAY (stopped). Or: SAVE, the slot, SAVE, SELECT to *Load*, SAVE. If the song has changed since it was loaded or saved, a dialog asks first: SAVE (or PLAY) loads, HOME keeps the song |
+| Name | SAVE, SAVE, SELECT to *Name*, SAVE; then K1 moves the cursor, K2 picks the letter, SAVE finishes (HOME lets it go) |
+| Erase | SAVE, SAVE, SELECT to *Erase*, SAVE; a dialog asks: SAVE erases, HOME keeps it |
+
+**Saving while playing**: Save in the menu (or SAVE over a user preset on a synth page) no longer asks you to stop. It waits:
+a ring appears left of the tempo, and the song is written when you stop (the FM-1's flash write silences the sound, so it
+never happens while playing). Press SAVE again before stopping to cancel. Renaming and erasing still need the transport
+stopped.
+
+**Changed since saved**: a small dot left of the tempo means the song differs from what was loaded or saved last. Put a
+change back and the dot goes too. When the battery runs low (its picture turns red), the dot turns red as well: save now.
+
+Songs and presets can be copied to and from a computer as `.fune` files ([TRANSFER.md](TRANSFER.md)).
+
+## Settings (HOME held)
+
+| Tab | Rows |
+| --- | --- |
+| Display | the LEDs (the FM-1), screen off, help; (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays |
+| System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
+| Metro | the metronome, its sound, count-in |
+| Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock is the SEQ card *Clk*): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
+
+## MIDI
+
+- **In**: notes (to the track in hand), the clock and pitch bend; over USB and TRS on the FM-1. Control changes: on a computer
+  and the Zero, CC 7 the level, CC 10 the pan and CC 16–19 the four macros of the track in hand (and what a controller's
+  profile maps); on the FM-1 only CC 100 (opens page N) and CC 102 (play / stop), the others are not heard.
+- **Out**: the keys and the sequencer's notes, one channel per track. Drum lanes go out as General MIDI notes: BD 36, SD 38,
+  CH 42, OH 46, CP 39, LT 45, HT 50, RS 37. When Fune runs on its own tempo, the clock goes out too, with Start and Stop (Continue after HOME held + PLAY).
+- **The FM-1 over USB** is also an audio interface: a computer can record it (the device "Felucca"). By default it
+  records at full level whatever the MASTER knob says (the knob sets the headphones and the line out only); the settings'
+  *USB level* set to Volume makes it follow the knob.
+- **On a computer**, Fune shows up as the MIDI source "Fune". To map a controller's knobs, use *Learn* in the Connect tab:
+  1. Press OK on *Learn*.
+  2. Touch the knob, fader or button on the screen.
+  3. Move the controller's knob.
+
+  The mapping is saved in a profile per controller ([CONTROLLERS.md](CONTROLLERS.md)).
+
+## The web app
+
+The pages have the same names as everywhere else, in words: Home, Seq (Roll, Step), Sound, Edit, Env, LFO, FX, Arp, Glo. On a computer
+or a tablet the header has a tab for each (Arp is in the page list), the page you are on lit in the track's colour; a phone's header
+holds Glo, Seq and Home and the rest are in the page list (Pages, in the right column). The speaker mark in the header is
+Audio: it starts the sound, it is not the Sound page.
+
+With a keyboard the digits open the pages as on the Mac app and the Cardputer Zero: 1 Home, 2 Seq, 3 Glo (held), 4 Sound,
+5 Edit, 6 Env, 7 LFO, 8 FX, 9 Arp, 0 the page list. The letters play notes. More: `docs/WEB_ALPHA.md`.
+
+With a mouse:
+
+| Action | Does |
+| --- | --- |
+| Double click a track (a mixer strip, a Home or Tracks tile, a tracker column's head) | opens its Sound page; a single click only selects the track |
+| Double click a value | back to its default (as Option-click) |
+| Double click the preset's name (the header) or the song's name (Save) | write it in place: Enter keeps it, Esc lets it go |
+| Right click a track | Sound, Name, Copy sound, Paste sound, Duplicate to another track, Clear notes, Mute, Solo |
+| Drag over steps (Step, Drum) | they all take the first step's new state; Shift-click: every step from the last one clicked |
+| Shift + drag, Shift + wheel | turns the value finely |
+| The pointer over a value | its edge lights (the wheel turns it); a knob's ring lights |
+| On Roll: click a note, Shift-click, drag a frame | select notes (a click on the empty grid draws one) |
+| On Roll: drag a selected note; its right end | moves every selected note; sizes it |
+| On Roll: Delete, Cmd+A, Cmd+D, the arrows (Shift: an octave), Esc | remove, select all, duplicate after, move, select none |
+| Drop a preset file on a track (a mixer strip, a tile) | the preset goes into that track |
+| Tab, Shift+Tab | the next or the previous page tab |
+| Esc | closes the list, menu, sheet or Live page that is open |
+| Cmd+Z, Cmd+Shift+Z | undo, redo, as many steps as you like (values, steps, notes, tools) |
+| Cmd+1 .. Cmd+4 | that track |
+
+## The web app as the FM-1's big screen (Link)
+
+In Chrome or Edge, open the Fune web app with the FM-1 on USB and click the Link mark (two rings) in the header: the web app takes the FM-1's song, and from then on what you do on either one happens on both, on whatever page each is on. The FM-1 plays the sound; the web app is silent until you click the mark again or pull the cable. The web app's own song is kept in the browser before the FM-1's comes over. What you play on the FM-1 lights the web app's keyboard and pads (its Bend and Mod strips follow too). Details and limits: `docs/WEB_ALPHA.md`.
+
+## When something goes wrong
+
+- **Keep M-VAVE's stock bootloader** on the FM-1 (and the SMK-37): Fune is tested on it, and replacement bootloaders
+  are not recommended ([FM1_INSTALL.md](FM1_INSTALL.md)).
+- **The FM-1 restarts or hangs at start**: hold HOME while it starts. It then opens without the saved song.
+  [FM1_INSTALL.md](FM1_INSTALL.md) explains how to get out of a crash loop and how to install again.
+- **A song from a newer version** can still be opened. A sound whose engine this version lacks stays silent and is marked
+  *Update*; it is kept as it was.

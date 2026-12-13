@@ -62,4 +62,5 @@ const out = Object.entries(names).map(([f, name]) => { const k = P.parseKpl(read
 writeFileSync(process.argv[1] + "/plugins/versions.json", JSON.stringify(out, null, 1) + "\n");
 console.log("plugins/versions.json: " + out.map((x) => x.name + " v" + x.version).join(", "));
 ' "$ROOT/site"
+node "$ROOT/mcp/sync-docs.mjs" >/dev/null   # (the MCP server's docs, from the same sources)
 echo "site/: app/ (MuckeFM in the browser), demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"

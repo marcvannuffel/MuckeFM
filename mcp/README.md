@@ -44,6 +44,7 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 
 | Tool | Does |
 | --- | --- |
+| `fm1_help` | answers how-to questions from MuckeFM's own docs (help, cheatsheet, manual, instruments, versions); without a question: what the page the FM-1 shows now does |
 | `fm1_status` | connected?, the firmware, song, slot, playing, page and track in hand |
 | `fm1_instruments` | the engines a song can use (lane names of the drum kits), and which MuckeFM instruments are on the FM-1 |
 | `fm1_read_song` | a song (what the FM-1 has now, or a slot): tracks, engines, lengths, scenes, chain; with every pattern's notes or lanes |
@@ -63,6 +64,10 @@ Safety:
 - A used slot is never written unless you said so (`overwrite`).
 - It warns when a song uses an instrument that is not on the FM-1.
 
+The docs are also there as MCP resources (`muckefm://docs/help.md`, `cheatsheet.md`, `manual.md`, `instruments.md`, `versions.md`).
+Only what is true on the FM-1: the manual's sections for a computer, the handhelds and Ableton Link are left out. So you can simply
+ask *"How do I solo a track?"* or *"What can I do on this page?"*.
+
 Your files live in `~/MuckeFM/` (`templates/`, `backups/`), or wherever `MUCKEFM_HOME` points.
 
 ## MIDI on the FM-1, in short
@@ -76,6 +81,7 @@ Your files live in `~/MuckeFM/` (`templates/`, `backups/`), or wherever `MUCKEFM
 
 ```sh
 npm test                 # the song tool and the server against a simulated FM-1
+node sync-docs.mjs       # docs/ again from the repository (tools/build-web.sh does it too)
 ./build-songtool.sh      # dist/songtool.mjs again (Docker: emscripten/emsdk; needs ../build/fune-src: tools/fune-src.sh)
 ```
 

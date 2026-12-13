@@ -1,0 +1,99 @@
+# MuckeFM: questions people ask
+
+## Install MuckeFM (firmware, instruments, a first song)
+
+Open https://marcvannuffel.github.io/MuckeFM/install/ in Chrome or Edge, on a computer or an Android phone, with a USB data
+cable (not a charging-only one). Four steps on one page:
+
+1. **The firmware.** Connect, tick "At my own risk", Install. Do not unplug while it writes.
+2. **The instruments**: Mutter, Stier, Kiesel, Mops, Nebel, all at once, about a minute; ones already there at their version are kept.
+3. **A first song**: Nachtzug (techno, 130 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
+4. **The Companion** opens and connects by itself.
+
+On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
+up. Android may also ask which app should handle "MuckeFM" (for example an audio app): Cancel.
+
+The installer supports the old and the new FM-1 (both hardware versions).
+
+## Back to the original (stock) firmware
+
+M-VAVE's Download Center (https://www.m-vave.com/download.html), section *PC Firmware*: FM-1, the file `FM-1.fwsc`, installed with
+M-VAVE's updater **M-UPGRADE** (Windows or Mac). If it says "Failed to enter upgrade mode!", keep it open, unplug and replug the
+USB cable, then go on. Back up your songs first (Archiv: Back up all). To return to MuckeFM: the installer page again.
+
+## When something goes wrong (rescue)
+
+The website's *Notausgang* section links the rescue routes: the EXS recovery page
+(exsiderurgica.github.io/turing-groovebox-site/mt4/recovery/) and MvaveFM1Unbricker (github.com/Quixotic7/MvaveFM1Unbricker).
+Not tried by us; follow their instructions.
+
+## Quick controls people look for
+
+- **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. On HOME and the mixer SELECT alone.
+- **Solo a track to hear it alone**: hold GLO + black key 5–8 (tracks 1–4); the same again: back as before (solo does not touch the mutes).
+  **Mute**: GLO + black key 1–4.
+- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
+- **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
+  Black keys and K1–K4: rate, tracks, depth, colour, mix. Also in the live mode. Never saved.
+- **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
+- **Track length** (1–16 steps): hold SEQ + white key N.
+- **Undo**: hold HOME + REC (held 0.6 s: redo).
+- **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
+
+## Settings: Hold
+
+How long a hold takes: *Normal* (HOME 2 s to the settings, SEQ 0.8 s to its tools), *Long* (3 s, 1.2 s), *Short* (1.2 s, 0.5 s).
+HOME held and let go before the settings open does nothing: the page stays.
+
+## Recording (the Companion)
+
+The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what the FM-1 sends over USB: press PLAY on the FM-1
+and it records (auto), or ● Rec. Then ▶ Listen; tap RAW (no mastering) or CLEAR / WARM / CLUB while it plays to compare at the same
+spot; MP3 320, MP3 192 or WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
+
+After a take the Companion says if it has holes or crackle, and the FM-1's own USB audio counters: "underruns" mean the FM-1 could
+not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
+record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
+
+## Archiv (songs and presets)
+
+https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
+written at the stop), back up all as a zip, the demo sets (Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
+Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
+
+Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another.
+
+## Instruments
+
+| Instrument | What | Version |
+| --- | --- | --- |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 6 |
+| Stier | bass voice after a 1970s bass-pedal synth | 2 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 2 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 1 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 1 |
+
+Pick one on a track: SYNTH page (SEL), turn ALGORITHM. Each track keeps its own engine. Fune's built-in engines are there too.
+
+## The demo songs
+
+- **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
+  break (no kick, by design), a build with a snare roll, back to main; it loops.
+- **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.
+- **Vier Mütter**: four times Mutter at 8, 7, 6 and 5 steps.
+
+## MIDI
+
+The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Notes in over USB
+and TRS go to the track in hand; notes out: one channel a track, drum lanes as General MIDI notes. Control change on the FM-1: only
+CC 100 (opens page N) and CC 102 (play / stop).
+
+## Versions
+
+MuckeFM firmware 0.1.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.1.0-<date>-<commit>`; About shows MuckeFM's).
+Instruments have their own numbers (above). See docs/VERSIONS.md.
+
+## Asking Claude (MCP)
+
+On a computer, the MCP server (github.com/marcvannuffel/MuckeFM, folder mcp) lets Claude read and change songs, sounds, drum lanes,
+scenes, slots and the MIDI clock, keep templates and back up, and answer these questions from this documentation.

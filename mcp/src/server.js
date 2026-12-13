@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join, basename } from "node:path";
 import * as S from "./song.js";
 import { FM1 } from "./fm1.js";
+import * as H from "./help.js";
 
 export const SITE = process.env.MUCKEFM_SITE || "https://marcvannuffel.github.io/MuckeFM/";
 export const INSTRUMENTS = [["Mutter", "dfam"], ["Stier", "taurus"], ["Kiesel", "plaits"], ["Mops", "mops"], ["Nebel", "nebel"]];
@@ -82,8 +83,26 @@ export function makeServer(fm1 = new FM1()) {
       "with 4 patterns A-D of 16 steps (or fewer: length). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
       "Scenes say which pattern each track plays; the chain plays scenes for some bars. Read before you change: fm1_read_song, fm1_get_sound. " +
       "fm1_edit_song changes what the FM-1 plays now; it is kept only when saved to a slot (save_to). Never overwrite a used slot unless the user said so. " +
-      "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads).",
+      "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads). " +
+      "For any question about using the FM-1 with MuckeFM (keys, combinations, pages, installing, recording, the Companion, the Archiv, MIDI, versions) " +
+      "call fm1_help first and answer from it, in the user's language; do not guess controls from other firmwares or from Fune's computer version.",
   });
+
+  server.registerTool("fm1_help", { title: "How do I …? (MuckeFM's docs)", description: "Answers from MuckeFM's own documentation (help, cheatsheet, manual, instruments, versions): the sections that match the question. Without a question: what the page the FM-1 shows now does. Use it for every how-to question.",
+    inputSchema: { question: z.string().optional().describe("the user's question or its key words (German or English)") } },
+    tool(async ({ question }) => {
+      const fmt = (ss) => ss.map((x) => `### ${x.title}  (${H.DOCS[x.doc] || x.doc})\n${x.text.length > 2500 ? x.text.slice(0, 2500) + " …" : x.text}`).join("\n\n");
+      if (question && question.trim()) {
+        const ss = H.search(question);
+        return text(ss.length ? fmt(ss) : "Nothing in MuckeFM's docs matches. Say so rather than guess; the docs: " + Object.values(H.DOCS).join(", ") + ".");
+      }
+      let st;
+      try { st = await fm1.status(); } catch (e) { return text("No question, and the FM-1 is not connected (" + e.message + "). Ask a question, e.g. \"how do I solo a track\"."); }
+      const a = H.aboutPage(st);
+      return text(`The FM-1 shows: ${a.page} (track ${st.track}${st.song ? `, song ${st.song}` : ""}).\n\n` + fmt(a.sections));
+    }));
+  for (const [name, title] of Object.entries(H.DOCS))
+    server.registerResource(name.replace(".md", ""), `muckefm://docs/${name}`, { title, mimeType: "text/markdown" }, async (uri) => ({ contents: [{ uri: uri.href, text: H.docText(name) }] }));
 
   server.registerTool("fm1_status", { title: "FM-1 status", description: "Is the FM-1 connected; its firmware, what it plays (song, slot, playing, tempo), the page and track in hand, live mode.", inputSchema: {} },
     tool(async () => text(await fm1.status())));
