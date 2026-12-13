@@ -16,7 +16,8 @@ async function go() {
   if (busy) return;
   const list = window.MFM_PLUGINS || [];
   let io = null, port;
-  try { port = await pickPort(); } catch (_) { say("No FM-1 chosen. Plugged in, firmware restarted? Then again.", "bad"); return; }
+  say(preferUsb() ? "In the list: tap MuckeFM, then Connect." : "Pick the FM-1 in the list, then Connect.");   // (an older message goes)
+  try { port = await pickPort(); } catch (_) { say("No FM-1 chosen. In the list, tap MuckeFM first – then Connect lights up. Not in the list: unplug, plug in, wait for the MUCKE FM logo, then again.", "bad"); return; }
   busy = true; $("ins").disabled = true; $("bar2").hidden = false; $("bar2").value = 0;
   try {
     say("Connecting…");
