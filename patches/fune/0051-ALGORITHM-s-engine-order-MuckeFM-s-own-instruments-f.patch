@@ -1,0 +1,106 @@
+From ab39e787a8f1b994d41db67cad10527efe73d270 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 11:32:21 +0000
+Subject: [PATCH 51/53] ALGORITHM's engine order: MuckeFM's own instruments
+ first, then other plugins, then Fune's built-in; the engine's source shown
+ before its name (MuckeFM in the accent, Fune / Plugin dim)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ src/kreisel.c       | 21 ++++++++++++++++++++-
+ src/kreisel.h       |  6 +++++-
+ src/ui/draw_synth.c |  9 ++++++++-
+ tests/core_test.c   |  7 +++++--
+ 4 files changed, 38 insertions(+), 5 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5c088f9..1c4cb12 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1762,9 +1762,28 @@ void k_track_engine(KApp *a,int t,int e) {
+     a->sound[t]=e;engine_switch(a,t,old);
+     if(t==a->track)seq_follow(a);
+ }
++/* (MuckeFM) where an engine comes from, and the order ALGORITHM turns through them: MuckeFM's own instruments first (Mutter, Stier,
++ * Kiesel, Mops, Nebel, as installed), then any other plugin, then Fune's built-in engines */
++int k_engine_source(int e)
++{
++    static const uint32_t OURS[] = {K_UID('m','u','t','r'), K_UID('s','t','i','r'), K_UID('k','i','e','s'), K_UID('m','o','p','s'), K_UID('n','e','b','l')};
++    unsigned i;
++    if (e < K_ENGINE_COUNT) return K_SRC_FUNE;
++    for (i = 0; i < sizeof OURS / sizeof OURS[0]; i++) if (k_engine_uid(e) == OURS[i]) return K_SRC_MUCKEFM;
++    return K_SRC_PLUGIN;
++}
++static int src_rank(int s) { return s == K_SRC_MUCKEFM ? 0 : s == K_SRC_PLUGIN ? 1 : 2; }
++int k_engine_rank(int e)   /* engine e's place in ALGORITHM's order (0 first) */
++{
++    int i, r = 0;
++    const int n = k_engine_count(), se = src_rank(k_engine_source(e));
++    for (i = 0; i < n; i++) { const int si = src_rank(k_engine_source(i)); if (si < se || (si == se && i < e)) r++; }
++    return r;
++}
++int k_engine_by_rank(int r) { int i, n = k_engine_count(); for (i = 0; i < n; i++) if (k_engine_rank(i) == r) return i; return 0; }
+ static void engine_step(KApp *a,int d,uint32_t ms) {
+     int old=a->sound[a->track];
+-    a->sound[a->track]=clamp(old+(d>0)-(d<0),0,k_engine_count()-1);
++    a->sound[a->track]=k_engine_by_rank(clamp(k_engine_rank(old)+(d>0)-(d<0),0,k_engine_count()-1));   /* (MuckeFM: in its order) */
+     if(a->sound[a->track]!=old){engine_switch(a,a->track,old);seq_follow(a);}
+     k_balloon_show(&a->balloon,K_BALLOON_PRESET,ms);
+ }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 4c4aeaf..01d36d2 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -617,7 +617,11 @@ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (no
+ #define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS); (MuckeFM) Short's, k_hold_ms */
+ #define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold given up, not a press (no HOME page behind) */
+ enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
+-uint32_t k_hold_ms(const KApp *app, int which);   /* (MuckeFM) HOME held to the settings, SEQ held to its tools, as the Hold setting says */
++uint32_t k_hold_ms(const KApp *app, int which);
++enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
++int k_engine_source(int e);   /* (MuckeFM) K_SRC_*: Fune's built-in, MuckeFM's own instrument, another plugin */
++int k_engine_rank(int e);     /* (MuckeFM) its place in ALGORITHM's order: MuckeFM's, other plugins, Fune's */
++int k_engine_by_rank(int r);   /* (MuckeFM) HOME held to the settings, SEQ held to its tools, as the Hold setting says */
+ int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo */
+ /* the selection and the clipboard (C3): one for every device. k_select: SONG's column (K_SEL_SCENE, idx the chain's entry),
+  * DRUM's lane in hand (K_SEL_LANE, idx the lane: it is taken in hand); K_SEL_NONE the value in hand. k_edit: op 0
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 7cb0b41..6b91e87 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -157,8 +157,15 @@ void engine_selector(KApp *a, int xr, int y, const char *name, uint32_t col, int
+ {
+     const int nw = g_text_w(GF_S, name), ew = 6 + 8 + nw + 8 + 6, x0 = xr - ew, ty = y + 3, ay = ty + (g_text_h(GF_S) - 10) / 2;
+     const int list = (a->lay & K_LAY_ENGINE_LIST) != 0;
+-    const int first = list && a->sound[a->track] <= 0, last = list && a->sound[a->track] >= k_engine_count() - 1;
++    const int rk = k_engine_rank(a->sound[a->track]);
++    const int first = list && rk <= 0, last = list && rk >= k_engine_count() - 1;
+     const uint32_t dim = k_mix(th.bg, col, 30);
++    {   /* (MuckeFM) where it comes from, before the arrows: MuckeFM's own in the accent, Fune's built-in and other plugins dim */
++        const int src = k_engine_source(a->sound[a->track]);
++        const char *tag = src == K_SRC_MUCKEFM ? "MuckeFM" : src == K_SRC_FUNE ? "Fune" : "Plugin";
++        const int tw = g_text_w(GF_S, tag);
++        if (!gone) g_text(&cv, x0 - 6 - tw, ty, GF_S, tag, src == K_SRC_MUCKEFM ? th.accent : k_mix(th.bg, col, 45));
++    }
+     sel_arrow(x0, ay, -1, gone || first ? dim : col);
+     g_text(&cv, x0 + 14, ty, GF_S, name, col);
+     sel_arrow(x0 + 14 + nw + 8, ay, 1, gone || last ? dim : col);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 78a8dee..b678054 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -193,8 +193,11 @@ int main(void){
+             di = k_plugin_register(&q); assert(di == K_ENGINE_COUNT + 1); }
+         assert(k_engine_find(K_UID('f','u','z','z')) == fi && k_engine_at(fi) == &fz && k_engine_uid(di) == K_UID('b','o','o','m'));
+         {   KApp c; k_init(&c); c.set_v[K_SET_KEYS] = 1;   /* a track can have it: SOUND steps past the built-in ones; a drum plugin plays lanes */
+-            for (i = 0; i < 20; i++) eng(&c, 1, (unsigned)i);
+-            assert(c.sound[c.track] == k_plugin_count() - 1 && k_is_drum(&c, c.track));
++            for (i = 0; i < 20; i++) eng(&c, -1, (unsigned)i);   /* (MuckeFM: ALGORITHM's order puts the plugins before the built-in engines) */
++            assert(c.sound[c.track] == fi && k_engine_rank(fi) == 0 && k_engine_source(fi) == K_SRC_PLUGIN && k_engine_source(0) == K_SRC_FUNE);
++            eng(&c, 1, 30); assert(c.sound[c.track] == di && k_is_drum(&c, c.track));
++            eng(&c, 1, 31); assert(c.sound[c.track] == 0);   /* past the plugins: Fune's first */
++            eng(&c, -1, 32); assert(c.sound[c.track] == di);
+             c.sound[2] = fi;   /* a song names it by its id, and finds it again */
+             len = k_song_save(&c, buf, sizeof buf); assert(len > 0);
+             { KApp d; k_init(&d); d.set_v[K_SET_KEYS] = 1; assert(k_song_load(&d, buf, len) == 0 && d.sound[2] == fi && d.sound[c.track] == di); }

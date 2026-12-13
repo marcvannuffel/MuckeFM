@@ -9,10 +9,11 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - 16 Live FX (FX held + key; Duck = the pump), also in live mode
 - Style dice: Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic – roll again with ALGORITHM, keep with SAVE
 - Groove: song templates with intro, main, break, build
+- ALGORITHM lists MuckeFM's instruments first, each engine marked MuckeFM / Fune
 - Settings → Hold: how long HOME / SEQ must be held (Normal, Long, Short); a hold let go early changes nothing
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `3b82d96ccb2783b590c7c9191ae21eea423f2e04a8a7938f89c94dd0bfe1bb25`.
+SHA-256 `d81e3ecd5004b5df6454ba40648e760566394021965a3cc2be6e16a031641899`.
 
 **Sounds:** none – all synthesised.
 

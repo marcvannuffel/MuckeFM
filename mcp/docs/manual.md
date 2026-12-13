@@ -183,7 +183,7 @@ the second turn lets the changes go, but HOME held + REC brings them back once.
 
 The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, ENV 1 / ENV 2 and LFO.
 
-- **ALGORITHM** on a synth page picks the engine. Each engine keeps its own values per track, so turning back brings the sound
+- **ALGORITHM** on a synth page picks the engine (MuckeFM first: its own five, marked *MuckeFM*; then other plugins; then Fune's built-in ones, marked *Fune*). Each engine keeps its own values per track, so turning back brings the sound
   back.
 - **PRESETS** steps through the factory sounds and your own. When a sound has changed since its preset, the name shows a `*`.
 - **To keep a sound**: on a synth page press SAVE, then SAVE again in the dialog (HOME keeps the preset as it was). This overwrites the user preset in hand. A new
