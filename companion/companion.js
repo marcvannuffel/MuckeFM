@@ -5,6 +5,14 @@ import { Console } from "./transfer.js";
 import { UsbSerialPort } from "./usbserial.js";
 
 const $ = (id) => document.getElementById(id);
+/* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share); what happens moves on by itself */
+function tab(t) {
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("sel", p.dataset.tab === t));
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("sel", b.dataset.tab === t));
+  scrollTo({ top: 0, behavior: "smooth" });
+}
+document.getElementById("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) tab(b.dataset.tab); };
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) tab(g.dataset.go); });
 function status(t, c = "") { $("status").textContent = t; $("status").className = c; }
 
 /* ---------- help: what the page in hand is, its keys, its tips ---------- */
@@ -82,7 +90,7 @@ $("connect").onclick = async () => {
   if (con) { try { await con.close(); } catch (_) {} gone(); return; }
   let port;
   try { port = navigator.serial ? await navigator.serial.requestPort() : await UsbSerialPort.request(); } catch (_) { status("No port chosen.", "bad"); return; }
-  try { con = new Console(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); poll(); }
+  try { con = new Console(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); poll(); tab("now"); }
   catch (e) { con = null; status("That port is not the FM-1. Try again.", "bad"); }
 };
 if (!navigator.serial && !navigator.usb) { $("connect").disabled = true; $("conhint").textContent = "This browser can't reach the FM-1's console (iPhone, Firefox). Recording and the help still work."; }
@@ -119,7 +127,7 @@ async function startRec(how) {
       if (recording.n > MAX_S * recording.sr) stopRec();
     };
     src.connect(node);
-    $("rec").classList.add("on"); $("stop").disabled = false; $("led").className = "dot rec";
+    $("rec").classList.add("on"); $("stop").disabled = false; $("led").className = "dot rec"; tab("rec");
     tick();
     status(how === "auto" ? "Recording – the FM-1 plays." : "Recording.", "ok");
   } catch (e) { status("Recording could not start: " + (e.message || e), "bad"); cleanup(); }
@@ -138,7 +146,7 @@ function stopRec() {
   const pcm = new Int16Array(r.n * 2); let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
   addTake({ name: `MUCKE FM ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm });
-  status("Take kept. Pick a master, listen, share.", "ok");
+  status("Take kept. Pick a master, listen, share.", "ok"); tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));
 $("stop").onclick = () => stopRec();
