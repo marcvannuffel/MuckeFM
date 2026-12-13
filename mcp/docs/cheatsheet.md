@@ -43,6 +43,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - FX+white 1–16: Live FX while held, tap twice = lock: Low · High · Swp · Rpt · Roll · Stop · Gate · Crsh · Thrw · Echo · Drop · Kick · Half · Fill · Wide · Duck (the pump). Also in live mode.
 - FX+black / K1–4: Rate, which tracks / depth, rate, colour, mix. Never saved.
 - hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
+- hold a step+later step: The note lasts up to there (STEP). Tap it twice = copy there. An earlier step = copy.
 ## Live mode
 - white 1–16: Scenes (playing: at the next bar).
 - black 1–4: Mute track 1–4.

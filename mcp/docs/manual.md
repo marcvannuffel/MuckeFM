@@ -103,7 +103,9 @@ turn is DRUM, then the tracker view.
   - HOME + K1–K4 takes that lock off.
   - SELECT moves the step earlier or later, in twelfths of a step (5 early to 6 late): its line moves left or right.
   - ALGORITHM strikes it 1, 2, 3 or 4 times within the step (a ratchet): 2 to 4 lines.
-  - Another step's key copies the step there: its notes, locks, timing, strength and condition.
+  - A later step's key (STEP, a synth track; MuckeFM): the held step's notes last up to that step (an empty step gets a note
+    first); shorter works the same way. The same key twice quickly: a copy there instead.
+  - An earlier step's key (and on DRUM any other step's): copies the step there: its notes, locks, timing, strength and condition.
   - Let go without turning anything: the step switches on or off, as a press always did. Once you turned something it stays
     as it is.
   - On a drum track K1 is the hit's strength (Soft, Mid, Hard; drawn darker or brighter), K2–K4 lock the lane's values.

@@ -37,6 +37,9 @@ Not tried by us; follow their instructions.
   Black keys and K1–K4: rate, tracks, depth, colour, mix. Also in the live mode. Never saved.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Track length** (1–16 steps): hold SEQ + white key N.
+- **A note's length**: on STEP hold the step and press a later step – the note lasts up to there (also shorter). The same
+  later step twice quickly: a copy there instead. On ROLL: K3 (LEN), 1–16 steps.
+- **Lock a value on one step**: hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
