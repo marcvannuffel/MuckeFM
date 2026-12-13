@@ -2,6 +2,7 @@
 // MuckeFM's Archiv: the FM-1's slots (Fune's transfer.js: pull, push, list, zip) and a library kept in this browser
 // (IndexedDB, nothing leaves the device unless shared or downloaded). Share: the Web Share API with files (Google Drive,
 // OneDrive, iCloud, mail ...), else a download.
+import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { UsbSerialPort, pickPort, preferUsb } from "./usbserial.js";
 import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
@@ -230,6 +231,12 @@ async function checkUpdate() {
     else if (have !== latest) box.replaceChildren(`Update available: ${latest} (this FM-1: ${have}). Back up all first, then `, link("to the installer"), ".");
     else { box.textContent = `Firmware up to date (${have}).`; box.className = "uptodate"; }
     box.hidden = false;
+    try {   // (the instruments: their versions against the website's)
+      const ins = await instrumentStatus(con), line = document.createElement("div"), bad = ins.some((x) => x.status !== "ok");
+      line.append(instrumentLine(ins) + " ");
+      if (bad) { const a = document.createElement("a"); a.href = "../install/#s3"; a.textContent = "Install them (step 2)"; line.append(a); box.className = ""; }
+      box.append(line);
+    } catch (_) {}
   } catch (_) {}
 }
 function disconnected() { con = null; slots = null; $("update").hidden = true; $("update").className = ""; $("found").textContent = "Not connected"; $("songs").hidden = $("presets").hidden = true; enable(); drawLib(); }
@@ -240,7 +247,7 @@ $("connect").onclick = async () => {
   try { port = await pickPort(); } catch (_) { status("No port chosen.", "bad"); return; }
   $("found").textContent = "Connecting…"; status(""); busy = true; enable();
   try {
-    con = new Console(port); await con.open(); slots = await listSlots(con);
+    con = new PlugConsole(port); await con.open(); slots = await listSlots(con);
     $("found").innerHTML = '<span class="dev">FM-1</span> connected'; busy = false; draw();
     checkUpdate();
   } catch (e) { if (con) await con.close(); disconnected(); status(e.code === "noreply" ? "That port is not the FM-1. Connect again and pick the FM-1." : errText(e), "bad"); }
