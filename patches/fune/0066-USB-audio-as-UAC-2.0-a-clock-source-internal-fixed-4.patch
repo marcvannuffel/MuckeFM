@@ -1,0 +1,190 @@
+From a3a40eedf9b5d3e48079740a2062244ee0e163ba Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 23:41:09 +0000
+Subject: [PATCH 66/66] USB audio as UAC 2.0 (a clock source, internal fixed
+ 44.1 kHz); MIDI a function of its own (its AC 1.0), so Windows gives it its
+ 1.0 driver
+
+The stream unchanged (44 / 45 frames +-1, async). Checked in fm1-emu (its host taught UAC 2.0): clock RANGE / CUR 44100, the bench
+triangle without a frame lost or repeated, MIDI found; descriptors consistent (lengths, IADs, AC total 46).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/fm1_main.c         |  2 +
+ third_party/felucca-bsp/chip/usb.c | 89 ++++++++++++++++++++++++++++--
+ 2 files changed, 86 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 6aef7ee..3fa7775 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -54,6 +54,8 @@ static volatile uint8_t key_an_n[27];
+ #define HALF_WORDS (HALF_FRAMES * 2u)
+ #if KREISEL_FM1_AUDIO && !defined(FELUCCA_UAC)
+ #define FELUCCA_UAC 1                           /* the USB audio input: the computer records the FM-1's output over the cable (usb.c) */
++#define FELUCCA_UAC2 1                          /* (MuckeFM) USB Audio Class 2.0: the rate a clock source's (usb.c; a phone's converter slipped
++                                                 * against UAC 1.0's bare 44,100 Hz: crackle, 13 Dec) */
+ #define FELUCCA_UAC_48K 0                       /* (MuckeFM) 44.1 kHz only. 48 kHz works (tools/gen_uac_fir.py makes its taps), but its resampler took 15 % of CPU 0
+                                                  * in fm1-emu (FM1_STRICT, 13 Dec): with a heavy song the audio ran out of time while a phone recorded */
+ #ifndef FELUCCA_UAC_DEEP
+diff --git a/third_party/felucca-bsp/chip/usb.c b/third_party/felucca-bsp/chip/usb.c
+index 74d727b..9d4f289 100644
+--- a/third_party/felucca-bsp/chip/usb.c
++++ b/third_party/felucca-bsp/chip/usb.c
+@@ -50,9 +50,16 @@
+ #ifndef FELUCCA_UAC_OUT
+ #define FELUCCA_UAC_OUT 0
+ #endif
++#ifndef FELUCCA_UAC2
++#define FELUCCA_UAC2 0           /* (MuckeFM) the audio function as USB Audio Class 2.0 (with the console's IAD): a clock source */
++#endif
+ #ifndef FELUCCA_UAC_AS_FIRST
+ #define FELUCCA_UAC_AS_FIRST 0
+ #endif
++#if !FELUCCA_UAC || !FELUCCA_CDC || FELUCCA_UAC_OUT || FELUCCA_UAC_48K
++#undef FELUCCA_UAC2
++#define FELUCCA_UAC2 0           /* (UAC 2.0: the recording at 44.1 kHz alone, with the console's IAD) */
++#endif
+ #if !FELUCCA_UAC
+ #undef FELUCCA_UAC_48K
+ #define FELUCCA_UAC_48K 0
+@@ -396,6 +403,33 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
+     9, 5, 0x81, 2, 64, 0, 0, 0, 0,                                                                   \
+     5, 0x25, 1, 1, 3,
+ #define D_AUDIO(a) D_AC(a) D_MIDI((a) + 1) D_AS((a) + 2) D_ASO((a) + 3)   /* audio + MIDI from interface a */
++#if FELUCCA_UAC2
++/* (MuckeFM) USB Audio Class 2.0, full speed (the CDC build's configuration; the plain one stays 1.0): the stream's rate is a
++ * clock source's, internal and fixed at 44.1 kHz (its frequency read-only), which every terminal names. A host that converts the
++ * stream to its own rate takes it from there; UAC 1.0 has no clock entity, and a phone's converter slipped against the FM-1's
++ * own clock (44,117.6 Hz, the packets 44 / 45 frames +-1 follow it) - heard as crackle (MuckeFM 13 Dec; as matryoshka #1702 on
++ * iOS). The MIDI streaming interface stays MIDI 1.0, inside the audio function's IAD. */
++#define UAC2_CLOCK 3u
++#define D_AC2(a)                                                                                     \
++    9, 4, (a), 0, 0, 1, 1, 0x20, 0,                        /* audio control, IP 2.0 */                  \
++    9, 0x24, 1, 0x00, 0x02, 0x08, 46, 0, 0,                /* AC header 2.00, an I/O box, 46 bytes */   \
++    8, 0x24, 0x0A, UAC2_CLOCK, 0x01, 0x01, 0, 0,           /* clock source: internal fixed, freq read */ \
++    17, 0x24, 2, 1, 0x03, 0x06, 0, UAC2_CLOCK, 2, 0x03, 0, 0, 0, 0, 0, 0, 0,   /* input terminal 1: line, 2 ch */ \
++    12, 0x24, 3, 2, 0x01, 0x01, 0, 1, UAC2_CLOCK, 0, 0, 0,  /* output terminal 2: USB streaming, from 1 */
++#define D_AS2(s)                                                                                     \
++    9, 4, (s), 0, 0, 1, 2, 0x20, 0,                        /* audio streaming, alt 0: no bandwidth */    \
++    9, 4, (s), 1, 1, 1, 2, 0x20, 0,                        /* alt 1: the stream */                      \
++    16, 0x24, 1, 2, 0, 1, 1, 0, 0, 0, 2, 0x03, 0, 0, 0, 0, /* AS general: terminal 2, type I PCM, 2 ch */  \
++    6, 0x24, 2, 1, 2, 16,                                  /* type I: 2-byte slots, 16 bit */           \
++    7, 5, 0x84, 0x05, UAC_MAXP & 0xFF, UAC_MAXP >> 8, 1,   /* EP4 IN isochronous async, 1 ms */         \
++    8, 0x25, 1, 0, 0, 0, 0, 0,                             /* CS endpoint */
++/* two functions, each its IAD: the audio 2.0 one (control, stream), then MIDI 1.0 with its own audio control 1.0 (Windows gives a
++ * whole function to one driver: its UAC 2.0 driver has no MIDI, its 1.0 one has) */
++#define D_ACM(m) 9, 4, (m), 0, 0, 1, 1, 0, 0, 9, 0x24, 1, 0x00, 0x01, 9, 0, 1, (m) + 1,   /* audio control 1.0: the MIDI */
++#define D_AUDIO2(a) D_IAD((a), 2, 1, 0x00, 0x20), D_AC2(a) D_AS2((a) + 1) D_IAD((a) + 2, 2, 1, 1, 0), D_ACM((a) + 2) D_MIDI((a) + 3)
++#define AUD_LEN2 (8 + 55 + 55 + 8 + 18 + 74)
++#define AUD_NIF2 4
++#endif
+ #define AUD_NIF (2 + FELUCCA_UAC + FELUCCA_UAC_OUT)
+ #define AUD_LEN (92 + (63 + FMT_LEN) * FELUCCA_UAC + 74 * FELUCCA_UAC_OUT)
+ #define D_CDC(c)                                                                                     \
+@@ -410,7 +444,7 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
+     7, 5, 0x03, 2, 64, 0, 0,                               /* EP3 OUT bulk */                           \
+     7, 5, 0x83, 2, 64, 0, 0,                               /* EP3 IN bulk */
+ #define CDC_LEN 66                                         /* with its IAD */
+-#define BCD_LO(cdc) (0x10 * (FELUCCA_UAC + FELUCCA_UAC_48K) + 0x40 * FELUCCA_UAC_OUT + 0x08 * FELUCCA_UAC_AS_FIRST + \
++#define BCD_LO(cdc) (0x10 * (FELUCCA_UAC + FELUCCA_UAC_48K) + 0x40 * FELUCCA_UAC_OUT + 0x08 * FELUCCA_UAC_AS_FIRST + 0x80 * ((cdc) && FELUCCA_UAC2) + \
+                      ((cdc) ? 0x01 + 2 * FELUCCA_USB_LAYOUT : 0))
+ #define D_DEV(bcdusb, cls, sub, proto, cdc)                                                          \
+     18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, 0x09, 0x12, FELUCCA_USB_PID & 0xFF, \
+@@ -422,14 +456,20 @@ static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0110, 0, 0, 0, 0)};
+ static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_AUDIO(0)};
+ typedef char cfg_plain_len_ok[sizeof CFG_DESC_PLAIN == CFG_LEN_PLAIN ? 1 : -1];
+ #if FELUCCA_CDC
++#if FELUCCA_UAC2
++#define CFG_LEN (9 + AUD_LEN2 + CDC_LEN)
++#define AUD_NIF_CDC AUD_NIF2
++#else
+ #define CFG_LEN (9 + 8 + AUD_LEN + CDC_LEN)
+-#define USB_NIF (AUD_NIF + 2)
++#define AUD_NIF_CDC AUD_NIF
++#endif
++#define USB_NIF (AUD_NIF_CDC + 2)
+ #if FELUCCA_USB_LAYOUT == 1
+ #define AUD_IF_CDC 2u                                      /* the audio function's first interface */
+ #define CDC_IF_CDC 0u
+ #else
+ #define AUD_IF_CDC 0u
+-#define CDC_IF_CDC AUD_NIF
++#define CDC_IF_CDC AUD_NIF_CDC
+ #endif
+ #ifdef FELUCCA_WEBUSB_URL
+ #define USB_BCD_CDC 0x0210                                 /* (MuckeFM) 2.1: a BOS with the WebUSB landing page */
+@@ -448,8 +488,12 @@ static const uint8_t CFG_DESC[] = {
+ #if FELUCCA_USB_LAYOUT == 1
+     D_CDC(CDC_IF_CDC)
+ #endif
++#if FELUCCA_UAC2
++    D_AUDIO2(AUD_IF_CDC)                                   /* (each function its IAD) */
++#else
+     D_IAD(AUD_IF_CDC, AUD_NIF, 1, 1, 0),                  /* IAD: audio + MIDI */
+     D_AUDIO(AUD_IF_CDC)
++#endif
+ #if FELUCCA_USB_LAYOUT != 1
+     D_CDC(CDC_IF_CDC)
+ #endif
+@@ -464,7 +508,7 @@ static uint8_t usb_cdc_on = FELUCCA_CDC_DEFAULT != 0;      /* the console is pre
+ #define USB_CDC_ON 0
+ #define AUD_IF 0u
+ #endif
+-#define UAC_AS_IF (AUD_IF + 2u)
++#define UAC_AS_IF (AUD_IF + (FELUCCA_UAC2 && USB_CDC_ON ? 1u : 2u))   /* (UAC 2.0: the stream right after its control; MIDI after both) */
+ #define UAC_ASO_IF (AUD_IF + 3u)            /* the output stream (FELUCCA_UAC_OUT) */
+ static const uint8_t STR0[4] = {4, 3, 0x09, 0x04};
+ static const uint8_t STR1[] = {42, 3, 'H', 0, 0xFC, 0, 'g', 0, 'e', 0, 'l', 0, 't', 0, 'o', 0, 'n', 0, ' ', 0, 'I', 0,
+@@ -793,7 +837,7 @@ static void ep0_service(void)
+ #if FELUCCA_UAC
+     if (uac.e0_rx) {                                    /* SET_CUR sampling frequency: 3 bytes, Hz */
+         uac.rate_sets++;
+-        if (sie_rd(S_COUNT0) >= 3u)
++        if (uac.e0_rx == 1u && sie_rd(S_COUNT0) >= 3u)   /* (2: UAC 2.0's clock: taken, unchanged) */
+             uac_rate_set(ep0buf[0] | (uint32_t)ep0buf[1] << 8 | (uint32_t)ep0buf[2] << 16);
+         uac.e0_rx = 0;
+         goto ack;
+@@ -957,6 +1001,41 @@ static void ep0_service(void)
+         return;
+     }
+ #endif
++#if FELUCCA_UAC2
++    /* (MuckeFM) the clock source (entity UAC2_CLOCK, on the audio control interface): its frequency, 44.1 kHz; its range, that
++     * one rate; valid. SET CUR of the frequency is taken and changes nothing (read-only) */
++    case 0xA101:                                        /* CUR, interface (entity in wIndex's high byte) */
++    case 0xA102: {                                      /* RANGE */
++        static const uint8_t FREQ[4] = {UAC_RATE & 0xFF, (UAC_RATE >> 8) & 0xFF, UAC_RATE >> 16, 0};
++        static const uint8_t RANGE[14] = {1, 0, UAC_RATE & 0xFF, (UAC_RATE >> 8) & 0xFF, UAC_RATE >> 16, 0,
++                                          UAC_RATE & 0xFF, (UAC_RATE >> 8) & 0xFF, UAC_RATE >> 16, 0, 0, 0, 0, 0};
++        static const uint8_t ONE[1] = {1};
++        if (!USB_CDC_ON || s[4] != AUD_IF || s[5] != UAC2_CLOCK || s[2] != 0)
++            goto stall;
++        if (s[3] == 1u) {                               /* CS_SAM_FREQ_CONTROL */
++            if (s[1] == 0x01u)
++                e0_send(FREQ, 4, wlength);
++            else
++                e0_send(RANGE, 14, wlength);
++            return;
++        }
++        if (s[3] == 2u && s[1] == 0x01u) {              /* CS_CLOCK_VALID_CONTROL */
++            e0_send(ONE, 1, wlength);
++            return;
++        }
++        goto stall;
++    }
++    case 0x2101:                                        /* SET CUR, interface: the clock's frequency (taken, unchanged) */
++        if (!USB_CDC_ON || s[4] != AUD_IF || s[5] != UAC2_CLOCK || s[3] != 1u)
++            goto stall;
++        if (wlength) {
++            uac.e0_rx = 2;
++            sie_wr(S_INDEX, 0);
++            sie_wr(S_CSR0, 0x40);
++            return;
++        }
++        goto ack;
++#endif
+ #if defined(FELUCCA_WEBUSB_URL) && FELUCCA_CDC
+     case 0xC000u | WEBUSB_VENDOR:                       /* (MuckeFM) WebUSB GET_URL: wValue 1 (the landing page), wIndex 2 */
+         if (USB_CDC_ON && s[2] == 1u && (s[4] | s[5] << 8) == 2u) {

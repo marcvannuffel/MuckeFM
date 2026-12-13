@@ -1,0 +1,141 @@
+diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
+index 37c1447..6cd40f5 100644
+--- a/crates/fm1-soc/src/usb.rs
++++ b/crates/fm1-soc/src/usb.rs
+@@ -177,6 +177,9 @@ enum AudioStep {
+     Off,
+     SetInterface,
+     SetRate,
++    /// (UAC 2.0) GET RANGE, then GET CUR of the clock source's sampling frequency
++    ClockRange,
++    ClockCur,
+     Streaming,
+ }
+ 
+@@ -196,6 +199,11 @@ pub struct AudioStream {
+     pub rate_range: Option<(u32, u32)>,
+     /// Its class-specific endpoint descriptor has the sampling frequency control (SET_CUR).
+     pub rate_control: bool,
++    /// USB Audio Class 2.0 (the interfaces' protocol 0x20): the rate is the clock source's
++    /// (`clock`, an entity of the audio control interface `ac_if`), asked with GET RANGE / GET CUR.
++    pub uac2: bool,
++    pub ac_if: u8,
++    pub clock: u8,
+ }
+ 
+ impl AudioStream {
+@@ -892,6 +900,10 @@ impl Usb {
+             }
+             Step::SetConfig => {
+                 self.find_midi();
++                if std::env::var_os("FM1_USB_CONF").is_some() {
++                    eprintln!("usb conf: {}", self.conf.iter().map(|b| format!("{b:02x}")).collect::<String>());
++                    eprintln!("usb dev: {}", self.dev_desc.iter().map(|b| format!("{b:02x}")).collect::<String>());
++                }
+                 self.audio_stream = find_audio(&self.conf);
+                 self.audio_step = AudioStep::Off;
+                 let vid = u16::from_le_bytes([self.dev_desc[8], self.dev_desc[9]]);
+@@ -974,6 +986,12 @@ impl Usb {
+             AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
+             // SET_CUR (class, to the endpoint) of SAMPLING_FREQ_CONTROL: 3 bytes, little endian
+             AudioStep::SetRate => ([0x22, 0x01, 0x00, 0x01, a.ep, 0, 3, 0], rate.to_le_bytes()[..3].to_vec()),
++            // (UAC 2.0) RANGE / CUR (class, to the interface: the entity in wIndex's high byte) of CS_SAM_FREQ
++            AudioStep::ClockRange | AudioStep::ClockCur => {
++                let (req, n) = if step == AudioStep::ClockRange { (0x02, 14) } else { (0x01, 4) };
++                self.ctl = Some(Ctl { setup: [0xa1, req, 0x00, 0x01, a.ac_if, a.clock, n, 0], want: n as usize, ..Default::default() });
++                return;
++            }
+             _ => return,
+         };
+         self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
+@@ -984,10 +1002,36 @@ impl Usb {
+     fn audio_frame(&mut self, dma: &mut dyn Dma) {
+         match self.audio_step {
+             AudioStep::Off => {}
++            AudioStep::ClockRange | AudioStep::ClockCur => {
++                let step = self.audio_step;
++                match self.control(dma) {
++                    Ok(None) => {}
++                    Ok(Some(d)) if step == AudioStep::ClockRange => {
++                        let at = |k: usize| d.get(k..k + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
++                        self.log(|| format!("audio: clock range: {} sub-range(s), {}..{} Hz", d.first().copied().unwrap_or(0), at(2), at(6)));
++                        self.audio_step = AudioStep::ClockCur;
++                        self.audio_control(AudioStep::ClockCur);
++                    }
++                    Ok(Some(d)) => {
++                        self.audio_rate = d.get(0..4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
++                        self.log(|| format!("audio: the clock says {} Hz; streaming", self.audio_rate));
++                        self.audio_step = AudioStep::Streaming;
++                    }
++                    Err(e) => {
++                        self.log(|| format!("audio: the clock: {e}"));
++                        self.ctl = None;
++                        self.audio_step = AudioStep::Off;
++                    }
++                }
++            }
+             AudioStep::SetInterface | AudioStep::SetRate => {
+                 let step = self.audio_step;
+                 match self.control(dma) {
+                     Ok(None) => {}
++                    Ok(Some(_)) if step == AudioStep::SetInterface && self.audio_stream.as_ref().is_some_and(|a| a.uac2) => {
++                        self.audio_step = AudioStep::ClockRange;
++                        self.audio_control(AudioStep::ClockRange);
++                    }
+                     Ok(Some(_)) => {
+                         let rate = self.audio_want.unwrap_or(44_100);
+                         let Some(a) = self.audio_stream.clone() else { return };
+@@ -1047,6 +1091,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+     // the setting being read, its endpoint waiting for its class-specific descriptor, an iso OUT
+     let (mut cur, mut pending, mut out): (Option<AudioStream>, Option<(u8, u16)>, bool) = (None, None, false);
+     let done = |a: &Option<AudioStream>, out: bool| a.as_ref().is_some_and(|a| a.ep != 0 && !out);
++    // (UAC 2.0) the audio control interface and its clock source, for the stream found after them
++    let (mut ac_if, mut clock, mut in_ac) = (0u8, 0u8, false);
+     while i + 2 <= conf.len() {
+         let (len, ty) = (conf[i] as usize, conf[i + 1]);
+         if len < 2 || i + len > conf.len() {
+@@ -1058,9 +1104,25 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+                 if done(&cur, out) {
+                     break; // the setting before had it all
+                 }
+-                cur = (d[5] == 1 && d[6] == 2).then(|| AudioStream { interface: d[2], alt: d[3], ..Default::default() });
++                in_ac = d[5] == 1 && d[6] == 1;
++                if in_ac {
++                    ac_if = d[2];
++                }
++                cur = (d[5] == 1 && d[6] == 2).then(|| AudioStream { interface: d[2], alt: d[3], uac2: d[7] == 0x20, ac_if, clock,
++                                                                    ..Default::default() });
+                 (pending, out) = (None, false);
+             }
++            0x24 if in_ac && len >= 8 && d[2] == 0x0a => clock = d[3], // (UAC 2.0) a clock source
++            0x24 if cur.as_ref().is_some_and(|a| a.uac2) && len >= 16 && d[2] == 1 => {
++                if let Some(a) = cur.as_mut() {
++                    a.channels = d[10]; // (UAC 2.0) AS general: bNrChannels
++                }
++            }
++            0x24 if cur.as_ref().is_some_and(|a| a.uac2) && len >= 6 && d[2] == 2 && d[3] == 1 => {
++                if let Some(a) = cur.as_mut() {
++                    a.sample_bytes = d[4]; // (UAC 2.0) type I: bSubslotSize; the rates are the clock's
++                }
++            }
+             0x24 if len >= 8 && d[2] == 2 && d[3] == 1 => {
+                 if let Some(a) = cur.as_mut() {
+                     a.channels = d[4];
+@@ -1085,7 +1147,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+             0x25 if len >= 4 && d[2] == 1 => {
+                 // EP_GENERAL right after the endpoint: a data endpoint; bit 0, the rate's control
+                 if let (Some(a), Some((ep, maxp))) = (cur.as_mut(), pending.take()) {
+-                    (a.ep, a.max_packet, a.rate_control) = (ep, maxp, d[3] & 1 != 0);
++                    (a.ep, a.max_packet, a.rate_control) = (ep, maxp, !a.uac2 && d[3] & 1 != 0);
+                 }
+             }
+             _ => pending = None,
+@@ -1407,7 +1469,7 @@ mod tests {
+     fn a_usb_audio_device_is_recorded() {
+         assert_eq!(find_audio(&audio_conf()), Some(AudioStream { interface: 2, alt: 1, ep: 0x84, max_packet: 196,
+                                                                 channels: 2, sample_bytes: 2, rates: vec![44_100, 48_000],
+-                                                                rate_range: None, rate_control: true }));
++                                                                rate_range: None, rate_control: true, uac2: false, ac_if: 0, clock: 0 }));
+         assert_eq!(find_audio(&midi_conf(45)), None);
+         // a continuous range offers what lies in it
+         let a = find_audio(&audio_conf_with(true, &[0, 0x40, 0x1f, 0x00, 0x80, 0xbb, 0x00])).unwrap();

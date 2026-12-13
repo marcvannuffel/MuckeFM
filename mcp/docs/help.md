@@ -79,9 +79,12 @@ The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what 
 and it records (auto), or ● Rec. Then ▶ Listen; tap RAW (no mastering) or CLEAR / WARM / CLUB while it plays to compare at the same
 spot; MP3 320, MP3 192 or WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
 
-The FM-1 sends 44.1 kHz. (48 kHz was tried on 13 Dec: its converter in the FM-1 took 15 % of the CPU, and a heavy song stopped
-playing while a phone recorded; back to 44.1 kHz the same night.) The automatic recording (PLAY starts it) runs only while the
-Companion's Rec tab is open.
+The FM-1 sends 44.1 kHz, as a USB Audio Class 2.0 device (firmware from 14 Dec on): its rate is a clock source's, which a phone
+or computer converting it to its own rate follows. With 1.0 the FM-1 said a bare 44,100 Hz while its clock runs at 44,117.6 Hz,
+and a phone's converter slipped: crackle. Needs Windows 10 version 1703 or later (macOS, Linux, Android, iOS: any recent one); MIDI
+stays a USB-MIDI 1.0 function of its own. (48 kHz was tried on 13 Dec: its converter in the FM-1 took 15 % of the CPU, and a heavy
+song stopped playing while a phone recorded; back to 44.1 kHz the same night.) The automatic recording (PLAY starts it) runs only
+while the Companion's Rec tab is open.
 
 The Companion takes the recording straight from the FM-1's USB track (MediaRecorder, PCM where the browser has it), on the FM-1's
 own clock: before 13 Dec (night) it went through the phone's audio graph, which runs on the speaker's clock and filled the gap
