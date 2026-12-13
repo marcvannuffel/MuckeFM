@@ -8,7 +8,7 @@ cable (not a charging-only one). Four steps on one page:
 1. **The firmware.** Connect, tick "At my own risk", Install. Do not unplug while it writes.
 2. **The instruments**: Mutter, Stier, Kiesel, Mops, Nebel, all at once, about a minute. Older versions go out first; ours have
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
-   MuckeFM: Acid (a 303), E.Piano, Macro. The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
+   MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
 3. **A first song**: Beton (dark rumble techno, 143 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.

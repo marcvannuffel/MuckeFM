@@ -27,8 +27,8 @@ let busy = false;
 //  2. ours, each at its latest version; where there is no room, room is made from what is not ours (not live: erased; live: switched
 //     off, gone after a restart). Our own older version still live: it goes at the next restart, then "Install again" finishes;
 //  3. the extras (EXTRAS), only where there is room left: none is pushed out for them.
-const EXTRAS = [{ name: "Acid (303)", url: "../plugins/extra/acid.kpl" }, { name: "E.Piano", url: "../plugins/extra/epiano.kpl" },
-                { name: "Macro", url: "../plugins/extra/macro.kpl" }];
+const EXTRAS = [{ name: "Acid (303)", url: "../plugins/extra/acid.kpl" }, { name: "Macro", url: "../plugins/extra/macro.kpl" },
+                { name: "Vector", url: "../plugins/extra/vector.kpl" }];
 const LEFTOVER = new Set(["older", "bad", "refused", "skipped"]);
 async function fetchKpl(m) {
   const r = await fetch(m.url); if (!r.ok) throw Object.assign(new Error(m.name), { code: "fetch" });

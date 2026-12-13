@@ -46,9 +46,10 @@ cp "$ROOT"/web/demo/*.krs "$ROOT"/web/demo/*.mp3 "$ROOT/site/demo-set/"
 "$ROOT/tools/build-webapp.sh" >/dev/null
 cp -r "$ROOT/build/webapp" "$ROOT/site/app"
 # extras from Fune's catalog the installer puts on after ours, where there is room: the ones that make sense for MuckeFM (Acid, a 303;
-# E.Piano, dub chords; Macro, Plaits' oscillators for stabs and chords). Mini and Ensemble would double Mops and Nebel
+# Macro, Plaits' eight models for stabs, chords, FM, noise; Vector, moving wavetable pads). Mini and Ensemble would double Mops and Nebel,
+# and E.Piano was too tame for it.
 mkdir -p "$ROOT/site/plugins/extra"
-for e in acid-2 epiano-2 macro-3; do cp "$FUNE/extern/fune-plugins/catalog/kpl/$e.kpl" "$ROOT/site/plugins/extra/${e%-*}.kpl"; done
+for e in acid-2 macro-3 vector-3; do cp "$FUNE/extern/fune-plugins/catalog/kpl/$e.kpl" "$ROOT/site/plugins/extra/${e%-*}.kpl"; done
 # the app's Plugins sheet (app/#plugins) offers our plugins with one click each: window.MFM_PLUGINS
 python3 - "$ROOT/site" <<'PY'
 import json, os, sys
