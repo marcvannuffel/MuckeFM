@@ -80,3 +80,5 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Rechenzeit auf dem FM-1 (Wartezyklen fehlen im Emulator)
 - Presets am Gerät nach Gehör abstimmen; Pegel gegenüber Stier und Mutter
 - Kurven der Contours und des Glide gegen Aufnahmen des Originals
+
+**Nachmessung 2026-12-13** (Messskript repariert: Töne auf ROLL gehalten, nach dem Boot-Logo): Grundeinstellung 23'009 Instruktionen pro Block, mindestens 72 µs (vorher gemessen: 58 µs). Angesetzt bleiben 75 µs.
