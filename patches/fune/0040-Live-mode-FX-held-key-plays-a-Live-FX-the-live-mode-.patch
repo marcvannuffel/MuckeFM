@@ -1,0 +1,65 @@
+From cbe3cf362240c04860a51950abaa0f844e0b3ca7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 07:50:57 +0000
+Subject: [PATCH 40/41] Live mode: FX held + key plays a Live FX (the live mode
+ stays); FX alone opens the FX page
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ src/kreisel.c     | 15 ++++++++++++++-
+ tests/play_test.c |  8 ++++++++
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index ebc9cc4..2d337d9 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1932,6 +1932,19 @@ void k_stage(KApp *a,int on) {   /* (MuckeFM) the live mode on or off */
+ }
+ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the live mode: 1 taken here */
+     const int t=a->track;
++    /* FX held: the keys and K1..K4 are the live effects (Duck pumps, Roll, Stop ...), and the live mode stays; FX let go
++     * without one played: the FX page (as another page key) */
++    if(e.type==K_ACT_PAGE_GROUP_DOWN&&e.a==K_GROUP_FX){a->group_held=K_GROUP_FX;a->held_since_ms=e.time_ms;a->group_combo=0;return 1;}
++    if(e.type==K_ACT_PAGE_GROUP_UP&&e.a==K_GROUP_FX&&a->group_held==K_GROUP_FX){
++        if(a->group_combo){k_live_fx_up(a);a->group_held=-1;a->group_combo=0;return 1;}
++        k_stage(a,0);return 0;   /* (out of the live mode; the release turns to the FX page as any page key's does) */
++    }
++    if(a->group_held==K_GROUP_FX&&e.type==K_ACT_KEY){
++        if(e.b&1){k_live_key(a,e.a,1,(e.b>>8)&127,e.time_ms);a->group_combo=1;}else k_live_key(a,e.a,0,0,e.time_ms);
++        return 1;
++    }
++    if(a->group_held==K_GROUP_FX&&e.type==K_ACT_PARAM_DELTA){if(e.b){k_live_knob(a,e.a,e.b);a->group_combo=1;}return 1;}
++    if(e.type==K_ACT_KEY&&!(e.b&1)&&k_live_key(a,e.a,0,0,e.time_ms))return 1;   /* (an effect's key let go after FX) */
+     switch(e.type){
+     case K_ACT_KEY:
+         if(!(e.b&1))return 1;   /* (a key let go: nothing) */
+@@ -2020,7 +2033,7 @@ static void dispatch(KApp *a,KAction e) {
+         k_stage(a,!a->stage);
+         return;
+     }
+-    if(a->stage && e.type==K_ACT_PAGE_GROUP_UP)return;   /* (GLO let go after the toggle: no page) */
++    if(a->stage && e.type==K_ACT_PAGE_GROUP_UP && !(e.a==K_GROUP_FX&&a->group_held==K_GROUP_FX))return;   /* (GLO let go after the toggle: no page; FX held in the live mode: its own, below) */
+     if(a->stage && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->home_held && stage_dispatch(a,e))return;
+     if(a->home_held && (e.type==K_ACT_REC||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)){   /* HOME held: REC undoes the last tool
+                                                  * (again: redoes), PRESETS turns the octave, as OCT does everywhere (2026-11-22) */
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 1e7e4a8..f5de208 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -550,6 +550,14 @@ int main(void)
+           assert(a.params[a.track][K_PAGE_SOUND][4] == was_cut && a.params[a.track][K_PAGE_MIXER][0] == was_lvl && a.params[a.track][K_PAGE_FX][0] == was_fx);
+           assert(a.params[0][K_PAGE_CLOCK][0] == was_bpm + 5);
+           k_stage(&a, 0); }
++        /* (MuckeFM) the live mode: FX held + a key plays a live effect (Duck: the pump) and the live mode stays; FX alone: the FX page */
++        { k_stage(&a, 1);
++          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0, 5000); act(&a, K_ACT_KEY, 15, 1 | 100 << 8, 5010);
++          assert(a.stage && (a.live.on >> 15 & 1));
++          act(&a, K_ACT_KEY, 15, 0, 5100); act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0, 5110);
++          assert(a.stage && !(a.live.on >> 15 & 1));
++          act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0, 5200); act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0, 5250);
++          assert(!a.stage && a.page == K_PAGE_FX); }
+         /* Techno: a Kiesel track's lanes all moved inside their ranges (DENS 95..127, TUNE -3..3) */
+         { int t = -1, e, l, moved = 0;
+           for (e = 0; e < k_engine_count(); e++) if (k_engine_at(e)->uid == K_UID('k', 'i', 'e', 's')) t = e;

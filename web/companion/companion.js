@@ -30,7 +30,7 @@ const HELP = {
   EDIT: ["The engine's other values.", `${K("HOME")} + ${K("K")} = back to default.`],
   "ENV 1": ["Envelope 1: attack, decay, sustain, release; lower row: where it goes.", `${K("ENV")} again = envelope 2.`],
   "ENV 2": ["Envelope 2.", `${K("ENV")} again = envelope 1.`],
-  FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + keys = live FX.`],
+  FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + white keys = live FX (tap twice: locked). 16 = Duck, the pump. Black keys: rate, tracks.`],
   MIXER: ["Level, pan, sends to bus 1 / 2.", `Hold ${K("GLO")} + black 1–4 = mute, 5–8 = solo.`],
   "BUS 1": ["Shared effect 1: every track sends to it from the mixer."], "BUS 2": ["Shared effect 2."],
   LFO: ["Rate, wave, phase, fade; lower row: where it goes."],
@@ -51,7 +51,7 @@ const engName = (u) => ENG_NAME[u] || u;
 function showHelp(st) {
   const name = st ? PAGES[st.page] || "?" : "—";
   let tips = st ? (HELP[name] || []).slice() : ["Connect the FM-1, or open the cheatsheet."];
-  if (st && st.live) tips = ["Live mode: white keys = scenes, black 1–4 mute, 5–8 track, 9/10/11 set.", `${K("REC")} = snapshot. Schrauben. ${K("REC")} again: everything back.`, `${K("HOME")} or a page key = out.`];
+  if (st && st.live) tips = ["Live mode: white keys = scenes, black 1–4 mute, 5–8 track, 9/10/11 set.", `${K("REC")} = snapshot. Schrauben. ${K("REC")} again: everything back.`, `Hold ${K("FX")} + white keys = live FX, Duck (16) pumps. ${K("FX")} alone, ${K("HOME")} or a page key = out.`];
   if (st && st.tools) tips.unshift(`Tools open: turn a knob to try, ${K("ALGORITHM")} rolls the dice, ${K("SAVE")} keeps, ${K("HOME")} throws away.`);
   if (st && !st.live && ["SYNTH", "EDIT", "ENV 1", "ENV 2", "STEP", "DRUM", "ROLL"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
   $("where").textContent = st ? (st.live ? "Live mode" : name) : "—";
