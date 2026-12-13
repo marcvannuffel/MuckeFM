@@ -103,11 +103,16 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 9 |
-| Stier | bass voice after a 1970s bass-pedal synth | 4 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 10 |
+| Stier | bass voice after a 1970s bass-pedal synth | 5 |
 | Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 4 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 3 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 3 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 4 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 4 |
+
+Presets (PRESETS on the SYNTH page): Mutter 16, Stier 12, Mops 14, Nebel 14. Besides the originals' own sounds, sounds for
+the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*; Stier *Rumble,
+Dub Sub, Reese, Goa Roll, Electro, Blip, House*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone*; Nebel *Dub
+Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau*.
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.

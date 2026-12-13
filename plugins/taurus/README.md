@@ -83,3 +83,9 @@ SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Re
 - Drift beider VCOs (~1,8 Cent RMS, `plugins/common/mfm_drift.h`), Resonanz über den ganzen Cutoff gleich (`TAU_KC`), der Bass wird
   bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
 - Offen: Abgleich mit dem Service-Manual (Wellenformen, Zeiten), Halbband-Filter, Sättigung pro Stufe.
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.

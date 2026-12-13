@@ -66,3 +66,9 @@ Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N**
 - Resonanz über den ganzen Cutoff gleich (`DFAM_KC`, wie bei Mops); im HP singt sie erst ab etwa 1 kHz (Handbuch).
 - Der Bass wird bei steigender Resonanz dünner wie beim Original (die Aufholverstärkung von + k/2 auf + k/8 reduziert).
 - Offen: Halbband-Filter statt Zwei-Sample-Mittel beim Heruntertakten, Sättigung pro Filterstufe.
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.

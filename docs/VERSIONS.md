@@ -3,11 +3,11 @@
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
 | **MuckeFM firmware** | **0.1.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000100`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 9 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 4 | `plugins/taurus/taurus.c` | the same |
+| Mutter | 10 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 5 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 4 | `plugins/plaits/plaits.c` | the same |
-| Mops | 3 | `plugins/mops/mops.c` | the same |
-| Nebel | 3 | `plugins/nebel/nebel.c` | the same |
+| Mops | 4 | `plugins/mops/mops.c` | the same |
+| Nebel | 4 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -17,6 +17,9 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- Presets for the genres, Mutter 10, Stier 5, Mops 4, Nebel 4 (the sound unchanged): techno and rumble, acid, dub, DnB and
+  jungle, goa, electro, house and balearic, ambient. Mutter 16 presets, Stier 12, Mops 14, Nebel 14; each played and measured
+  alone (`tools/preset-audit.sh`), at the level of the ones before.
 - Effects, Mutter 9, Stier 4, Kiesel 4, Mops 3, Nebel 3 (toward the originals): the reverb (BUS 1, REV) a feedback delay network
   (dense, modulated, wide) instead of combs; the delay's repeats darker and rounder each time (a tape echo's feedback), the bus
   delay in time with the song (BUS 2 TIME: a note value, 1/8D at the middle). Mops, Stier, Mutter: their oscillators drift a

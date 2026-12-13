@@ -88,3 +88,9 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Drift aller drei Oszillatoren, jeder für sich (~1,8 Cent RMS, `plugins/common/mfm_drift.h`): das Schweben des Originals.
 - Der Bass wird bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
 - Offen: Haifischzahn- und breite Pulswelle, Sättigung in den Filterstufen.
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.

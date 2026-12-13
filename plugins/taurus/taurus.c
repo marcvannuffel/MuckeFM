@@ -229,6 +229,14 @@ static const KPreset TAU_PRESETS[] = {
                 "REL=1 LATK=25 LDCY=60 LSUS=120"},
     {"Variabel", "OCT=-1 INTV=0 BEAT=6 BAL=64 WAVE=Saw DRV=30 GLID=0 CUT=40 EMPH=40 CAMT=70 FATK=10 FDCY=60 FSUS=30 REL=1 "
                  "LATK=5 LDCY=60 LSUS=110"},
+    /* the genres MuckeFM is for (techno, rumble, acid, dub, DnB and jungle, goa, electro, ambient, balearic): our own sketches */
+    {"Rumble", "OCT=0 INTV=0 BEAT=9 BAL=64 WAVE=Saw DRV=72 GLID=0 LVL=127 CUT=32 EMPH=24 CAMT=20 KTRK=Full FATK=8 FDCY=30 FSUS=25 REL=1 LATK=4 LDCY=80 LSUS=118"},
+    {"Dub Sub", "OCT=-1 INTV=0 BEAT=2 BAL=30 WAVE=Sqr DRV=32 GLID=0 CUT=27 EMPH=8 CAMT=25 KTRK=Full FATK=10 FDCY=45 FSUS=20 REL=1 LATK=12 LDCY=70 LSUS=110"},
+    {"Reese", "OCT=-1 INTV=0 BEAT=28 BAL=64 WAVE=Saw DRV=55 GLID=15 CUT=36 EMPH=30 CAMT=25 KTRK=Full FATK=30 FDCY=70 FSUS=60 REL=1 LATK=6 LDCY=70 LSUS=115"},
+    {"Goa Roll", "OCT=-1 INTV=0 BEAT=5 BAL=64 WAVE=Saw DRV=62 GLID=0 CUT=28 EMPH=45 CAMT=90 KTRK=Full FATK=0 FDCY=32 FSUS=0 REL=0 LATK=0 LDCY=48 LSUS=0"},
+    {"Electro", "OCT=-1 INTV=0 BEAT=3 BAL=64 WAVE=Sqr DRV=45 GLID=10 CUT=30 EMPH=55 CAMT=85 KTRK=Full FATK=0 FDCY=45 FSUS=10 REL=1 LATK=0 LDCY=60 LSUS=90"},
+    {"Blip", "OCT=0 INTV=12 BEAT=4 BAL=50 WAVE=S+Q DRV=48 GLID=0 CUT=56 EMPH=50 CAMT=60 KTRK=Full FATK=0 FDCY=25 FSUS=0 REL=0 LATK=0 LDCY=46 LSUS=0"},
+    {"House", "OCT=-1 INTV=0 BEAT=4 BAL=50 WAVE=S+Q DRV=35 GLID=0 CUT=32 EMPH=25 CAMT=50 KTRK=Full FATK=0 FDCY=50 FSUS=30 REL=1 LATK=2 LDCY=65 LSUS=100 VEL=40"},
 };
 
 /* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
@@ -265,7 +273,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

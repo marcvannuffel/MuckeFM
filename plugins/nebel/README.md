@@ -111,3 +111,9 @@ Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
 
 - Ensemble: die Verzögerungsleitungen schneiden die Höhen (~9 kHz, ein Pol) wie Eimerketten-Leitungen; ENS ganz auf: fast nur noch
   das verzögerte Signal (ein Achtel trocken).
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.

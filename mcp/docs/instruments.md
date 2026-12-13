@@ -69,6 +69,12 @@ Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N**
 - Der Bass wird bei steigender Resonanz dünner wie beim Original (die Aufholverstärkung von + k/2 auf + k/8 reduziert).
 - Offen: Halbband-Filter statt Zwei-Sample-Mittel beim Heruntertakten, Sättigung pro Filterstufe.
 
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.
+
 
 ## Stier
 
@@ -155,6 +161,12 @@ SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Re
 - Drift beider VCOs (~1,8 Cent RMS, `plugins/common/mfm_drift.h`), Resonanz über den ganzen Cutoff gleich (`TAU_KC`), der Bass wird
   bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
 - Offen: Abgleich mit dem Service-Manual (Wellenformen, Zeiten), Halbband-Filter, Sättigung pro Stufe.
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.
 
 
 ## Kiesel
@@ -347,6 +359,12 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Der Bass wird bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
 - Offen: Haifischzahn- und breite Pulswelle, Sättigung in den Filterstufen.
 
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.
+
 
 ## Nebel
 
@@ -461,3 +479,9 @@ Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
 
 - Ensemble: die Verzögerungsleitungen schneiden die Höhen (~9 kHz, ein Pol) wie Eimerketten-Leitungen; ENS ganz auf: fast nur noch
   das verzögerte Signal (ein Achtel trocken).
+
+## Stand 13.12.2026 (2): Genre-Presets
+
+Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
+Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
+bisherigen. Am Gerät nach Gehör nachstimmen.
