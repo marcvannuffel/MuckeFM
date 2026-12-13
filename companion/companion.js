@@ -129,8 +129,16 @@ async function startRec(how) {
   if (recording) return;
   try {
     // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $("input").value ? { exact: $("input").value } : undefined, channelCount: { ideal: 2 },
-      echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    // the processing off as a must (exact), so Android takes its unprocessed path, not the voice one (mono, a gate, automatic level:
+    // a take full of holes and crackle, seen 2026-12-13); a phone that cannot: the wish only, and said after the take
+    const dev = $("input").value ? { exact: $("input").value } : undefined;
+    let strict = true;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev, channelCount: { ideal: 2 }, echoCancellation: { exact: false }, noiseSuppression: { exact: false }, autoGainControl: { exact: false } } }); }
+    catch (e) {
+      if (e.name !== "OverconstrainedError" && e.name !== "ConstraintNotSatisfiedError") throw e;
+      strict = false;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev, channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    }
     ac = new AudioContext({ latencyHint: "playback" }); await ac.resume().catch(() => {});
     await ac.audioWorklet.addModule("tap.js");
     const src = ac.createMediaStreamSource(stream);
@@ -138,7 +146,7 @@ async function startRec(how) {
     { const mute = ac.createGain(); mute.gain.value = 0; node.connect(mute).connect(ac.destination); }   // (pulled by the output, silent: a steady clock)
     const tr = stream.getAudioTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
     recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0,
-      zero: 0, gaps: 0, gapSamples: 0, heard: false, fx: ["noiseSuppression", "autoGainControl", "echoCancellation"].filter((k) => set[k] === true), ch: set.channelCount || 0 };
+      zero: 0, gaps: 0, gapSamples: 0, heard: false, fx: ["noiseSuppression", "autoGainControl", "echoCancellation"].filter((k) => set[k] === true), ch: set.channelCount || 0, strict };
     node.port.onmessage = (e) => {
       const [l, r] = e.data, n = l.length, b = new Int16Array(n * 2); let pk = 0;
       for (let i = 0; i < n; i++) { const a = Math.max(-1, Math.min(1, l[i])), c = Math.max(-1, Math.min(1, r[i])); b[2 * i] = a * 32767; b[2 * i + 1] = c * 32767; pk = Math.max(pk, Math.abs(a), Math.abs(c)); }
@@ -181,7 +189,7 @@ async function stopRec() {
     download(`MUCKE FM take ${new Date(r.t0).toLocaleString()}.wav`, wav(b)); return;
   }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
-  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).`, "bad");
+  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).`, "bad");
   else status(`Take kept${r.ch === 1 ? " (the phone gave the FM-1's sound in mono)" : ""}. Press ▶ Listen; RAW against a master.`, "ok");
   tab("takes");
 }
