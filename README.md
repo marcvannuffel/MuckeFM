@@ -21,8 +21,8 @@ Konzept: siehe Konzeptdokument „Konzept: Live-Firmware für das M-VAVE FM-1“
 ## Einrichten
 
 ```sh
-git clone --recurse-submodules git@github.com:marcvannuffel/muckefm.git
-cd muckefm
+git clone --recurse-submodules https://github.com/marcvannuffel/MuckeFM.git
+cd MuckeFM
 ```
 
 JieLi-Linux-Toolchain (für den FM-1-Build) nach `~/.jieli/toolchain` legen:
