@@ -76,7 +76,7 @@ async function poll() {
       const st = parseStat(await con.ask("stat", 1500));
       if (st) { onState(st); last = st; }
     } catch (e) { if (e.code === "lost" || e.code === "noreply") { gone(); break; } }
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, recording ? 2000 : 600));   // (recording: less on the USB line beside the audio)
   }
   polling = false;
 }
@@ -128,17 +128,28 @@ navigator.mediaDevices?.addEventListener?.("devicechange", () => listInputs().ca
 async function startRec(how) {
   if (recording) return;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $("input").value ? { exact: $("input").value } : undefined, channelCount: 2,
-      echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 44100 } });
-    ac = new AudioContext({ sampleRate: 44100 }); await ac.resume().catch(() => {});
+    // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $("input").value ? { exact: $("input").value } : undefined, channelCount: { ideal: 2 },
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    ac = new AudioContext({ latencyHint: "playback" }); await ac.resume().catch(() => {});
     await ac.audioWorklet.addModule("tap.js");
     const src = ac.createMediaStreamSource(stream);
     node = new AudioWorkletNode(ac, "tap");
-    recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0 };
+    { const mute = ac.createGain(); mute.gain.value = 0; node.connect(mute).connect(ac.destination); }   // (pulled by the output, silent: a steady clock)
+    const tr = stream.getAudioTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
+    recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0,
+      zero: 0, gaps: 0, gapSamples: 0, heard: false, fx: ["noiseSuppression", "autoGainControl", "echoCancellation"].filter((k) => set[k] === true), ch: set.channelCount || 0 };
     node.port.onmessage = (e) => {
       const [l, r] = e.data, n = l.length, b = new Int16Array(n * 2); let pk = 0;
       for (let i = 0; i < n; i++) { const a = Math.max(-1, Math.min(1, l[i])), c = Math.max(-1, Math.min(1, r[i])); b[2 * i] = a * 32767; b[2 * i + 1] = c * 32767; pk = Math.max(pk, Math.abs(a), Math.abs(c)); }
       if (!recording) return;
+      for (let i = 0; i < n; i++) {   // (holes: exact digital zero for 10 ms .. 1 s between sounds – a gate on the way, or dropouts; the FM-1's own
+        if (l[i] === 0 && r[i] === 0) recording.zero++;   //  sound never goes to exact zero mid-song, its tails ring on)
+        else {
+          if (recording.heard && recording.zero > recording.sr / 100 && recording.zero < recording.sr) { recording.gaps++; recording.gapSamples += recording.zero; }
+          recording.zero = 0; recording.heard = true;
+        }
+      }
       recording.chunks.push(b); recording.n += n; recording.peak = Math.max(recording.peak * 0.95, pk);
       if (recording.n > MAX_S * recording.sr) stopRec();
     };
@@ -169,7 +180,10 @@ async function stopRec() {
     for (let i = 0; i < r.n; i++) { L[i] = pcm[2 * i] / 32768; Rr[i] = pcm[2 * i + 1] / 32768; }
     download(`MUCKE FM take ${new Date(r.t0).toLocaleString()}.wav`, wav(b)); return;
   }
-  status("Take kept. Pick a master, listen, share.", "ok"); tab("takes");
+  const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
+  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).`, "bad");
+  else status(`Take kept${r.ch === 1 ? " (the phone gave the FM-1's sound in mono)" : ""}. Press ▶ Listen; RAW against a master.`, "ok");
+  tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));
 $("stop").onclick = () => stopRec();
