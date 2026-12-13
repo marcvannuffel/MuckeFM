@@ -53,4 +53,13 @@ ks = [k for k in ("dfam", "taurus", "plaits", "mops", "nebel") if os.path.exists
 lst = [{"name": names.get(k, k), "url": "../plugins/%s.kpl" % k} for k in ks]
 open(os.path.join(site, "app", "mfm_plugins.js"), "w").write("window.MFM_PLUGINS = %s;\n" % json.dumps(lst, ensure_ascii=False))
 PY
+# the instruments' versions (plugins/versions.json), read from the .kpl headers: the Archiv and the Companion compare them with the FM-1's
+node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+const P = await import(process.argv[1] + "/app/fm1_plugins.js");
+const names = { dfam: "Mutter", taurus: "Stier", plaits: "Kiesel", mops: "Mops", nebel: "Nebel" };
+const out = Object.entries(names).map(([f, name]) => { const k = P.parseKpl(readFileSync(process.argv[1] + "/plugins/" + f + ".kpl")); return { name, file: f + ".kpl", uid: k.uidText, version: k.version }; });
+writeFileSync(process.argv[1] + "/plugins/versions.json", JSON.stringify(out, null, 1) + "\n");
+console.log("plugins/versions.json: " + out.map((x) => x.name + " v" + x.version).join(", "));
+' "$ROOT/site"
 echo "site/: app/ (MuckeFM in the browser), demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"

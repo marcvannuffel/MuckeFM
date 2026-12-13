@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // MUCKE FM Companion: help that follows the FM-1 (the console's stat: page, track, engine, live mode, REC, tools), recording
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
-import { Console } from "./transfer.js";
+import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
 import { takes, migrateCompanion } from "../lib/store.js";
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
@@ -90,7 +90,11 @@ function onState(st) {
 function led(on, txt) { $("led").className = "dot" + (on ? " on" : ""); $("ledtxt").textContent = txt; }
 function gone() { con = null; led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
 async function attach(port, quiet) {
-  try { con = new Console(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); poll(); tab("now"); return true; }
+  try {
+    con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); tab("now");
+    try { const ins = await instrumentStatus(con); if (ins.some((x) => x.status !== "ok")) status(instrumentLine(ins) + " The installer's step 2 brings them.", "bad"); else if (!quiet) status(instrumentLine(ins), "ok"); } catch (_) {}
+    poll(); return true;
+  }
   catch (e) { try { con && await con.close(); } catch (_) {} con = null; if (!quiet) status("That port is not the FM-1. Try again.", "bad"); return false; }
 }
 $("connect").onclick = async () => {
@@ -100,7 +104,7 @@ $("connect").onclick = async () => {
   await attach(port, false);
 };
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
-knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
+knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && $("status").className !== "bad") status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
   const h = document.createElement("p"); h.className = "pickhint";
   h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";

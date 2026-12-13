@@ -167,7 +167,7 @@ export async function isPlaying(io) {
 }
 
 // a port of our own (not linked): transfer.js's Console with replies of several lines
-class PlugConsole extends Console {
+export class PlugConsole extends Console {   // (MuckeFM: exported, the Archiv and the Companion read `plugs` with it)
   askLines(cmd, more, timeout = 2000) {
     const run = async () => {
       this.buf = "";

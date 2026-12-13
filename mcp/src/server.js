@@ -91,9 +91,14 @@ export function makeServer(fm1 = new FM1()) {
   server.registerTool("fm1_instruments", { title: "Instruments", description: "The engines a song can use (Fune's built-in ones and MuckeFM's five, with a drum kit's lane names), and which MuckeFM instruments are installed on the FM-1.", inputSchema: {} },
     tool(async () => {
       const eng = await S.engines();
-      let installed = null;
+      let installed = null, latest = null;
       try { installed = (await fm1.instruments()).plugs.map((p) => ({ uid: p.uid, version: p.v, state: p.state, name: p.name })); } catch (e) { installed = `not read: ${e.message}`; }
-      return text({ engines: eng.map((e) => ({ name: e.name, uid: e.uid, drum: e.drum, muckefm: e.muckefm, ...(e.lanes ? { lanes: e.lanes } : {}) })), installed_on_fm1: installed });
+      try { latest = await (await fetch(new URL("plugins/versions.json", SITE))).json(); } catch (_) {}
+      const muckefm = latest && Array.isArray(installed) ? latest.map((l) => {   // (each of ours: on the FM-1 at which version, and the website's)
+        const mine = installed.filter((p) => p.uid === l.uid).sort((a, b) => b.version - a.version)[0];
+        return { name: l.name, latest: l.version, on_fm1: mine ? mine.version : null, status: !mine ? "not installed" : mine.version < l.version ? "update available (fm1_install_instruments)" : mine.state === "off" || mine.state === "bad" ? mine.state : "up to date" };
+      }) : undefined;
+      return text({ muckefm_instruments: muckefm, engines: eng.map((e) => ({ name: e.name, uid: e.uid, drum: e.drum, muckefm: e.muckefm, ...(e.lanes ? { lanes: e.lanes } : {}) })), installed_on_fm1: installed });
     }));
 
   const readBytes = async (src) => (src === "current" ? fm1.readCurrent() : fm1.readSlot(src));
