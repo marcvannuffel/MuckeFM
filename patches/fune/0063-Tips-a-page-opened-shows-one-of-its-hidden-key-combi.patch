@@ -1,0 +1,294 @@
+From 79adb4d15d9a366fe700dc44fb58a8ad55cb4eab Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 20:56:36 +0000
+Subject: [PATCH 63/63] Tips: a page opened shows one of its hidden key
+ combinations, the next each time; Help Off: none
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ docs/MANUAL.md       |  7 ++++-
+ src/kreisel.c        | 70 ++++++++++++++++++++++++++++++++++++++++++++
+ src/kreisel.h        | 13 ++++++++
+ src/ui/draw.c        |  3 +-
+ src/ui/draw_header.c | 29 ++++++++++++++++++
+ src/ui/draw_int.h    |  1 +
+ tests/core_test.c    | 10 +++++++
+ tests/ui_test.c      | 13 ++++++++
+ 8 files changed, 144 insertions(+), 2 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 17bc679..7079c30 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -36,6 +36,11 @@ Rules that hold everywhere:
+   while something asks, HOME only cancels it.
+ - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+ 
++**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the bottom of the screen
++(SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the note's length ...), the next one each time,
++round. The same page opened again within 20 s shows none; turning a knob drops it out of the way. Settings > Display > Help
++Off: no tips.
++
+ ## First start
+ 
+ On the first start Fune opens an empty song: every track on the same engine and sound (ANALOG at its defaults, as *Clear
+@@ -297,7 +302,7 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
+ 
+ | Tab | Rows |
+ | --- | --- |
+-| Display | the LEDs (the FM-1), screen off, help; (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays |
++| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays |
+ | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
+ | Metro | the metronome, its sound, count-in |
+ | Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock is the SEQ card *Clk*): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 9f9e81a..0607e1c 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -48,6 +48,73 @@ int k_balloon_alpha(const KBalloon *b,uint32_t now) {
+ }
+ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b->held_ms<K_BALLOON_HOLD_MS+K_BALLOON_OUT_MS+50u || b->held_ms-now<1000u); }
+                                                 /* (unsigned: one shown 24 days ago is not showing; a frame a moment before the action's clock is) */
++/* (MuckeFM) the tips: what a page hides, a key combination and what it does (docs/MANUAL.md, MuckeFM's HELP.md). Short: they
++ * rise from the bottom of a 240-wide screen (ui_test: each fits) */
++static const KTip TIP_HOME[]={
++    {"HOME + SELECT","change track, any page"},{"GLO + black key 1-4","mute a track"},{"GLO + black key 5-8","solo a track"},
++    {"HOME + GLO","live mode"},{"HOME + REC","undo (held: redo)"},{"HOME + PLAY","play on where it stopped"},
++    {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Help: tips off)"}};
++static const KTip TIP_STEP[]={
++    {"SEQ + white key","track length 1-16"},{"step + later step","the note lasts to there"},{"step + later step 2x","copy the step there"},
++    {"step + K1-K4","lock a value on the step"},{"step + HOME + K1-K4","the lock off"},{"SEQ + SELECT","tools: Groove, Euclid ..."},
++    {"SEQ + tap PLAY","tap tempo"}};
++static const KTip TIP_DRUM[]={
++    {"black key","pick the lane"},{"SEQ + black key","mute a lane"},{"step + K1-K4","lock a value on the step"},
++    {"SEQ + SELECT","tools: Groove, Euclid ..."},{"SEQ + white key","track length 1-16"}};
++static const KTip TIP_ROLL[]={
++    {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"}};
++static const KTip TIP_SONG[]={
++    {"GLO + white key","launch a scene"},{"GLO + empty white key","keep what plays as a scene"},{"GLO + SELECT","the song's tools"},
++    {"SEQ + tap PLAY","tap tempo"}};
++static const KTip TIP_SOUND[]={
++    {"SELECT","move row"},{"ALGORITHM","MuckeFM's instruments"},{"SEL + ALGORITHM","Fune's engines, plugins"},
++    {"PRESETS","our presets, then yours"},{"SEL + PRESETS","Fune's factory sounds"},{"SEL + SELECT","Style: a sound at random"},
++    {"SAVE, SAVE","keep it as a preset"},{"EDIT","the rest of the sound"}};
++static const KTip TIP_EDIT[]={
++    {"HOME + K1-K4","a value to its default"},{"EDIT + SELECT","Style: a sound at random"},{"SAVE, SAVE","keep it as a preset"}};
++static const KTip TIP_ENV[]={{"HOME + K1-K4","a value to its default"},{"SAVE, SAVE","keep it as a preset"}};
++static const KTip TIP_FX[]={
++    {"ALGORITHM","an effect into the slot"},{"K4","the effect's mix"},{"FX + white key","live FX, tap twice: lock"},
++    {"FX + white key 16","Duck: the pump"}};
++static const KTip TIP_BUS[]={
++    {"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (5-8)"},{"BUS 2: TIME","note values, 1/8D mid"}};
++static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"ARP again","the scale page"}};
++static const KTip TIP_SCL[]={{"QNT: White","white keys walk the scale"},{"HOME held: Key","one key, or each track"}};
++#define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
++int k_tips(KPage page,const KTip **out) {
++    switch(page){
++    case K_PAGE_HOME:case K_PAGE_TRACKS:case K_PAGE_MIXER:return TIPS(TIP_HOME);
++    case K_PAGE_STEP:return TIPS(TIP_STEP);
++    case K_PAGE_DRUM:return TIPS(TIP_DRUM);
++    case K_PAGE_ROLL:return TIPS(TIP_ROLL);
++    case K_PAGE_SONG:return TIPS(TIP_SONG);
++    case K_PAGE_SOUND:return TIPS(TIP_SOUND);
++    case K_PAGE_EDIT:return TIPS(TIP_EDIT);
++    case K_PAGE_ENV1:case K_PAGE_ENV2:return TIPS(TIP_ENV);
++    case K_PAGE_FX:return TIPS(TIP_FX);
++    case K_PAGE_BUS1:case K_PAGE_BUS2:return TIPS(TIP_BUS);
++    case K_PAGE_ARP:return TIPS(TIP_ARP);
++    case K_PAGE_SCL:return TIPS(TIP_SCL);
++    default:*out=0;return 0;
++    }
++}
++#undef TIPS
++void k_tip_show(KApp *a,KPage page,uint32_t now) {
++    const KTip *t;
++    const int n=(unsigned)page<K_PAGE_COUNT?k_tips(page,&t):0;
++    if(!n||a->set_v[K_SET_HELP])return;   /* (Help Off: none) */
++    if((a->tip_seen>>page&1u)&&now-a->tip_at[page]<K_TIP_AGAIN_MS)return;   /* (the same page again soon: none) */
++    if(!(a->tip_seen>>page&1u))a->tip_next[page]=(uint8_t)(page==K_PAGE_SOUND?0:(now/1000u+(uint32_t)page)%(uint32_t)n);   /* (the first: SYNTH's
++                                                 * rows; the others start anywhere, so a start does not always bring the same) */
++    a->tip_seen|=1u<<page;a->tip_at[page]=now;
++    a->tip_keys=t[a->tip_next[page]%n].keys;a->tip_what=t[a->tip_next[page]%n].what;
++    a->tip_next[page]=(uint8_t)((a->tip_next[page]+1)%n);
++    a->tip.kind=K_BALLOON_HINT;a->tip.in_ms=a->tip.held_ms=now;a->tip.dir=0;
++}
++_Static_assert(K_PAGE_COUNT<=32,"KApp.tip_seen is a bit a page");
++int k_tip_active(const KApp *a,uint32_t now) {
++    return a->tip.kind && a->tip_keys && now-a->tip.held_ms<K_TIP_MS+K_BALLOON_OUT_MS+50u;
++}
+ static int clamp(int n, int lo, int hi) { return n < lo ? lo : n > hi ? hi : n; }
+ static int wrap(int n, int size) { n %= size; return n < 0 ? n + size : n; }
+ const char *k_page_name(KPage page) { return (unsigned)page < K_PAGE_COUNT ? page_names[page] : "?"; }
+@@ -842,6 +909,7 @@ void k_open_page(KApp *a,KPage p) {
+     if (p==K_PAGE_ENV2 && phase_envelopes(a)) {p=K_PAGE_ENV1;env2_half=1;}   /* PHASE: one page; ENV 2 opens its DCA row */
+     if (p==K_PAGE_ENV2 && ((a->lay&K_LAY_ENV_PAIR) || drum_kit(a))) p=K_PAGE_ENV1;
+     if (p==K_PAGE_ROLL && k_is_drum(a,a->track)) p=K_PAGE_DRUM;   /* a drum track has lanes, not a roll */
++    if (p!=a->page) {a->tip.kind=0;k_tip_show(a,p,a->clock_ms);}   /* (MuckeFM: the page's next tip; Help Off: none) */
+     if (p!=a->page && p==K_PAGE_SOUND && !a->set_v[K_SET_HELP]) k_balloon_show(&a->balloon,K_BALLOON_HINT,a->clock_ms);   /* (SYNTH: how to move its rows; HELP OFF: none) */
+     else if (p!=a->page && K_PAGE_BALLOON) k_balloon_show(&a->balloon,K_BALLOON_PAGE,a->clock_ms);   /* a new page names itself for a moment */
+     a->page=p;a->focused=0;a->win=env2_half?8:0;a->touched=0;a->menu_open=0;a->menu_is_hold=0;a->menu_changed=0;roll_aim(a);layout(a);
+@@ -1970,6 +2038,8 @@ void k_dispatch_local(KApp *a,KAction e) {   /* (k_dispatch, kreisel_link.c, is
+     const int t0=a->track,d0=k_is_drum(a,t0),c0=a->cur[t0],p0=a->pattern[t0];
+     a->turn_steps=0;
+     if(e.type==K_ACT_KNOB_TURN){a->turn_steps=(int16_t)k_knob_accel(a,e.a,e.b,e.time_ms);e.type=K_ACT_PARAM_DELTA;e.b*=2;}   /* (kreisel_play.c) */
++    if(e.type==K_ACT_PARAM_DELTA&&k_tip_active(a,e.time_ms)&&e.time_ms-a->tip.held_ms<K_TIP_MS)a->tip.held_ms=e.time_ms-K_TIP_MS;   /* (MuckeFM: a knob turned:
++                                                 * the tip drops, out of the way) */
+ #if K_WITH_SAMPLES
+     if(k_action_hook&&!a->boom&&k_action_hook(a,&e))return;   /* (the Sampler's page: REC records the input, PRESETS step the files) */
+ #endif
+diff --git a/src/kreisel.h b/src/kreisel.h
+index b91508b..4d6a377 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -177,6 +177,13 @@ const KPlugHost *k_plug_host(void);
+ #define K_BALLOON_OUT_MS 250u
+ typedef struct { int kind; uint32_t in_ms, held_ms, step_ms; int8_t dir; } KBalloon;   /* step_ms, dir: PRESETS' last detent and its way (the name slides in from that side) */
+ void k_balloon_show(KBalloon *b, KBalloonKind kind, uint32_t now_ms);
++/* (MuckeFM) the tips: a page opened shows one of its own, round (hidden features: SEL + PRESETS, a step held + a later step ...) */
++#define K_TIP_MS 4000u          /* how long a tip holds, then it drops in K_BALLOON_OUT_MS */
++#define K_TIP_AGAIN_MS 20000u   /* a page opened again sooner shows none (switching pages does not shower tips) */
++typedef struct { const char *keys, *what; } KTip;
++int k_tips(KPage page, const KTip **out);           /* a page's tips (0: none) */
++void k_tip_show(struct KApp *a, KPage page, uint32_t now_ms);   /* the page's next tip (Help On), else nothing */
++int k_tip_active(const struct KApp *a, uint32_t now_ms);        /* still to be drawn */
+ int k_balloon_alpha(const KBalloon *b, uint32_t now_ms);    /* 0 (gone) .. 255 (fully there) */
+ int k_balloon_active(const KBalloon *b, uint32_t now_ms);   /* still to be drawn, or fading: the platform keeps drawing */
+ 
+@@ -389,6 +396,12 @@ typedef struct KApp {
+     int octave;             /* -3..3. */
+     KBalloon balloon;       /* what changed last, over the tempo in the header, briefly */
+     KBalloon hint;          /* the hint on its own (K_BALLOON_HINT): a drum track arrived at, its black keys pick the lane (beside the balloon) */
++    KBalloon tip;           /* (MuckeFM) a tip on the page just opened (k_tip_show): a key combination and what it does, rising from the
++                             * bottom for K_TIP_MS; the next one each time, round; Help Off (settings): none */
++    const char *tip_keys, *tip_what;
++    uint8_t tip_next[K_PAGE_COUNT];    /* the tip a page shows next (k_tip_show) */
++    uint32_t tip_at[K_PAGE_COUNT];     /* when it last showed one (none again within K_TIP_AGAIN_MS) */
++    uint32_t tip_seen;                 /* a bit a page: it has shown one */
+     int group_held;         /* -1 when none. */
+     uint8_t snap_on;        /* (MuckeFM) REC in the live mode: the sound as it was kept (k_snap); REC there again brings it back */
+     int8_t snap_sound[K_TRACKS];
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index dc60bbe..063bb51 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -482,13 +482,14 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_strip(a);   /* GLO held: the scenes and the mutes, from the bottom (over the page, under a modal) */
+     if (a->settings_open) page_settings(a);   /* a modal over the page */
+     draw_hint(a);   /* over everything, the cursor too */
++    draw_tip(a);
+     draw_balloon(a);   /* (the others: from the top, the same box) */
+     draw_save_ask(a);   /* (a menu fills its selected row, cursor or not) */
+     draw_dialogs(a);
+     draw_popup();   /* (a desktop's right click, an insert's list: over everything) */
+     draw_tempo_pop(a);
+     busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
+-    busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_link_blinking(a, now);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
++    busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+     if (!busy && (sk_row_pulsing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 7ca954f..2fc1e48 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -235,6 +235,7 @@ void draw_hint(const KApp *a)
+     uint32_t k;   /* (Q16) */
+     if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS))) return;   /* (SELECT, the black keys: a device that has them; a mouse or a pad has its own ways) */
+     if (b->kind != K_BALLOON_HINT || !k_balloon_active(b, now) || (b == &a->hint && !lanes)) return;
++    if (b == &a->balloon && k_tip_active(a, now)) return;   /* (MuckeFM: SYNTH's rows are its first tip; the tip in their place) */
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS)) return;
+@@ -249,6 +250,34 @@ void draw_hint(const KApp *a)
+     g_text_box(&cv, x0 + 6, y + 4, cw, h - 8, GF_S, cap, th.ink, 0);
+     g_text(&cv, x0 + 6 + cw + 8, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, what, th.text);   /* (1 px up: on the cushion's middle) */
+ }
++/* (MuckeFM) a tip (k_tip_show): as the hint, from the bottom, but two lines: the keys on their cushion, what they do under it, for
++ * K_TIP_MS. Not while the hint shows (a drum track's lanes, SYNTH's rows: the same place) */
++void draw_tip(const KApp *a)
++{
++    int32_t shown = (int32_t)(now - a->tip.in_ms), held = (int32_t)(now - a->tip.held_ms);
++    const int lh = g_text_h(GF_M);
++    int cw, ww, w2, h, x0, rest, y, travel;
++    uint32_t k;   /* (Q16) */
++    if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS)) || !k_tip_active(a, now)) return;   /* (the keys it names: a device that has them) */
++    if ((a->balloon.kind == K_BALLOON_HINT && k_balloon_active(&a->balloon, now) && a->page != K_PAGE_SOUND) ||
++        (a->hint.kind == K_BALLOON_HINT && k_balloon_active(&a->hint, now) && (prof->input & K_IN_KEYS) && k_is_drum(a, a->track))) return;
++    if (shown < 0) shown = 0;
++    if (held < 0) held = 0;
++    if (held >= (int32_t)(K_TIP_MS + K_BALLOON_OUT_MS)) return;
++    k = ease_in16(shown);
++    if (held >= (int32_t)K_TIP_MS) k = mul16(k, 65536u - ease_out_sq16(held - (int32_t)(K_TIP_MS - K_BALLOON_HOLD_MS)));
++    cw = g_text_w(GF_S, a->tip_keys) + 12; ww = g_text_w(GF_M, a->tip_what);
++    w2 = 12 + (cw > ww ? cw : ww) + 12;
++    if (w2 > cv.w - 2 * MARGIN) w2 = cv.w - 2 * MARGIN;
++    h = 6 + 16 + 4 + lh + 8;
++    x0 = (cv.w - w2) / 2; rest = cv.h - MARGIN - 6 - h; travel = cv.h - rest;
++    y = rest + (int)(((uint32_t)travel * (65536u - k) + 32768u) >> 16);
++    g_drop(&cv, x0, y, w2, h, 6, 3, 50);
++    g_rrect_frame(&cv, x0, y, w2, h, 9, th.accent, th.surf);
++    g_rrect(&cv, x0 + 10, y + 6, cw, 16, 8, k_mix(th.surf, th.text, 72));   /* the keys: on the cushion */
++    g_text_box(&cv, x0 + 10, y + 6, cw, 16, GF_S, a->tip_keys, th.ink, 0);
++    g_text(&cv, x0 + 12, y + 6 + 16 + 4, GF_M, a->tip_what, th.text);
++}
+ /* a key of the device drawn as a cap (K1, SAVE, HOME): where the screen would otherwise say which key does what (
+  * no lines of how-to on the screens). lit: the key that does it (accent), else a grey cap. Its width */
+ int keycap(int x, int y, const char *label, int lit)
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index eab029e..3b67e1b 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -202,6 +202,7 @@ GIcon page_icon(KPage p);
+ void draw_header2(const KApp *a);
+ void draw_balloon(const KApp *a);
+ void draw_hint(const KApp *a);
++void draw_tip(const KApp *a);   /* (MuckeFM) the page's tip */
+ int keycap(int x, int y, const char *label, int lit);
+ void draw_wait_arrow(int x, int cy, int len, uint32_t col);   /* K1's drawn arrow (draw_header.c) */
+ int keycap_w(const char *label);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 0107dae..f6a4e30 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -15,6 +15,16 @@ static void eng(KApp *a,int d,unsigned ms){KPage pg=a->page;int w=a->win;a->page
+ int main(void){
+     KApp a; k_init(&a); a.set_v[K_SET_KEYS] = 1;k_open_page(&a,K_PAGE_STEP);
+     assert(a.page==K_PAGE_STEP && a.focus_count==20 && a.bpm==120);
++    {KApp q;const KTip *t;const char *k1;int pg,n,i;k_init(&q);   /* (MuckeFM) the tips: a page opened shows its next one, round; not again soon; Help Off none */
++     for(pg=0;pg<K_PAGE_COUNT;pg++)for(n=k_tips((KPage)pg,&t),i=0;i<n;i++)assert(t[i].keys&&t[i].keys[0]&&t[i].what&&t[i].what[0]);
++     assert(k_tips(K_PAGE_STEP,&t)>=5&&k_tips(K_PAGE_SOUND,&t)>=6&&k_tips(K_PAGE_HOME,&t)>=6&&k_tips(K_PAGE_CLOCK,&t)==0);
++     q.clock_ms=1000;k_open_page(&q,K_PAGE_SOUND);assert(k_tip_active(&q,1000)&&!strcmp(q.tip_keys,"SELECT"));   /* SYNTH: its rows first */
++     q.clock_ms=2000;k_open_page(&q,K_PAGE_STEP);assert(k_tip_active(&q,2000));k1=q.tip_keys;
++     assert(k_tip_active(&q,2000+K_TIP_MS)&&!k_tip_active(&q,2000+K_TIP_MS+K_BALLOON_OUT_MS+60));   /* it holds, then drops */
++     q.clock_ms=5000;k_open_page(&q,K_PAGE_FX);q.clock_ms=6000;k_open_page(&q,K_PAGE_STEP);assert(!k_tip_active(&q,6000));   /* again soon: none */
++     q.clock_ms=30000;k_open_page(&q,K_PAGE_FX);q.clock_ms=31000;k_open_page(&q,K_PAGE_STEP);assert(k_tip_active(&q,31000)&&q.tip_keys!=k1);   /* later: the next */
++     act(&q,K_ACT_PARAM_DELTA,0,2,31500);assert(!k_tip_active(&q,31500+K_BALLOON_OUT_MS+60));   /* a knob turned: it drops */
++     q.set_v[K_SET_HELP]=1;q.clock_ms=90000;k_open_page(&q,K_PAGE_FX);assert(!k_tip_active(&q,90000));}   /* Help Off: none */
+     {KApp q;int t=0,i,p,n0=-1,c=0;k_init(&q);q.set_v[K_SET_KEYS]=1;   /* (MuckeFM) a step held + a later step: the length up to it; that step again at once: a copy */
+      while(t<K_TRACKS&&k_is_drum(&q,t))t++;assert(t<K_TRACKS);q.track=t;p=q.pattern[t]&3;
+      for(i=0;i<K_ROLL_NOTES;i++)q.roll[t][i].len=0;q.steps[t][p]=0;k_open_page(&q,K_PAGE_STEP);
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 02b91e0..501051e 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -88,6 +88,19 @@ int main(void)
+         assert(!ui_draw(&b, &c, 1900));
+         ui_draw_shutdown();
+     }
++    {   /* (MuckeFM) every tip fits the FM-1's screen (its keys on their cushion, what they do under them), and draws until it has gone */
++        KApp b; KCursorVisual c = {0}; const KTip *t; int pg, n, i;
++        assert(ui_draw_init(k_profile_find("fm1"), K_THEME_DARK));
++        for (pg = 0; pg < K_PAGE_COUNT; pg++)
++            for (n = k_tips((KPage)pg, &t), i = 0; i < n; i++) {
++                if (g_text_w(GF_S, t[i].keys) + 12 + 24 > 240 - 2 * 3 || g_text_w(GF_M, t[i].what) + 24 > 240 - 2 * 3)
++                    { fprintf(stderr, "tip too wide: %s / %s\n", t[i].keys, t[i].what); assert(0); }
++            }
++        k_init(&b); b.clock_ms = 100; k_open_page(&b, K_PAGE_STEP); assert(k_tip_active(&b, 100));
++        assert(ui_draw(&b, &c, 200) && ui_draw(&b, &c, 100 + K_TIP_MS + 100));
++        assert(!ui_draw(&b, &c, 100 + K_TIP_MS + K_BALLOON_OUT_MS + 400));
++        ui_draw_shutdown();
++    }
+     {   /* a line always ends: every slope between two points reaches the second (a loop that never ended hung the mixer) */
+         GCanvas c; int x, y;
+         assert(g_init(&c, 64, 64));

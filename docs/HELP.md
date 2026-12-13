@@ -46,6 +46,13 @@ Not tried by us; follow their instructions.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
+## Tips on the screen
+
+Each page you open shows one of its hidden key combinations at the bottom of the screen for four seconds (SYNTH: *SEL +
+PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length; HOME: *GLO + black key* mute and solo ...),
+the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
+drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
+
 ## "INIT" after picking another instrument
 
 INIT is no fault: the new engine starts from its plain default sound (no preset loaded yet), and it plays. Then either:
