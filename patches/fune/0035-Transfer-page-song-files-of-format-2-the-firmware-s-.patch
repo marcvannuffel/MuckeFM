@@ -1,0 +1,41 @@
+From 6598d0731a60fa70949fcb3b16206d96d2654258 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 07:15:10 +0000
+Subject: [PATCH 35/35] Transfer page: song files of format 2 (the firmware's
+ own since 0.0.3) are read
+
+---
+ platforms/web/transfer/transfer.js | 2 +-
+ tests/transfer_test.mjs            | 6 ++++++
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/platforms/web/transfer/transfer.js b/platforms/web/transfer/transfer.js
+index a10fa8b..b2e255b 100644
+--- a/platforms/web/transfer/transfer.js
++++ b/platforms/web/transfer/transfer.js
+@@ -32,7 +32,7 @@ const err = (code, extra = {}) => Object.assign(new Error(code), { code, ...extr
+ export function fileInfo(d) {
+   const tag = String.fromCharCode(...d.slice(0, 4));
+   if (d.length < 10 || !KIND_OF[tag]) throw err("notfune");
+-  if (r16(d, 4) !== 1) throw err("version");
++  if (r16(d, 4) < 1 || r16(d, 4) > 2) throw err("version");   // (MuckeFM: format 2 is the firmware's own since 0.0.3, K_SONG_FORMAT; 1 still read)
+   const end = 8 + r16(d, 6);
+   if (end + 2 > d.length) throw err("short");
+   if (crc16(d.subarray(0, end)) !== r16(d, end)) throw err("damaged");
+diff --git a/tests/transfer_test.mjs b/tests/transfer_test.mjs
+index 73c28a6..b637fc9 100644
+--- a/tests/transfer_test.mjs
++++ b/tests/transfer_test.mjs
+@@ -114,6 +114,12 @@ if (!portArg) {
+   const con = new X.Console(port);
+   await con.open();
+   const name = X.fileInfo(song).name;
++  {   // (MuckeFM) a format-2 song (the firmware's own since 0.0.3) is a song too; 3 is not yet
++    const v2 = song.slice(); v2[4] = 2; const end = 8 + (v2[6] | v2[7] << 8), c = X.crc16(v2.subarray(0, end)); v2[end] = c & 255; v2[end + 1] = c >> 8;
++    check(X.fileInfo(v2).kind === "song", "format 2 read");
++    const v3 = v2.slice(); v3[4] = 3; const c3 = X.crc16(v3.subarray(0, end)); v3[end] = c3 & 255; v3[end + 1] = c3 >> 8;
++    await throwsCode(async () => X.fileInfo(v3), "version", "format 3 refused");
++  }
+   let s = await X.listSlots(con);
+   check(s.song[0] === name && s.song[1] === null && s.preset.length === 24, `list: song 1 ${s.song[0]}`);
+   const f = await X.pull(con, "song", 1);

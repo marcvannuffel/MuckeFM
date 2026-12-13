@@ -25,9 +25,9 @@ python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/site/"
 # archive: Fune's transfer page (slots <-> files; MuckeFM: while playing, and over WebUSB on a phone)
 mkdir -p "$ROOT/site/archiv" "$ROOT/site/plugins" "$ROOT/site/demo-set"
-cp "$FUNE"/platforms/web/transfer/*.js "$FUNE"/platforms/web/transfer/index.html "$ROOT/site/archiv/"
+# the Archiv: our page (web/archiv: the FM-1 and a library kept in this browser, share / download) on Fune's transfer.js
+cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/archiv/* "$ROOT/site/archiv/"
 cp "$FUNE/platforms/web/icon-192.png" "$ROOT/site/icon-192.png"
-sed -i 's|<b>Fune</b>|<b>MuckeFM</b>|; s|<a href="../">Installer</a>|<a href="../install/">Installer</a><a href="../">MuckeFM</a>|; s|<title>[^<]*</title>|<title>MuckeFM Archiv</title>|; s|</head>|<style>:root { --go: #c8ff00; --bg: #000; } .bar b { letter-spacing: .12em; text-transform: uppercase; }</style></head>|' "$ROOT/site/archiv/index.html"
 # the plugins and the demo set
 "$ROOT/tools/build-kpl.sh" >/dev/null
 cp "$ROOT"/build/kpl/*.kpl "$ROOT/site/plugins/"
