@@ -1,0 +1,180 @@
+From 2737663de6a027b7cfe8bb671898c486f48dd5fd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 07:08:56 +0000
+Subject: [PATCH 34/34] Dice: ALGORITHM rolls Style, Random and Groove again
+ (heard at once); Groove's takes vary; the Song tried and let go whole
+
+---
+ docs/MANUAL.md        |  6 ++++--
+ src/kreisel.c         | 11 ++++++-----
+ src/kreisel_seqtool.c | 25 ++++++++++++++++++++-----
+ tests/seqtool_test.c  | 27 +++++++++++++++++++++++++++
+ 4 files changed, 57 insertions(+), 12 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 3548941..7131149 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -240,13 +240,15 @@ A page button held + SELECT opens that page's tools and picks a row; let go, and
+ how far (100 % a new sound, less a nudge), K2 (STYL) the style (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic): **Techno** (Mutter kicks and metal, Stier rumble, Acid squelch,
+ Kiesel tight or metallic, Mops dark stabs, Nebel dark pads), **DnB** (reese basses: detuned, gliding; snappy high drums; wide
+ bright pads), **Prog** (smoother, filters half open, long tails, slow pads), **Goa** (rolling plucked basses, screaming resonant
+-leads, bright shimmering pads, punchy short drums). Each SAVE rolls again; HOME lets it go; HOME + REC undoes it.
++leads, bright shimmering pads, punchy short drums). **ALGORITHM rolls again** (each detent a new roll, heard at once, also while it plays); SAVE keeps the one you hear, HOME lets it go; HOME + REC undoes it later.
+ 
+ **Groove (MuckeFM)**, a tool of SEQ: patterns to start from, in a style (K1: Techno, DnB, Prog, Goa, Dub, Jungle, Ambient,
+ Balearic). K2 says what: **A-D** writes this track's four patterns as a song's parts (A intro, B main, C break, D build: the
+ transition, a roll, the kick out before the drop, the bass running up); **This** the main part into the pattern in hand; **Song**
+ every track's A-D, scenes 1-4 as those parts, the chain (intro 8, main 16, break 8, build 4, main 16, intro 8) and the style's
+-tempo, done on SAVE (not tried), and HOME + REC takes the whole song back. A drum track gets all eight lanes, a synth track what
++tempo; HOME lets it go and HOME + REC takes the whole song back. Groove rolls too: ALGORITHM gives another take (ghost hits, other
++bass notes, another chord voicing) on the same parts.
++A drum track gets all eight lanes, a synth track what
+ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
+ 
+ The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+diff --git a/src/kreisel.c b/src/kreisel.c
+index edc3051..ebc9cc4 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1767,16 +1767,17 @@ int k_asks(const KApp *a){
+     if(a->save_ask||a->tools_open||a->name_open||(a->save_open&&a->save_act)||(a->settings_open&&a->set_ask)||PLUGS_ASKS(a))return K_ASK_DIALOG;
+     return K_ASK_NONE;
+ }
+-static void tools_let_go(KApp *a){if(a->tools_try>=0)k_seq_tool_revert(a);a->tools_try=-1;}
++static uint8_t try_song;   /* (MuckeFM) what was tried is Groove's Song: every track, its own way back (k_song_back) */
++static void tools_let_go(KApp *a){if(a->tools_try>=0){if(try_song)k_song_back(a);else k_seq_tool_revert(a);}a->tools_try=-1;try_song=0;}
+ static void tools_close(KApp *a,int keep){if(!keep)tools_let_go(a);a->tools_open=0;a->tools_try=-1;a->tools_stage=0;}
+ static void tools_try_it(KApp *a){
+     const KTool t=k_tools_item(a,a->tools_sel);
+-    if(t==K_TOOL_GROOVE&&a->tool_y[t]==2){tools_let_go(a);return;}   /* (MuckeFM: Groove's Song is every track: done on SAVE, not tried) */
+-    if(a->tools_try==a->tools_sel)k_seq_tool_revert(a);
+-    else tools_let_go(a);
++    tools_let_go(a);   /* (what was tried before goes back first: a new try, or a new roll of the dice) */
+     k_seq_tool(a,t,a->tool_x[t],a->tool_y[t]);
+     a->tools_try=(int8_t)a->tools_sel;
++    try_song=(uint8_t)(t==K_TOOL_GROOVE&&a->tool_y[t]==2);
+ }
++static int tools_dice(KTool t){return t==K_TOOL_SN_TECHNO||t==K_TOOL_SN_RANDOM||t==K_TOOL_GROOVE||t==K_TOOL_RANDOM;}   /* (MuckeFM) ALGORITHM rolls again */
+ static void tools_turn(KApp *a,int which,int d){
+     const KTool t=k_tools_item(a,a->tools_sel);
+     if(which&&k_tool_vals(t,k_is_drum(a,a->track))<2)which=0;   /* (one value: every knob turns it) */
+@@ -1888,7 +1889,7 @@ static int tools_dispatch(KApp *a,KAction e){
+         case K_ACT_FOCUS_PREV:case K_ACT_UP:tools_let_go(a);a->tools_sel=(int8_t)wrap(a->tools_sel-1,n);break;
+         case K_ACT_PARAM_DELTA:tools_turn(a,e.a==1,(e.b+(e.b>0)-(e.b<0))/2);break;   /* K2 the second value, the others the first (a detent 2) */
+         case K_ACT_VALUE_DELTA:tools_turn(a,0,e.a);break;
+-        case K_ACT_TYPE_DELTA:tools_turn(a,1,e.a);break;   /* ALGORITHM: the second */
++        case K_ACT_TYPE_DELTA:if(tools_dice(k_tools_item(a,a->tools_sel))){if(e.a)tools_try_it(a);}else tools_turn(a,1,e.a);break;   /* ALGORITHM: the second; (MuckeFM) a dice: rolled again, heard at once */
+         case K_ACT_LEFT:case K_ACT_RIGHT:tools_turn(a,1,e.type==K_ACT_RIGHT?1:-1);break;
+         case K_ACT_ACCEPT:case K_ACT_SAVE:tools_do(a);break;
+         case K_ACT_POINTER:if(e.b>=0&&e.b<n){if(e.b==a->tools_sel)tools_do(a);else{tools_let_go(a);a->tools_sel=(int8_t)e.b;}}else if(e.b<0&&e.a==-1)tools_close(a,0);break;
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index ab9b61e..708eaf8 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -603,10 +603,16 @@ static void groove_bass(KApp *a, int t, int p, int style, int b, int upto) {   /
+         {0}, {0, 6, 0, 10, 4, 3}, {0}, {0}, {0, 3, 0, 8, 3, -2}, {0, 6, 0, 10, 6, -2}, {0, 16, 0, 0, 0, -99}, {0}};
+     int i;
+     if (style == 1 || (style >= 4 && style <= 6)) {
+-        for (i = 0; i < 2; i++) if (L[style][i * 3 + 2] > -99 && L[style][i * 3] < upto) k_roll_add(a, t, p, L[style][i * 3], b + L[style][i * 3 + 2], clampi(L[style][i * 3 + 1], 1, upto - L[style][i * 3]), 104);
++        static const int8_t SECOND[4] = {-2, 3, 5, 7};
++        for (i = 0; i < 2; i++) if (L[style][i * 3 + 2] > -99 && L[style][i * 3] < upto)
++            k_roll_add(a, t, p, L[style][i * 3], b + (i && style != 6 ? SECOND[rnd(a) % 4u] : L[style][i * 3 + 2]), clampi(L[style][i * 3 + 1], 1, upto - L[style][i * 3]), 104);   /* (the dice: the second note) */
+         return;
+     }
+-    for (i = 0; i < upto; i++) if (N[style][i] > -99) k_roll_add(a, t, p, i, b + N[style][i], 1, i % 4 == 1 ? 118 : 96);
++    for (i = 0; i < upto; i++) if (N[style][i] > -99) {
++        static const int8_t VAR[4] = {12, 7, 3, -2};
++        const int v = i % 4 != 1 && rnd(a) % 4u == 0 ? VAR[rnd(a) % 4u] : 0;   /* (the dice: now and then another note, never on the strong one) */
++        k_roll_add(a, t, p, i, b + N[style][i] + v, 1, i % 4 == 1 ? 118 : 96);
++    }
+ }
+ static void groove_part(KApp *a, int t, int p, int style, int part) {   /* part 0 intro, 1 main, 2 break, 3 build */
+     const uint32_t uid = k_engine_at(a->sound[t])->uid;
+@@ -625,13 +631,19 @@ static void groove_part(KApp *a, int t, int p, int style, int part) {   /* part
+             else if (style == 6) g[7] |= B16(9, 13, 15);
+             else g[3] |= style == 4 ? B16(10, 13, 15) : 0xFF00;               /* Dub: rims, else the clap roll */
+         }
++        if (style != 6) {   /* a roll of the dice: two ghost hits (hats, rim, tom), a hat left out */
++            for (k = 0; k < 2; k++) { const int ln = (int)(rnd(a) % 3u), st = (int)(rnd(a) % 16u); g[ln == 0 ? 4 : ln == 1 ? 7 : 6] |= (uint16_t)(1u << st); }
++            if (g[4] && rnd(a) % 2u) g[4] &= (uint16_t)~(1u << (rnd(a) % 16u));
++        }
+         for (i = 0; i < K_LANES; i++) L[i] = g[i];
+         return;
+     }
+     clear_pat(a, t, p);
+     if (uid == K_UID('n', 'e', 'b', 'l')) {   /* Nebel: chords */
+         const int c = 48 + root, maj = style == 7;
+-        const int ch[4] = {0, maj ? 4 : 3, 7, maj ? 11 : 10};
++        int ch[4] = {0, maj ? 4 : 3, 7, maj ? 11 : 10};
++        if (rnd(a) % 2u) ch[0] += 12;   /* a roll of the dice: an inversion */
++        if (rnd(a) % 3u == 0) ch[2] -= 12;
+         if (part == 0 || part == 2) { for (k = 0; k < 4; k++) k_roll_add(a, t, p, 0, c + ch[k], 16, part ? 92 : 72); return; }   /* intro, break: a long chord */
+         switch (style) {
+         case 1: case 5: case 6: for (k = 0; k < 4; k++) k_roll_add(a, t, p, 0, c + ch[k] + (k == 2 ? 7 : 0), part == 3 ? 8 : 16, 90); break;   /* DnB, Jungle, Ambient: a pad (a ninth) */
+@@ -654,7 +666,9 @@ static void groove_part(KApp *a, int t, int p, int style, int part) {   /* part
+             {-99, -99, -99, -99, -99, -99, -99, 12, -99, -99, -99, -99, -99, -99, -99, -99},
+             {0, -99, 7, -99, -99, 12, -99, 7, 0, -99, 7, -99, -99, 12, -99, 5}};
+         if (part == 2) return;   /* break: silent */
+-        for (i = 0; i < (part == 3 ? 8 : 16); i++) if (PAT[style][i] > -99 && (part != 0 || i % 4 == 0)) k_roll_add(a, t, p, i, 60 + PAT[style][i], 1, i % 4 == 0 ? 120 : 84);
++        { static const int8_t VAR[4] = {0, 5, 7, 12};
++          for (i = 0; i < (part == 3 ? 8 : 16); i++) if (PAT[style][i] > -99 && (part != 0 || i % 4 == 0))
++              k_roll_add(a, t, p, i, 60 + PAT[style][i] + (i % 4 && rnd(a) % 3u == 0 ? VAR[rnd(a) % 4u] : 0), 1, i % 4 == 0 ? 120 : 84); }   /* (the dice: off-beats move) */
+         if (part == 3) for (i = 8; i < 16; i++) k_roll_add(a, t, p, i, 60 + (i - 8) * 2, 1, 70 + (i - 8) * 7);   /* the roll, up */
+         return;
+     }
+@@ -683,7 +697,7 @@ static void song_keep(KApp *a) {
+     memcpy(song_was.lane_pat, a->lane_pat, sizeof a->lane_pat); memcpy(song_was.roll, a->roll, sizeof a->roll);
+     memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene);
+     memcpy(song_was.chain, a->chain, sizeof a->chain); song_was.chain_loop = a->chain_loop; song_was.bpm = a->params[0][K_PAGE_CLOCK][0];
+-    memcpy(song_was.pattern, a->pattern, sizeof song_was.pattern); song_ok = 1;
++    memcpy(song_was.pattern, a->pattern, sizeof song_was.pattern);
+ }
+ int k_song_back(KApp *a) {   /* (MuckeFM) the song before Groove's Song, if nothing was changed since: 1 back */
+     if (!song_ok) return 0;
+@@ -708,6 +722,7 @@ static int groove(KApp *a, int t, int p, int style, int what) {
+         a->chain_loop = 1; }
+     a->params[0][K_PAGE_CLOCK][0] = STYLE_BPM[style];
+     for (u = 0; u < K_TRACKS; u++) { k_pattern_set(a, u, 0); }
++    song_ok = 1;   /* (after: nothing it did itself counts as a new edit) */
+     return 1;
+ }
+ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+diff --git a/tests/seqtool_test.c b/tests/seqtool_test.c
+index faf7764..2cbf369 100644
+--- a/tests/seqtool_test.c
++++ b/tests/seqtool_test.c
+@@ -388,6 +388,33 @@ int main(void) {
+               assert(k_lanes(&g, t, g.pattern[t] & 3)[0] == ((1u << 0) | (1u << 10)) && k_lanes(&g, t, g.pattern[t] & 3)[2] == ((1u << 4) | (1u << 12)));
+               assert(k_seq_tool(&g, K_TOOL_UNDO, 0, 0) && !memcmp(was, k_lanes(&g, t, g.pattern[t] & 3), sizeof was)); }
+         }
++    }
++        {   /* (MuckeFM) the dice: ALGORITHM rolls again (heard at once), each roll a new sound; HOME: as it was; SAVE: kept */
++        static KApp d; int i, v0[K_ENGINE_PARAMS], v1[K_ENGINE_PARAMS], diff = 0, back = 1; const KEngine *en;
++        k_init(&d); k_open_page(&d, K_PAGE_SOUND); en = k_engine_at(d.sound[d.track]);
++        for (i = 0; i < en->nparams; i++) v0[i] = k_param_get(&d, K_PAGE_SOUND, i);
++        k_dispatch(&d, (KAction){K_ACT_TOOLS, 0, 0, 0}); d.tools_sel = 0; assert(d.tools_open && k_tools_item(&d, 0) == K_TOOL_SN_TECHNO);
++        k_dispatch(&d, (KAction){K_ACT_TYPE_DELTA, 1, 0, 10});
++        for (i = 0; i < en->nparams; i++) v1[i] = k_param_get(&d, K_PAGE_SOUND, i);
++        k_dispatch(&d, (KAction){K_ACT_TYPE_DELTA, 1, 0, 20});
++        for (i = 0; i < en->nparams; i++) diff += k_param_get(&d, K_PAGE_SOUND, i) != v1[i];
++        assert(diff > 0);   /* (another roll: another sound) */
++        k_dispatch(&d, (KAction){K_ACT_BACK, 0, 0, 30}); assert(!d.tools_open);
++        for (i = 0; i < en->nparams; i++) back &= k_param_get(&d, K_PAGE_SOUND, i) == v0[i];
++        assert(back);   /* (HOME: as it was) */
++        k_dispatch(&d, (KAction){K_ACT_TOOLS, 0, 0, 40}); d.tools_sel = 0;
++        k_dispatch(&d, (KAction){K_ACT_TYPE_DELTA, -1, 0, 50});
++        for (i = 0; i < en->nparams; i++) v1[i] = k_param_get(&d, K_PAGE_SOUND, i);
++        k_dispatch(&d, (KAction){K_ACT_SAVE, 0, 0, 60}); assert(!d.tools_open);
++        for (i = 0; i < en->nparams; i++) assert(k_param_get(&d, K_PAGE_SOUND, i) == v1[i]);   /* (SAVE: the roll heard is kept) */
++        /* Groove's Song tried and rolled again, then let go: the song as it was, whole */
++        { const int bpm0 = d.params[0][K_PAGE_CLOCK][0]; int sel;
++          k_open_page(&d, K_PAGE_ROLL); k_dispatch(&d, (KAction){K_ACT_TOOLS, 0, 0, 70});
++          for (sel = 0; sel < k_tools_count(&d) && k_tools_item(&d, sel) != K_TOOL_GROOVE; sel++) {}
++          d.tools_sel = (int8_t)sel; d.tool_y[K_TOOL_GROOVE] = 2; d.tool_x[K_TOOL_GROOVE] = 1;
++          k_dispatch(&d, (KAction){K_ACT_TYPE_DELTA, 1, 0, 80}); assert(d.params[0][K_PAGE_CLOCK][0] == 174);
++          k_dispatch(&d, (KAction){K_ACT_TYPE_DELTA, 1, 0, 90}); assert(d.params[0][K_PAGE_CLOCK][0] == 174 && d.chain[1].bars == 16);
++          k_dispatch(&d, (KAction){K_ACT_BACK, 0, 0, 100}); assert(d.params[0][K_PAGE_CLOCK][0] == bpm0 && d.chain[1].bars != 16); }
+     }
+     return 0;
+ }
