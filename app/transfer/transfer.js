@@ -127,7 +127,9 @@ export async function pull(con, kind, n, progress = () => {}) {
   if (r.startsWith("err slotget empty")) throw err("empty");
   let m = r.match(/^ok bytes=(\d+) crc=0x([0-9A-Fa-f]{8})/);
   if (!m) throw err("device", { reply: r });
-  const total = +m[1], crc = parseInt(m[2], 16), data = new Uint8Array(total);
+  const total = +m[1], crc = parseInt(m[2], 16);
+  if (total > 65536) throw err("device", { reply: r });   // (a slot's file is a few KB: no more than that taken in)
+  const data = new Uint8Array(total);
   let got = 0;
   while (got < total) {
     r = await con.ask(`slotdata ${got}`);
