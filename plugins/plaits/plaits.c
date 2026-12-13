@@ -233,6 +233,7 @@ typedef struct {
     uint32_t age, rng;
     int32_t lvl;            /* LVL, Q15 */
     uint8_t model, alive, quiet, choke;
+    int32_t f0, tone, decay, harm, acc;   /* (MuckeFM) the hit's start, kept: the first block starts it again with the host's modulation */
     union { Abd abd; Sbd sbd; Asd asd; Ssd ssd; Hh hh; } u;
 } Slot;
 typedef struct { Slot lane[NLANE]; } Part;
@@ -708,6 +709,17 @@ static int lane_of(const voice_t *v)
     return v->note & (NLANE - 1);
 }
 
+static void lane_start(Slot *s, int32_t tone, int32_t decay)
+{
+    switch (s->model - 1) {
+    case M_ABD: abd_start(&s->u.abd, s->f0, tone, decay, s->harm, s->acc); break;
+    case M_SBD: sbd_start(&s->u.sbd, s->f0, tone, decay, s->harm, s->acc); break;
+    case M_ASD: asd_start(&s->u.asd, s->f0, tone, decay, s->harm, s->acc); break;
+    case M_SSD: ssd_start(&s->u.ssd, s->f0, tone, decay, s->harm, s->acc); break;
+    default: hh_start(&s->u.hh, s->f0, tone, decay, s->harm, s->acc); break;
+    }
+}
+
 static void ks_note_on(track_t *t, voice_t *v)
 {
     Part *pm = part_of(t);
@@ -736,13 +748,8 @@ static void ks_note_on(track_t *t, voice_t *v)
     decay = knob(P(E_DCAY), LANES[lane].decay);
     harm = knob(P(E_CHAR), LANES[lane].harm);
     acc = clamp((int32_t)v->vel * 517, 0, 65536);
-    switch (LANES[lane].model) {
-    case M_ABD: abd_start(&s->u.abd, f0, tone, decay, harm, acc); break;
-    case M_SBD: sbd_start(&s->u.sbd, f0, tone, decay, harm, acc); break;
-    case M_ASD: asd_start(&s->u.asd, f0, tone, decay, harm, acc); break;
-    case M_SSD: ssd_start(&s->u.ssd, f0, tone, decay, harm, acc); break;
-    default: hh_start(&s->u.hh, f0, tone, decay, harm, acc); break;
-    }
+    s->f0 = f0; s->tone = tone; s->decay = decay; s->harm = harm; s->acc = acc;
+    lane_start(s, tone, decay);
     if (lane == LANE_CH && pm->lane[LANE_OH].alive) pm->lane[LANE_OH].choke = 1;   /* a closed hat closes the open one */
 }
 
@@ -774,6 +781,13 @@ static void ks_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
     int32_t y[CTL], pk;
     uint32_t i;
     if (!s || n > CTL) return;
+    if (!s->age) {   /* (MuckeFM) the hit's first block: the host's modulation (LFO, ENV 2) moves it, FLT its TONE, SHP its DECAY,
+                      * each over its whole range. Without the host's accent (velocity over 100 opens the filter with its envelope,
+                      * which this one holds open: the strength already sets the hit's accent here). Nothing to move: as it started */
+        const int32_t accent = v->vel > 100 ? (m->envq15 * ((((int32_t)v->vel - 100) * 8 * 7282) >> 16)) >> 7 : 0;   /* (x / 9 for x <= 216, exactly: no divide) */
+        const int32_t dt = (m->cutoff - accent) * 2, dd = (m->shape - (64 << 8)) * 4;
+        if (dt || dd) lane_start(s, clamp(s->tone + dt, 0, 65536), clamp(s->decay + dd, 0, 65536));
+    }
     switch (s->model - 1) {
     case M_ABD: pk = abd_render(&s->u.abd, y, n); break;
     case M_SBD: pk = sbd_render(&s->u.sbd, &s->rng, y, n); break;
@@ -813,7 +827,7 @@ static const KEngine KS_DESC = {
     .macro = {E_TONE, E_DCAY, E_DENS, E_TUNE},   /* (K3 the density: MuckeFM's live knobs) */
     .nparams = E_N,
     .page2 = E_N,
-    .nomod = K_NOMOD_FILTER | K_NOMOD_SHAPE,
+    .nomod = K_NO_AMP_PAGE | K_LFO_FREE,           /* (MuckeFM: FLT and SHP move each hit; no ENV 1: the lanes' own decays) */
     .gate = 1,
 };
 
@@ -829,7 +843,7 @@ static const KWidget KI_SOUND_W[] = {
 };
 static const KLayout KI_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), 0, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *), 30, 0, LANE_NOTES, &KS_EXT};
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

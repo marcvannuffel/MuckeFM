@@ -82,7 +82,7 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     /* the host's cutoff modulation (LFO FLT, ENV 2, ENV DEST: 0 .. 127 << 8, CUT's own scale), without the host's accent (velocity over
      * 100 opens the filter with its envelope, which this one holds open: a constant brightening, where the velocity already scales
      * VEG here, as on the original). kreisel_audio.c's own formula, taken off again */
-    const int32_t acc = v->vel > 100 ? (m->envq15 * (((int32_t)v->vel - 100) * 8 / 9)) >> 7 : 0;
+    const int32_t acc = v->vel > 100 ? (m->envq15 * ((((int32_t)v->vel - 100) * 8 * 7282) >> 16)) >> 7 : 0;   /* (x / 9 for x <= 216, exactly: no divide) */
     const int32_t base = D127(P(D_CUT) * 2551) + (((m->cutoff - acc) * 2551) >> 15);   /* 20 Hz .. 20 kHz, octaves Q8 */
     const uint32_t k = (uint32_t)D127(P(D_RES) * 20480);                    /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
     const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
@@ -197,6 +197,7 @@ static const KEngine DFAM_DESC = {
     .macro = {D_CUT, D_VEG, D_FM, D_ADCY},          /* K1..K4 in the live mode: cutoff, VCF EG, FM, VCA decay */
     .nparams = D_N,
     .page2 = D_CUT,                                 /* the VCOs and the mixer on SOUND, the filter and the VCA on EDIT */
+    .nomod = K_NO_AMP_PAGE | K_LFO_FREE,  /* (no ENV 1: its own three envelopes; the LFO and ENV 2 reach the cutoff and the FM) */
     .gate = 1,
 };
 
@@ -233,7 +234,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

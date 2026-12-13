@@ -100,20 +100,29 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 7 |
-| Stier | bass voice after a 1970s bass-pedal synth | 2 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 2 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 1 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 1 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 8 |
+| Stier | bass voice after a 1970s bass-pedal synth | 3 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 3 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 2 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 2 |
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
 From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own engine.
 
-**Mutter's envelopes**: Mutter has its own three, as the original: the pitch envelope (EG1 / EG2 depth, VDCY), the filter's (VEG
-depth, FDCY) and the VCA's (ATK, ADCY), all struck at each note; they are on SOUND and EDIT. ENV 1 (the host's loudness envelope)
-does nothing on Mutter. The LFO and ENV 2 do (from Mutter 7): FLT moves the cutoff, SHP the FM amount, PIT the pitch (of the VCOs
-the keys reach, SEQP), AMP the level.
+**What the LFO and the envelopes do on our instruments** (from the instruments' December versions):
+
+| | ENV 1 page | LFO / ENV 2: PIT | FLT | SHP | AMP |
+| --- | --- | --- | --- | --- | --- |
+| Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level |
+| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level |
+| Kiesel | none: each lane's own decay | – | each hit's TONE | each hit's DECAY | level |
+| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level |
+| Nebel | the filter contour | pitch | cutoff | pulse width | level |
+
+On all five the LFO runs free across the notes: a sequence of short notes or drum hits gets a new LFO value on every step, so a
+filter sweep moves across the whole pattern (Fune's own engines restart it at PHS when a note comes after silence). Where an
+instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## The demo songs
 

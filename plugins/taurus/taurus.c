@@ -205,7 +205,7 @@ static const KEngine TAU_DESC = {
     .macro = {T_CUT, T_EMPH, T_CAMT, T_GLID},      /* K1..K4 in the live mode */
     .nparams = T_N,
     .page2 = T_CUT,                                /* the VCOs on SOUND, the filter and the contours on EDIT */
-    .nomod = K_NOMOD_SHAPE,                        /* (it reads the host's cutoff modulation) */
+    .nomod = K_NOMOD_SHAPE | K_NO_AMP_PAGE | K_LFO_FREE,   /* (it reads the host's cutoff modulation; no ENV 1: its own two contours) */
     .gate = 1,
 };
 
@@ -257,7 +257,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, 0, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

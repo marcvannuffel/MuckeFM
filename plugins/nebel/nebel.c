@@ -325,6 +325,7 @@ static const KEngine NEBEL_DESC = {
     .macro = {N_BRIT, N_ENS, N_ATK, N_REL},        /* K1..K4 in the live mode */
     .nparams = N_N,
     .page2 = N_BRIT,                               /* the sources and the ensemble on SOUND, the filter and the contour on EDIT */
+    .nomod = K_LFO_FREE,                           /* (MuckeFM: the LFO runs free across notes) */
 };
 
 #include "nebel_presets.h"
@@ -350,7 +351,7 @@ static const KPluginExt NEBEL_EXT = {
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

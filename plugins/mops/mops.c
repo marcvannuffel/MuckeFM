@@ -312,7 +312,7 @@ static const KEngine MOPS_DESC = {
     .macro = {M_CUT, M_EMPH, M_CAMT, M_GLID},      /* K1..K4 in the live mode: CUT EMPH CONT GLID */
     .nparams = M_N,
     .page2 = M_CUT,                                /* the oscillators and the mixer on SOUND, the filter on EDIT */
-    .nomod = K_NOMOD_SHAPE,                        /* (it reads the host's cutoff modulation) */
+    .nomod = K_NOMOD_SHAPE | K_LFO_FREE,           /* (it reads the host's cutoff modulation; the LFO runs free across notes) */
 };
 
 #include "mops_presets.h"
@@ -323,7 +323,7 @@ static const KPluginExt MOPS_EXT = {
     .long_name = "Mops",
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
                              FS, 4, 75, 0, 0, &MOPS_EXT};   /* ram: the noise's generator. fm1-emu (measure/mops.txt): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */
