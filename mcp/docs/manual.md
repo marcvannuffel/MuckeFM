@@ -32,7 +32,7 @@ Rules that hold everywhere:
 - **OCT+ / OCT-** only move the octave, also while something asks (the question stays).
 - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
 - **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
-  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (1.2 s). Held
+  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
   while something asks, HOME only cancels it.
 - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
 

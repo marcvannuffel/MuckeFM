@@ -40,6 +40,14 @@ Not tried by us; follow their instructions.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
+## "INIT" after picking another instrument
+
+INIT is no fault: the new engine starts from its plain default sound (no preset loaded yet), and it plays. Then either:
+- turn **PRESETS** to go through its factory sounds (and your own), or
+- shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
+To keep a sound: on the synth page SAVE, then SAVE again (a new user preset: from the SAVE page). A changed sound shows a `*` after its name.
+Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
+
 ## Settings: Hold
 
 How long a hold takes: *Normal* (HOME 2 s to the settings, SEQ 0.8 s to its tools), *Long* (3 s, 1.2 s), *Short* (1.2 s, 0.5 s).
