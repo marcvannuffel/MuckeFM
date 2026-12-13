@@ -88,7 +88,7 @@ async function poll() {
 function onState(st) {
   showHelp(st);
   if ($("auto").checked && last) {
-    if (st.playing && !last.playing && !recording) startRec("auto");
+    if (st.playing && !last.playing && !recording && onRecTab()) startRec("auto");   // (only with the Rec tab open: elsewhere PLAY plays, nothing else)
     if (!st.playing && last.playing && recording && recording.auto) setTimeout(() => { if (recording && recording.auto && last && !last.playing) stopRec(); }, 1500);   // (the tails)
   }
 }
@@ -163,6 +163,7 @@ async function uacStat() {
   if (!con) return null;
   try { const r = await con.ask("uac", 1500); if (!/^uac /.test(r)) return null; const o = {}; for (const m of r.matchAll(/(\w+)=(-?\d+)/g)) o[m[1]] = +m[2]; return o; } catch (_) { return null; }
 }
+function onRecTab() { const p = document.querySelector('.panel[data-tab="rec"]'); return !!(p && p.classList.contains("sel")); }
 async function startRec(how) {
   if (recording) return;
   const uac0 = await uacStat();
