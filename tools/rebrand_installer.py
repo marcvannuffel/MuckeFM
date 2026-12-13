@@ -12,7 +12,7 @@ for a, b in [
      'content="Install MuckeFM, a live firmware based on Fune, on an M-VAVE FM-1 over USB."'),
     ('<meta property="og:title" content="Fune Installer">', '<meta property="og:title" content="MuckeFM Installer">'),
     ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
-    ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p>'),
+    ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
      '<p class="lead" style="font-size:1rem;margin-top:24px">Next: <a href="../app/#plugins-alle">step 2 – install all engines (Mutter, Stier, Kiesel, Mops, Nebel)</a></p>\n    <p><a href="../archiv/">Songs and presets</a>'),
     ("<p>Fune is custom firmware (CFW).", "<p>MuckeFM is custom firmware (CFW), based on Fune by Hügelton Instruments; it is not made or endorsed by them."),

@@ -29,7 +29,10 @@ printf '{"build": "%s"}\n' "$(cat "$ROOT/build/fm1-build.txt")" > "$ROOT/site/ve
 mkdir -p "$ROOT/site/archiv" "$ROOT/site/plugins" "$ROOT/site/demo-set"
 # the Archiv: our page (web/archiv: the FM-1 and a library kept in this browser, share / download) on Fune's transfer.js
 cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/archiv/* "$ROOT/site/archiv/"
-cp "$FUNE/platforms/web/icon-192.png" "$ROOT/site/icon-192.png"
+cp "$ROOT/web/icon-192.png" "$ROOT/web/icon-512.png" "$ROOT/site/"   # (our own: Fune's mark is Fune's)
+# the companion (web/companion: live help over the console, recording, master, share; a PWA) on Fune's transfer.js
+mkdir -p "$ROOT/site/companion"
+cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/companion/* "$ROOT/site/companion/"
 # the plugins and the demo set
 "$ROOT/tools/build-kpl.sh" >/dev/null
 cp "$ROOT"/build/kpl/*.kpl "$ROOT/site/plugins/"
