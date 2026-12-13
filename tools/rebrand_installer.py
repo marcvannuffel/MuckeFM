@@ -57,6 +57,15 @@ pj_ = os.path.join(d, "page.js"); ps = open(pj_, encoding="utf-8").read()
 a = "build: (n) => ` → build ${n}`,"
 if a not in ps: sys.exit("rebrand: page.js build line not found")
 ps = ps.replace(a, "build: (n) => /^6633\\d{6}$/.test(n) ? ` → MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : ` → build ${n}`,", 1)
+# what the FM-1 runs now beside what is to come (its identity, as the update loader reads it): an update said as one
+b = '$("found").append(d, chosen ? T.build(chosen.product.split("_").pop()) : "");'
+if b not in ps: sys.exit("rebrand: page.js found line not found")
+ps = ps.replace(b, b + """
+  { const now = (dev.id.text || "").split("_").pop(), mf = (n) => /^6633\\d{6}$/.test(n) ? `MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : null;   /* (MuckeFM) */
+    const s = document.createElement("small"); s.style.display = "block"; s.style.marginTop = "4px";
+    s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
+      : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
+    $("found").append(s); }""", 1)
 open(pj_, "w", encoding="utf-8").write(ps)
 open(p, "w", encoding="utf-8").write(s)
 for f in ("icon-192.png", "screens.jpg"):

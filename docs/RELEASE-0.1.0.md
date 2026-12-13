@@ -13,7 +13,7 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Settings → Hold: how long HOME / SEQ must be held (Normal, Long, Short); a hold let go early changes nothing
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `3429ec30360c3ceeb0285038d8da441e4d6d5304cc636c63a36af9a2e715a1ad`.
+SHA-256 `c78c0eb1f2c5c6e016584ddd13829745b209e685cfcb9229e4fde44cb8cc2ac6`.
 
 **Sounds:** none – all synthesised.
 
