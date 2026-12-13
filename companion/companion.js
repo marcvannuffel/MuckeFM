@@ -3,11 +3,12 @@
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
-import { takes, migrateCompanion } from "../lib/store.js";
+import { takes, files, migrateCompanion } from "../lib/store.js";
+import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
-/* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share); what happens moves on by itself */
+/* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share, 5 songs); what happens moves on by itself */
 function tab(t) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("sel", p.dataset.tab === t));
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("sel", b.dataset.tab === t));
@@ -72,6 +73,7 @@ function parseStat(r) {
 async function poll() {
   if (polling) return; polling = true;
   while (con) {
+    if (busy) { await new Promise((r) => setTimeout(r, 300)); continue; }   // (a transfer: the line is its own)
     try {
       const st = parseStat(await con.ask("stat", 1500));
       if (st) { onState(st); last = st; }
@@ -88,25 +90,35 @@ function onState(st) {
   }
 }
 function led(on, txt) { $("led").className = "dot" + (on ? " on" : ""); $("ledtxt").textContent = txt; }
-function gone() { $("fwupdate").hidden = true; con = null; led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
+function gone() { $("fwupdate").hidden = true; info.fw = info.ins = null; con = null; slots = null; drawSlots(); led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
 // (the firmware: the console's ver against the website's version.json, as the Archiv does; a newer one: a line with the installer)
 const verName = (b) => { const m = /^(\d{1,2}\.\d+\.\d+)-\d{4}\./.exec(b || ""); return m ? `MuckeFM ${m[1]}` : b ? `build ${b}` : "an unknown firmware"; };
+// (one box: the firmware and the instruments; calm when all is current, lit with the installer's link when not)
+const info = { fw: null, ins: null };
+function drawInfo() {
+  const box = $("fwupdate"), parts = [];
+  if (info.fw) { const a = document.createElement("a"); a.href = "../install/"; a.textContent = "Update in the installer →";
+    parts.push([`New firmware: ${verName(info.fw.latest)} (this FM-1: ${verName(info.fw.have)}). Back up your songs first (tab 5). `, a]); }
+  if (info.ins) { const bad = info.ins.some((x) => x.status !== "ok"), line = [instrumentLine(info.ins)];
+    if (bad) { const a = document.createElement("a"); a.href = "../install/#s3"; a.textContent = " Bring them in the installer →"; line.push(a); }
+    parts.push(line); info.insBad = bad; }
+  if (!parts.length) { box.hidden = true; return; }
+  box.replaceChildren(...parts.map((p) => { const s = document.createElement("span"); s.append(...p); return s; }));
+  box.classList.toggle("calm", !info.fw && !info.insBad); box.hidden = false;
+}
 async function firmwareCheck(v) {
-  const box = $("fwupdate");
   try {
     const have = (/muckefm=(\S+)/.exec(v) || [])[1] || "", latest = (await (await fetch("../version.json", { cache: "no-store" })).json()).build || "";
-    if (!latest || have === latest) { box.hidden = true; return; }
-    const a = document.createElement("a"); a.href = "../install/"; a.textContent = "Update in the installer →";
-    box.replaceChildren(`New firmware: ${verName(latest)} (this FM-1: ${verName(have)}). Back up your songs first (Archiv). `, a);
-    box.hidden = false;
-  } catch (_) { box.hidden = true; }
+    info.fw = latest && have !== latest ? { have, latest } : null;
+  } catch (_) { info.fw = null; }
+  drawInfo();
 }
 async function attach(port, quiet) {
   try {
     con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
-    firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); tab("now");
-    try { const ins = await instrumentStatus(con); if (ins.some((x) => x.status !== "ok")) status(instrumentLine(ins) + " The installer's step 2 brings them.", "bad"); else if (!quiet) status(instrumentLine(ins), "ok"); } catch (_) {}
-    poll(); return true;
+    await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); tab("now");
+    try { info.ins = await instrumentStatus(con); drawInfo(); } catch (_) {}
+    refreshSlots(); poll(); return true;
   }
   catch (e) { try { con && await con.close(); } catch (_) {} con = null; if (!quiet) status("That port is not the FM-1. Try again.", "bad"); return false; }
 }
@@ -117,7 +129,7 @@ $("connect").onclick = async () => {
   await attach(port, false);
 };
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
-knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && $("status").className !== "bad") status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
+knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && !info.insBad) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
   const h = document.createElement("p"); h.className = "pickhint";
   h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
@@ -285,3 +297,109 @@ async function drawTakes() {
 migrateCompanion().catch(() => {}).then(drawTakes);
 if (navigator.mediaDevices) listInputs().catch(() => {});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- 5 · songs: the FM-1's six song slots and the songs kept in this browser (the Archiv's library) ---------- */
+let slots = null, busy = false;
+const SERR = { notfune: "Not a song file.", version: "Made by a newer firmware. Update the FM-1 first.", short: "The file is cut short.", damaged: "The file is damaged.",
+  playing: "The FM-1 is playing. Stop it, then try again.", busy: "A file already waits for the FM-1 to stop.", garbled: "The data came over damaged. Try again.",
+  refused: "The FM-1 refused the file.", toobig: "The file is too big.", wrongkind: "That file is a preset: presets go in the Archiv." };
+const serr = (e) => SERR[e.code] || e.message;
+async function srun(f) {
+  if (busy || !con) return;
+  busy = true; drawSlots();
+  try { await f(); } catch (e) { if (e.code === "lost") { gone(); status("Disconnected. Connect again.", "bad"); } else status(serr(e), "bad"); }
+  busy = false; drawSlots(); drawSongs();
+}
+async function refreshSlots() { try { slots = await listSlots(con); } catch (_) { slots = null; } drawSlots(); drawSongs(); }
+async function keepSong(data, origin) {
+  const f = fileInfo(data);
+  if (f.kind !== "song") throw Object.assign(new Error("preset"), { code: "wrongkind" });
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  if ((await files.all()).some((e) => e.kind === "song" && e.data && same(new Uint8Array(e.data), data))) return f;   // (already kept: once is enough)
+  await files.add({ kind: "song", name: f.name || "song", file: fileName("song", 0, f.name).replace(/^song0/, "song"), data, date: Date.now(), origin });
+  return f;
+}
+const btn = (t, f, hot) => { const b = document.createElement("button"); b.textContent = t; if (hot) b.className = "hot"; b.disabled = busy || (!con && /FM-1|Pull|Load/.test(t)); b.onclick = f; return b; };
+function drawSlots() {
+  const ol = $("slotlist"); ol.textContent = "";
+  $("songhint").textContent = !con ? "Connect the FM-1 (tab 1): its six song slots show here." : !slots ? "Reading the slots…" : "The FM-1's song slots. Pull keeps one here; Load plays it on the FM-1.";
+  $("sbackup").disabled = busy || !con || !slots || !slots.song.some((s) => s !== null);
+  if (!con || !slots) return;
+  slots.song.forEach((name, i) => {
+    const n = i + 1, li = document.createElement("li"), empty = name === null;
+    li.className = (empty ? "empty" : "") + (last && last.slot === n ? " on" : "");
+    li.innerHTML = '<span class="n"></span><span class="name"></span>';
+    li.querySelector(".n").textContent = n; li.querySelector(".name").textContent = empty ? "(empty)" : name || "(no name)";
+    if (!empty) li.append(btn("Pull", () => srun(async () => { status(`Reading song ${n}…`); const f = await pull(con, "song", n); await keepSong(f.data, `FM-1 song ${n}`); status(`${f.name || "Song " + n} kept on this device.`, "ok"); })),
+      btn("Load", () => srun(async () => { const r = await con.ask(`load ${n}`, 4000); status(r.startsWith("ok") ? `Song ${n} loaded on the FM-1.` : "The FM-1 didn't load it" + (/playing/.test(r) ? ": stop it first." : "."), r.startsWith("ok") ? "ok" : "bad"); })));
+    ol.append(li);
+  });
+}
+async function toSlot(e, n) {
+  const old = slots && slots.song[n - 1];
+  if (old !== null && old !== undefined && !confirm(`Replace song ${n}${old ? ` (${old})` : ""} on the FM-1? It can't be undone.`)) return;
+  await srun(async () => {
+    status(`Writing song ${n}…`);
+    const res = await push(con, "song", n, e.data); slots = await listSlots(con);
+    status(res.queued ? `${e.name} waits for song ${n}: written when the FM-1 stops.` : `${e.name} is in song ${n}.`, "ok");
+  });
+}
+async function drawSongs() {
+  const ul = $("slib"), all = (await files.all()).filter((e) => e.kind === "song").sort((a, b) => b.date - a.date);
+  ul.textContent = "";
+  if (!all.length) { ul.innerHTML = '<li class="note">No songs kept yet. Pull one from the FM-1, add the demo sets or a file.</li>'; return; }
+  for (const e of all) {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="name"></span><small></small><div class="sacts"></div>';
+    li.querySelector(".name").textContent = e.name;
+    li.querySelector("small").textContent = `${new Date(e.date).toLocaleDateString()} · ${e.origin || ""}`;
+    const sel = document.createElement("select");
+    for (let n = 1; n <= SLOTS.song; n++) { const o = document.createElement("option"); o.value = n; const s = slots && slots.song[n - 1]; o.textContent = `slot ${n}` + (s === null || !slots ? "" : ` (${s || "no name"})`); sel.append(o); }
+    if (slots) { const free = slots.song.indexOf(null); if (free >= 0) sel.value = free + 1; }
+    sel.disabled = busy || !con;
+    const acts = li.querySelector(".sacts");
+    acts.append(sel, btn("→ FM-1", () => toSlot(e, +sel.value), true),
+      btn("Share", () => shareFiles([{ name: e.file, data: e.data }])),
+      btn("Delete", async () => { if (confirm(`Delete ${e.name} from this device?`)) { await files.del(e.id); drawSongs(); } }));
+    ul.append(li);
+  }
+}
+function dl(name, data) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" })); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function shareFiles(list) {
+  const fs = list.map((f) => new File([f.data], f.name, { type: "application/octet-stream" }));
+  if (navigator.canShare && navigator.canShare({ files: fs })) {
+    try { await navigator.share({ files: fs, title: "MUCKE FM" }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  list.forEach((f) => dl(f.name, f.data));
+}
+$("sbackup").onclick = () => srun(async () => {
+  const out = [];
+  for (let n = 1; n <= SLOTS.song; n++) {
+    if (slots.song[n - 1] === null) continue;
+    status(`Reading song ${n}…`);
+    const f = await pull(con, "song", n); await keepSong(f.data, `FM-1 song ${n} (backup)`);
+    out.push({ name: `songs/${String(n).padStart(2, "0")}-${fileName("song", n, f.name)}`, data: f.data });
+  }
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  dl(`muckefm-songs-${stamp}.zip`, zip(out)); status(`${out.length} song${out.length === 1 ? "" : "s"} backed up: the zip is downloaded, each one kept here too.`, "ok");
+});
+$("sdemos").onclick = async () => {
+  let n = 0;
+  for (const f of ["mucke-techno.krs", "mucke-acid.krs", "vier-muetter.krs"]) {
+    try { const r = await fetch(`../demo-set/${f}`); if (r.ok) { await keepSong(new Uint8Array(await r.arrayBuffer()), "demo set"); n++; } } catch (_) {}
+  }
+  status(n ? `${n} demo set${n === 1 ? "" : "s"} kept on this device.` : "No demo sets found.", n ? "ok" : "bad"); drawSongs();
+};
+$("sfile").onclick = () => { $("sfin").value = ""; $("sfin").click(); };
+$("sfin").onchange = async () => {
+  for (const f of $("sfin").files) {
+    if (f.size > 65536) { status(`${f.name}: too big for a song.`, "bad"); continue; }
+    try { const s = await keepSong(new Uint8Array(await f.arrayBuffer()), "file"); status(`${s.name || f.name} kept on this device.`, "ok"); } catch (e) { status(`${f.name}: ${serr(e)}`, "bad"); }
+  }
+  drawSongs();
+};
+document.querySelector('#tabs [data-tab="songs"]').addEventListener("click", () => { if (con && !busy) refreshSlots(); });
+migrateCompanion().catch(() => {}).then(() => { drawSlots(); drawSongs(); });
