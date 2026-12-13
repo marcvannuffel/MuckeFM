@@ -39,7 +39,7 @@ const TEXT = {
     download: "Download failed. Reload and try again.",
     nopackage: "No package for this device.",
     looking: "Looking…",
-    allow: "Allow MIDI access, then Connect again.",
+    allow: "The browser blocks MIDI for this page (asked a few times and closed, Chrome blocks it for a while). Tap the icon left of the address, Permissions (Site settings): MIDI devices → Allow, or Reset permissions. Reload, then Connect.",
     build: (n) => /^6633\d{6}$/.test(n) ? ` → MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : ` → build ${n}`,
     downloading: "Downloading…",
     checking: "Checking…",
