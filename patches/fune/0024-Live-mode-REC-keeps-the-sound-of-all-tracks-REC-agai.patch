@@ -1,0 +1,164 @@
+From 7c775150b02119394c69c907f14a17118afba062 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 23:54:23 +0000
+Subject: [PATCH 24/26] Live mode: REC keeps the sound of all tracks, REC again
+ brings it back
+
+---
+ docs/MANUAL.md        |  5 +++--
+ src/kreisel.c         | 20 ++++++++++++++++++++
+ src/kreisel.h         |  7 ++++++-
+ src/kreisel_seqtool.c |  1 +
+ src/kreisel_song.c    |  2 +-
+ src/ui/draw_mixer.c   |  5 +++--
+ tests/play_test.c     | 11 +++++++++++
+ 7 files changed, 45 insertions(+), 6 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 2144d32..ade4ca1 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -163,12 +163,13 @@ FX, ARP, GLO) leaves it too, onto that page. Every other control has one job the
+ | White keys 1–16 | launch scene 1–16 (playing: at the next bar) |
+ | Black keys 1–4 | mute track 1–4 |
+ | Black keys 5–8 | pick track 1–4 |
+-| K1–K4 | the picked track's four macros (with REC on while it plays: recorded) |
++| K1–K4 | the picked track's four macros |
+ | ALGORITHM | the picked track's pattern A–D (playing: at the next bar; shown as A>C until then) |
+ | SELECT | the track before or after |
+ | Black keys 9, 10 | the set: the song slot before / after (top right: its number and name) |
+ | Black key 11 | load that song: stopped at once; playing, it waits (blinking) and loads at the stop; again: let go |
+-| PLAY, REC, PRESETS, MASTER, SAVE | as everywhere |
++| REC | a mark: the sound of all four tracks kept (values, effects, mixer; REC pulses, the screen says REC: ZURUECK). Turn what you like, here or on the pages; REC in the live mode again: everything back as it was. Tempo, key and length stay as they are now. (Motion recording: on the pages, not here) |
++| PLAY, PRESETS, MASTER, SAVE | as everywhere |
+ 
+ The screen shows the scene sounding and the one waiting, and a row a track: its engine, pattern, steps (as long as the track,
+ the playhead in them), M when muted and its level.
+diff --git a/src/kreisel.c b/src/kreisel.c
+index c92d1b2..21748c5 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -551,6 +551,25 @@ int k_track_len(const KApp *a, int t)   /* (MuckeFM) the track's pattern length,
+     const int l = a->params[t][K_PAGE_SCL][4] + 1;
+     return l < 1 || l > K_STEPS ? K_STEPS : l;
+ }
++void k_snap(KApp *a, int on)   /* (MuckeFM) the live mode's REC: a mark to come back to after turning knobs */
++{
++    int t, pg;
++    if (on) {
++        for (t = 0; t < K_TRACKS; t++) a->snap_sound[t] = (int8_t)a->sound[t];
++        memcpy(a->snap_params, a->params, sizeof a->params);
++        memcpy(a->snap_lane, a->lane_p, sizeof a->lane_p); memcpy(a->snap_plug, a->plug_lane, sizeof a->plug_lane);
++        a->snap_on = 1;
++        return;
++    }
++    if (!a->snap_on) return;
++    for (t = 0; t < K_TRACKS; t++) if (a->sound[t] != a->snap_sound[t]) k_track_engine(a, t, a->snap_sound[t]);
++    for (t = 0; t < K_TRACKS; t++)
++        for (pg = 0; pg < K_PAGE_COUNT; pg++)
++            if (pg != K_PAGE_CLOCK && pg != K_PAGE_SCL) memcpy(a->params[t][pg], a->snap_params[t][pg], sizeof a->params[t][pg]);   /* (tempo, key, length: as they are now) */
++    memcpy(a->lane_p, a->snap_lane, sizeof a->lane_p); memcpy(a->plug_lane, a->snap_plug, sizeof a->plug_lane);
++    a->snap_on = 0;
++    layout(a);
++}
+ int k_track_step(const KApp *a, int t)   /* (MuckeFM) the step the track plays now, -1 stopped: a shorter track the 16ths since PLAY, its length round (as the audio counts) */
+ {
+     const int len = k_track_len(a, t);
+@@ -1936,6 +1955,7 @@ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the l
+     case K_ACT_SELECT_DELTA:case K_ACT_TRACK_DELTA:
+         if(e.a){a->track=clamp(t+(e.a>0?1:-1),0,K_TRACKS-1);layout(a);}
+         return 1;
++    case K_ACT_REC:k_snap(a,!a->snap_on);return 1;   /* (MuckeFM: REC marks the sound, REC again brings it back; recording: outside) */
+     case K_ACT_BACK:k_stage(a,0);return 1;
+     case K_ACT_PAGE_GROUP_DOWN:k_stage(a,0);return 0;   /* (a page button: out of the live mode, onto that page; HOME held + GLO: back) */
+     case K_ACT_PAGE_GROUP_UP:case K_ACT_PAGE_MENU:case K_ACT_TOOLS:case K_ACT_STEP_TOGGLE:
+diff --git a/src/kreisel.h b/src/kreisel.h
+index a9ee960..2ccf228 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -385,6 +385,10 @@ typedef struct KApp {
+     KBalloon balloon;       /* what changed last, over the tempo in the header, briefly */
+     KBalloon hint;          /* the hint on its own (K_BALLOON_HINT): a drum track arrived at, its black keys pick the lane (beside the balloon) */
+     int group_held;         /* -1 when none. */
++    uint8_t snap_on;        /* (MuckeFM) REC in the live mode: the sound as it was kept (k_snap); REC there again brings it back */
++    int8_t snap_sound[K_TRACKS];
++    KVal snap_params[K_TRACKS][K_PAGE_COUNT][K_MAX_PARAMS];
++    KVal snap_lane[K_TRACKS][K_LANES][K_LANE_VALS], snap_plug[K_TRACKS][K_LANES][K_LANE_VALS];
+     uint16_t seq_len_key;   /* (MuckeFM) the white keys that went down as a length under SEQ: their release does nothing */
+     uint8_t group_combo;    /* the held page key was used with a key of the bed (GLO + black key: mute/solo); its release does nothing */
+     uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (1; 2: it opened the settings) */
+@@ -690,7 +694,8 @@ KPage k_item_page(const KApp *app, KPage page, int *index);   /* the page an ite
+ void k_stage(KApp *a, int on);
+ void k_strip_defaults(KApp *a);   /* (MuckeFM) a new song: KANAL, the channel strip, in each track's second insert */
+ int k_keys_are_steps(const KApp *a);   /* (MuckeFM) the lower keys are the track's steps now (a drum track: always; a synth track: Settings' Keys Steps, but on ROLL) */
+-int k_track_len(const KApp *a, int t);    /* (MuckeFM) a track's pattern length, 1..16 */
++int k_track_len(const KApp *a, int t);
++void k_snap(KApp *a, int on);   /* (MuckeFM) 1: keep the sound of every track (values, effects, mixer, not tempo or scale); 0: back to it */    /* (MuckeFM) a track's pattern length, 1..16 */
+ int k_track_step(const KApp *a, int t);   /* (MuckeFM) the step a track plays now, -1 stopped */
+ int k_param_count(KPage page);             /* parameters the page has */
+ const KParamDesc *k_page_desc(KPage page);   /* the four descriptors of a ROLL, LFO, ARP, SCL or CLOCK page, else 0 */
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index ded623f..f4a352c 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -167,6 +167,7 @@ void k_undo_keep_roll(KApp *a, int t) { if ((unsigned)t < K_TRACKS) keep(a, t);
+ int k_undo_ready(const KApp *a) { return k_hist_can_undo(a); }   /* (K11: what HOME + REC would undo; an older whole: nothing, REC dark) */
+ int k_rec_led_level(const KApp *a, uint32_t now) {
+     if (a->home_held && k_undo_ready(a)) return (now / 300u) & 1u ? 0 : 64;   /* K11: HOME held, an undo there: REC blinks (as a yes or no) */
++    if (a->snap_on) return (now / 400u) & 1u ? 24 : 100;   /* (MuckeFM) a mark kept (the live mode's REC): REC pulses until it is taken back */
+     if (a->recording) return -1;
+     if (a->undo_rec && a->undo_kind == 1 && a->undo_t >= 0) return 16;   /* K5: the take can be undone */
+     return -1;
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 1cffb21..2c3fd67 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -806,7 +806,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+         pos += CH_HDR + len;
+     }
+     k_scene_find(a);   /* (the scene that sounds, if one does) */
+-    k_hist_clear(a);   /* (D7: another song: nothing to go back to) */
++    k_hist_clear(a); a->snap_on = 0;   /* (D7: another song: nothing to go back to) */
+     k_open_page(a, K_PAGE_MIXER);   /* opened on the mixer, HOME's first (the layout anew: the engines may have changed) */
+     {   /* a plugin missing: said at once, as a DAW lists them on opening */
+         int t;
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index 7d6e7e6..771a579 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -359,10 +359,11 @@ void pic_stage(KApp *a)
+             const int bw = pic.w / 2 - 8, bx = pic.x + pic.w - bw - 4, wait = a->set_next >= 0, blink = wait && (now / 300u) & 1u;
+             const char *nm = k_save_used(K_STORE_SONG, a->set_sel) ? k_save_name(K_STORE_SONG, a->set_sel) : "";
+             char sb[24];
+-            if (a->recording) snprintf(sb, sizeof sb, "REC");
++            if (a->snap_on) snprintf(sb, sizeof sb, "REC: ZURUECK");   /* (a mark kept: REC brings the sound back) */
++            else if (a->recording) snprintf(sb, sizeof sb, "REC");
+             else if (k_save_used(K_STORE_SONG, a->set_sel)) snprintf(sb, sizeof sb, "%sS%d %s", wait ? "> " : "", a->set_sel + 1, nm[0] ? nm : "SONG");
+             else snprintf(sb, sizeof sb, "LIVE");
+-            g_rrect(&cv, bx, pic.y + 3, bw, top_h - 6, 4, a->recording ? 0xE5484D : blink ? 0xF2A33A : k_mix(th.bg, th.text, wait ? 95 : 80));
++            g_rrect(&cv, bx, pic.y + 3, bw, top_h - 6, 4, a->snap_on ? 0xE5484D : a->recording ? 0xE5484D : blink ? 0xF2A33A : k_mix(th.bg, th.text, wait ? 95 : 80));
+             g_text_box(&cv, bx + 3, pic.y + 3, bw - 6, top_h - 6, GF_S, sb, th.bg, 0);
+         }
+     }
+diff --git a/tests/play_test.c b/tests/play_test.c
+index f118afa..f945e01 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -539,6 +539,17 @@ int main(void)
+           act(&a, K_ACT_KEY, 15, 1 | 100 << 8, 1410); assert(!a.tools_open); act(&a, K_ACT_KEY, 15, 0, 1420);
+           act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 1430);
+           assert(k_track_len(&a, a.track) == 16); }
++        /* the live mode's REC: the sound kept; knobs turned (a macro, a value, the mixer, an effect); REC again: back, the tempo stays */
++        { KVal was_cut, was_lvl, was_fx; int was_bpm;
++          k_stage(&a, 1);
++          was_cut = a.params[a.track][K_PAGE_SOUND][4]; was_lvl = a.params[a.track][K_PAGE_MIXER][0]; was_fx = a.params[a.track][K_PAGE_FX][0];
++          act(&a, K_ACT_REC, 0, 0, 2000); assert(a.snap_on && !a.recording && a.stage);
++          a.params[a.track][K_PAGE_SOUND][4] = (KVal)(was_cut + 7); a.params[a.track][K_PAGE_MIXER][0] = 3; a.params[a.track][K_PAGE_FX][0] = 2;
++          was_bpm = a.params[0][K_PAGE_CLOCK][0]; a.params[0][K_PAGE_CLOCK][0] = (KVal)(was_bpm + 5);
++          act(&a, K_ACT_REC, 0, 0, 2100); assert(!a.snap_on);
++          assert(a.params[a.track][K_PAGE_SOUND][4] == was_cut && a.params[a.track][K_PAGE_MIXER][0] == was_lvl && a.params[a.track][K_PAGE_FX][0] == was_fx);
++          assert(a.params[0][K_PAGE_CLOCK][0] == was_bpm + 5);
++          k_stage(&a, 0); }
+     }
+     {   /* (MuckeFM) the tracks' names go with the song (TNAM) */
+         static KApp a, b;
