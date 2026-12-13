@@ -15,7 +15,7 @@ docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerf
 # (MuckeFM) the build's name (the console's ver, the website's version.json: the Archiv offers an update when they differ) and the
 # WebUSB landing page a browser offers when the FM-1 is plugged in
 MUCKEFM_BUILD="${MUCKEFM_BUILD:-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
-MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-marcvannuffel.github.io/MuckeFM/archiv/}"
+MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-}"   # (off until tried on a real FM-1; MUCKEFM_WEBUSB_URL=marcvannuffel.github.io/MuckeFM/archiv/ turns it on)
 mkdir -p "$ROOT/build"; printf '%s\n' "$MUCKEFM_BUILD" > "$ROOT/build/fm1-build.txt"
 docker run --rm $DOCKER_NET $DOCKER_ENV \
   -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
