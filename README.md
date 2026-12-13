@@ -46,3 +46,10 @@ Ausgabe: `extern/Fune/build/fm1/` (`kreisel.bin`, `loader/ota.bin`). Für das in
 `.fwsc`-Paket braucht Fune zusätzlich drei Dateien aus dem JieLi-AC79-SDK (`AC79_SDK`).
 
 Ein Image mit `EMU=1` niemals auf ein Gerät spielen.
+
+## Licence
+
+MuckeFM is under the [Mozilla Public License 2.0](LICENSE), as Fune is: each source file names its licence in its
+`SPDX-License-Identifier` line. The Kiesel percussion engine (`plugins/plaits/`) is MIT, ported from the MIT original.
+Third parties keep their own licences: Fune (MPL-2.0), fm1-emu (MIT), lamejs on the website (LGPL-3.0,
+`web/lib/LICENSE-LAME.txt`). The firmware's sounds are all synthesised: no samples.
