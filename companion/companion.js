@@ -88,10 +88,23 @@ function onState(st) {
   }
 }
 function led(on, txt) { $("led").className = "dot" + (on ? " on" : ""); $("ledtxt").textContent = txt; }
-function gone() { con = null; led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
+function gone() { $("fwupdate").hidden = true; con = null; led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
+// (the firmware: the console's ver against the website's version.json, as the Archiv does; a newer one: a line with the installer)
+const verName = (b) => { const m = /^(\d{1,2}\.\d+\.\d+)-\d{4}\./.exec(b || ""); return m ? `MuckeFM ${m[1]}` : b ? `build ${b}` : "an unknown firmware"; };
+async function firmwareCheck(v) {
+  const box = $("fwupdate");
+  try {
+    const have = (/muckefm=(\S+)/.exec(v) || [])[1] || "", latest = (await (await fetch("../version.json", { cache: "no-store" })).json()).build || "";
+    if (!latest || have === latest) { box.hidden = true; return; }
+    const a = document.createElement("a"); a.href = "../install/"; a.textContent = "Update in the installer →";
+    box.replaceChildren(`New firmware: ${verName(latest)} (this FM-1: ${verName(have)}). Back up your songs first (Archiv). `, a);
+    box.hidden = false;
+  } catch (_) { box.hidden = true; }
+}
 async function attach(port, quiet) {
   try {
-    con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); tab("now");
+    con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
+    firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); tab("now");
     try { const ins = await instrumentStatus(con); if (ins.some((x) => x.status !== "ok")) status(instrumentLine(ins) + " The installer's step 2 brings them.", "bad"); else if (!quiet) status(instrumentLine(ins), "ok"); } catch (_) {}
     poll(); return true;
   }

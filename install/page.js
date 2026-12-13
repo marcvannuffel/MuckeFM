@@ -123,6 +123,11 @@ $("find").onclick = async () => {
   const d = document.createElement("span"); d.className = "dev"; d.textContent = model;
   if (!chosen || modelOf(chosen.product) !== model) chosen = packages.find((p) => modelOf(p.product) === model) || null;
   $("found").append(d, chosen ? T.build(chosen.product.split("_").pop()) : "");
+  { const now = (dev.id.text || "").split("_").pop(), mf = (n) => /^6633\d{6}$/.test(n) ? `MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : null;   /* (MuckeFM) */
+    const s = document.createElement("small"); s.style.display = "block"; s.style.marginTop = "4px";
+    s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
+      : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
+    $("found").append(s); }
   if (chosen && chosen.alpha) { const a = document.createElement("span"); a.className = "badge"; a.textContent = "ALPHA"; $("found").append(" ", a); }
   $("s2").hidden = false;
   status("");
