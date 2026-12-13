@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join, basename } from "node:path";
 import * as S from "./song.js";
 import { FM1 } from "./fm1.js";
+import { Bridge } from "./bridge.js";
 import * as H from "./help.js";
 
 export const SITE = process.env.MUCKEFM_SITE || "https://marcvannuffel.github.io/MuckeFM/";
@@ -240,6 +241,8 @@ export function makeServer(fm1 = new FM1()) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || basename(process.argv[1] || "") === "muckefm-mcp") {
-  const server = makeServer();
+  const bridge = new Bridge();   // (the Companion, when open with Claude on: the way to the FM-1)
+  await bridge.start();
+  const server = makeServer(new FM1({ bridge }));
   await server.connect(new StdioServerTransport());
 }

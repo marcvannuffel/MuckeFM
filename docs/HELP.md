@@ -19,7 +19,7 @@ The installer supports the old and the new FM-1 (both hardware versions).
 
 M-VAVE's Download Center (https://www.m-vave.com/download.html), section *PC Firmware*: FM-1, the file `FM-1.fwsc`, installed with
 M-VAVE's updater **M-UPGRADE** (Windows or Mac). If it says "Failed to enter upgrade mode!", keep it open, unplug and replug the
-USB cable, then go on. Back up your songs first (Archiv: Back up all). To return to MuckeFM: the installer page again.
+USB cable, then go on. Back up your songs first (Companion, tab 5 Songs: Back up all songs). To return to MuckeFM: the installer page again.
 
 ## When something goes wrong (rescue)
 
@@ -63,13 +63,28 @@ After a take the Companion says if it has holes or crackle, and the FM-1's own U
 not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
 record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
 
-## Archiv (songs and presets)
+## Songs in the Companion (tab 5)
+
+The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
+go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
+"Add the demo sets" brings Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
+and the five instruments are current (with the way to the installer when not).
+
+## Claude in the Companion (tab 6)
+
+The MCP server (mcp/) runs on your computer next to Claude Desktop or Claude Code. With the Companion open in Chrome on the same
+computer and "Let Claude use the FM-1 through this page" switched on (tab 6), Claude reaches the FM-1 through the Companion: no cable
+conflict, the help and the recording go on. Without the Companion the server uses the cable itself. Chrome may ask once whether the
+page may reach this computer (the server listens on 127.0.0.1:7466 only, and lets in only the MuckeFM site).
+
+## Archiv (presets, and everything at once)
 
 https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
 written at the stop), back up all as a zip, the demo sets (Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
 Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
 
-Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another.
+Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another. Claude
+is the exception: switched on in the Companion, it goes through it.
 
 ## Instruments
 

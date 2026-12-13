@@ -34,19 +34,29 @@ export async function findPorts() {
 }
 
 export class FM1 {
-  constructor({ path, portFactory } = {}) { this.path = path || process.env.MUCKEFM_PORT || null; this.portFactory = portFactory || webPort; this.con = null; }
+  constructor({ path, portFactory, bridge } = {}) { this.path = path || process.env.MUCKEFM_PORT || null; this.portFactory = portFactory || webPort; this.bridge = bridge || null; this.con = null; }
   async connect() {
+    // the Companion open (and Claude switched on there): through it, it holds the cable; else the cable itself
+    if (this.con && this.via !== "companion" && this.bridge && this.bridge.connected && !this.path) await this.close();
     if (this.con) return this.con;
+    if (this.bridge && this.bridge.connected && !this.path) {
+      const con = this.bridge.io();
+      let v;
+      try { v = await con.ask("ver", 2000); } catch (e) { throw err(`The Companion is open but the FM-1 does not answer through it (${e.message}). Connect the FM-1 in the Companion (tab 1).`); }
+      if (!/^ver /.test(v)) throw err(`The Companion answered: ${v}`);
+      this.version = v.slice(4); this.con = con; this.port = "via the Companion"; this.via = "companion";
+      return con;
+    }
     let path = this.path;
     if (!path) {
       const ps = await findPorts();
-      if (!ps.length) throw err("No FM-1 found on USB. Plug it in (a data cable), wait for the MUCKE FM logo, then try again. Or set MUCKEFM_PORT.");
+      if (!ps.length) throw err("No FM-1 found on USB. Plug it in (a data cable), wait for the MUCKE FM logo, then try again. Or open the Companion in Chrome and switch Claude on there (tab 6).");
       path = ps[0].path;
     }
     let con = null;
     try { con = await P.consoleIo(this.portFactory(path)); const v = await con.ask("ver", 2000); if (!/^ver /.test(v)) throw new Error(v); this.version = v.slice(4); }
-    catch (e) { try { con && await con.close(); } catch (_) {} throw err(`${path} is not answering as an FM-1 (${e.message})`); }
-    this.con = con; this.port = path;
+    catch (e) { try { con && await con.close(); } catch (_) {} throw err(`${path} is not answering as an FM-1 (${e.message}). Is the Companion or the Archiv holding it? Switch Claude on in the Companion (tab 6), or close those pages.`); }
+    this.con = con; this.port = path; this.via = "usb";
     return con;
   }
   async close() { if (this.con) { try { await this.con.close(); } catch (_) {} this.con = null; } }

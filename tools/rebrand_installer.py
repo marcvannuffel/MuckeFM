@@ -15,7 +15,7 @@ for a, b in [
     ('<span class="tag">FM-1 and SMK-37</span>', '<span class="tag">M-VAVE FM-1</span>'),
     ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
-     '<p><a href="../archiv/">Songs and presets</a>'),
+     '<p><a href="../companion/#songs">Songs</a> (the Companion) · <a href="../archiv/">presets</a>'),
     ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',
      '<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>\n\n'
      '  <section class="panel" id="s3">\n    <h2>Step 2 · The instruments</h2>\n'

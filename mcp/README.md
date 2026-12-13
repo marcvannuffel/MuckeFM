@@ -36,7 +36,11 @@ claude mcp add muckefm -- node /full/path/to/MuckeFM/mcp/src/server.js
 
 Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 
-- One program at a time can use the FM-1's console: close the Archiv, Companion or installer tab first.
+- **Through the Companion (recommended):** open the Companion in Chrome on the same computer, connect the FM-1 there, and switch
+  on *Let Claude use the FM-1 through this page* (tab 6). The server reaches the FM-1 through it (a WebSocket on 127.0.0.1:7466,
+  only the MuckeFM site let in; `MUCKEFM_BRIDGE_PORT=0` switches it off). Help and recording go on meanwhile.
+- Without the Companion the server opens the cable itself; then close the Archiv, Companion or installer tab first (one program at a
+  time on the console).
 - The FM-1 is found by itself (USB 1209:0001). If not, set the port: `MUCKEFM_PORT=/dev/cu.usbmodem1101` (macOS),
   `COM5` (Windows), `/dev/ttyACM0` (Linux; your user in the `dialout` group).
 
