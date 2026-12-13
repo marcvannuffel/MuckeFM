@@ -25,7 +25,7 @@ const PAGES = ["HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2"
 const K = (k) => `<kbd>${k}</kbd>`;
 const HELP = {
   HOME: ["Mixer: four tracks. K1–K4 = the track's macros.", `${K("SELECT")} picks the track. ${K("HOME")} held long = settings.`, `Live mode: hold ${K("HOME")} + ${K("GLO")}.`],
-  STEP: ["The steps of the track. White keys switch them.", `Hold a step + ${K("K1")}–${K("K4")} = lock a value on that step.`, `${K("K4")} (Prob) = chance of the step in hand.`, `Hold ${K("SEQ")} + white key N = track length N.`],
+  STEP: ["The steps of the track. White keys switch them.", `Hold a step + ${K("K1")}–${K("K4")} = lock a value on that step.`, "Hold a step + a later step = the note lasts up to there; that step twice = copy.", `${K("K4")} (Prob) = chance of the step in hand.`, `Hold ${K("SEQ")} + white key N = track length N.`],
   DRUM: ["Eight lanes. Black keys pick a lane, white keys set its steps.", `Hold ${K("SEQ")} + black key = mute that lane.`, `Hold a step: ${K("K1")} = strength, ${K("ALGORITHM")} = ratchet.`],
   ROLL: ["Piano roll: the keys play notes here.", `${K("REC")} + ${K("PLAY")} = record what you play.`, `${K("SEQ")} again = STEP, again = tracker.`],
   SONG: ["Scenes and the chain (the song).", `Hold ${K("GLO")} + white key = launch a scene.`, `Groove ▸ Song writes a whole song in a style.`],
