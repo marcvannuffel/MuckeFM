@@ -6,6 +6,8 @@
 // Reached from the file mark's menu (a "Plugins" button this adds) or by dropping a .kpl. States are pictures: the FM-1 playing
 // (writes wait for the stop), the room in its flash, its RAM pool and its eight places, the install's ring.
 import * as P from "./fm1_plugins.js";
+import { UsbSerialPort, preferUsb } from "./transfer/usbserial.js";   /* (MuckeFM) a phone: no Web Serial, the FM-1's serial over WebUSB */
+const canUsb = preferUsb;
 
 const FLASH = 0x49000;   // the FM-1's region for images (0x097000 .. 0x0DFFFF): kpl_build.py REGION
 const CSS = `
@@ -267,9 +269,13 @@ async function connect(gesture) {
   if (L && L.state() === "on" && L.io) { S.io = L.io; S.via = "link"; S.conn = "link"; }
   else if (L && L.state() === "sync") { S.conn = "wait"; render(); setTimeout(() => S.open && connect(false), 600); return; }
   else {
-    if (!navigator.serial) { S.conn = "none"; render(); return; }
+    if (!navigator.serial && !canUsb()) { S.conn = "none"; render(); return; }
     let port = null;
-    try {
+    if (canUsb()) try {   /* (MuckeFM) the device allowed before, else the chooser on a tap */
+      const known = (await navigator.usb.getDevices()).filter((d) => d.configuration?.interfaces.some((i) => i.alternates[0].interfaceClass === 0x0A));
+      port = known.length === 1 ? new UsbSerialPort(known[0]) : gesture ? await UsbSerialPort.request() : null;
+    } catch (_) {}
+    else try {
       const known = await navigator.serial.getPorts();
       if (known.length === 1) port = known[0];
       if (!port && gesture) port = window.funePickPort ? await window.funePickPort() : await navigator.serial.requestPort({});
@@ -342,7 +348,7 @@ async function onClick(e) {
 
 // the file mark's menu gets a Plugins button (Web Serial only); a .kpl dropped on the page opens the sheet with it
 function hook() {
-  if (!navigator.serial && !window.__funePlugTest) return;
+  if (!navigator.serial && !canUsb() && !window.__funePlugTest) return;
   const menu = document.getElementById("filemenu");
   if (menu && !document.getElementById("f-plugs")) {
     const b = document.createElement("button"); b.id = "f-plugs"; b.textContent = "Plugins";
@@ -356,5 +362,5 @@ function hook() {
 }
 hook();
 // (MuckeFM) #plugins opens the sheet (the Connect button then asks for the port)
-if ((location.hash === "#plugins" || location.hash === "#plugins-alle") && (navigator.serial || window.__funePlugTest)) addEventListener("load", () => open(null, false));
+if ((location.hash === "#plugins" || location.hash === "#plugins-alle") && (navigator.serial || canUsb() || window.__funePlugTest)) addEventListener("load", () => open(null, false));
 window.funePlugins = { open, close, state: () => ({ conn: S.conn, dev: S.dev, playing: S.playing, busy: !!S.busy, fail: S.fail, file: S.file && (S.file.k?.uidText || S.file.bad) }), takeFile };

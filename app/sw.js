@@ -6,7 +6,7 @@
 importScripts('dist/version.js');
 const VERSION = 'fune-' + self.FUNE_VERSION;
 const FILES = ['app.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-               'dist/kreisel.js', 'dist/kreisel_audio.js', 'fm1_plugins_sheet.js', 'fm1_plugins.js', 'fune_library.js', 'transfer/transfer.js'];
+               'dist/kreisel.js', 'dist/kreisel_audio.js', 'fm1_plugins_sheet.js', 'fm1_plugins.js', 'fune_library.js', 'transfer/transfer.js', 'transfer/usbserial.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });

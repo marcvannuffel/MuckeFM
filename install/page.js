@@ -40,7 +40,7 @@ const TEXT = {
     nopackage: "No package for this device.",
     looking: "Looking…",
     allow: "Allow MIDI access, then Connect again.",
-    build: (n) => ` → build ${n}`,
+    build: (n) => /^6633\d{6}$/.test(n) ? ` → MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : ` → build ${n}`,
     downloading: "Downloading…",
     checking: "Checking…",
     starting: "Starting…",

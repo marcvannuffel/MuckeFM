@@ -5,6 +5,11 @@
 // readable, writable, setSignals). Bulk endpoints for the data, SET_LINE_CODING and SET_CONTROL_LINE_STATE (DTR: the FM-1 speaks
 // only while it is up) on the communication interface. Experimental: to be tried on a phone with an FM-1 (MuckeFM's phase 6).
 
+// Which way to the FM-1's console: Web Serial on a computer; WebUSB on Android, where Chrome's Web Serial finds Bluetooth
+// devices but not a USB cable (seen 2026-12-13: "no compatible devices"), and wherever there is no Web Serial at all.
+export const preferUsb = () => !!navigator.usb && (!navigator.serial || /Android/i.test(navigator.userAgent));
+export async function pickPort() { return preferUsb() ? UsbSerialPort.request() : navigator.serial.requestPort(); }
+
 const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
 
 export class UsbSerialPort {
