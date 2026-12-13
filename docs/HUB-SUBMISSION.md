@@ -1,0 +1,36 @@
+# Listing MUCKE FM on the firmware hubs
+
+Checked 2026-12-13. Each hub's own pages are the authority.
+
+## Where
+
+| Hub | How | Status |
+| --- | --- | --- |
+| The Firmware Hub (thefirmwarehub.com) | the form at thefirmwarehub.com/submit/, then a confirmation e-mail; reviewed by hand | blocked: see "Before submitting" |
+| fm1-emu web demo | follows the Firmware Hub's catalog: listed there, in the demo too | follows the Hub |
+| awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line: `- [Name](url) - Description.` with the licence | after the Hub card is live |
+| fm1-editor.com/firmware | no submission channel found | — |
+
+## Before submitting (the Hub's requirements)
+
+1. **The source public.** The repository is private. The Hub lists open-source firmware only, with its complete source, and Fune's licence (MPL-2.0) asks for it anyway.
+2. **A GitHub release with the .fwsc attached** (`site/install/muckefm-fm1.fwsc`). The Hub picks newer releases up by itself.
+3. **Its own identity: done.** `FM-1_6633000003` (FM-1_6633 + the version), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. The next version: `FM-1_6633000004`, and so on (`tools/build-fm1.sh`).
+4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
+5. **Tested on a real FM-1.** The Hub asks you to confirm you installed the release on a real FM-1 and that leaving it again works. Untested firmware is not listed. Only you can confirm this.
+6. **fmhub.json: done.** In the repository's root, with `docs/hub/screen.png` (240×240, a screen of the demo song). The Hub's `verify` code comes from the submission's status page, after the form: add it then.
+
+## The form's answers (draft)
+
+- Device: M-VAVE FM-1
+- Open source: yes, MPL-2.0 (Fune), engines MIT/MPL-2.0 as in each file
+- Repository: https://github.com/marcvannuffel/MuckeFM
+- Firmware name: MUCKE FM
+- Your name as shown: (your choice)
+- Private contact: (your e-mail, never public)
+- What it is (one line): A live groovebox firmware on Fune: four tracks, five engines, scenes, a live mode and live effects.
+- Price: free
+- Where players get it: the GitHub release; the installer at https://marcvannuffel.github.io/MuckeFM/install/
+- Installed on a real FM-1 and leaving it works: (only after trying it)
+- How tested: (your words: install, play the demo set, Live mode, back to the official firmware)
+- Sounds: none – all synthesised
