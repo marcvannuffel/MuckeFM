@@ -1,0 +1,124 @@
+// The MCP server against a pretend FM-1 (its console's replies, as fm1_console.c gives them), called through an MCP client as an
+// assistant would: status, read, change and save, the slot guard, templates, backup, MIDI clock, errors.
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { readFileSync, mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { makeServer } from "../src/server.js";
+import { FM1 } from "../src/fm1.js";
+import { crc32 } from "../vendor/transfer/transfer.js";
+import * as S from "../src/song.js";
+
+process.env.MUCKEFM_HOME = mkdtempSync(join(tmpdir(), "muckefm-"));
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails++; };
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0").toUpperCase()).join("");
+
+// ---- the pretend FM-1
+const nacht = new Uint8Array(readFileSync(new URL("../../web/demo/mucke-techno.krs", import.meta.url)));
+const acid = new Uint8Array(readFileSync(new URL("../../web/demo/mucke-acid.krs", import.meta.url)));
+const dev = { current: nacht, slots: [acid, null, null, null, null, null], playing: 0, buf: null, up: null, log: [] };
+const nameOf = (b) => { const s = Buffer.from(b).toString("latin1"), i = s.indexOf("NAME"); if (i < 0) return ""; const n = b[i + 4] | b[i + 5] << 8; return s.slice(i + 6, i + 6 + n).replace(/\0.*$/, "").trim(); };
+function answer(cmd) {
+  dev.log.push(cmd);
+  const w = cmd.split(" ");
+  switch (w[0]) {
+    case "ver": return "ver 0.0.3 Alpha muckefm=2026.12.13-test";
+    case "stat": return `stat stage=9 page=0:HOME track=1 playing=${dev.playing} step=-1 bpm=130 live=0 rec=0 tools=0 eng=kies slot=1 song=${(nameOf(dev.current) || "-").replace(/ /g, "_")}`;
+    case "slots": return "ok " + dev.slots.map((s, i) => `s${i + 1}=${s ? (nameOf(s) || "*").replace(/ /g, "_") : "-"}`).join(" ") + " " + Array.from({ length: 24 }, (_, i) => `p${i + 1}=-`).join(" ");
+    case "songget": dev.buf = dev.current; return `ok bytes=${dev.buf.length} crc=0x${crc32(dev.buf).toString(16).toUpperCase().padStart(8, "0")}`;
+    case "slotget": { const s = dev.slots[+w[2] - 1]; if (!s) return "err slotget empty"; dev.buf = s; return `ok bytes=${s.length} crc=0x${crc32(s).toString(16).toUpperCase().padStart(8, "0")}`; }
+    case "slotdata": { const o = +w[1]; return `ok ${o} ${hex(dev.buf.subarray(o, o + 64))}`; }
+    case "songput": dev.up = { len: +w[1], b: [] }; return "ok";
+    case "songdata": for (let i = 0; i < w[1].length; i += 2) dev.up.b.push(parseInt(w[1].slice(i, i + 2), 16)); return `ok n=${dev.up.b.length}`;
+    case "songload": if (dev.up.b.length !== dev.up.len) return "err songload short"; dev.current = Uint8Array.from(dev.up.b); return "ok";
+    case "save": dev.slots[+w[1] - 1] = dev.current; return `ok slot=${w[1]}`;
+    case "load": { const s = dev.slots[+w[1] - 1]; if (!s) return "err load 2"; dev.current = s; return `ok slot=${w[1]}`; }
+    case "play": dev.playing ^= 1; return "ok";
+    case "plugs": return "plugs n=0 live=0 free=299008 ram=0 pool=40960 boot=none";
+    default: return "err ?";
+  }
+}
+function simPort() {
+  let ctl;
+  const readable = new ReadableStream({ start(c) { ctl = c; } }), enc = new TextEncoder();
+  let line = "";
+  const writable = new WritableStream({ write(chunk) {
+    line += new TextDecoder().decode(chunk);
+    let i;
+    while ((i = line.indexOf("\r")) >= 0) { const c = line.slice(0, i); line = line.slice(i + 1); const r = answer(c); setTimeout(() => ctl.enqueue(enc.encode(r + "\r\n")), 1); }
+  } });
+  return { readable, writable, open: async () => {}, close: async () => { try { ctl.close(); } catch (_) {} }, setSignals: async () => {} };
+}
+
+// ---- the server, a client
+const server = makeServer(new FM1({ path: "sim", portFactory: simPort }));
+const [a, b] = InMemoryTransport.createLinkedPair();
+await server.connect(a);
+const client = new Client({ name: "test", version: "1" });
+await client.connect(b);
+const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); return { err: !!r.isError, t: r.content.map((c) => c.text).join("\n") }; };
+
+const tools = (await client.listTools()).tools.map((t) => t.name);
+check(tools.length >= 13 && tools.includes("fm1_edit_song"), `tools: ${tools.join(" ")}`);
+let r = await call("fm1_status");
+check(!r.err && /"song": "NACHTZUG"/.test(r.t) && /muckefm=2026/.test(r.t), "status: Nachtzug, the firmware");
+r = await call("fm1_read_song");
+check(!r.err && /NACHTZUG – 130 BPM/.test(r.t) && /2: Stier/.test(r.t) && /chain: 1×4/.test(r.t), "read the current song");
+r = await call("fm1_read_song", { source: 1, patterns: true });
+check(!r.err && /"MUCKE ACID"/.test(r.t) && /"engine": "Mops"/.test(r.t), "read slot 1 with patterns");
+r = await call("fm1_get_sound", { track: 2, page: "sound" });
+check(!r.err && /"label": "CUT"/.test(r.t) && /"names": \[\s*"Saw"/.test(r.t), "Stier's sound values");
+r = await call("fm1_instruments");
+check(!r.err && /"Kiesel"/.test(r.t) && /"BD"/.test(r.t) && /installed_on_fm1/.test(r.t), "the instruments");
+
+// change: tempo, bass cutoff, a lead on track 4, a drum pattern
+r = await call("fm1_edit_song", { changes: [
+  { op: "tempo", bpm: 134 }, { op: "set", track: 2, page: "sound", label: "CUT", value: 75 },
+  { op: "engine", track: 4, engine: "Mops" }, { op: "notes", track: 4, pattern: "A", notes: [{ step: 1, note: "F3", len: 3 }, { step: 9, note: "Ab3", len: 2 }] },
+  { op: "drums", track: 1, pattern: "B", lanes: { BD: "X...X...X...X..x", SD: "....X.......X..." } }] });
+check(!r.err && /Loaded into the FM-1/.test(r.t) && /134 BPM/.test(r.t) && /4: Mops/.test(r.t), "edit: loaded " + r.t.slice(0, 300));
+let back = (await S.open(dev.current)).describe(true);
+check(back.bpm === 134 && back.tracks[3].engine === "Mops" && back.tracks[3].patterns.A.length === 2 && back.tracks[0].patterns.B[0] === "X...X...X...X..x", "the FM-1 has the change");
+check(dev.slots[1] === null, "nothing saved without save_to");
+check(/not installed on this FM-1: .*Mops/.test(r.t), "a warning: Mops not installed there");
+
+// a failing change changes nothing
+const before = hex(dev.current);
+r = await call("fm1_edit_song", { changes: [{ op: "tempo", bpm: 90 }, { op: "set", track: 2, page: "sound", label: "WOBBLE", value: 1 }] });
+check(r.err && /change 2 \(set\): no WOBBLE/.test(r.t) && hex(dev.current) === before, "a failing change: nothing changed");
+
+// the slot guard
+r = await call("fm1_edit_song", { changes: [{ op: "name", name: "nachtzug 2" }], save_to: 1 });
+check(r.err && /Slot 1 holds "MUCKE ACID"/.test(r.t) && nameOf(dev.slots[0]) === "MUCKE ACID", "a used slot is not overwritten unasked");
+r = await call("fm1_edit_song", { changes: [{ op: "name", name: "nachtzug 2" }], save_to: 2 });
+check(!r.err && /Saved to slot 2/.test(r.t) && nameOf(dev.slots[1]) === "NACHTZUG 2", "saved into the free slot 2");
+r = await call("fm1_save_slot", { slot: 1 });
+check(r.err && /Ask the user/.test(r.t), "save_slot guard");
+
+// templates, new song, backup, clock, play
+r = await call("fm1_templates", { action: "keep", name: "My Techno Setup" });
+check(!r.err && /Kept as template/.test(r.t), "kept as a template");
+r = await call("fm1_templates", { action: "list" });
+check(/My Techno Setup/.test(r.t), "the template listed");
+r = await call("fm1_new_song", { template: "My Techno Setup", changes: [{ op: "name", name: "neu" }, { op: "clear", track: 1, pattern: "A" }] });
+check(!r.err && /NEU/.test(r.t) && (await S.open(dev.current)).describe(true).tracks[0].patterns.A.every((l) => l === "................"), "a new song from the template");
+r = await call("fm1_new_song", { changes: [{ op: "engine", track: 1, engine: "Kiesel" }, { op: "drums", track: 1, pattern: "A", lanes: { BD: "X...X...X...X..." } }, { op: "tempo", bpm: 126 }] });
+check(!r.err && /126 BPM/.test(r.t) && /1: Kiesel/.test(r.t), "a new song from empty");
+r = await call("fm1_backup");
+const bdir = join(process.env.MUCKEFM_HOME, "backups");
+check(!r.err && /2 songs/.test(r.t) && readdirSync(join(bdir, readdirSync(bdir)[0])).length === 2, "backup: two files");
+r = await call("fm1_midi_clock", { clock: "usb" });
+check(!r.err && (await S.open(dev.current)).params(1, "clock").find((p) => p.label === "CLK").value === 1, "clock follows USB");
+r = await call("fm1_play", { play: true });
+check(r.t === "Playing." && dev.playing === 1, "play");
+r = await call("fm1_install_instruments");
+check(r.err && /playing/.test(r.t), "no install while playing");
+r = await call("fm1_load_slot", { slot: 1 });
+check(!r.err && /MUCKE ACID/.test(r.t), "load slot 1");
+r = await call("fm1_load_slot", { slot: 5 });
+check(r.err && /load 5/.test(r.t), "load an empty slot: an error");
+await client.close();
+console.log(fails ? `${fails} failed` : "all passed");
+process.exit(fails ? 1 : 0);

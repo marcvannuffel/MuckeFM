@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
+// MuckeFM's MCP server: an assistant reads and changes what the FM-1 plays (songs, sounds, drum lanes, scenes, slots, the MIDI
+// clock), keeps your own setups as templates on this computer, backs the songs up and installs the instruments. Over the FM-1's
+// USB serial console (src/fm1.js); every song change goes through Fune's own core (src/song.js), so the FM-1 loads what it gets.
+//   node src/server.js          (stdio; Claude Desktop / Claude Code start it: README.md)
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, basename } from "node:path";
+import * as S from "./song.js";
+import { FM1 } from "./fm1.js";
+
+export const SITE = process.env.MUCKEFM_SITE || "https://marcvannuffel.github.io/MuckeFM/";
+export const INSTRUMENTS = [["Mutter", "dfam"], ["Stier", "taurus"], ["Kiesel", "plaits"], ["Mops", "mops"], ["Nebel", "nebel"]];
+const home = () => process.env.MUCKEFM_HOME || join(homedir(), "MuckeFM");
+const dir = (d) => { const p = join(home(), d); mkdirSync(p, { recursive: true }); return p; };
+const safe = (n) => String(n).trim().replace(/[^\w .-]/g, "-").replace(/^[.\s]+/, "").slice(0, 60) || "song";
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
+
+const track = z.number().int().min(1).max(4).describe("track 1..4");
+const pattern = z.enum(["A", "B", "C", "D"]).describe("pattern A..D");
+const slot = z.number().int().min(1).max(6).describe("song slot 1..6");
+const source = z.union([z.literal("current"), slot]).default("current").describe('"current" (what the FM-1 has in memory now, unsaved changes too) or a song slot 1..6');
+
+const CHANGE = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("tempo"), bpm: z.number().int().min(40).max(300).optional(), swing: z.number().int().min(0).max(100).optional() }),
+  z.object({ op: z.literal("name"), name: z.string().describe("the song's name: A-Z 0-9 space - . , 10 at most") }),
+  z.object({ op: z.literal("engine"), track, engine: z.string().describe("an engine's name from fm1_instruments (Kiesel, Stier, Mutter, Mops, Nebel, or one of Fune's)") }),
+  z.object({ op: z.literal("set"), track, page: z.enum(S.PAGES), label: z.string().describe("the value's card name as fm1_get_sound lists it (CUT, EMPH, LEVEL, FX1 ...)"),
+    value: z.union([z.number(), z.string()]).describe("a number in its range, or one of its names (Saw, DLY, On ...)"),
+    lane: z.union([z.number(), z.string()]).optional().describe("a drum track's lane (BD, SD, CH ... or 1..8): its own sound values") }),
+  z.object({ op: z.literal("track_name"), track, name: z.string() }),
+  z.object({ op: z.literal("notes"), track, pattern, replace: z.boolean().default(true),
+    notes: z.array(z.object({ step: z.number().int().min(1).max(16), note: z.union([z.string(), z.number()]).describe('"C3", "F#2", or MIDI (C4 = 60)'),
+      len: z.number().int().min(1).max(16).default(1).describe("steps"), vel: z.number().int().min(1).max(127).default(100) })) }),
+  z.object({ op: z.literal("drums"), track, pattern, replace: z.boolean().default(true),
+    lanes: z.record(z.string()).describe('lane name (or 1..8) to 16 characters, one a step: "x" a hit, "X" accented, "o" soft, "." none. E.g. {"BD":"X...x...X...x..."}') }),
+  z.object({ op: z.literal("clear"), track, pattern }),
+  z.object({ op: z.literal("length"), track, steps: z.number().int().min(1).max(16) }),
+  z.object({ op: z.literal("scene"), scene: z.number().int().min(1).max(16), cells: z.string().nullable().describe('four characters, one a track: A-D its pattern, "-" a rest ("AAB-"); null frees the scene') }),
+  z.object({ op: z.literal("chain"), loop: z.boolean().default(true), entries: z.array(z.object({ scene: z.number().int().min(1).max(16), bars: z.number().int().min(1).max(16) })).max(64) }),
+  z.object({ op: z.literal("start_pattern"), track, pattern }),
+]);
+
+function apply(song, changes) {
+  changes.forEach((c, i) => {
+    try {
+      switch (c.op) {
+        case "tempo": song.setTempo(c.bpm, c.swing); break;
+        case "name": song.setName(c.name); break;
+        case "engine": song.setEngine(c.track, c.engine); break;
+        case "set": song.set(c.track, c.page, c.label, c.value, c.lane); break;
+        case "track_name": song.setTrackName(c.track, c.name); break;
+        case "notes": song.notes(c.track, c.pattern, c.notes, c.replace); break;
+        case "drums": song.lanes(c.track, c.pattern, c.lanes, c.replace); break;
+        case "clear": song.clear(c.track, c.pattern); break;
+        case "length": song.setLength(c.track, c.steps); break;
+        case "scene": song.scene(c.scene, c.cells); break;
+        case "chain": song.chain(c.entries, c.loop); break;
+        case "start_pattern": song.startPattern(c.track, c.pattern); break;
+      }
+    } catch (e) { throw Object.assign(new Error(`change ${i + 1} (${c.op}): ${e.message}`), { user: true }); }
+  });
+}
+function summary(d) {
+  return `${d.name || "(no name)"} – ${d.bpm} BPM, swing ${d.swing}\n` +
+    d.tracks.map((t) => `  ${t.track}: ${t.engine}${t.preset ? ` "${t.preset}"` : ""}${t.drum ? " (drums)" : ""}, ${t.length} steps${t.missing ? `, MISSING instrument ${t.missing}` : ""}`).join("\n") +
+    (d.scenes.length ? `\n  scenes: ${d.scenes.map((s) => `${s.scene}=${s.tracks}`).join(" ")}` : "") +
+    (d.chain.length ? `\n  chain: ${d.chain.map((c) => `${c.scene}×${c.bars}`).join(" ")}${d.chain_loop ? " (loops)" : ""}` : "");
+}
+const text = (t) => ({ content: [{ type: "text", text: typeof t === "string" ? t : JSON.stringify(t, null, 1) }] });
+const fail = (e) => ({ isError: true, content: [{ type: "text", text: e.user ? e.message : `Error: ${e.message}` }] });
+const tool = (fn) => async (a) => { try { return await fn(a); } catch (e) { return fail(e); } };
+
+export function makeServer(fm1 = new FM1()) {
+  const server = new McpServer({ name: "muckefm", version: "0.1.0" }, {
+    instructions: "Controls an M-VAVE FM-1 running the MuckeFM firmware over USB. A song has 4 tracks, each plays one engine (instrument) " +
+      "with 4 patterns A-D of 16 steps (or fewer: length). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
+      "Scenes say which pattern each track plays; the chain plays scenes for some bars. Read before you change: fm1_read_song, fm1_get_sound. " +
+      "fm1_edit_song changes what the FM-1 plays now; it is kept only when saved to a slot (save_to). Never overwrite a used slot unless the user said so. " +
+      "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads).",
+  });
+
+  server.registerTool("fm1_status", { title: "FM-1 status", description: "Is the FM-1 connected; its firmware, what it plays (song, slot, playing, tempo), the page and track in hand, live mode.", inputSchema: {} },
+    tool(async () => text(await fm1.status())));
+
+  server.registerTool("fm1_instruments", { title: "Instruments", description: "The engines a song can use (Fune's built-in ones and MuckeFM's five, with a drum kit's lane names), and which MuckeFM instruments are installed on the FM-1.", inputSchema: {} },
+    tool(async () => {
+      const eng = await S.engines();
+      let installed = null;
+      try { installed = (await fm1.instruments()).plugs.map((p) => ({ uid: p.uid, version: p.v, state: p.state, name: p.name })); } catch (e) { installed = `not read: ${e.message}`; }
+      return text({ engines: eng.map((e) => ({ name: e.name, uid: e.uid, drum: e.drum, muckefm: e.muckefm, ...(e.lanes ? { lanes: e.lanes } : {}) })), installed_on_fm1: installed });
+    }));
+
+  const readBytes = async (src) => (src === "current" ? fm1.readCurrent() : fm1.readSlot(src));
+  server.registerTool("fm1_read_song", { title: "Read a song", description: "A song from the FM-1: its name, tempo, the tracks' engines and lengths, the scenes and the chain; with patterns: every pattern's notes or drum lanes.",
+    inputSchema: { source, patterns: z.boolean().default(false).describe("include every pattern's notes and lanes") } },
+    tool(async ({ source, patterns }) => { const s = await S.open(await readBytes(source)); const d = s.describe(patterns); return text(patterns ? d : summary(d)); }));
+
+  server.registerTool("fm1_get_sound", { title: "A track's values", description: "The values of one page of a track (sound, edit, env1, env2, lfo, arp, scale, fx, mixer, clock): each card name, value, range and names. Use these names with fm1_edit_song's set.",
+    inputSchema: { track, page: z.enum(S.PAGES), lane: z.union([z.number(), z.string()]).optional().describe("a drum track's lane (BD, SD ...): its sound"), source } },
+    tool(async ({ track, page, lane, source }) => text((await S.open(await readBytes(source))).params(track, page, lane))));
+
+  async function deliver(song, save_to, overwrite, startedFrom) {
+    const bytes = song.bytes(), out = [];
+    await fm1.writeCurrent(bytes);
+    out.push("Loaded into the FM-1 (it plays the change now; not saved yet).");
+    if (save_to) {
+      const used = (await fm1.slots()).song[save_to - 1];
+      if (used !== null && !overwrite && startedFrom !== save_to) throw Object.assign(new Error(`Slot ${save_to} holds "${used || "unnamed"}". Not saved: ask the user, then again with overwrite: true.`), { user: true });
+      await fm1.save(save_to);
+      out.push(`Saved to slot ${save_to}.`);
+    }
+    try {   // (an instrument the song uses that the FM-1 does not have: that track stays silent there)
+      const eng = await S.engines(), have = (await fm1.instruments()).plugs.filter((p) => p.state === "live" || p.state === "older").map((p) => p.uid);
+      const lack = [...new Set(song.describe().tracks.map((t) => eng.find((e) => e.name === t.engine)).filter((e) => e && e.muckefm && !have.includes(e.uid)).map((e) => e.name))];
+      if (lack.length) out.push(`NOTE: not installed on this FM-1: ${lack.join(", ")} – those tracks stay silent until fm1_install_instruments (then restart the FM-1).`);
+    } catch (_) {}
+    return out.join(" ") + "\n" + summary(song.describe());
+  }
+
+  server.registerTool("fm1_edit_song", { title: "Change the song", description: "Changes to a song, in order (tempo, name, engine, set a value by its card name, notes, drum lanes, clear, length, scene, chain, start_pattern), then loaded into the FM-1. Starts from what the FM-1 has now (or a slot). save_to keeps it in a slot. Nothing changes when a change fails.",
+    inputSchema: { changes: z.array(CHANGE).min(1), source, save_to: slot.optional(), overwrite: z.boolean().default(false).describe("save over a used slot (only when the user said so)") } },
+    tool(async ({ changes, source, save_to, overwrite }) => {
+      const song = await S.open(await readBytes(source));
+      apply(song, changes);
+      return text(await deliver(song, save_to, overwrite, source === "current" ? null : source));
+    }));
+
+  server.registerTool("fm1_new_song", { title: "A new song", description: "A new song from empty (or from a template), with the changes given, loaded into the FM-1; save_to keeps it in a slot.",
+    inputSchema: { template: z.string().optional().describe("a template's name (fm1_templates)"), changes: z.array(CHANGE).default([]), save_to: slot.optional(), overwrite: z.boolean().default(false) } },
+    tool(async ({ template, changes, save_to, overwrite }) => {
+      const song = await S.open(template ? readTemplate(template) : null);
+      apply(song, changes);
+      return text(await deliver(song, save_to, overwrite, null));
+    }));
+
+  server.registerTool("fm1_slots", { title: "Song slots", description: "The six song slots and the 24 preset slots: their names (null empty).", inputSchema: {} },
+    tool(async () => text(await fm1.slots())));
+  server.registerTool("fm1_load_slot", { title: "Load a slot", description: "Load song slot N into the FM-1 (what it has now and did not save is gone).", inputSchema: { slot } },
+    tool(async ({ slot }) => text(`${await fm1.load(slot)}\n${summary((await S.open(await fm1.readCurrent())).describe())}`)));
+  server.registerTool("fm1_save_slot", { title: "Save to a slot", description: "Save what the FM-1 has now into song slot N. A used slot only with overwrite (ask the user first).", inputSchema: { slot, overwrite: z.boolean().default(false) } },
+    tool(async ({ slot, overwrite }) => {
+      const used = (await fm1.slots()).song[slot - 1];
+      if (used !== null && !overwrite) return fail({ user: true, message: `Slot ${slot} holds "${used || "unnamed"}". Ask the user; then again with overwrite: true.` });
+      return text(await fm1.save(slot));
+    }));
+  server.registerTool("fm1_play", { title: "Play or stop", description: "Start or stop the FM-1's sequencer.", inputSchema: { play: z.boolean() } },
+    tool(async ({ play }) => text((await fm1.play(play)) ? "Playing." : "Stopped.")));
+
+  server.registerTool("fm1_midi_clock", { title: "MIDI clock", description: "Where the song's tempo comes from: internal (the FM-1 leads and sends MIDI clock with start/stop), usb or trs (it follows that MIDI clock). Notes in: USB and TRS, to the track in hand; out: one channel a track, drums as General MIDI notes. CC on the FM-1: 100 opens page N, 102 play/stop.",
+    inputSchema: { clock: z.enum(["internal", "usb", "trs"]), save_to: slot.optional(), overwrite: z.boolean().default(false) } },
+    tool(async ({ clock, save_to, overwrite }) => {
+      const song = await S.open(await fm1.readCurrent());
+      song.set(1, "clock", "CLK", { internal: "INT", usb: "USB", trs: "TRS" }[clock]);
+      return text(await deliver(song, save_to, overwrite, null));
+    }));
+
+  function readTemplate(name) {
+    const p = join(dir("templates"), safe(name) + ".krs");
+    if (!existsSync(p)) throw Object.assign(new Error(`No template "${name}" (there: ${listTemplates().join(", ") || "none"})`), { user: true });
+    return new Uint8Array(readFileSync(p));
+  }
+  const listTemplates = () => readdirSync(dir("templates")).filter((f) => f.endsWith(".krs")).map((f) => f.slice(0, -4));
+  server.registerTool("fm1_templates", { title: "Your templates", description: `Your own setups kept on this computer (${join("~", "MuckeFM", "templates")}): list them, keep what the FM-1 has (or a slot) as one, or put one on the FM-1.`,
+    inputSchema: { action: z.enum(["list", "keep", "use", "show"]), name: z.string().optional(), source, save_to: slot.optional(), overwrite: z.boolean().default(false) } },
+    tool(async ({ action, name, source, save_to, overwrite }) => {
+      if (action === "list") return text(listTemplates().length ? listTemplates() : "No templates yet: keep one with action keep.");
+      if (!name) return fail({ user: true, message: "a name, please" });
+      if (action === "keep") {
+        const bytes = await readBytes(source); await S.open(bytes);
+        const p = join(dir("templates"), safe(name) + ".krs"); writeFileSync(p, bytes);
+        return text(`Kept as template "${safe(name)}" (${p}).`);
+      }
+      const song = await S.open(readTemplate(name));
+      if (action === "show") return text(summary(song.describe()));
+      return text(await deliver(song, save_to, overwrite, null));
+    }));
+
+  server.registerTool("fm1_backup", { title: "Back up the songs", description: `Every song slot of the FM-1 as files on this computer (${join("~", "MuckeFM", "backups")}/<date>/).`, inputSchema: {} },
+    tool(async () => {
+      const sl = await fm1.slots(), out = join(dir("backups"), stamp());
+      mkdirSync(out, { recursive: true });
+      const done = [];
+      for (let n = 1; n <= 6; n++) if (sl.song[n - 1] !== null) { const b = await fm1.readSlot(n); const f = `song${n}-${safe(sl.song[n - 1] || "unnamed")}.krs`; writeFileSync(join(out, f), b); done.push(f); }
+      return text(done.length ? `${done.length} songs in ${out}:\n${done.join("\n")}` : "No songs in the slots.");
+    }));
+
+  server.registerTool("fm1_song_file", { title: "A song file", description: "Bring a song file (.krs / .fune) from this computer onto the FM-1 (loaded, or into a slot), or write what the FM-1 has into a file.",
+    inputSchema: { action: z.enum(["import", "export"]), path: z.string(), save_to: slot.optional(), overwrite: z.boolean().default(false) } },
+    tool(async ({ action, path, save_to, overwrite }) => {
+      if (action === "export") { const b = await fm1.readCurrent(); writeFileSync(path, b); return text(`${b.length} bytes to ${path}`); }
+      const song = await S.open(new Uint8Array(readFileSync(path)));
+      return text(await deliver(song, save_to, overwrite, null));
+    }));
+
+  server.registerTool("fm1_install_instruments", { title: "Install the instruments", description: "Install MuckeFM's five instruments (Mutter, Stier, Kiesel, Mops, Nebel) from the website; ones already there at their version are kept. The FM-1 must not be playing.", inputSchema: {} },
+    tool(async () => {
+      if ((await fm1.status()).playing) return fail({ user: true, message: "The FM-1 is playing: stop it first (fm1_play)." });
+      const have = (await fm1.instruments()).plugs, P = await import("../vendor/fm1_plugins.js"), out = [];
+      for (const [name, file] of INSTRUMENTS) {
+        const r = await fetch(new URL(`plugins/${file}.kpl`, SITE));
+        if (!r.ok) throw Object.assign(new Error(`${name}: download failed (${r.status})`), { user: true });
+        const data = new Uint8Array(await r.arrayBuffer()), k = P.parseKpl(data);
+        if (have.some((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad")) { out.push(`${name}: already there`); continue; }
+        await fm1.installInstrument(data); out.push(`${name}: installed`);
+      }
+      return text(out.join("\n") + "\n(One missing in the engine list: restart the FM-1 once.)");
+    }));
+
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || basename(process.argv[1] || "") === "muckefm-mcp") {
+  const server = makeServer();
+  await server.connect(new StdioServerTransport());
+}
