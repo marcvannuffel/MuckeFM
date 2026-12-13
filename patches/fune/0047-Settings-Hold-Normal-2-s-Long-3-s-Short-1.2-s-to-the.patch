@@ -1,0 +1,192 @@
+From aec7d89f29a29e14cbcc265992fd8eb79e921d44 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 10:44:09 +0000
+Subject: [PATCH 47/48] Settings: Hold (Normal 2 s / Long 3 s / Short 1.2 s to
+ the settings; SEQ's tools 0.8 / 1.2 / 0.5 s); HOME let go after 0.4 s: a hold
+ given up, the page behind stays
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ src/kreisel.c      | 16 +++++++++++++---
+ src/kreisel.h      |  6 +++++-
+ src/ui/draw_song.c |  4 ++--
+ tests/core_test.c  | 13 ++++++++++---
+ tests/param_test.c |  1 +
+ tests/play_test.c  |  2 ++
+ 6 files changed, 33 insertions(+), 9 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 2d337d9..a510c8a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -852,6 +852,7 @@ static const char *const SV_ONOFF[2]={"On","Off"}, *const SV_LEDS[3]={"On","Dim"
+ static const char *const SV_SCREEN[5]={"Never","5 min","15 min","30 min","60 min"};
+ static const char *const SV_USB[2]={"Fixed","Volume"};
+ static const char *const SV_VEL[3]={"Fixed","Keys","Soft"};   /* (the keys' strength: 100 always; read, a normal or a soft curve: A1) */   /* (the USB audio: at full level, or as the volume knob) */
++static const char *const SV_HOLD[3]={"Normal","Long","Short"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
+ static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Play"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
+ #if K_WITH_CONNECT
+@@ -876,6 +877,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Key",1,2,SV_KEY},   /* (MuckeFM: Global, Track) */
+     {"Keys",1,2,SV_KEYS},   /* (MuckeFM: Steps, Play) */
+     {"Stereo",1,3,SV_STEREO},   /* (MuckeFM: Normal, Wide, Mono) */
++    {"Hold",0,3,SV_HOLD},   /* (MuckeFM: how long a hold takes) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+@@ -1428,7 +1430,13 @@ static void value_delta(KApp *a,int delta,uint32_t ms) {
+         a->track=n.index;add_param(a,K_PAGE_MIXER,0,delta);a->track=t;
+     }
+ }
+-#define K_TOOLS_HOLD_MS 500u   /* SEQ held this long: its tools (as HOME held: the settings) */
++#define K_TOOLS_HOLD_MS 500u   /* SEQ held this long: its tools (as HOME held: the settings); (MuckeFM) Short's, k_hold_ms */
++uint32_t k_hold_ms(const KApp *a, int which)   /* (MuckeFM) the Hold setting: Normal (time to read the strip), Long, Short (Fune's) */
++{
++    static const uint16_t MS[2][3] = {{2000u, 3000u, (uint16_t)K_HOME_SETTINGS_MS}, {800u, 1200u, (uint16_t)K_TOOLS_HOLD_MS}};
++    const int v = a->set_v[K_SET_HOLD] < 3 ? a->set_v[K_SET_HOLD] : 0;
++    return MS[which == K_HOLD_TOOLS][v];
++}
+ static void held_tools(KApp *a,int g,uint32_t ms);
+ static void rec_flush(KApp *a);
+ static int dialog_up(const KApp *a){return a->menu_open||a->save_open||a->name_open||a->tools_open||a->save_ask||a->set_ask||PLUGS_ASKS(a);}   /* (SAVE yes, HOME no) */
+@@ -1488,7 +1496,7 @@ void k_tick(KApp *a,uint32_t time_ms) {
+         if(k_settings_save(a)==0)a->set_pending=0;   /* (a failed write is tried again, every 2 s) */
+     }
+     if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release; never the settings) */
+-    if(a->home_held && !a->home_fired && (uint32_t)(time_ms-a->home_since)>=K_HOME_SETTINGS_MS){   /* HOME held: the settings (their release does nothing) */
++    if(a->home_held && !a->home_fired && (uint32_t)(time_ms-a->home_since)>=k_hold_ms(a,K_HOLD_SETTINGS)){   /* HOME held: the settings (their release does nothing) */
+         a->home_fired=2;   /* (2: the hold opened them; SELECT, a knob, REC, PLAY or PRESETS while HOME is still held closes them again) */
+         if(K_SETTINGS>0){a->settings_open=1;a->settings_sel=k_setting_first(a);PLUGS_SHUT(a);a->menu_open=0;a->save_open=0;a->save_ask=0;a->set_ask=0;}
+     }
+@@ -1496,7 +1504,7 @@ void k_tick(KApp *a,uint32_t time_ms) {
+      *); its release then leaves them open, as after SELECT. The other page keys held
+      * alone still do nothing (GLO held is mute and solo's modifier) */
+     if(a->group_held==K_GROUP_PATTERN && !a->group_combo && !a->tools_open && !a->menu_open && !a->settings_open && !a->save_open &&
+-       !a->save_ask && !a->name_open && (uint32_t)(time_ms-a->held_since_ms)>=K_TOOLS_HOLD_MS){
++       !a->save_ask && !a->name_open && (uint32_t)(time_ms-a->held_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS)){
+         a->group_combo=1;   /* (its release: no page turn) */
+         held_tools(a,K_GROUP_PATTERN,time_ms);
+     }
+@@ -2016,8 +2024,10 @@ static void dispatch(KApp *a,KAction e) {
+     if(e.type==K_ACT_HOME_DOWN){a->home_held=1;a->home_fired=0;a->home_since=e.time_ms;return;}
+     if(e.type==K_ACT_HOME_UP){
+         int was=a->home_held&&!a->home_fired;
++        const int long_held=(uint32_t)(e.time_ms-a->home_since)>=K_TAP_MS;
+         a->home_held=0;a->home_fired=0;
+         if(!was)return;   /* the hold opened the settings: the release does nothing */
++        if(long_held)return;   /* (MuckeFM) held a while (its strip up), then let go: given up, the page behind stays */
+         e.type=K_ACT_BACK;   /* a short press: HOME */
+     }
+     if(a->home_held && !a->home_fired && e.type!=K_ACT_PARAM_SET && e.type!=K_ACT_PAGE_GROUP_UP && e.type!=K_ACT_SETTINGS &&
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ba24521..4c4aeaf 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -146,6 +146,7 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_KEY,        /* (MuckeFM) the key: Global (SCALE's ROOT, SCL and TRN turned on one track move every melodic track's), Track */
+        K_SET_KEYS,       /* (MuckeFM) the keys on a synth track: Steps (the 16 lower keys are its steps on every page but ROLL, as a drum track's), Play */
+        K_SET_STEREO,     /* (MuckeFM) the output's image: Normal, Wide, Mono (a club's mono PA) */
++       K_SET_HOLD,       /* (MuckeFM) how long a hold takes: Normal, Long, Short (k_hold_ms); last, as the rows are kept by place */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+@@ -613,7 +614,10 @@ void k_undo_keep_preset(KApp *app, int t);   /* K10: track t's sound as it is (a
+ int k_bar_left(const KApp *app, int *beats);
+ #define K_STRIP_MS 300u   /* GLO held so long: the strip of scenes and mutes rises from the bottom of the screen */
+ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (none) .. 256 (all) */
+-#define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS) */
++#define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS); (MuckeFM) Short's, k_hold_ms */
++#define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold given up, not a press (no HOME page behind) */
++enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
++uint32_t k_hold_ms(const KApp *app, int which);   /* (MuckeFM) HOME held to the settings, SEQ held to its tools, as the Hold setting says */
+ int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo */
+ /* the selection and the clipboard (C3): one for every device. k_select: SONG's column (K_SEL_SCENE, idx the chain's entry),
+  * DRUM's lane in hand (K_SEL_LANE, idx the lane: it is taken in hand); K_SEL_NONE the value in hand. k_edit: op 0
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index eb42b28..5d1fa66 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -195,8 +195,8 @@ static void home_pic(const KApp *a, int k, int x, int y)
+     case 3: g_icon(&cv, x, y, 16, GI_T_UNDO, th.mid); break;
+     case 4: g_icon(&cv, x, y, 16, GI_P_OCTAVE, th.mid); break;
+     default: {   /* the settings, the ring the time left to them */
+-        const uint32_t dt = now - a->home_since;
+-        const int left = dt >= K_HOME_SETTINGS_MS ? 0 : (int)((K_HOME_SETTINGS_MS - dt) * K_STEPS / K_HOME_SETTINGS_MS);
++        const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
++        const int left = dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold);
+         g_icon(&cv, x, y, 16, GI_CONFIG, th.text);
+         draw_wait_ring(x + 16 + 4 + 6, y + 8, 6, left, 0, th.text, k_mix(th.surf, th.text, 22));
+         break; }
+diff --git a/tests/core_test.c b/tests/core_test.c
+index d3a1588..78a8dee 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -351,8 +351,15 @@ int main(void){
+         k_tick(&r,1400);act(&r,K_ACT_KEY,6,0,1400);assert(r.roll[0][k].len==2);   /* held: its length from the step it went to */
+         r.step_seen=-1;act(&r,K_ACT_KEY,4,1,1490);act(&r,K_ACT_KEY,4,0,1495);assert(r.rec_wait_n==0&&k_roll_at(&r,0,0,5,60)>=0);   /* (the step's start unseen: as before) */
+     }
++    {   /* (MuckeFM) Hold: Normal: HOME's settings at 2 s, not at 1.2; let go after its strip rose (0.4 s on): the page behind stays */
++        KApp h;k_init(&h);k_open_page(&h,K_PAGE_FX);
++        act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,2300);assert(!h.settings_open);k_tick(&h,3000);assert(h.settings_open);act(&h,K_ACT_HOME_UP,0,0,3100);
++        k_init(&h);k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,1500);act(&h,K_ACT_HOME_UP,0,0,1600);assert(h.page==K_PAGE_FX&&!h.settings_open);
++        k_init(&h);k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,1000);act(&h,K_ACT_HOME_UP,0,0,1150);assert(h.page!=K_PAGE_FX);   /* a tap: HOME does its job */
++        k_init(&h);h.set_v[K_SET_HOLD]=1;act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,3900);assert(!h.settings_open);k_tick(&h,4000);assert(h.settings_open);   /* Long: 3 s */
++    }
+     {   /* SEQ held alone a while: its tools; the release leaves them open, the page as it was */
+-        KApp t;k_init(&t); t.set_v[K_SET_KEYS] = 1;k_open_page(&t,K_PAGE_ROLL);
++        KApp t;k_init(&t); t.set_v[K_SET_KEYS] = 1;t.set_v[K_SET_HOLD] = 2;k_open_page(&t,K_PAGE_ROLL);   /* (Hold: Short, Fune's times) */
+         act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,1000);k_tick(&t,1400);assert(!t.tools_open);
+         k_tick(&t,1500);assert(t.tools_open&&t.page==K_PAGE_ROLL);
+         act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,1700);assert(t.tools_open&&t.page==K_PAGE_ROLL&&t.group_held==-1);
+@@ -439,7 +446,7 @@ int main(void){
+         act(&s,K_ACT_SETTINGS,0,0,900);assert(s.settings_open&&s.settings_sel==K_SET_SCREEN_OFF);act(&s,K_ACT_BACK,0,0,910);   /* (no LEDs, no Animation: their rows not shown) */
+         k_set_layout(&s,K_LAY_LEDS);k_open_page(&s,K_PAGE_MIXER);   /* (the FM-1: its LEDs) */
+         act(&s,K_ACT_HOME_DOWN,0,0,1000);k_tick(&s,1100);act(&s,K_ACT_HOME_UP,0,0,1120);assert(s.page==K_PAGE_HOME && !s.settings_open);
+-        k_open_page(&s,K_PAGE_FX);
++        k_open_page(&s,K_PAGE_FX);s.set_v[K_SET_HOLD]=2;   /* (Hold: Short, Fune's times) */
+         act(&s,K_ACT_HOME_DOWN,0,0,1400);k_tick(&s,1400+K_HOME_SETTINGS_MS);assert(s.settings_open && s.settings_sel==0);act(&s,K_ACT_HOME_UP,0,0,2600);assert(s.settings_open && s.page==K_PAGE_FX);   /* held: the settings over the page */
+         {   /* HOME held + another control is a combo: never the settings later (2026-11-22; ALGORITHM, a key, SAVE, a page key, the
+              * volume, a knob on SONG opened them anyway) */
+@@ -452,7 +459,7 @@ int main(void){
+                 act(&c,K_ACT_HOME_DOWN,0,0,1000);e.time_ms=1100;k_dispatch(&c,e);k_tick(&c,1100+K_HOME_SETTINGS_MS);
+                 assert(!c.settings_open);
+             }
+-            k_init(&c); c.set_v[K_SET_KEYS] = 1;act(&c,K_ACT_HOME_DOWN,0,0,1000);act(&c,K_ACT_KEY,0,0,1100);k_tick(&c,1000+K_HOME_SETTINGS_MS);assert(c.settings_open);   /* (a release: not a press) */
++            k_init(&c); c.set_v[K_SET_KEYS] = 1;c.set_v[K_SET_HOLD] = 2;act(&c,K_ACT_HOME_DOWN,0,0,1000);act(&c,K_ACT_KEY,0,0,1100);k_tick(&c,1000+K_HOME_SETTINGS_MS);assert(c.settings_open);   /* (a release: not a press) */
+         }
+         act(&s,K_ACT_PARAM_DELTA,0,2,2610);assert(s.set_v[K_SET_LEDS]==1 && !strcmp(k_setting_value(&s,K_SET_LEDS),"Dim"));
+         act(&s,K_ACT_TYPE_DELTA,1,0,2620);assert(k_setting_tab(s.settings_sel)==1 && s.settings_sel==K_SET_RESTORE);   /* ALGORITHM: the tab */
+diff --git a/tests/param_test.c b/tests/param_test.c
+index 7a9c53c..2fc451c 100644
+--- a/tests/param_test.c
++++ b/tests/param_test.c
+@@ -149,6 +149,7 @@ int main(void)
+         assert(a.params[1][K_PAGE_MIXER][1] == 10 && !a.recording && a.balloon.kind == K_BALLOON_UNDO);   /* undone, REC not armed */
+         k_dispatch(&a, (KAction){K_ACT_REDO, 0, 0, 30}); assert(a.params[1][K_PAGE_MIXER][1] == 50);   /* forward: redone (D7; the FM-1: REC held) */
+         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 40}); assert(a.page == K_PAGE_HOME && !a.settings_open);   /* (HOME's release: nothing) */
++        a.set_v[K_SET_HOLD] = 2;   /* (Hold: Short, Fune's times) */
+         k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 1000}); k_tick(&a, 1000 + K_HOME_SETTINGS_MS); assert(a.settings_open);   /* held a while first: */
+         k_dispatch(&a, (KAction){K_ACT_REC, 0, 0, 1700}); assert(!a.settings_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* still undo, the settings gone */
+         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 1800}); assert(!a.settings_open && a.page == K_PAGE_HOME);
+diff --git a/tests/play_test.c b/tests/play_test.c
+index f5de208..838c01e 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -168,6 +168,7 @@ static void test_reset(void)
+     /* held a while: the settings open, then a knob resets and closes them */
+     act(&a, K_ACT_PARAM_DELTA, 1, 10, 1300);
+     assert(k_param_props(&a, k_param_ref(&a, K_PAGE_SOUND, a.win + 1), &pr));
++    a.set_v[K_SET_HOLD] = 2;   /* (Hold: Short, Fune's times) */
+     act(&a, K_ACT_HOME_DOWN, 0, 0, 1400);
+     k_tick(&a, 1400 + K_HOME_SETTINGS_MS);
+     assert(a.settings_open);
+@@ -273,6 +274,7 @@ static void test_tap(void)
+     act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 3100);
+     assert(a.page == pg && !a.playing && !a.rows_view);
+     /* a pause starts again; held long first (the tools open), the first tap closes them */
++    a.set_v[K_SET_HOLD] = 2;   /* (Hold: Short, Fune's times) */
+     act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 6000);
+     k_tick(&a, 6600);
+     assert(a.tools_open);
