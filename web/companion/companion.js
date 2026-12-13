@@ -141,7 +141,11 @@ if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; i
 if (!navigator.serial && !navigator.usb) { $("connect").disabled = true; $("conhint").textContent = "This browser can't reach the FM-1's console (iPhone, Firefox). Recording and the help still work."; }
 
 /* ---------- recording: the input's PCM into 16-bit chunks ---------- */
-let ac = null, stream = null, node = null, recording = null;
+let ac = null, stream = null, node = null, recording = null, mrec = null;
+// (the take itself from a MediaRecorder: the track as it comes from the FM-1, on its own clock. The AudioWorklet's copy runs on the
+// phone's output clock (speaker, headphones): where the two clocks part, Chrome fills its gap with silence – a few samples every few
+// ms, heard as crackle, seen 13 Dec on an Android phone. The worklet stays for the meter, and as the take where MediaRecorder fails)
+const MREC_TYPES = ["audio/webm;codecs=pcm", "audio/webm;codecs=opus", "audio/mp4", "audio/webm"];
 const MAX_S = 20 * 60;
 async function listInputs() {
   const ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
@@ -174,7 +178,10 @@ async function startRec(how) {
       strict = false;
       stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev, channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     }
-    ac = new AudioContext({ latencyHint: "playback" }); await ac.resume().catch(() => {});
+    { const t0 = stream.getAudioTracks()[0], s0 = t0 && t0.getSettings ? t0.getSettings() : {};   // (the track's own rate: no resampling in between)
+      try { ac = new AudioContext(s0.sampleRate ? { latencyHint: "playback", sampleRate: s0.sampleRate } : { latencyHint: "playback" }); }
+      catch (_) { ac = new AudioContext({ latencyHint: "playback" }); } }
+    await ac.resume().catch(() => {});
     await ac.audioWorklet.addModule("tap.js");
     const src = ac.createMediaStreamSource(stream);
     node = new AudioWorkletNode(ac, "tap");
@@ -197,6 +204,15 @@ async function startRec(how) {
       if (recording.n > MAX_S * recording.sr) stopRec();
     };
     src.connect(node);
+    try {
+      const type = window.MediaRecorder ? MREC_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) : null;
+      if (type) {
+        mrec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 510000 });
+        const parts = []; mrec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+        recording.mrec = { type, parts, rate: set.sampleRate || 0, done: new Promise((res) => { mrec.onstop = res; }) };
+        mrec.start(1000);
+      }
+    } catch (_) { mrec = null; recording.mrec = null; }
     $("rec").classList.add("on"); $("stop").disabled = false; $("led").className = "dot rec"; tab("rec");
     tick();
     status(how === "auto" ? "Recording – the FM-1 plays." : "Recording.", "ok");
@@ -209,12 +225,35 @@ function tick() {
   $("lvl").style.width = Math.min(100, recording.peak * 100) + "%"; $("lvl").style.background = recording.peak > 0.98 ? "var(--red)" : "var(--acid)";
   requestAnimationFrame(tick);
 }
-function cleanup() { try { node && node.disconnect(); } catch (_) {} stream && stream.getTracks().forEach((t) => t.stop()); ac && ac.close(); ac = stream = node = null; $("rec").classList.remove("on"); $("stop").disabled = true; led(!!con, con ? $("ledtxt").textContent : "FM-1 offline"); }
+function cleanup() { try { mrec && mrec.state !== "inactive" && mrec.stop(); } catch (_) {} mrec = null; try { node && node.disconnect(); } catch (_) {} stream && stream.getTracks().forEach((t) => t.stop()); ac && ac.close(); ac = stream = node = null; $("rec").classList.remove("on"); $("stop").disabled = true; led(!!con, con ? $("ledtxt").textContent : "FM-1 offline"); }
+// the holes of a take counted again on what is kept (exact digital zero for 10 ms .. 1 s between sounds), and the short ones: a few
+// samples of zero inside the sound, many times – the clocks' gap filled with silence
+function holes(r, pcm) {
+  let z = 0, heard = false; r.gaps = 0; r.gapSamples = 0; r.ticks = 0;
+  for (let i = 0; i < r.n; i++) {
+    if (pcm[2 * i] === 0 && pcm[2 * i + 1] === 0) z++;
+    else { if (heard && z > r.sr / 100 && z < r.sr) { r.gaps++; r.gapSamples += z; } else if (heard && z >= 3 && z < r.sr / 1000) r.ticks++; z = 0; heard = true; }
+  }
+}
 async function stopRec() {
   if (!recording) return;
   const r = recording; recording = null; cleanup();
-  const pcm = new Int16Array(r.n * 2); let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; }
+  let pcm = new Int16Array(r.n * 2); { let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; } }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
+  r.via = "worklet";
+  if (r.mrec) try {   // the MediaRecorder's take, decoded at the track's own rate: in place of the worklet's when it holds the sound
+    await Promise.race([r.mrec.done, new Promise((res) => setTimeout(res, 3000))]);
+    const blob = new Blob(r.mrec.parts, { type: r.mrec.type });
+    const rate = r.mrec.rate >= 8000 ? r.mrec.rate : r.sr;
+    const buf = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await blob.arrayBuffer());
+    if (buf.length > rate / 2) {
+      const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, n = buf.length;
+      pcm = new Int16Array(n * 2);
+      for (let i = 0; i < n; i++) { pcm[2 * i] = Math.max(-1, Math.min(1, L[i])) * 32767; pcm[2 * i + 1] = Math.max(-1, Math.min(1, R[i])) * 32767; }
+      r.n = n; r.sr = buf.sampleRate; r.via = r.mrec.type.includes("pcm") ? "direct, PCM" : "direct, " + r.mrec.type.split(/[;/]/)[1];
+      holes(r, pcm);
+    }
+  } catch (_) { /* (the worklet's take stays) */ }
   const song = r.song || "—";
   try { await addTake({ uac: r.uac || null, name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 }); }
   catch (e) {   // (the browser's storage full, most likely): the take not lost yet, offered as a WAV right away
@@ -232,8 +271,8 @@ async function stopRec() {
                                 : ` The FM-1 sent cleanly (${r.uac.rate / 1000} kHz, no underruns): the cuts happened in the phone (it records at ${r.sr / 1000} kHz).`;
   }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
-  if (r.gaps >= 3) status(`Take kept – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
-  else status(`Take kept${r.ch === 1 ? " (the phone gave the FM-1's sound in mono)" : ""}. Press ▶ Listen; RAW against a master.${fm1}`, fm1 && r.uac && r.uac.under + r.uac.over + r.uac.missed ? "bad" : "ok");
+  if (r.gaps >= 3) status(`Take kept (${r.via}) – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
+  else status(`Take kept (${r.via}, ${r.sr / 1000} kHz${r.ticks ? `, ${r.ticks} tiny gaps` : ""})${r.ch === 1 ? " – the phone gave the FM-1's sound in mono" : ""}. Press ▶ Listen; RAW against a master.${fm1}`, fm1 && r.uac && r.uac.under + r.uac.over + r.uac.missed ? "bad" : "ok");
   tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));

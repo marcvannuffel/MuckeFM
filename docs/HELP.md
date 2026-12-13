@@ -82,6 +82,10 @@ spot; MP3 320, MP3 192 or WAV; Share or Download. Takes stay in this browser and
 The FM-1 sends 48 kHz when the phone or computer asks for it (firmware from 13 Dec, evening: a phone records at 48 kHz, and its
 own conversion of the FM-1's 44.1 kHz cut out samples every few milliseconds), else 44.1 kHz.
 
+The Companion takes the recording straight from the FM-1's USB track (MediaRecorder, PCM where the browser has it), on the FM-1's
+own clock: before 13 Dec (night) it went through the phone's audio graph, which runs on the speaker's clock and filled the gap
+between the two clocks with silence every few milliseconds. Its message after a take says which way it took (direct / worklet).
+
 After a take the Companion says if it has holes or crackle, and the FM-1's own USB audio counters: "underruns" mean the FM-1 could
 not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
 record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
