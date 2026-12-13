@@ -21,6 +21,7 @@
  * the ladder, the VCA's level and the noise are kept (keep), so a retrigger does not click. The voice lives as long as the VCA
  * sounds: the amp hook holds the host's envelope open meanwhile (as Mini does). */
 #include "kreisel_sdk.h"
+#include "../common/mfm_drift.h"
 #include "dfam_tables.h"
 
 enum { D_SEQP, D_VDCY, D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_FM, D_SYNC, D_WAVE, D_LV1, D_LV2, D_NOIS,
@@ -70,6 +71,7 @@ static int32_t dfam_amp(track_t *t, voice_t *v, int32_t adsr)
     return 0;
 }
 
+#define DF_W2(ph, inc) (sq2 ? osc_pulse((ph), (inc), 0x80000000u) : osc_tri_bl((ph), (inc)))   /* VCO 2's wave (inc 0: plain) */
 static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int32_t seqp = P(D_SEQP), seq16 = m->pitch16 - 60 * 16;
@@ -84,8 +86,10 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
      * VEG here, as on the original). kreisel_audio.c's own formula, taken off again */
     const int32_t acc = v->vel > 100 ? (m->envq15 * ((((int32_t)v->vel - 100) * 8 * 7282) >> 16)) >> 7 : 0;   /* (x / 9 for x <= 216, exactly: no divide) */
     const int32_t base = D127(P(D_CUT) * 2551) + (((m->cutoff - acc) * 2551) >> 15);   /* 20 Hz .. 20 kHz, octaves Q8 */
-    const uint32_t k = (uint32_t)D127(P(D_RES) * 20480);                    /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
-    const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
+    const uint32_t k0 = (uint32_t)D127(P(D_RES) * 20480);                   /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
+    const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the ladder thins the bass as the resonance rises, as the
+                                               * original's does (it was + k / 2, which hid that) */
+    uint32_t k;
     const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
     const int32_t fm = clamp(P(D_FM) + ((m->shape - (64 << 8)) >> 8), 0, 127) * 516;   /* 0 .. 2.0, Q15; the host's shape modulation
                                                                                  * (LFO SHP, ENV 2) moves the FM amount */
@@ -94,7 +98,7 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     int32_t eV0 = v->s[2], eF0 = v->s[3] & ~DFAM_ATK, eA0 = v->s[6], eV1, eF1, eA1;
     int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5], seed = v->s[7];
     uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
-    int32_t i1, i2, di1, di2, g, dg, a, da;
+    int32_t i1, i2, di1, di2, g, dg, a, da, sp = 0;   /* sp: the sync jump's tail for the next sample */
 
     /* the envelopes over the block. The velocity also shortens the decays (manual: it is a voltage on the EGs' amplitude and
      * decay time): at full velocity the knob's time, lower down up to 24 steps shorter (about 3.7 x; the amount is an assumption) */
@@ -111,9 +115,20 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     {
         const uint32_t a1 = dfam_inc(b1 + ((eg1 * (eV0 >> 12)) >> 12)) >> 1, z1 = dfam_inc(b1 + ((eg1 * (eV1 >> 12)) >> 12)) >> 1;
         const uint32_t a2 = dfam_inc(b2 + ((eg2 * (eV0 >> 12)) >> 12)) >> 1, z2 = dfam_inc(b2 + ((eg2 * (eV1 >> 12)) >> 12)) >> 1;
-        const int32_t g0 = dfam_g(base + ((egf * (eF0 >> 12)) >> 12)), g1 = dfam_g(base + ((egf * (eF1 >> 12)) >> 12));
-        i1 = (int32_t)a1; di1 = ((int32_t)z1 - (int32_t)a1) >> 5;
-        i2 = (int32_t)a2; di2 = ((int32_t)z2 - (int32_t)a2) >> 5;
+        const int32_t c1 = base + ((egf * (eF1 >> 12)) >> 12);
+        const int32_t g0 = dfam_g(base + ((egf * (eF0 >> 12)) >> 12)), g1 = dfam_g(c1);
+        /* (MuckeFM) the feedback a loop needs to sing grows with the cutoff (DFAM_KC, as Mops'): the same RES sings alike over the
+         * range. HP: below ~1 kHz less of it (manual: at full resonance the HP self-oscillates only from about 1 kHz up) */
+        {
+            const int32_t o = clamp(c1, 0, DFAM_G_N * 16 - 17), ki = o >> 4, kf = o & 15;
+            uint32_t kc = (uint32_t)(DFAM_KC[ki] + (((DFAM_KC[ki + 1] - DFAM_KC[ki]) * kf) >> 4));
+            if (hp && c1 < 1445) kc = (kc * (uint32_t)(3072 + clamp(c1 - 1189, 0, 256) * 4)) >> 12;   /* (500 Hz .. 1 kHz: 3/4 .. 1) */
+            k = (k0 * kc) >> 12;
+        }
+        const int32_t *dr = mfm_drift(t);   /* (MuckeFM) each VCO's drift, ~1.7 ct RMS: x (1 + d / 4096 / 4681), 1 ct = 2.367 / 4096 */
+        const int32_t f1 = (dr[0] * 7) >> 15, f2 = (dr[1] * 7) >> 15;
+        i1 = (int32_t)(a1 + (uint32_t)((int32_t)(a1 >> 12) * f1)); di1 = ((int32_t)(z1 + (uint32_t)((int32_t)(z1 >> 12) * f1)) - i1) >> 5;
+        i2 = (int32_t)(a2 + (uint32_t)((int32_t)(a2 >> 12) * f2)); di2 = ((int32_t)(z2 + (uint32_t)((int32_t)(z2 >> 12) * f2)) - i2) >> 5;
         g = g0; dg = (g1 - g0) >> 5;
         a = eA0 >> 9; da = ((eA1 >> 9) - a) >> 5;          /* Q15 */
     }
@@ -122,14 +137,25 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         for (j = 0; j < 2; j++) {
             const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2;
             const int32_t o1 = sq1 ? osc_pulse(ph1, u1, 0x80000000u) : osc_tri_bl(ph1, u1);
-            const int32_t o2 = sq2 ? osc_pulse(ph2, u2, 0x80000000u) : osc_tri_bl(ph2, u2);
             const int32_t nz = (int32_t)(noise32(&seed) >> 16) - 32768;
             const int32_t f = ((o1 >> 1) * fm) >> 14;                      /* VCO 1 into VCO 2's frequency, +- 2.0 */
             const uint32_t c2 = u2 > 0x3FFFFFFFu ? 0x3FFFFFFFu : u2;
+            /* (MuckeFM) VCO 2's increment as FM moves it: its edges smoothed for that one (the plain increment let the FM alias),
+             * and never below zero (an analogue core stalls, it does not run backwards) */
+            const int64_t e2 = (int64_t)u2 + (int64_t)(int32_t)(c2 >> 15) * f;
+            const uint32_t ue2 = e2 < 0 ? 0u : e2 > 0x7FFFFFFF ? 0x7FFFFFFFu : (uint32_t)e2;
+            int32_t o2 = sp ? DF_W2(ph2, 0) + sp : DF_W2(ph2, ue2);       /* (just after a sync: its plain value and the jump's tail) */
             const uint32_t nx = ph1 + u1;
             int32_t ge, x, mix;
-            if (sync && nx < ph1) ph2 = 0;                                 /* VCO 1 wrapped: VCO 2 starts again */
-            else ph2 += u2 + (uint32_t)((int32_t)(c2 >> 15) * f);
+            sp = 0;
+            if (sync && nx < ph1) {   /* VCO 1 wraps before the next sample: VCO 2 starts again at the same fraction, the jump band-limited */
+                const int32_t u = sync_frac(nx, u1);
+                const uint32_t pj = ph2 + (uint32_t)(((uint64_t)ue2 * (uint32_t)(32768 - u)) >> 15);
+                int32_t pre;
+                sync_blep(DF_W2(0u, 0) - DF_W2(pj, 0), u, &pre, &sp);
+                o2 += pre;
+                ph2 = (uint32_t)(((uint64_t)ue2 * (uint32_t)u) >> 15);
+            } else ph2 += ue2;
             ph1 = nx;
             mix = mulq15(o1, l1) + mulq15(o2, l2) + mulq15(nz, ln);
             ge = g + (((g >> 1) * ((nz * nmod) >> 15)) >> 14);            /* the noise moves the cutoff */
@@ -234,7 +260,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
-                             FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 9, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+                             FS, MFM_DRIFT_RAM, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

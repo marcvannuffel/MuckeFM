@@ -57,3 +57,12 @@ SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Re
 Mutter spielt vom Sequencer der Spur: bis 16 Steps, jeder mit eigener Tonhöhe (SEQP) und Velocity, wie die zwei
 Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N** macht die Spur N Steps lang:
 8 wie das Original, 16, oder 5, 7 … gegen die anderen Spuren (Demo-Set VIER MUETTER: 8/7/6/5).
+
+## Stand 13.12.2026 (Mutter 9)
+
+- Drift: beide VCOs wandern leicht, jeder für sich (~1,7 Cent RMS), wie analoge Oszillatoren (`plugins/common/mfm_drift.h`).
+- Hard Sync bandbegrenzt (`sync_blep` des SDK), die Kantenglättung von VCO 2 mit dem durch FM bewegten Inkrement; die FM bleibt bei
+  null stehen statt rückwärts zu laufen.
+- Resonanz über den ganzen Cutoff gleich (`DFAM_KC`, wie bei Mops); im HP singt sie erst ab etwa 1 kHz (Handbuch).
+- Der Bass wird bei steigender Resonanz dünner wie beim Original (die Aufholverstärkung von + k/2 auf + k/8 reduziert).
+- Offen: Halbband-Filter statt Zwei-Sample-Mittel beim Heruntertakten, Sättigung pro Filterstufe.

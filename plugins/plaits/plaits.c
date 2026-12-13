@@ -720,6 +720,22 @@ static void lane_start(Slot *s, int32_t tone, int32_t decay)
     }
 }
 
+/* (MuckeFM, 2026-12-13) the velocity as Plaits takes its LEVEL input: the accent 1.3 v / (0.3 + v), at most 1 (voice.cc,
+ * compressed_level), Q16; and, as the drums bypass Plaits' low-pass gate, no second loudness from it: ks_amp takes the host's
+ * velocity back out (the hit's own accent makes it softer or harder, as on the module). Both tables made once (no divide a block) */
+static uint32_t ks_acc_tab[128], ks_vinv[128];
+static void ks_tables(void)
+{
+    int32_t i;
+    if (ks_acc_tab[127]) return;
+    for (i = 0; i < 128; i++) {
+        const int32_t a = (int32_t)((851970 * i) / (381 + 10 * i));   /* 1.3 x 65536 x 10 / (0.3 x 127 x 10 + 10 v) */
+        ks_acc_tab[i] = (uint32_t)(a > 65536 ? 65536 : a);
+        ks_vinv[i] = i ? (uint32_t)(127 * 4096 / i) : 4096u;   /* 127 / v, Q12 */
+    }
+}
+static int32_t ks_accent(int32_t vel) { ks_tables(); return (int32_t)ks_acc_tab[vel & 127]; }
+
 static void ks_note_on(track_t *t, voice_t *v)
 {
     Part *pm = part_of(t);
@@ -747,7 +763,7 @@ static void ks_note_on(track_t *t, voice_t *v)
     tone = knob(P(E_TONE), LANES[lane].tone);
     decay = knob(P(E_DCAY), LANES[lane].decay);
     harm = knob(P(E_CHAR), LANES[lane].harm);
-    acc = clamp((int32_t)v->vel * 517, 0, 65536);
+    acc = ks_accent((int32_t)v->vel);   /* (MuckeFM) Plaits' own: LEVEL patched, 1.3 v / (0.3 + v) (voice.cc) */
     s->f0 = f0; s->tone = tone; s->decay = decay; s->harm = harm; s->acc = acc;
     lane_start(s, tone, decay);
     if (lane == LANE_CH && pm->lane[LANE_OH].alive) pm->lane[LANE_OH].choke = 1;   /* a closed hat closes the open one */
@@ -769,7 +785,8 @@ static int32_t ks_amp(track_t *t, voice_t *v, int32_t adsr)
     if (slot_of(t, v)) {
         v->env = 1 << 24;
         if (v->stage == 0) v->stage = 2;
-        return 32767;   /* (the host multiplies by the velocity) */
+        ks_tables();
+        return (int32_t)((32767u * ks_vinv[v->vel & 127]) >> 12);   /* (the host multiplies by the velocity: taken back out) */
     }
     v->active = 0; v->stage = 0; v->env = 0;
     return 0;
@@ -843,8 +860,8 @@ static const KWidget KI_SOUND_W[] = {
 };
 static const KLayout KI_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), 0, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
-                           FS, sizeof(void *), 30, 0, LANE_NOTES, &KS_EXT};
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+                           FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */
 

@@ -234,6 +234,10 @@ With QNT on, the FM-1's keys show the scale: its notes dim, the root brighter.
 - A value that picks a wave is drawn as that wave.
 
 **BUS 1 and BUS 2** (GLO) are shared effects. Each track sends to them from the mixer.
+- BUS 1 is a reverb (MuckeFM: a feedback delay network, dense and wide): SIZE, DCY (0.2 .. 4 s), TONE, RTN.
+- BUS 2 is a delay in time with the song (MuckeFM): TIME is a note value (1/32 .. 1/1, triplets and dotted; 1/8D at the middle),
+  FB the repeats, each one a little darker and rounder than the last (a tape echo's feedback), TONE, RTN. Longer than the line
+  holds (~0.54 s on the FM-1), a time is halved on the grid.
 
 ## Tools
 

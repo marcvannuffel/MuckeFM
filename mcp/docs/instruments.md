@@ -60,6 +60,15 @@ Mutter spielt vom Sequencer der Spur: bis 16 Steps, jeder mit eigener Tonhöhe (
 Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N** macht die Spur N Steps lang:
 8 wie das Original, 16, oder 5, 7 … gegen die anderen Spuren (Demo-Set VIER MUETTER: 8/7/6/5).
 
+## Stand 13.12.2026 (Mutter 9)
+
+- Drift: beide VCOs wandern leicht, jeder für sich (~1,7 Cent RMS), wie analoge Oszillatoren (`plugins/common/mfm_drift.h`).
+- Hard Sync bandbegrenzt (`sync_blep` des SDK), die Kantenglättung von VCO 2 mit dem durch FM bewegten Inkrement; die FM bleibt bei
+  null stehen statt rückwärts zu laufen.
+- Resonanz über den ganzen Cutoff gleich (`DFAM_KC`, wie bei Mops); im HP singt sie erst ab etwa 1 kHz (Handbuch).
+- Der Bass wird bei steigender Resonanz dünner wie beim Original (die Aufholverstärkung von + k/2 auf + k/8 reduziert).
+- Offen: Halbband-Filter statt Zwei-Sample-Mittel beim Heruntertakten, Sättigung pro Filterstufe.
+
 
 ## Stier
 
@@ -140,6 +149,12 @@ Quellen:
 ## Seiten (MuckeFM)
 
 SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+
+## Stand 13.12.2026 (Stier 4)
+
+- Drift beider VCOs (~1,8 Cent RMS, `plugins/common/mfm_drift.h`), Resonanz über den ganzen Cutoff gleich (`TAU_KC`), der Bass wird
+  bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
+- Offen: Abgleich mit dem Service-Manual (Wellenformen, Zeiten), Halbband-Filter, Sättigung pro Stufe.
 
 
 ## Kiesel
@@ -233,6 +248,13 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
 - Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.
 
+## Stand 13.12.2026 (Kiesel 4)
+
+- Velocity wie Plaits' LEVEL-Eingang (voice.cc: Akzent 1,3·v/(0,3+v), höchstens 1). Die Drums umgehen Plaits' LPG, darum keine
+  zweite Lautstärke vom Host: `ks_amp` nimmt die Velocity des Hosts wieder heraus.
+- LFO/ENV 2 des Hosts: FLT bewegt TONE, SHP DECAY eines Schlags (beim Anschlag gelesen; Plaits liest TIMBRE/MORPH laufend).
+- Offen: die 48-kHz-Glätter auf 44,1 kHz umrechnen.
+
 
 ## Mops
 
@@ -318,6 +340,12 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Kurven der Contours und des Glide gegen Aufnahmen des Originals
 
 **Nachmessung 2026-12-13** (Messskript repariert: Töne auf ROLL gehalten, nach dem Boot-Logo): Grundeinstellung 23'009 Instruktionen pro Block, mindestens 72 µs (vorher gemessen: 58 µs). Angesetzt bleiben 75 µs.
+
+## Stand 13.12.2026 (Mops 3)
+
+- Drift aller drei Oszillatoren, jeder für sich (~1,8 Cent RMS, `plugins/common/mfm_drift.h`): das Schweben des Originals.
+- Der Bass wird bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
+- Offen: Haifischzahn- und breite Pulswelle, Sättigung in den Filterstufen.
 
 
 ## Nebel
@@ -428,3 +456,8 @@ für Techno: schneller Attack, Decay auf mittleren Sustain) und „Schwebe“ (P
 
 `tools/gen_nebel_tables.py` schreibt `nebel_tables.h` (Hüllkurven-Koeffizienten, Filter-Koeffizienten, polyBLEP-Kehrwerte,
 Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
+
+## Stand 13.12.2026 (Nebel 3)
+
+- Ensemble: die Verzögerungsleitungen schneiden die Höhen (~9 kHz, ein Pol) wie Eimerketten-Leitungen; ENS ganz auf: fast nur noch
+  das verzögerte Signal (ein Achtel trocken).

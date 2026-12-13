@@ -1,0 +1,513 @@
+From b2fd3af5aa6cefb790777c50b3c5e4e75b30c38e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 19:40:51 +0000
+Subject: [PATCH 60/61] FX: the room a feedback delay network (four lines,
+ Hadamard, damped, two swinging; two diffusers) instead of Freeverb combs; the
+ delay's feedback a tape's (bass and top cut, soft saturation); the bus delay
+ synced (TIME a division, 1/8D at 50); FM-1 pool +4 KB; golden hashes retaken
+ for REV and DLY
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/targets/fm1.toml          |   4 +-
+ platforms/targets/smk37.toml        |   2 +-
+ src/kreisel_fx.c                    |   6 +-
+ src/kreisel_param.c                 |   3 +-
+ tests/fx_golden.h                   |   4 +-
+ third_party/pendel-dsp/pd_effects.c | 240 ++++++++++++----------------
+ third_party/pendel-dsp/pd_modules.c |  20 ++-
+ 7 files changed, 132 insertions(+), 147 deletions(-)
+
+diff --git a/platforms/targets/fm1.toml b/platforms/targets/fm1.toml
+index 60f5c93..12140e3 100644
+--- a/platforms/targets/fm1.toml
++++ b/platforms/targets/fm1.toml
+@@ -12,13 +12,13 @@ groups = ["core", "audio", "fx", "ui", "plugin_image"]
+ sources = ["platforms/fm1hw/fm1_rt.c"]
+ [build.defines]
+ KREISEL_PX16 = ""                  # the canvas in RGB565, as the panel: half the memory
+-K_FX_POOL_BYTES = "40960"          # the inserts' room (the delay line is 24 KB: 0.54 s at half rate)
++K_FX_POOL_BYTES = "45056"          # the inserts' room (the delay line is 24 KB: 0.54 s at half rate; the room 10.5 KB, MuckeFM)
+ K_UNDO = "32"                      # the undo history's entries (D7: 256 B)
+ K_PLUGIN_SLOTS = "8"                # the synth plugins beside the built-in engines (KApp.eng_mem: 8 x 4 tracks x the parameters); 16 elsewhere
+ K_SYS_VOICES = "16"                # the voices of the four tracks together (4 x 6 would be 24; the load guard lowers it further)
+ PD_DLY_MAX_SAMPLES = "12000u"
+ PD_DLY_DECIM = "2"                 # the line at half rate: 0.54 s in the same 24 KB (a thinner echo)
+-PD_ROOM_DECIM = "2"                # the room (BUS 1, REV) at half rate: its lines in 6.0 KB (the old one's 8 KB; a darker top)
++PD_ROOM_DECIM = "2"                # the room (BUS 1, REV) at half rate: its lines in 10.5 KB (a darker top)
+ PD_ROOM_LITE = "1"                 # and three combs, one all-pass a side (the CPU: +5 % at most for the DSP brush-up's area A)
+ KREISEL_CURVE_W = "232"
+ KREISEL_CURVE_H = "120"
+diff --git a/platforms/targets/smk37.toml b/platforms/targets/smk37.toml
+index 463abe7..e426dc8 100644
+--- a/platforms/targets/smk37.toml
++++ b/platforms/targets/smk37.toml
+@@ -15,7 +15,7 @@ groups = ["core", "audio", "fx", "ui", "plugin_image"]
+ sources = ["platforms/fm1hw/fm1_rt.c"]
+ [build.defines]
+ KREISEL_PX16 = ""                  # the canvas in RGB565, as the panel: half the memory
+-K_FX_POOL_BYTES = "40960"          # as the FM-1's (fm1.toml)
++K_FX_POOL_BYTES = "45056"          # as the FM-1's (fm1.toml)
+ K_UNDO = "32"                      # the undo history's entries (D7: 256 B)
+ K_PLUGIN_SLOTS = "8"                # the synth plugins beside the built-in engines (KApp.eng_mem: 8 x 4 tracks x the parameters); 16 elsewhere
+ K_SYS_VOICES = "16"
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index 04550d4..53df87a 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -40,7 +40,7 @@ static const uint32_t ids[K_FX_BUILTINS] = {
+  * Measure worst-case times on hardware before publishing performance claims. */
+ static const uint16_t cost_us[K_FX_BUILTINS] = {   /* (2026-11-12, the third values: CHO's depth, GAIN's clip, FUZZ's and
+                                                      * CRUSH's and NOISE's tilt, WAH's LFO a little more) */
+-    12, 19, 8, 24, 6, 12, 16, 24, 8, 22, 7, 18, 10, 24, 64
++    12, 19, 8, 48, 6, 12, 16, 24, 8, 22, 7, 18, 10, 24, 64   /* (REV 48: MuckeFM's network, twice the old combs' work on a PC) */
+ };
+ /* Every effect but FILTER and AMP had two values; each has a third since 2026-11-12, which at its middle (the host's 50, the
+  * module's PD_PARAM_MID) sounds as before it was there (tests/fx_golden_test.c). A switch is on above the middle: off at 50 */
+@@ -246,7 +246,9 @@ void k_fx_sync(const KApp *app)
+             v = v < 0 ? 0 : v > 100 ? 100 : v;
+             if (node->v[k] != v) { node->dsp->set_param(node->state, k, (v * 32767 + 50) / 100); node->v[k] = v; }
+         }
+-        fx_tempo(node, bpm);   /* (its third value stays at its start: the delay free, the room's tone as it was) */
++        if (s == 1 && node->dsp->num_params > 2 && node->v[2] != 100) { node->dsp->set_param(node->state, 2, 32767); node->v[2] = 100; }   /* (MuckeFM)
++                                                  * the bus delay keeps time: TIME is a division of the beat (1/32 .. 1/1, 1/8D at 50) */
++        fx_tempo(node, bpm);   /* (the room's third value stays at its start: its tone as it was) */
+     }
+ }
+ int k_fx_track_balance(unsigned t, int32_t *l, int32_t *r)
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index c97ee5a..666b4e8 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -79,7 +79,8 @@ static const Entry T[K_P_COUNT] = {
+     [K_P_BUS1 + 1] = OWN(AT_SONG, K_PAGE_BUS1, 1, KF_PCT, 0, 0, 100, 50, NC),
+     [K_P_BUS1 + 2] = OWN(AT_SONG, K_PAGE_BUS1, 2, KF_PCT, 0, 0, 100, 50, NC),
+     [K_P_BUS1 + 3] = OWN(AT_SONG, K_PAGE_BUS1, 3, KF_FADER, 0, 0, 100, K_LEVEL_0DB, K_LEVEL_0DB),
+-    [K_P_BUS2 + 0] = OWN(AT_SONG, K_PAGE_BUS2, 0, KF_PCT, 0, 0, 100, 50, NC),   /* a delay: TIME FB TONE, RTN */
++    [K_P_BUS2 + 0] = OWN(AT_SONG, K_PAGE_BUS2, 0, KF_FXDIV, 0, 0, 100, 50, NC),   /* a delay: TIME FB TONE, RTN (MuckeFM: TIME a
++                                                * division of the beat, the bus delay synced; 50: 1/8D) */
+     [K_P_BUS2 + 1] = OWN(AT_SONG, K_PAGE_BUS2, 1, KF_PCT, 0, 0, 100, 50, NC),
+     [K_P_BUS2 + 2] = OWN(AT_SONG, K_PAGE_BUS2, 2, KF_PCT, 0, 0, 100, 50, NC),
+     [K_P_BUS2 + 3] = OWN(AT_SONG, K_PAGE_BUS2, 3, KF_FADER, 0, 0, 100, K_LEVEL_0DB, K_LEVEL_0DB),
+diff --git a/tests/fx_golden.h b/tests/fx_golden.h
+index e44694c..760ab56 100644
+--- a/tests/fx_golden.h
++++ b/tests/fx_golden.h
+@@ -1,7 +1,7 @@
+     {0xd2e2c707a013582aull, 0x516938b702789e46ull, 0xe6a36041af742fabull, 0xd19adb44fc17ba7cull, 0x236802665c0f73efull},
+     {0xec9ac71809898755ull, 0x591520d2434a1569ull, 0x7ee63e98707d7d89ull, 0x52d0acf3cadcbeddull, 0xa40e18e30235c775ull},
+-    {0x6586fffd2b0f4b00ull, 0x06aeb6badf06c6b2ull, 0xf2b1b8c056d10dbfull, 0x1c2b47cc4f84d386ull, 0x4f567ea8bebb3b3dull},
+-    {0xe4a2c9dc905c0b0cull, 0xe4a2c9dc905c0b0cull, 0x457e9f3847f1fa88ull, 0x78004a440a17e3aaull, 0xedffa5c203d4742full},
++    {0x922ded9a7b7686fdull, 0x05ad69ad9f513fe8ull, 0xf2b1b8c056d10dbfull, 0x1c2b47cc4f84d386ull, 0x16205a9f14b4cc7cull},   /* DLY: the tape in its feedback (2026-12-13) */
++    {0xe186027c54d4afceull, 0xe186027c54d4afceull, 0x47db668a1fc6822full, 0xe6d2b3128e0aaa04ull, 0xc20bf793787a096cull},   /* REV: MuckeFM's network (2026-12-13) */
+     {0x56a3776eb31a865full, 0xc3d8f46cc33cbb22ull, 0x57c8c4bf69e4ddf7ull, 0xc914b1c7e0b1f276ull, 0xd5ba8ce6972100ddull},
+     {0x6e51c34b118d70b0ull, 0xf13a26f7c2803febull, 0x0f36e6b372d639f8ull, 0x97e2562cf182e246ull, 0x43eebcdb6b277817ull},
+     {0xc3a23d967a5d57ffull, 0x4b51e3ee98c72956ull, 0xf276b2861c9d4fccull, 0x3431c46ed3f922f3ull, 0x16b25c936de3a116ull},
+diff --git a/third_party/pendel-dsp/pd_effects.c b/third_party/pendel-dsp/pd_effects.c
+index b35b778..2b32eb6 100644
+--- a/third_party/pendel-dsp/pd_effects.c
++++ b/third_party/pendel-dsp/pd_effects.c
+@@ -739,51 +739,46 @@ const PendelDSP PD_FX_PITCH = {
+ 
+ static const char *const ROOM_NAMES[PD_ROOM_PARAMS] = { "Size", "Decay", "Tone" };
+ 
+-/* A room (2026-11-25; it was one comb and an early tap, mono, its SIZE jumping): four combs in parallel, each with a low-pass in
+- * its loop (TONE), their feedback set so the tail falls 60 dB in the time DCY asks (0.2 .. 4 s, whatever the size), then two
+- * all-passes a side. The sides take the combs through all-passes of different lengths (the sum of all four, and 3/4 of an orthogonal sum one way and the other: wide, yet whole in mono). SIZE scales the combs (their spacing: 0.4 .. 1.3 x the base, 0.85 at the middle),
+- * gliding there (no jump). The insert (mono) keeps the room's direct sound with it, as before; the bus takes the tail alone
+- * (pd_room_stereo). The arithmetic rounds toward zero in every loop, so the tail falls to exact zeros (no limit cycle: the
+- * idle step can take over). PD_ROOM_DECIM 2 (the FM-1's): the network at half rate, the pair's mean in, interpolated out, the
+- * lines half as long; the times the same, the top darker (~11 kHz). */
++/* A room (MuckeFM, 2026-12-13; before: Freeverb-style combs, three on the FM-1, whose sparse echoes rang metallic): a feedback
++ * delay network of four lines mixed by a 4x4 Hadamard matrix (orthogonal: every line feeds every line, the energy kept), each
++ * line with a low-pass in its loop (TONE) and a gain that makes the tail fall 60 dB in the time DCY asks (0.2 .. 4 s, whatever
++ * the size); two of the lines' lengths swing slowly (two LFOs a quarter apart, +-ROOM_MOD samples) so no mode rings; ahead of
++ * it two all-passes smear the onset (the echo density builds at once). The sides take two lines each (their mono sum all four:
++ * a held chord's tail cannot cancel). SIZE scales the lines (0.4 .. 1.3 x), gliding there (no jump). The insert (mono) keeps
++ * the room's direct sound with it, as before; the bus takes the tail alone (pd_room_stereo). The arithmetic rounds toward zero
++ * in every loop, so the tail falls to exact zeros (no limit cycle: the idle step can take over). PD_ROOM_DECIM 2 (the FM-1's):
++ * the network at half rate, the pair's mean in, interpolated out, the lines half as long; the times the same, the top darker
++ * (~11 kHz). PD_ROOM_LITE is kept for the builds that set it; the network is the same either way. */
+ #ifndef PD_ROOM_DECIM
+ #define PD_ROOM_DECIM 1
+ #endif
+ #if PD_ROOM_DECIM != 1 && PD_ROOM_DECIM != 2
+ #error "PD_ROOM_DECIM is 1 or 2"
+ #endif
+-/* PD_ROOM_LITE 1 (the FM-1's, the SMK-37's: their CPU): three combs and one all-pass a side, ~60 % of the work */
+ #ifndef PD_ROOM_LITE
+ #define PD_ROOM_LITE 0
+ #endif
+-#if PD_ROOM_LITE
+-#define ROOM_COMBS 3
+-#define ROOM_APS 2               /* L1 R1 */
+-#define ROOM_OUT 6352            /* (the sides' gain: three combs' tail as loud as four's, x sqrt(4/3)) */
+-#else
+-#define ROOM_COMBS 4
+-#define ROOM_APS 4               /* L1 L2 R1 R2 */
+-#define ROOM_OUT 5500
+-#endif
++#define ROOM_LINES 4
++#define ROOM_DIFS 2
++#define ROOM_OUT 16000           /* (the sides' gain: the tail about as loud as the old room's on the same send) */
+ #define ROOM_S_LO 102            /* the size's scale, Q8: 0.4 .. 1.3 */
+ #define ROOM_S_HI 333
+-#if PD_ROOM_LITE
+-static const uint16_t ROOM_COMB[ROOM_COMBS] = { 1116, 1277, 1356 };
+-static const uint16_t ROOM_AP[ROOM_APS] = { 556, 579 };
+-#else
+-static const uint16_t ROOM_COMB[ROOM_COMBS] = { 1116, 1188, 1277, 1356 };   /* samples at 44.1 kHz, x the scale (Freeverb's) */
+-static const uint16_t ROOM_AP[ROOM_APS] = { 556, 441, 579, 464 };
+-#endif
+-#define ROOM_LINE(base) ((uint32_t)(base) * ROOM_S_HI / 256u / PD_ROOM_DECIM + 3u)   /* a comb's ring: its longest + room to read */
+-#define ROOM_APLINE(base) ((uint32_t)(base) / PD_ROOM_DECIM)
++#define ROOM_MOD (12u / PD_ROOM_DECIM)   /* the lines' swing, samples at the line's rate (+-0.27 ms) */
++static const uint16_t ROOM_LEN[ROOM_LINES] = { 1601, 1867, 2053, 2251 };   /* samples at 44.1 kHz, x the scale: 36 .. 51 ms at the
++                                                                           * middle, mutually prime */
++static const uint16_t ROOM_DIF[ROOM_DIFS] = { 211, 157 };                   /* the onset's all-passes (4.8, 3.6 ms) */
++#define ROOM_DIF_G 20480         /* their coefficient, Q15 (0.625) */
++#define ROOM_LINE(base) ((uint32_t)(base) * ROOM_S_HI / 256u / PD_ROOM_DECIM + ROOM_MOD + 4u)   /* a line's ring: its longest, the swing, room to read */
++#define ROOM_DIFLINE(base) ((uint32_t)(base) / PD_ROOM_DECIM)
+ 
+ typedef struct {
+-    int16_t *line[ROOM_COMBS], *ap[ROOM_APS];
+-    uint16_t len[ROOM_COMBS], aplen[ROOM_APS], w[ROOM_COMBS], apw[ROOM_APS];
+-    uint32_t cur[ROOM_COMBS], tgt[ROOM_COMBS];   /* the combs' delays, Q8 at the line's rate */
+-    int32_t lp[ROOM_COMBS], g[ROOM_COMBS];       /* the loops' low-passes; their feedback, Q15 */
++    int16_t *line[ROOM_LINES], *dif[ROOM_DIFS];
++    uint16_t len[ROOM_LINES], diflen[ROOM_DIFS], w[ROOM_LINES], difw[ROOM_DIFS];
++    uint32_t cur[ROOM_LINES], tgt[ROOM_LINES];   /* the lines' delays, Q8 at the line's rate */
++    int32_t lp[ROOM_LINES], g[ROOM_LINES];       /* the loops' low-passes; their feedback, Q15 */
+     int32_t damp;                                /* the low-pass's hold (Q15): 0 open .. 26000 dark */
+     int32_t size, rt;                            /* SIZE's scale (Q8), DCY's time (ms) */
++    uint32_t lfo;                                /* the swing's phase */
+ #if PD_ROOM_DECIM == 2
+     int32_t acc, pl, pr, ql, qr;                 /* the pair's first input; the last two steps' outputs (the interpolation) */
+     uint8_t ph;
+@@ -795,8 +790,8 @@ static size_t room_mem(uint32_t sr)
+ {
+     size_t n = 0;
+     (void)sr;
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) n += ROOM_LINE(ROOM_COMB[i]);
+-    for (unsigned i = 0; i < ROOM_APS; i++) n += ROOM_APLINE(ROOM_AP[i]);
++    for (unsigned i = 0; i < ROOM_LINES; i++) n += ROOM_LINE(ROOM_LEN[i]);
++    for (unsigned i = 0; i < ROOM_DIFS; i++) n += ROOM_DIFLINE(ROOM_DIF[i]);
+     return n * sizeof(int16_t);
+ }
+ 
+@@ -819,11 +814,11 @@ static int32_t exp2_neg(uint32_t x)
+     return v >> i;
+ }
+ 
+-/* each comb's feedback for the time asked: a pass of L samples falls by 60 dB L / (fs RT), 2^-(L 9.966 / (fs RT)) */
++/* each line's feedback for the time asked: a pass of L samples falls by 60 dB L / (fs RT), 2^-(L 9.966 / (fs RT)) */
+ static void room_gains(room_t *r)
+ {
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) {
+-        const uint32_t ls = (uint32_t)ROOM_COMB[i] * (uint32_t)r->size >> 8;   /* samples at 44.1 kHz */
++    for (unsigned i = 0; i < ROOM_LINES; i++) {
++        const uint32_t ls = (uint32_t)ROOM_LEN[i] * (uint32_t)r->size >> 8;   /* samples at 44.1 kHz */
+         /* x = 9.966 ls / (44.1 rt) octaves, Q16: ls * 14810 / rt (14810 = 9.966 * 65536 / 44.1) */
+         const uint32_t x = ls * 14810u / (uint32_t)r->rt;
+         int32_t g = exp2_neg(x);
+@@ -837,8 +832,8 @@ static void room_set(void *st, unsigned id, int32_t v)
+     v = pd_clamp(v, 0, PD_PARAM_MAX);
+     if (id == PD_ROOM_SIZE) {
+         r->size = ROOM_S_LO + ((v * (ROOM_S_HI - ROOM_S_LO)) >> 15);
+-        for (unsigned i = 0; i < ROOM_COMBS; i++) {
+-            r->tgt[i] = ((uint32_t)ROOM_COMB[i] * (uint32_t)r->size) / PD_ROOM_DECIM;   /* Q8 */
++        for (unsigned i = 0; i < ROOM_LINES; i++) {
++            r->tgt[i] = ((uint32_t)ROOM_LEN[i] * (uint32_t)r->size) / PD_ROOM_DECIM;   /* Q8 */
+             if (!r->ran) r->cur[i] = r->tgt[i];
+         }
+     } else if (id == PD_ROOM_DECAY) {   /* 0.2 .. 4 s, exponential: 200 ms x 20^v (0.9 s at the middle) */
+@@ -846,7 +841,7 @@ static void room_set(void *st, unsigned id, int32_t v)
+                                          3227, 4000 };
+         const int32_t i = v >> 11, f = v & 2047;
+         r->rt = RT[i] + (((RT[i + 1 > 16 ? 16 : i + 1] - RT[i]) * f) >> 11);
+-    } else if (id == PD_ROOM_TONE) {   /* the loop's low-pass: dark below the middle, open above */
++    } else if (id == PD_ROOM_TONE) {   /* the loops' low-pass: dark below the middle, open above */
+         r->damp = v < PD_PARAM_MID ? 26000 - ((v * 13000) >> 14) : 13000 - (((v - PD_PARAM_MID) * 12000) >> 14);
+         return;
+     } else
+@@ -857,13 +852,13 @@ static void room_set(void *st, unsigned id, int32_t v)
+ static void room_reset(void *st)
+ {
+     room_t *r = st;
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) {
++    for (unsigned i = 0; i < ROOM_LINES; i++) {
+         for (unsigned k = 0; k < r->len[i]; k++) r->line[i][k] = 0;
+         r->lp[i] = 0;
+         r->cur[i] = r->tgt[i];
+     }
+-    for (unsigned i = 0; i < ROOM_APS; i++)
+-        for (unsigned k = 0; k < r->aplen[i]; k++) r->ap[i][k] = 0;
++    for (unsigned i = 0; i < ROOM_DIFS; i++)
++        for (unsigned k = 0; k < r->diflen[i]; k++) r->dif[i][k] = 0;
+ #if PD_ROOM_DECIM == 2
+     r->acc = r->pl = r->pr = r->ql = r->qr = 0;
+     r->ph = 0;
+@@ -875,99 +870,75 @@ static void room_init(void *st, void *mem, uint32_t sr)
+     room_t *r = st;
+     int16_t *m = mem;
+     (void)sr;
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) { r->line[i] = m; r->len[i] = (uint16_t)ROOM_LINE(ROOM_COMB[i]); m += r->len[i]; }
+-    for (unsigned i = 0; i < ROOM_APS; i++) { r->ap[i] = m; r->aplen[i] = (uint16_t)ROOM_APLINE(ROOM_AP[i]); m += r->aplen[i]; }
++    for (unsigned i = 0; i < ROOM_LINES; i++) { r->line[i] = m; r->len[i] = (uint16_t)ROOM_LINE(ROOM_LEN[i]); m += r->len[i]; }
++    for (unsigned i = 0; i < ROOM_DIFS; i++) { r->dif[i] = m; r->diflen[i] = (uint16_t)ROOM_DIFLINE(ROOM_DIF[i]); m += r->diflen[i]; }
+     room_set(r, PD_ROOM_SIZE, PD_PARAM_MID);
+     room_set(r, PD_ROOM_DECAY, PD_PARAM_MID);
+     room_set(r, PD_ROOM_TONE, PD_PARAM_MID);
+     room_reset(r);
+ }
+ 
+-/* n steps of the network at its rate: x[] in (the send, +-65535), the two sides' tails out. Comb by comb over the steps (each
+- * comb's state held while it runs: the same arithmetic as a step at a time, half the cost) */
++/* the size's glide: 1/1024 of the way a step, at most 1/8 sample, at least one step of Q8 */
++static inline uint32_t room_glide(uint32_t cur, uint32_t tg)
++{
++    int32_t dd = (int32_t)(tg - cur), sp = dd >> 10;
++    if (!dd) return cur;
++    if (!sp) sp = dd > 0 ? 1 : -1;
++    else if (sp > 32) sp = 32;
++    else if (sp < -32) sp = -32;
++    return (uint32_t)((int32_t)cur + sp);
++}
++/* the swing's two triangles a quarter apart, +-ROOM_MOD samples in Q8, from the phase */
++static inline void room_swing(uint32_t ph, int32_t *a, int32_t *b)
++{
++    const int32_t t0 = (int32_t)(ph >> 16), t1 = (int32_t)((ph + 0x40000000u) >> 16);   /* 0 .. 65535 */
++    *a = (((t0 < 32768 ? t0 : 65535 - t0) - 16384) * (int32_t)ROOM_MOD) >> 6;   /* (+-16384 x MOD >> 6: +-MOD x 256) */
++    *b = (((t1 < 32768 ? t1 : 65535 - t1) - 16384) * (int32_t)ROOM_MOD) >> 6;
++}
++/* a line read d (Q8) behind its write place, between two samples */
++static inline int32_t room_read(const int16_t *b, uint32_t len, uint32_t w, uint32_t d)
++{
++    const uint32_t di = d >> 8, f = d & 255u;
++    uint32_t at = w >= di ? w - di : w + len - di;
++    const int32_t y = b[at];
++    return f ? y + (((b[at ? at - 1u : len - 1u] - y) * (int32_t)f) >> 8) : y;
++}
++/* n steps of the network at its rate: x[] in (the send, +-65535), the two sides' tails out */
+ static void room_net(room_t *r, const int32_t *x, unsigned n, int32_t *ol, int32_t *orr)
+ {
+-    int32_t E[PD_BLOCK], O[PD_BLOCK], M[PD_BLOCK], q[PD_BLOCK];   /* the even combs' sum and the odd ones' (three: the first, the
+-                                                                * last, and the middle one apart, in both sides alike) */
+     const int32_t dk = r->damp;
+-    unsigned k;
+-    for (k = 0; k < n; k++) { E[k] = 0; O[k] = 0; M[k] = 0; q[k] = lim(x[k]) >> 2; }   /* (the input a quarter: the lines rarely reach the rail) */
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) {
+-        int16_t *b = r->line[i];
+-        const uint32_t len = r->len[i], tg = r->tgt[i];
+-        const int32_t g = r->g[i];
+-        int32_t *const sum = PD_ROOM_LITE ? (i == 0 ? E : i == 1u ? M : O) : (i & 1u) ? O : E;
+-        uint32_t w = r->w[i], cur = r->cur[i];
+-        int32_t lp = r->lp[i];
+-        if (cur == tg && !(cur & 255u)) {   /* (still, a whole delay: the read place a ring index of its own; in runs that
+-                                              * reach neither end of the ring, no wrap tested inside) */
+-            uint32_t at = w >= (cur >> 8) ? w - (cur >> 8) : w + len - (cur >> 8);
+-            for (k = 0; k < n;) {
+-                const uint32_t ra = len - at, rw = len - w, left = n - k;
+-                uint32_t run = ra < rw ? ra : rw, j;
+-                const int16_t *pr = b + at;
+-                int16_t *pw = b + w;
+-                int32_t *ps = sum + k;
+-                if (run > left) run = left;
+-                for (j = 0; j < run; j++) {
+-                    const int32_t y = pr[j];
+-                    lp = y + mulz(lp - y, dk);   /* (toward y: never stuck off it) */
+-                    pw[j] = (int16_t)pd_sat16(q[k + j] + mulz(lp, g));
+-                    ps[j] += y;
+-                }
+-                k += run;
+-                at += run; if (at == len) at = 0;
+-                w += run; if (w == len) w = 0;
+-            }
+-        } else
+-            for (k = 0; k < n; k++) {
+-                uint32_t d, at;
+-                int32_t y;
+-                if (cur != tg) {   /* SIZE moved: the delay glides (1/1024 of the way a step, at most 1/8 sample), read between */
+-                    int32_t dd = (int32_t)(tg - cur), sp = dd >> 10;
+-                    if (!sp) sp = dd > 0 ? 1 : -1;
+-                    else if (sp > 32) sp = 32;
+-                    else if (sp < -32) sp = -32;
+-                    cur = (uint32_t)((int32_t)cur + sp);
+-                }
+-                d = cur >> 8;
+-                at = w >= d ? w - d : w + len - d;
+-                y = b[at];
+-                if (cur & 255u)
+-                    y += ((b[at ? at - 1u : len - 1u] - y) * (int32_t)(cur & 255u)) >> 8;
+-                lp = y + mulz(lp - y, dk);
+-                b[w] = (int16_t)pd_sat16(q[k] + mulz(lp, g));
+-                w = w + 1u == len ? 0u : w + 1u;
+-                sum[k] += y;
+-            }
+-        r->w[i] = (uint16_t)w; r->cur[i] = cur; r->lp[i] = lp;
+-    }
+-    for (k = 0; k < n; k++) {
+-        /* the sides: all four combs (S) and, for the width, 3/4 of an orthogonal sum (D) one way and the other. Their mono sum is
+-         * 2 S, every comb in phase: a held chord's tail cannot cancel in mono (two orthogonal sums, tried first, put a C3 saw's
+-         * tail at -0.87 between the sides). 0.34: about the old room's tail and direct sound together on a held note */
+-        const int32_t S = E[k] + O[k] + M[k], W = ((E[k] - O[k]) * (PD_ROOM_LITE ? 4 : 3)) >> 2;   /* (three combs: the whole difference) */   /* |S| < 2^17 */
+-        ol[k] = ((S + W) * ROOM_OUT) >> 14;
+-        orr[k] = ((S - W) * ROOM_OUT) >> 14;
+-    }
+-    for (unsigned a = 0; a < ROOM_APS; a++) {   /* the all-passes, each over the steps (L1 L2 on the left, R1 R2 on the right) */
+-        int32_t *v = a < ROOM_APS / 2u ? ol : orr;
+-        int16_t *const bb = r->ap[a];
+-        const uint32_t alen = r->aplen[a];
+-        uint32_t aw = r->apw[a];
+-        for (k = 0; k < n;) {
+-            uint32_t run = alen - aw, j;
+-            int16_t *p = bb + aw;
+-            if (run > n - k) run = n - k;
+-            for (j = 0; j < run; j++) {
+-                const int32_t o = p[j], x0 = v[k + j];
+-                p[j] = (int16_t)pd_sat16(x0 + ((o + (o < 0)) >> 1));
+-                v[k + j] = o - x0;
++    const uint32_t inc = 0x7FFFFu * PD_ROOM_DECIM;   /* the swing: ~0.8 Hz at 44.1 kHz */
++    for (unsigned k = 0; k < n; k++) {
++        int32_t q = lim(x[k]) >> 2, y[ROOM_LINES], m0, m1;   /* (the input a quarter: the lines rarely reach the rail) */
++        for (unsigned d = 0; d < ROOM_DIFS; d++) {   /* the onset's all-passes: v = x + g o, out = o - g v */
++            int16_t *b = r->dif[d];
++            const uint32_t w = r->difw[d];
++            const int32_t o = b[w], v = pd_sat16(q + mulz(o, ROOM_DIF_G));
++            b[w] = (int16_t)v;
++            q = o - mulz(v, ROOM_DIF_G);
++            r->difw[d] = (uint16_t)(w + 1u == r->diflen[d] ? 0u : w + 1u);
++        }
++        r->lfo += inc;
++        room_swing(r->lfo, &m0, &m1);
++        for (unsigned i = 0; i < ROOM_LINES; i++) {
++            const uint32_t c = r->cur[i] = room_glide(r->cur[i], r->tgt[i]);
++            const int32_t sw = i == 0 ? m0 : i == 2 ? m1 : 0;   /* (two lines swing, two stay: enough to break the modes) */
++            const int32_t yi = room_read(r->line[i], r->len[i], r->w[i], (uint32_t)((int32_t)c + sw));
++            r->lp[i] = yi + mulz(r->lp[i] - yi, dk);   /* (toward yi: never stuck off it) */
++            y[i] = r->lp[i];
++        }
++        {   /* the Hadamard mix (/2: orthonormal), each line's gain, the input in with alternating signs, written */
++            const int32_t s0 = y[0] + y[1], s1 = y[0] - y[1], s2 = y[2] + y[3], s3 = y[2] - y[3];
++            const int32_t h[ROOM_LINES] = { (s0 + s2) >> 1, (s1 + s3) >> 1, (s0 - s2) >> 1, (s1 - s3) >> 1 };
++            for (unsigned i = 0; i < ROOM_LINES; i++) {
++                int16_t *b = r->line[i];
++                const uint32_t w = r->w[i];
++                b[w] = (int16_t)pd_sat16(((i & 1u) ? -q : q) + mulz(h[i], r->g[i]));
++                r->w[i] = (uint16_t)(w + 1u == r->len[i] ? 0u : w + 1u);
+             }
+-            k += run;
+-            aw += run; if (aw == alen) aw = 0;
+         }
+-        r->apw[a] = (uint16_t)aw;
++        ol[k] = ((y[0] + y[1]) * ROOM_OUT) >> 14;   /* (each side two lines: wide, uncorrelated; the mono sum every line) */
++        orr[k] = ((y[2] + y[3]) * ROOM_OUT) >> 14;
+     }
+ }
+ 
+@@ -1025,34 +996,29 @@ static void room_process(void *st, const pd_sample *in, pd_sample *out, unsigned
+ static int room_idle(void *st, unsigned frames, int known)   /* (pd_fx_idle) */
+ {
+     room_t *r = st;
+-    for (unsigned i = 0; i < ROOM_COMBS; i++) if (r->lp[i]) return 0;
++    for (unsigned i = 0; i < ROOM_LINES; i++) if (r->lp[i]) return 0;
+ #if PD_ROOM_DECIM == 2
+     if (r->acc || r->pl || r->pr || r->ql || r->qr) return 0;
+ #endif
+     if (!known) {
+-        for (unsigned i = 0; i < ROOM_COMBS; i++)
++        for (unsigned i = 0; i < ROOM_LINES; i++)
+             for (unsigned k = 0; k < r->len[i]; k++) if (r->line[i][k]) return 0;
+-        for (unsigned i = 0; i < ROOM_APS; i++)
+-            for (unsigned k = 0; k < r->aplen[i]; k++) if (r->ap[i][k]) return 0;
++        for (unsigned i = 0; i < ROOM_DIFS; i++)
++            for (unsigned k = 0; k < r->diflen[i]; k++) if (r->dif[i][k]) return 0;
+     }
+     r->ran = 1;
+-    for (unsigned f = 0; f < frames; f++) {   /* (the write places on; the sizes glide on) */
++    for (unsigned f = 0; f < frames; f++) {   /* (the write places, the swing and the sizes on, as a step would move them) */
+ #if PD_ROOM_DECIM == 2
+         const unsigned second = r->ph;   /* (a pair's second sample takes the step) */
+         r->ph ^= 1u;
+         if (!second) continue;
+ #endif
+-        for (unsigned i = 0; i < ROOM_COMBS; i++) {
+-            if (r->cur[i] != r->tgt[i]) {
+-                int32_t dd = (int32_t)(r->tgt[i] - r->cur[i]), sp = dd >> 10;
+-                if (!sp) sp = dd > 0 ? 1 : -1;
+-                else if (sp > 32) sp = 32;
+-                else if (sp < -32) sp = -32;
+-                r->cur[i] = (uint32_t)((int32_t)r->cur[i] + sp);
+-            }
++        r->lfo += 0x7FFFFu * PD_ROOM_DECIM;
++        for (unsigned i = 0; i < ROOM_LINES; i++) {
++            r->cur[i] = room_glide(r->cur[i], r->tgt[i]);
+             r->w[i] = (uint16_t)(r->w[i] + 1u == r->len[i] ? 0u : r->w[i] + 1u);
+         }
+-        for (unsigned i = 0; i < ROOM_APS; i++) r->apw[i] = (uint16_t)(r->apw[i] + 1u == r->aplen[i] ? 0u : r->apw[i] + 1u);
++        for (unsigned i = 0; i < ROOM_DIFS; i++) r->difw[i] = (uint16_t)(r->difw[i] + 1u == r->diflen[i] ? 0u : r->difw[i] + 1u);
+     }
+     return 1;
+ }
+diff --git a/third_party/pendel-dsp/pd_modules.c b/third_party/pendel-dsp/pd_modules.c
+index 5abf162..f12a887 100644
+--- a/third_party/pendel-dsp/pd_modules.c
++++ b/third_party/pendel-dsp/pd_modules.c
+@@ -406,8 +406,22 @@ typedef struct {
+     uint8_t ph;                /* the input sample of the pair in hand (0, 1) */
+     int32_t acc;               /* the pair's first sample, kept until its second comes */
+ #endif
++    int32_t fdc, flp;          /* (MuckeFM) the feedback's tape: its bass cut's follower, its top cut */
+ } delay_t;
+ 
++/* (MuckeFM, 2026-12-13) the echo fed back as a tape echo's: the bass cut (~100 Hz), the top cut (~3.5 kHz), a soft saturation, so
++ * each repeat comes back a little darker, thinner and rounder instead of a copy (the echo heard first is the line's own). Rounded
++ * toward zero, so a tail falls to exact zeros (the idle step can take over) */
++static inline int32_t dly_mz(int32_t a, int32_t b) { const int32_t p = a * b; return (p + ((p >> 31) & 32767)) >> 15; }
++static inline int32_t dly_tape(delay_t *d, int32_t echo)
++{
++    int32_t h;
++    d->fdc += dly_mz(echo - d->fdc, 465);    /* (2 pi 100 / 44100, Q15) */
++    h = echo - d->fdc;
++    d->flp += dly_mz(h - d->flp, 12880);     /* (1 - e^(-2 pi 3500 / 44100), Q15) */
++    return pd_soft(d->flp);
++}
++
+ /* the longest delay: a second, or less where RAM is short (Kreisel's FM-1 builds it with PD_DLY_MAX_SAMPLES 12000 and
+  * PD_DLY_DECIM 2: 0.54 s in 24 KB) */
+ #ifndef PD_DLY_MAX_SAMPLES
+@@ -482,6 +496,7 @@ static void dly_reset(void *st)
+     delay_t *d = st;
+     for (uint32_t i = 0; i < d->len; i++)
+         d->buf[i] = 0;
++    d->fdc = d->flp = 0;
+     d->cur = d->target;
+     d->fb_cur = d->fb;
+ #if PD_DLY_DECIM == 2
+@@ -522,7 +537,7 @@ static void dly_process(void *st, const pd_sample *in, pd_sample *out, unsigned
+         int32_t echo = d->buf[k];
+         if (fr)
+             echo += ((d->buf[k + 1u == len ? 0u : k + 1u] - echo) * (int32_t)fr) >> 8;
+-        int32_t v = pd_sat16(in[i] + pd_mulq15(echo, fb));
++        int32_t v = pd_sat16(in[i] + pd_mulq15(dly_tape(d, echo), fb));
+         fb += fstep;
+         if (!ph) {
+             acc = v;
+@@ -549,7 +564,7 @@ static void dly_process(void *st, const pd_sample *in, pd_sample *out, unsigned
+         int32_t echo = d->buf[r];
+         if (fr)
+             echo += ((d->buf[r ? r - 1u : len - 1u] - echo) * (int32_t)fr) >> 8;
+-        d->buf[w] = (int16_t)pd_sat16(in[i] + pd_mulq15(echo, fb));
++        d->buf[w] = (int16_t)pd_sat16(in[i] + pd_mulq15(dly_tape(d, echo), fb));
+         fb += fstep;
+         out[i] = echo;
+         if (++w == len)
+@@ -569,6 +584,7 @@ int pd_dly_idle(void *st, unsigned frames, int known)
+ #if PD_DLY_DECIM == 2
+     if (d->acc) return 0;   /* half a pair still to be written */
+ #endif
++    if (d->fdc || d->flp) return 0;   /* (the tape's filters still moving) */
+     if (!known)
+         for (uint32_t i = 0; i < d->len; i++)
+             if (d->buf[i]) return 0;

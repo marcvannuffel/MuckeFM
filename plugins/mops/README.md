@@ -82,3 +82,9 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 - Kurven der Contours und des Glide gegen Aufnahmen des Originals
 
 **Nachmessung 2026-12-13** (Messskript repariert: Töne auf ROLL gehalten, nach dem Boot-Logo): Grundeinstellung 23'009 Instruktionen pro Block, mindestens 72 µs (vorher gemessen: 58 µs). Angesetzt bleiben 75 µs.
+
+## Stand 13.12.2026 (Mops 3)
+
+- Drift aller drei Oszillatoren, jeder für sich (~1,8 Cent RMS, `plugins/common/mfm_drift.h`): das Schweben des Originals.
+- Der Bass wird bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
+- Offen: Haifischzahn- und breite Pulswelle, Sättigung in den Filterstufen.

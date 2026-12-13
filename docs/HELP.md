@@ -100,11 +100,11 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 8 |
-| Stier | bass voice after a 1970s bass-pedal synth | 3 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 3 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 2 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 2 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 9 |
+| Stier | bass voice after a 1970s bass-pedal synth | 4 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 4 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 3 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 3 |
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.

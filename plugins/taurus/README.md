@@ -77,3 +77,9 @@ Quellen:
 ## Seiten (MuckeFM)
 
 SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+
+## Stand 13.12.2026 (Stier 4)
+
+- Drift beider VCOs (~1,8 Cent RMS, `plugins/common/mfm_drift.h`), Resonanz über den ganzen Cutoff gleich (`TAU_KC`), der Bass wird
+  bei viel Emphasis dünner wie beim Original (Aufholverstärkung + k/8 statt + k/2).
+- Offen: Abgleich mit dem Service-Manual (Wellenformen, Zeiten), Halbband-Filter, Sättigung pro Stufe.

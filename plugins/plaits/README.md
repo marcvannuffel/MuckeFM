@@ -88,3 +88,10 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
 - **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
 - Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.
+
+## Stand 13.12.2026 (Kiesel 4)
+
+- Velocity wie Plaits' LEVEL-Eingang (voice.cc: Akzent 1,3·v/(0,3+v), höchstens 1). Die Drums umgehen Plaits' LPG, darum keine
+  zweite Lautstärke vom Host: `ks_amp` nimmt die Velocity des Hosts wieder heraus.
+- LFO/ENV 2 des Hosts: FLT bewegt TONE, SHP DECAY eines Schlags (beim Anschlag gelesen; Plaits liest TIMBRE/MORPH laufend).
+- Offen: die 48-kHz-Glätter auf 44,1 kHz umrechnen.

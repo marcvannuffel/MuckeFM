@@ -21,6 +21,7 @@
  * Mono (poly 1). The voice lives while a key is held or the loudness contour sounds: the amp hook holds the host's envelope
  * open meanwhile (as Mutter does). */
 #include "kreisel_sdk.h"
+#include "../common/mfm_drift.h"
 #include "taurus_tables.h"
 
 enum { T_OCT, T_INTV, T_BEAT, T_BAL, T_WAVE, T_DRV, T_GLID, T_LVL,
@@ -98,8 +99,9 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int32_t bal = clamp(P(T_BAL), 0, 127);
     const int32_t l1 = bal > 64 ? (127 - bal) * 512 : 32767, l2 = bal < 64 ? bal * 512 : 32767;   /* Q15: both full at the middle */
     const uint32_t gdrv = 4096u + (uint32_t)clamp(P(T_DRV), 0, 127) * 160u;     /* the drive's gain 1 .. 6, Q12 */
-    const uint32_t k = (uint32_t)D127(clamp(P(T_EMPH), 0, 127) * 18432);       /* feedback 0 .. 4.5, Q12 (the edge of self-oscillation near the top) */
-    const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
+    const uint32_t k0 = (uint32_t)D127(clamp(P(T_EMPH), 0, 127) * 18432);      /* feedback 0 .. 4.5, Q12 (the edge of self-oscillation near the top) */
+    const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the bass thins as the emphasis rises, as on the original */
+    uint32_t k;
     const int32_t base = D127(clamp(P(T_CUT), 0, 127) * 2304);                /* 20 Hz .. 10 kHz, octaves Q8 */
     const int32_t camt = D127(clamp(P(T_CAMT), 0, 127) * 1792);               /* the contour: up to +7 octaves */
     const int32_t lvl = clamp(P(T_LVL), 0, 127) * 258;                       /* Q15 */
@@ -126,11 +128,17 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     }
     /* the increments (half: two samples a host sample) and the cutoff at the block's ends, ramped across it */
     {
-        const uint32_t a1 = tau_inc(p0) >> 1, z1 = tau_inc(p1) >> 1, a2 = tau_inc(p0 + det) >> 1, z2 = tau_inc(p1 + det) >> 1;
+        const int32_t *dr = mfm_drift(t);   /* (MuckeFM) each VCO's drift, ~1.8 ct RMS, in pitch Q16 (1 ct = 10486) */
+        const uint32_t a1 = tau_inc(p0 + dr[0]) >> 1, z1 = tau_inc(p1 + dr[0]) >> 1, a2 = tau_inc(p0 + det + dr[1]) >> 1, z2 = tau_inc(p1 + det + dr[1]) >> 1;
         const int32_t ktrk = clamp(P(T_KTRK), 0, 2);
         const int32_t key = ktrk ? ((((p1 >> 16) - 60 * 16) * 1365) >> 10) >> (2 - ktrk) : 0;   /* 1/16 st -> octaves Q8 (x 4/3) */
         const int32_t c = base + key + ((m->cutoff * 18) >> 8);                       /* + the host's: 0 .. 127 << 8 over 9 octaves */
-        const int32_t g0 = tau_g(c + ((camt * (eF0 >> 12)) >> 12)), g1 = tau_g(c + ((camt * (eF1 >> 12)) >> 12));
+        const int32_t c1 = c + ((camt * (eF1 >> 12)) >> 12);
+        const int32_t g0 = tau_g(c + ((camt * (eF0 >> 12)) >> 12)), g1 = tau_g(c1);
+        {   /* (MuckeFM) the emphasis alike over the cutoff (TAU_KC, as Mops') */
+            const int32_t o = clamp(c1, 0, TAU_G_N * 16 - 17), ki = o >> 4, kf = o & 15;
+            k = (k0 * (uint32_t)(TAU_KC[ki] + (((TAU_KC[ki + 1] - TAU_KC[ki]) * kf) >> 4))) >> 12;
+        }
         i1 = (int32_t)a1; di1 = ((int32_t)z1 - (int32_t)a1) >> 5;
         i2 = (int32_t)a2; di2 = ((int32_t)z2 - (int32_t)a2) >> 5;
         g = g0; dg = (g1 - g0) >> 5;
@@ -257,7 +265,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
-                            FS, 0, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+                            FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

@@ -3,11 +3,11 @@
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
 | **MuckeFM firmware** | **0.1.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000100`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 8 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 3 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 3 | `plugins/plaits/plaits.c` | the same |
-| Mops | 2 | `plugins/mops/mops.c` | the same |
-| Nebel | 2 | `plugins/nebel/nebel.c` | the same |
+| Mutter | 9 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 4 | `plugins/taurus/taurus.c` | the same |
+| Kiesel | 4 | `plugins/plaits/plaits.c` | the same |
+| Mops | 3 | `plugins/mops/mops.c` | the same |
+| Nebel | 3 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -16,6 +16,15 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- Effects, Mutter 9, Stier 4, Kiesel 4, Mops 3, Nebel 3 (toward the originals): the reverb (BUS 1, REV) a feedback delay network
+  (dense, modulated, wide) instead of combs; the delay's repeats darker and rounder each time (a tape echo's feedback), the bus
+  delay in time with the song (BUS 2 TIME: a note value, 1/8D at the middle). Mops, Stier, Mutter: their oscillators drift a
+  little, each its own way, as analogue ones do. Mutter: hard sync and FM band-limited, the FM stalls at zero instead of running
+  backwards; Mutter, Stier: the resonance alike over the cutoff (Mutter's HP sings only from ~1 kHz, as the manual says); Mutter,
+  Stier, Mops: the bass thins as the resonance rises (the make-up that hid it mostly gone). Kiesel: the velocity as Plaits takes
+  its LEVEL input (the accent 1.3 v / (0.3 + v)), no second loudness from the host. Nebel: the ensemble's delay lines cut the top
+  (~9 kHz, as bucket-brigade lines do), ENS at the top almost all delayed.
 
 - Mutter 8, Stier 3, Kiesel 3, Mops 2, Nebel 2: the LFO runs free across notes (a sequence moves it); no ENV 1 page where the instrument
   has envelopes of its own (Mutter, Stier, Kiesel); Kiesel: FLT moves each hit's TONE, SHP its DECAY. (Mutter 7: FLT the cutoff,

@@ -29,6 +29,7 @@
  * The white noise's generator is the plugin's own (4 bytes of RAM, all parts). Mono (poly 1). The voice lives while a key is
  * held or the loudness contour sounds: the amp hook holds the host's envelope open meanwhile (as Stier does). */
 #include "kreisel_sdk.h"
+#include "../common/mfm_drift.h"
 #include "mops_tables.h"
 
 enum { M_OCT1, M_WAV1, M_OCT2, M_WAV2, M_DET2, M_OCT3, M_WAV3, M_DET3, M_LV2, M_LV3, M_NOIS, M_MOD,
@@ -172,13 +173,14 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t nois = clamp(P(M_NOIS), -63, 63), ln = (nois < 0 ? -nois : nois) * 520, pink = nois < 0;   /* Q15 */
     const int on1 = w1 != W_OFF, on2 = l2 != 0, on3 = l3 != 0;
     const uint32_t k0 = (uint32_t)D127(clamp(P(M_EMPH), 0, 127) * 20480);      /* feedback 0 .. 5, Q12 (self-oscillation from ~4) */
-    const uint32_t gin = 4096u + (k0 >> 1);                                   /* make-up for the ladder's loss */
+    const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the bass thins as the emphasis rises, as on the original */
     const int32_t base = D127(clamp(P(M_CUT), 0, 127) * 2432);                /* 20 Hz .. 14.5 kHz, octaves Q8 */
     const int32_t camt = D127(clamp(P(M_CAMT), 0, 127) * 1536);               /* the contour: up to +6 octaves */
     const int32_t mod = clamp(P(M_MOD), -63, 63);
-    const int32_t o1 = (clamp(P(M_OCT1), 0, 4) - 2) * (192 << 16);             /* the ranges: 8' the note, in 1/16 semitone Q16 */
-    const int32_t o2 = (clamp(P(M_OCT2), 0, 4) - 2) * (192 << 16) + clamp(P(M_DET2), -50, 50) * 10486;   /* + cents */
-    const int32_t o3 = (clamp(P(M_OCT3), 1, 5) - 3) * (192 << 16) + clamp(P(M_DET3), -50, 50) * 10486;
+    const int32_t *dr = mfm_drift(t);                                           /* (MuckeFM) each oscillator's drift, ~1.8 ct RMS */
+    const int32_t o1 = (clamp(P(M_OCT1), 0, 4) - 2) * (192 << 16) + dr[0];     /* the ranges: 8' the note, in 1/16 semitone Q16 */
+    const int32_t o2 = (clamp(P(M_OCT2), 0, 4) - 2) * (192 << 16) + clamp(P(M_DET2), -50, 50) * 10486 + dr[1];   /* + cents */
+    const int32_t o3 = (clamp(P(M_OCT3), 1, 5) - 3) * (192 << 16) + clamp(P(M_DET3), -50, 50) * 10486 + dr[2];
     int32_t fl = v->s[3] & ~MOPS_PMASK, pk = v->s[2];
     int32_t eF0 = v->s[6], eL0 = v->s[7], eF1, eL1;
     int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5];
@@ -323,8 +325,8 @@ static const KPluginExt MOPS_EXT = {
     .long_name = "Mops",
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 2, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
-                             FS, 4, 75, 0, 0, &MOPS_EXT};   /* ram: the noise's generator. fm1-emu (measure/mops.txt): ~18.5 k
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+                             FS, 4 + MFM_DRIFT_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */
 

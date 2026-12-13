@@ -106,3 +106,8 @@ für Techno: schneller Attack, Decay auf mittleren Sustain) und „Schwebe“ (P
 
 `tools/gen_nebel_tables.py` schreibt `nebel_tables.h` (Hüllkurven-Koeffizienten, Filter-Koeffizienten, polyBLEP-Kehrwerte,
 Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
+
+## Stand 13.12.2026 (Nebel 3)
+
+- Ensemble: die Verzögerungsleitungen schneiden die Höhen (~9 kHz, ein Pol) wie Eimerketten-Leitungen; ENS ganz auf: fast nur noch
+  das verzögerte Signal (ein Achtel trocken).
