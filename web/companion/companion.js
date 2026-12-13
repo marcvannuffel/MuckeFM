@@ -182,6 +182,8 @@ async function drawTakes() {
   for (const t of all) {
     const li = document.createElement("li"), secs = t.frames / t.sr;
     li.innerHTML = `<span class="name"></span><small></small><canvas></canvas>
+      <div class="row"><button class="hot big" data-a="play">▶ Listen</button></div>
+      <p class="note">RAW = as recorded, no mastering. Switch while it plays: it goes on at the same spot – before / after.</p>
       <div class="seg m">${Object.keys(MASTERS).map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
       <audio controls preload="none"></audio>
       <div class="seg f" style="margin-bottom:.5rem">${Object.keys(FORMATS).map((k) => `<button data-f="${k}"${k === (t.f || "MP3 320") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
@@ -190,15 +192,30 @@ async function drawTakes() {
     li.querySelector("small").textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · song ${t.song || "—"}${t.slot ? " (slot " + t.slot + ")" : ""} · in the Archiv under its song`;
     const au = li.querySelector("audio"), cv = li.querySelector("canvas");
     let cur = null, full = null;
+    const made = {};   // (each master made once for this take: its buffer and its URL, so A/B switching is instant)
     const go = async (m) => {
       if (!full) full = await takes.get(t.id);
       au.hidden = false;
       li.querySelectorAll(".m button").forEach((b) => b.classList.toggle("sel", b.dataset.m === m));
-      status(m === "Raw" ? "Raw take." : `Mastering: ${m}…`);
-      const b = await master(full, m); cur = { m, b };
-      if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(b)); wave(cv, b);
-      status(m === "Raw" ? "Raw take, trimmed." : `${m} master ready: listen, then share.`, "ok");
+      if (!made[m]) {
+        status(m === "Raw" ? "Raw take…" : `Mastering: ${m}…`);
+        const b = await master(full, m);
+        made[m] = { b, url: URL.createObjectURL(wav(b)) };
+      }
+      const playing = !au.paused, pos = au.currentTime || 0;   // (switching while it plays: the same spot, playing on)
+      cur = { m, b: made[m].b };
+      au.src = made[m].url; wave(cv, cur.b);
+      if (pos) au.addEventListener("loadedmetadata", () => { au.currentTime = Math.min(pos, au.duration || pos); }, { once: true });
+      if (playing) au.play().catch(() => {});
+      status(m === "Raw" ? "RAW: as recorded, no mastering." : `${m}: mastered. Compare with RAW.`, "ok");
       t.m = m; takes.patch(t.id, { m });
+    };
+    const pb = li.querySelector('[data-a="play"]');
+    au.addEventListener("play", () => { pb.textContent = "❚❚ Pause"; });
+    au.addEventListener("pause", () => { pb.textContent = "▶ Listen"; });
+    pb.onclick = async () => {
+      try { if (!cur) await go(t.m || "Club"); if (au.paused) await au.play(); else au.pause(); }
+      catch (e) { status("Could not play: " + e.message, "bad"); }
     };
     const out = async () => {
       if (!cur) await go(t.m || "Club");
@@ -210,7 +227,7 @@ async function drawTakes() {
     li.querySelector(".f").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; t.f = b.dataset.f; takes.patch(t.id, { f: t.f }); li.querySelectorAll(".f button").forEach((x) => x.classList.toggle("sel", x === b)); };
     li.querySelector('[data-a="share"]').onclick = async () => { try { const o = await out(); const r = await share(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "This browser can't share files here: downloaded instead." : "", "ok"); } catch (e) { status(e.message, "bad"); } };
     li.querySelector('[data-a="dl"]').onclick = async () => { try { const o = await out(); download(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); } catch (e) { status(e.message, "bad"); } };
-    li.querySelector('[data-a="del"]').onclick = async () => { if (confirm(`Delete “${t.name}”?`)) { await takes.del(t.id); drawTakes(); } };
+    li.querySelector('[data-a="del"]').onclick = async () => { if (confirm(`Delete “${t.name}”?`)) { Object.values(made).forEach((x) => URL.revokeObjectURL(x.url)); await takes.del(t.id); drawTakes(); } };
     au.hidden = true;   // (mastered when a master is picked, or on share / download: not all at once on opening)
     ul.append(li);
   }
