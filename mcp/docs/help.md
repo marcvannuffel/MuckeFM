@@ -79,6 +79,9 @@ The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what 
 and it records (auto), or ● Rec. Then ▶ Listen; tap RAW (no mastering) or CLEAR / WARM / CLUB while it plays to compare at the same
 spot; MP3 320, MP3 192 or WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
 
+The FM-1 sends 48 kHz when the phone or computer asks for it (firmware from 13 Dec, evening: a phone records at 48 kHz, and its
+own conversion of the FM-1's 44.1 kHz cut out samples every few milliseconds), else 44.1 kHz.
+
 After a take the Companion says if it has holes or crackle, and the FM-1's own USB audio counters: "underruns" mean the FM-1 could
 not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
 record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
