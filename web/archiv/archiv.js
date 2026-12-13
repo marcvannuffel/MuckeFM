@@ -5,7 +5,7 @@
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { UsbSerialPort } from "./usbserial.js";
 import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
-import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio } from "../lib/audio.js";
+import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio, safeName } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
 const KIND = { song: "song", preset: "preset" };
@@ -35,7 +35,7 @@ async function keep(data, origin) {   // a file into the library (checked first)
 /* ---- share and download ---- */
 function download(name, data, type = "application/octet-stream") {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name;
+  a.href = URL.createObjectURL(new Blob([data], { type })); a.download = safeName(name);
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 async function share(files) {   // [{name, data, type}]: the share menu, else downloads
@@ -49,7 +49,7 @@ async function share(files) {   // [{name, data, type}]: the share menu, else do
 }
 
 async function drawLib() {
-  const all = (await libAll()).sort((a, b) => b.date - a.date), tk = (await takes.all()).sort((a, b) => (b.date || 0) - (a.date || 0)), ul = $("lib");
+  const all = (await libAll()).sort((a, b) => b.date - a.date), tk = (await takes.list()).sort((a, b) => (b.date || 0) - (a.date || 0)), ul = $("lib");
   ul.textContent = "";
   const groups = new Map();   // a song's name: its setup files and its takes; presets on their own
   for (const e of all) { const k = e.kind === "song" ? "song:" + songKey(e.name) : "preset"; if (!groups.has(k)) groups.set(k, { name: e.kind === "song" ? e.name : "Presets", files: [], takes: [] }); groups.get(k).files.push(e); }
@@ -87,20 +87,21 @@ function fileRow(e) {
   return li;
 }
 function takeRow(t) {   // a recording from the Companion: its master, a format, share
-  const li = document.createElement("li"), secs = t.pcm.length / 2 / t.sr;
+  const li = document.createElement("li"), secs = t.frames / t.sr;
   const k = document.createElement("span"); k.className = "k"; k.textContent = "take";
   const nm = document.createElement("span"); nm.className = "name"; nm.textContent = t.name;
   const sm = document.createElement("small"); sm.textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · master ${t.m || "Club"} · ${t.f || "MP3 320"}`; nm.append(sm);
   const acts = document.createElement("span"); acts.className = "acts";
   const au = document.createElement("audio"); au.controls = true; au.preload = "none"; au.style.width = "100%";
   const fsel = document.createElement("select"); Object.keys(FORMATS).forEach((f) => { const o = document.createElement("option"); o.value = o.textContent = f; fsel.append(o); }); fsel.value = t.f || "MP3 320";
-  fsel.onchange = () => { t.f = fsel.value; takes.put(t); };
-  const out = async () => { status(`Mastering ${t.m || "Club"}…`); const b = await master(t, t.m || "Club"); status(`Encoding ${fsel.value}…`); const e = await encode(b, fsel.value); status(""); return { name: `${t.name} (${t.m || "Club"}).${e.ext}`, blob: e.blob, b }; };
+  fsel.onchange = () => { t.f = fsel.value; takes.patch(t.id, { f: t.f }); };
+  let full = null; const pcm = async () => full || (full = await takes.get(t.id));   // (the audio: loaded when wanted)
+  const out = async () => { status(`Mastering ${t.m || "Club"}…`); const b = await master(await pcm(), t.m || "Club"); status(`Encoding ${fsel.value}…`); const e = await encode(b, fsel.value); status(""); return { name: `${t.name} (${t.m || "Club"}).${e.ext}`, blob: e.blob, b }; };
   const b = (txt, f, hot) => { const x = document.createElement("button"); x.textContent = txt; if (hot) x.className = "hot"; x.onclick = f; acts.append(x); return x; };
-  b("Listen", async () => { const bb = await master(t, t.m || "Club"); au.src = URL.createObjectURL(wav(bb)); au.play().catch(() => {}); });
+  b("Listen", async () => { try { status(`Mastering ${t.m || "Club"}…`); const bb = await master(await pcm(), t.m || "Club"); if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(bb)); status(""); au.play().catch(() => {}); } catch (e) { status(e.message, "bad"); } });
   acts.append(fsel);
-  b("Share", async () => { const o = await out(); const r = await shareAudio(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "Downloaded (this browser can't share files here)." : "", "ok"); }, true);
-  b("Download", async () => { const o = await out(); dlAudio(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); });
+  b("Share", async () => { let o; try { o = await out(); } catch (e) { status(e.message, "bad"); return; } const r = await shareAudio(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "Downloaded (this browser can't share files here)." : "", "ok"); }, true);
+  b("Download", async () => { let o; try { o = await out(); } catch (e) { status(e.message, "bad"); return; } dlAudio(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); });
   b("Delete", async () => { if (confirm(`Delete the take “${t.name}”?`)) { await takes.del(t.id); drawLib(); } });
   li.append(k, nm, acts, au);
   return li;
@@ -115,6 +116,7 @@ $("dlall").onclick = async () => download(`muckefm-archiv-${stamp()}.zip`, zip(a
 async function addFiles(list) {
   let n = 0;
   for (const f of list) {
+    if (f.size > 65536) { status(`${f.name}: too big for an FM-1 file (songs and presets are a few KB)`, "bad"); continue; }
     try { await keep(new Uint8Array(await f.arrayBuffer()), "added"); n++; } catch (e) { status(`${f.name}: ${errText(e)}`, "bad"); }
   }
   if (n) status(`${n} file${n === 1 ? "" : "s"} kept on this device.`, "ok");
@@ -223,9 +225,11 @@ async function checkUpdate() {
     const j = await (await fetch("../version.json", { cache: "no-store" })).json(), latest = j.build || "";
     const box = $("update");
     if (!latest) return;
-    if (!have) { box.innerHTML = `This FM-1 runs an older or other firmware${/^ver /.test(r) ? ` (<code>${r.slice(4).replace(/[<>&]/g, "")}</code>)` : ""}. <a href="../install/">Install MUCKE FM ${latest}</a>`; box.hidden = false; }
-    else if (have !== latest) { box.innerHTML = `Update available: <b>${latest}</b> (this FM-1: ${have}). Back up all first, then <a href="../install/">to the installer</a>.`; box.hidden = false; }
-    else { box.innerHTML = `Firmware up to date (${have}).`; box.className = "uptodate"; box.hidden = false; }
+    const link = (txt) => { const a = document.createElement("a"); a.href = "../install/"; a.textContent = txt; return a; };   // (the device's and the site's words: as text only)
+    if (!have) box.replaceChildren(`This FM-1 runs an older or other firmware${/^ver /.test(r) ? ` (${r.slice(4, 64)})` : ""}. `, link(`Install MUCKE FM ${latest}`));
+    else if (have !== latest) box.replaceChildren(`Update available: ${latest} (this FM-1: ${have}). Back up all first, then `, link("to the installer"), ".");
+    else { box.textContent = `Firmware up to date (${have}).`; box.className = "uptodate"; }
+    box.hidden = false;
   } catch (_) {}
 }
 function disconnected() { con = null; slots = null; $("update").hidden = true; $("update").className = ""; $("found").textContent = "Not connected"; $("songs").hidden = $("presets").hidden = true; enable(); drawLib(); }

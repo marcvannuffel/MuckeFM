@@ -69,7 +69,7 @@ function lame() {   // lame.min.js as a plain script (it is not a module): windo
   if (!lameP) lameP = new Promise((ok, no) => {
     if (window.lamejs) return ok(window.lamejs);
     const s = document.createElement("script"); s.src = new URL("lame.min.js", import.meta.url).href;
-    s.onload = () => ok(window.lamejs); s.onerror = () => no(new Error("MP3 encoder not loaded")); document.head.append(s);
+    s.onload = () => ok(window.lamejs); s.onerror = () => { lameP = null; s.remove(); no(new Error("MP3 encoder not loaded (offline?) – try again")); }; document.head.append(s);
   });
   return lameP;
 }
@@ -90,9 +90,11 @@ export async function encode(b, fmt, progress) {
   const f = FORMATS[fmt] || FORMATS["MP3 320"];
   return { blob: f.ext === "wav" ? wav(b) : await mp3(b, f.kbps, progress), ext: f.ext };
 }
-export function download(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+// a file name safe on every system: no path or reserved characters, no control or direction marks, not too long
+export const safeName = (n) => String(n).replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, "-").replace(/^[.\s]+/, "").slice(0, 120) || "muckefm";
+export function download(name, blob) { name = safeName(name); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 export async function share(name, blob, text = "Fresh off the FM-1 🔊") {   // the share menu, else a download; 1 shared, 0 downloaded
-  const f = new File([blob], name.replace(/[\\/:*?"<>|]/g, "-"), { type: blob.type });
+  const f = new File([blob], safeName(name), { type: blob.type });
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "MUCKE FM", text }); return 1; } catch (e) { if (e.name === "AbortError") return -1; } }
   download(f.name, blob); return 0;
 }

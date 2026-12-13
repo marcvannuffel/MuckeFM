@@ -10,23 +10,39 @@ export function db() {
       if (!d.objectStoreNames.contains("files")) d.createObjectStore("files", { keyPath: "id", autoIncrement: true });
       if (!d.objectStoreNames.contains("takes")) d.createObjectStore("takes", { keyPath: "id", autoIncrement: true });
     };
-    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; ok(d); };   // (a newer page upgrading: let go)
+    r.onerror = () => { dbp = null; no(r.error); };
+    r.onblocked = () => console.warn("MUCKE FM store: another tab holds the old version open");
   });
   return dbp;
 }
 async function tx(store, mode, f) {
   const d = await db();
-  return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); });
+  return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error("store aborted (full?)")); });
 }
 const api = (store) => ({
   all: () => tx(store, "readonly", (s) => s.getAll()),
   add: (e) => tx(store, "readwrite", (s) => s.add(e)),
   put: (e) => tx(store, "readwrite", (s) => s.put(e)),
+  get: (id) => tx(store, "readonly", (s) => s.get(id)),
   del: (id) => tx(store, "readwrite", (s) => s.delete(id)),
+  patch: (id, fields) => tx(store, "readwrite", (s) => { const q = s.get(id); q.onsuccess = () => q.result && s.put(Object.assign(q.result, fields)); }),
+  // the entries without their big data (a take's PCM: its length kept as frames), one at a time through a cursor, so a list of
+  // long takes never holds all their audio at once
+  list: () => tx(store, "readonly", (s) => {
+    const out = [], q = s.openCursor();
+    q.onsuccess = () => { const c = q.result; if (!c) return; const v = c.value; if (v.pcm) { v.frames = v.pcm.length / 2; delete v.pcm; } out.push(v); c.continue(); };
+    return { get result() { return out; } };
+  }),
 });
 export const files = api("files"), takes = api("takes");
 export const songKey = (name) => (name || "").trim().toUpperCase().replace(/_/g, " ") || "—";   // (a take's song and a file's name meet here)
-export async function migrateCompanion() {   // the first Companion kept its takes in a database of its own: moved here once
+let migrating = null;
+export function migrateCompanion() {   // (once a page; the Web Lock: once across tabs too)
+  if (!migrating) migrating = navigator.locks ? navigator.locks.request("muckefm-migrate", migrate) : migrate();
+  return migrating;
+}
+async function migrate() {   // the first Companion kept its takes in a database of its own: moved here once
   if (!indexedDB.databases) return;
   const ds = await indexedDB.databases();
   if (!ds.some((d) => d.name === "muckefm-companion")) return;

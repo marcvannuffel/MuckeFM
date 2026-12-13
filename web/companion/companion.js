@@ -104,21 +104,20 @@ const MAX_S = 20 * 60;
 async function listInputs() {
   const ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
   const sel = $("input"), was = sel.value;
-  sel.innerHTML = ds.map((d, i) => `<option value="${d.deviceId}">${d.label || "Input " + (i + 1)}</option>`).join("");
+  sel.replaceChildren(...ds.map((d, i) => new Option(d.label || "Input " + (i + 1), d.deviceId)));   // (labels: the system's, as text)
   const fm = ds.find((d) => /felucca|fm-?1|fune|mucke/i.test(d.label));
   sel.value = was && ds.some((d) => d.deviceId === was) ? was : fm ? fm.deviceId : ds[0] ? ds[0].deviceId : "";
   if (fm) status("FM-1 audio found.", "ok");
 }
 $("perm").onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); await listInputs(); } catch (e) { status("No audio permission.", "bad"); } };
 navigator.mediaDevices?.addEventListener?.("devicechange", () => listInputs().catch(() => {}));
-const WORKLET = `class Tap extends AudioWorkletProcessor { process(i) { const a = i[0]; if (a && a.length) this.port.postMessage([a[0].slice(), (a[1] || a[0]).slice()]); return true; } } registerProcessor("tap", Tap);`;
 async function startRec(how) {
   if (recording) return;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $("input").value ? { exact: $("input").value } : undefined, channelCount: 2,
       echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 44100 } });
     ac = new AudioContext({ sampleRate: 44100 }); await ac.resume().catch(() => {});
-    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    await ac.audioWorklet.addModule("tap.js");
     const src = ac.createMediaStreamSource(stream);
     node = new AudioWorkletNode(ac, "tap");
     recording = { auto: how === "auto", chunks: [], n: 0, sr: ac.sampleRate, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0 };
@@ -143,13 +142,19 @@ function tick() {
   requestAnimationFrame(tick);
 }
 function cleanup() { try { node && node.disconnect(); } catch (_) {} stream && stream.getTracks().forEach((t) => t.stop()); ac && ac.close(); ac = stream = node = null; $("rec").classList.remove("on"); $("stop").disabled = true; led(!!con, con ? $("ledtxt").textContent : "FM-1 offline"); }
-function stopRec() {
+async function stopRec() {
   if (!recording) return;
   const r = recording; recording = null; cleanup();
   const pcm = new Int16Array(r.n * 2); let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
   const song = r.song || "—";
-  addTake({ name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 });
+  try { await addTake({ name: `${song !== "—" ? song : "MUCKE FM"} ${new Date(r.t0).toLocaleString().replace(/[/:]/g, "-")}`, sr: r.sr, pcm, song, slot: r.slot || 0, date: r.t0 }); }
+  catch (e) {   // (the browser's storage full, most likely): the take not lost yet, offered as a WAV right away
+    status("Could not keep the take in this browser (storage full?): downloading it as WAV instead.", "bad");
+    const b = new AudioBuffer({ numberOfChannels: 2, length: r.n, sampleRate: r.sr }), L = b.getChannelData(0), Rr = b.getChannelData(1);
+    for (let i = 0; i < r.n; i++) { L[i] = pcm[2 * i] / 32768; Rr[i] = pcm[2 * i + 1] / 32768; }
+    download(`MUCKE FM take ${new Date(r.t0).toLocaleString()}.wav`, wav(b)); return;
+  }
   status("Take kept. Pick a master, listen, share.", "ok"); tab("takes");
 }
 $("rec").onclick = () => (recording ? stopRec() : startRec("hand"));
@@ -158,10 +163,10 @@ $("stop").onclick = () => stopRec();
 /* ---------- takes: in the site's store, filed under the song they were made with; a master, a format, share ---------- */
 async function addTake(t) { await takes.add(t); drawTakes(); }
 async function drawTakes() {
-  const all = (await takes.all()).reverse(), ul = $("takes");
+  const all = (await takes.list()).reverse(), ul = $("takes");   // (without their audio: each loaded when mastered)
   ul.innerHTML = all.length ? "" : '<li class="note">No takes yet. Press PLAY on the FM-1 (auto) or ● Rec.</li>';
   for (const t of all) {
-    const li = document.createElement("li"), secs = t.pcm.length / 2 / t.sr;
+    const li = document.createElement("li"), secs = t.frames / t.sr;
     li.innerHTML = `<span class="name"></span><small></small><canvas></canvas>
       <div class="seg m">${Object.keys(MASTERS).map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
       <audio controls preload="none"></audio>
@@ -170,14 +175,16 @@ async function drawTakes() {
     li.querySelector(".name").textContent = t.name;
     li.querySelector("small").textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · song ${t.song || "—"}${t.slot ? " (slot " + t.slot + ")" : ""} · in the Archiv under its song`;
     const au = li.querySelector("audio"), cv = li.querySelector("canvas");
-    let cur = null;
+    let cur = null, full = null;
     const go = async (m) => {
+      if (!full) full = await takes.get(t.id);
+      au.hidden = false;
       li.querySelectorAll(".m button").forEach((b) => b.classList.toggle("sel", b.dataset.m === m));
       status(m === "Raw" ? "Raw take." : `Mastering: ${m}…`);
-      const b = await master(t, m); cur = { m, b };
+      const b = await master(full, m); cur = { m, b };
       if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(b)); wave(cv, b);
       status(m === "Raw" ? "Raw take, trimmed." : `${m} master ready: listen, then share.`, "ok");
-      t.m = m; takes.put(t);
+      t.m = m; takes.patch(t.id, { m });
     };
     const out = async () => {
       if (!cur) await go(t.m || "Club");
@@ -185,13 +192,13 @@ async function drawTakes() {
       const e = await encode(cur.b, f, (v) => status(`Encoding ${f}… ${Math.round(v * 100)}%`));
       return { name: `${t.name} (${cur.m}).${e.ext}`, blob: e.blob };
     };
-    li.querySelector(".m").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.m); };
-    li.querySelector(".f").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; t.f = b.dataset.f; takes.put(t); li.querySelectorAll(".f button").forEach((x) => x.classList.toggle("sel", x === b)); };
-    li.querySelector('[data-a="share"]').onclick = async () => { const o = await out(); const r = await share(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "This browser can't share files here: downloaded instead." : "", "ok"); };
-    li.querySelector('[data-a="dl"]').onclick = async () => { const o = await out(); download(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); };
+    li.querySelector(".m").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.m).catch((e) => status("Master failed: " + e.message, "bad")); };
+    li.querySelector(".f").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; t.f = b.dataset.f; takes.patch(t.id, { f: t.f }); li.querySelectorAll(".f button").forEach((x) => x.classList.toggle("sel", x === b)); };
+    li.querySelector('[data-a="share"]').onclick = async () => { try { const o = await out(); const r = await share(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "This browser can't share files here: downloaded instead." : "", "ok"); } catch (e) { status(e.message, "bad"); } };
+    li.querySelector('[data-a="dl"]').onclick = async () => { try { const o = await out(); download(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); } catch (e) { status(e.message, "bad"); } };
     li.querySelector('[data-a="del"]').onclick = async () => { if (confirm(`Delete “${t.name}”?`)) { await takes.del(t.id); drawTakes(); } };
+    au.hidden = true;   // (mastered when a master is picked, or on share / download: not all at once on opening)
     ul.append(li);
-    go(t.m || "Club").catch((e) => status("Master failed: " + e.message, "bad"));
   }
 }
 migrateCompanion().catch(() => {}).then(drawTakes);

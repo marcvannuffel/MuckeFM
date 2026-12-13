@@ -1,0 +1,77 @@
+From 5ce2831ea06fa07362075d647e9d4876f38ccb55 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 07:55:36 +0000
+Subject: [PATCH 42/42] QA: console refuses an over-long line (err line)
+ instead of running it cut short; transfer refuses a claimed file over 64 KB
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/fm1_console.c      | 11 +++++++----
+ platforms/web/transfer/transfer.js |  4 +++-
+ tests/transfer_test.mjs            |  5 +++++
+ 3 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index b239aea..482b468 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -73,6 +73,7 @@ static struct {
+     char line[CON_LINE];
+     uint32_t len;
+     uint8_t stalled;             /* the host stopped reading: drop the rest of this reply */
++    uint8_t over;                /* (MuckeFM) the line ran past CON_LINE: refused whole at its end, never run cut short */
+ } con;
+ 
+ static void con_putc(char c)
+@@ -1088,13 +1089,15 @@ static void cdc_task(void)                              /* main loop */
+                 continue;                              /* the LF of a CR LF */
+             con.line[con.len] = 0;
+             con.stalled = 0;
+-            con_exec(con.line);
+-            con.len = 0;
++            if (con.over) con_err("line");
++            else con_exec(con.line);
++            con.len = 0; con.over = 0;
+         } else if (c == 0x7F || c == 0x08) {
+             if (con.len)
+                 con.len--;
+-        } else if (c >= ' ' && c < 0x7F && con.len + 1u < CON_LINE) {
+-            con.line[con.len++] = c;
++        } else if (c >= ' ' && c < 0x7F) {
++            if (con.len + 1u < CON_LINE) con.line[con.len++] = c;
++            else con.over = 1;
+         }
+     }
+ }
+diff --git a/platforms/web/transfer/transfer.js b/platforms/web/transfer/transfer.js
+index b2e255b..d4b84e3 100644
+--- a/platforms/web/transfer/transfer.js
++++ b/platforms/web/transfer/transfer.js
+@@ -127,7 +127,9 @@ export async function pull(con, kind, n, progress = () => {}) {
+   if (r.startsWith("err slotget empty")) throw err("empty");
+   let m = r.match(/^ok bytes=(\d+) crc=0x([0-9A-Fa-f]{8})/);
+   if (!m) throw err("device", { reply: r });
+-  const total = +m[1], crc = parseInt(m[2], 16), data = new Uint8Array(total);
++  const total = +m[1], crc = parseInt(m[2], 16);
++  if (total > 65536) throw err("device", { reply: r });   // (a slot's file is a few KB: no more than that taken in)
++  const data = new Uint8Array(total);
+   let got = 0;
+   while (got < total) {
+     r = await con.ask(`slotdata ${got}`);
+diff --git a/tests/transfer_test.mjs b/tests/transfer_test.mjs
+index b637fc9..5815369 100644
+--- a/tests/transfer_test.mjs
++++ b/tests/transfer_test.mjs
+@@ -127,6 +127,11 @@ if (!portArg) {
+   await throwsCode(() => X.pull(con, "song", 2), "empty", "pull an empty slot");
+   st.garble = true;
+   await throwsCode(() => X.pull(con, "song", 1), "garbled", "a garbled line is caught");
++  {   // a device that claims a huge file: refused before anything is allocated
++    const big = new X.Console(simPort((l) => (l.startsWith("slotget") ? "ok bytes=999999999 crc=0x00000000" : "err")));
++    await big.open();
++    await throwsCode(() => X.pull(big, "song", 1), "device", "a file claimed far too big is refused");
++  }
+   await X.push(con, "song", 4, song);
+   s = await X.listSlots(con);
+   check(s.song[3] === name && hex(st.song[3]) === hex(song), "push song 4: kept as sent");

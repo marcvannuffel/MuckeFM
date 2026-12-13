@@ -17,6 +17,8 @@ docker run --rm $DOCKER_NET $DOCKER_ENV $DOCKER_CA -v "$ROOT/tools/fm1-emu:/src"
 mkdir -p "$ROOT/site/demo/firmware"
 cp "$ROOT/web/demo-firmwares.json" "$ROOT/site/demo/firmwares.json"
 cp "$FWSC" "$ROOT/site/demo/firmware/muckefm.fwsc"
+# (FM-1 SID is a submodule the emulator's build leaves out: its links go to the emulator's own site)
+sed -i 's#href="fm1-sid/"#href="https://joakimeriksson.github.io/fm1-emu/fm1-sid/"#g' "$ROOT/site/demo/index.html"
 # installer: Fune's web installer with our package (rebranding follows once the name is fixed)
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
