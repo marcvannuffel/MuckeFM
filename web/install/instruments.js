@@ -87,12 +87,30 @@ async function restart(io) {
   try { await io.close(); } catch (_) {}
   say("Restarting the FM-1… (it comes back by itself, ~10 s)");
   await new Promise((res) => setTimeout(res, 4000));
-  for (let t = 0; t < 30; t++) {   // (it comes back on USB after its boot: the same allowed device)
+  for (let t = 0; t < (preferUsb() ? 12 : 30); t++) {   // (it comes back on USB after its boot: the same allowed device)
     const port = await knownPort();
     if (port) try { const nio = await P.consoleIo(port); await nio.ask("ver", 1500); return nio; } catch (_) {}
     await new Promise((res) => setTimeout(res, 1000));
   }
+  // Android: the FM-1 back after its restart is a new device to Chrome (no serial number: the permission went with the old one),
+  // and only a tap may open the list again: a button for it, the installation goes on from there
+  if (preferUsb()) for (let t = 0; t < 3; t++) {
+    const port = await tapToPick();
+    if (!port) break;
+    try { const nio = await P.consoleIo(port); await nio.ask("ver", 1500); return nio; }
+    catch (_) { say("That was not the FM-1 as it is now (Android may list it twice): tap Continue again, and the other MuckeFM.", "bad"); }
+  }
   return null;
+}
+// a button under the bar: tapped, the device list opens (a tap is what Chrome asks for). -> the port, or null (cancelled)
+function tapToPick() {
+  return new Promise((done) => {
+    const b = document.createElement("button");
+    b.className = $("ins").className; b.textContent = "Continue: pick MuckeFM";
+    $("bar2").after(b);
+    say("The FM-1 restarted. Tap Continue, then in the list at the top MuckeFM (listed twice? try the last one) and Verbinden / Connect: the installation goes on.");
+    b.onclick = async () => { b.remove(); try { done(await pickPort()); } catch (_) { done(null); } };
+  });
 }
 async function go() {
   if (busy) return;
@@ -131,7 +149,7 @@ async function go() {
     $("ins").textContent = "Install again";
     if (!r.blocked) light("s4");
   } catch (e) {
-    say(e.code === "gone" ? "The FM-1 did not come back after its restart: unplug, plug in, then Install again." :
+    say(e.code === "gone" ? "The FM-1 did not come back after its restart: unplug, plug in, then Install again – it goes on where it stopped." :
         (WHY[e.code] || "Stopped: " + e.message) + (e.code === "noroom" ? ` (${e.message})` : ""), "bad");
   } finally {
     busy = false; $("ins").disabled = false;
