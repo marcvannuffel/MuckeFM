@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
-/* MuckeFM's demo set "BETON" (hard warehouse techno; G minor, 145 BPM), the installer's first song: only MuckeFM's own
- * instruments: Kiesel (the drums), Stier (the rumble under the kick), Mutter (five steps of metal against the 16), Mops (a short,
- * nasty stab). An original composition of MuckeFM's, in the style, quoting no record. Scenes and a chain as a set: intro, rumble,
- * metal, main, break, build, main. Built and saved as acid_demo.c is (tools/make-demo.sh).
+/* MuckeFM's demo set "BETON" (dark rumble techno; G minor, 143 BPM), the installer's first song, only MuckeFM's own instruments:
+ * Mutter is the whole drum machine, as a DFAM in such a set: the kick on the quarters and pitched percussion between them in one
+ * sequence, pitch and velocity a step (a softer step: lower and shorter envelopes, as the original's velocity does); Stier the
+ * rumble rolling in the sixteenths after each kick; Mops an acid line (one saw, the resonance up, a short contour, slides), a slow
+ * free LFO opening its filter over the bars; Nebel a dark pad in the intro and the breaks. An original composition of MuckeFM's,
+ * after the dynamics of the genre (dark, the sub always there, almost no top; breaks without the kick), quoting no record.
+ * Built and saved as acid_demo.c is (tools/make-demo.sh).
  *   hard_demo OUT.krs OUT.wav PLUGIN_DIR */
 #include "kreisel.h"
 #include "kreisel_audio.h"
@@ -13,29 +16,80 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-enum { KIES = 0, STIR = 1, MUTR = 2, MOPS = 3 };
+enum { MUTR = 0, STIR = 1, MOPS = 2, NEBL = 3 };
 #define DRUM 0
-enum { BD = 0, B2, SD, S2, CH, OH, LT, RS };   /* Kiesel's lanes */
 #include "demo_common.h"
 
 #define G1 31
+#define AB1 32
 #define BB1 34
 #define C2 36
 #define D2 38
+#define EB2 39
 #define F2 41
 #define G2 43
+#define AB2 44
+#define BB2 46
+#define C3 48
+#define D3 50
+#define EB3 51
 #define F3 53
 #define G3 55
-#define A3 57
+#define AB3 56
 #define BB3 58
 #define C4 60
 #define D4 62
+#define F4 65
+#define G4 67
 #define R {-1, 0, 0}
+
+/* a factory preset by its name, then a few values over it ("LABEL=value ...", as sound() takes them, without its reset) */
+static void preset(int t, const char *name)
+{
+    const uint32_t uid = k_engine_uid(g.sound[t]);
+    int n;
+    for (n = 0; n < k_factory_count(uid); n++)
+        if (!strcmp(k_factory_name(uid, n), name)) { k_factory_apply(&g, t, n); return; }
+    fprintf(stderr, "no preset %s on track %d\n", name, t + 1);
+    exit(1);
+}
+static void tweak(int t, const char *set)
+{
+    const KEngine *e = k_engine_at(g.sound[t]);
+    const char *w = set;
+    while (*w) {
+        char lab[8], val[12];
+        int a = 0, b = 0, k, n;
+        while (*w == ' ') w++;
+        if (!*w) break;
+        while (*w && *w != '=' && a < 7) lab[a++] = *w++;
+        lab[a] = 0;
+        if (*w == '=') w++;
+        while (*w && *w != ' ' && b < 11) val[b++] = *w++;
+        val[b] = 0;
+        k = param_index(t, lab);
+        g.params[t][K_PAGE_SOUND][4 + k] = (KVal)atoi(val);
+        if (e->edit[k].fmt == KF_ENUM && e->edit[k].names)
+            for (n = 0; e->edit[k].names[n]; n++) if (!strcmp(e->edit[k].names[n], val)) g.params[t][K_PAGE_SOUND][4 + k] = (KVal)n;
+    }
+}
+/* a drum-machine step: a note at a velocity (0: none) */
+typedef struct { int note, vel; } Hit;
+static void hitline(int t, int pat, const Hit *h)
+{
+    int s;
+    for (s = 0; s < 16; s++) if (h[s].vel) k_roll_add(&g, t, pat, s, h[s].note, 1, h[s].vel);
+}
+static void chord(int t, int pat, int step, int len, const int *notes, int n, int vel)
+{
+    int i;
+    for (i = 0; i < n; i++) k_roll_add(&g, t, pat, step, notes[i], len, vel);
+}
 
 int main(int argc, char **argv)
 {
     const char *krs = argc > 1 ? argv[1] : "mucke-hard.krs", *out = argc > 2 ? argv[2] : "mucke-hard.wav";
-    static const char *SO[4] = {"plaits.so", "taurus.so", "dfam.so", "mops.so"};
+    static const char *SO[4] = {"dfam.so", "taurus.so", "mops.so", "nebel.so"};
     int idx[4], t, i;
     for (t = 0; t < 4; t++) {
         char p[512];
@@ -49,74 +103,83 @@ int main(int argc, char **argv)
     }
     snprintf(g.song_name, sizeof g.song_name, "BETON");
     {
-        static const char *const NAME[4] = {"DRUMS", "RUMBLE", "METALL", "STAB"};
+        static const char *const NAME[4] = {"MASCHINE", "RUMBLE", "SAEURE", "NEBEL"};
         for (t = 0; t < 4; t++) snprintf(g.preset_name[t], sizeof g.preset_name[t], "%s", NAME[t]);
     }
-    g.bpm = 145; g.swing = 0;
+    g.bpm = 143; g.swing = 0;
 
-    /* the sounds */
-    sound(KIES, "");
-    sound(STIR, "OCT=0 BEAT=4 WAVE=0 DRV=110 LVL=127 CUT=26 EMPH=58 CAMT=40 FDCY=22 LSUS=70");
-    sound(MUTR, "SEQP=2 WAVE=S/S SYNC=1 FRQ1=34 FRQ2=47 EG2=30 VDCY=22 LV1=40 LV2=120 FM=88 MODE=HP CUT=84 RES=80 ADCY=26");
-    sound(MOPS, "OCT1=8' WAV1=Saw OCT2=4' WAV2=Saw DET2=14 OCT3=16' WAV3=Saw DET3=-11 LV2=100 LV3=95 NOIS=0 MOD=0 CUT=46 EMPH=72 "
-                "CONT=95 KTRK=2/3 FATK=0 FDCY=28 FSUS=0 GLID=0");
-    g.params[MOPS][K_PAGE_ENV1][0] = 0; g.params[MOPS][K_PAGE_ENV1][1] = 34; g.params[MOPS][K_PAGE_ENV1][2] = 0; g.params[MOPS][K_PAGE_ENV1][3] = 24;   /* A D S R: short */
-    for (t = STIR; t <= MOPS; t++) g.params[t][K_PAGE_SCL][0] = 7;   /* the key: G */
-    g.params[MUTR][K_PAGE_SCL][4] = 4;                               /* Mutter: 5 steps against the 16 */
-    g.params[KIES][K_PAGE_MIXER][0] = 104; g.params[STIR][K_PAGE_MIXER][0] = 88; g.params[MUTR][K_PAGE_MIXER][0] = 72; g.params[MOPS][K_PAGE_MIXER][0] = 88;
-    g.params[MUTR][K_PAGE_MIXER][1] = 30; g.params[MUTR][K_PAGE_MIXER][3] = 34;   /* the metal left, in the delay */
-    g.params[MOPS][K_PAGE_MIXER][2] = 46; g.params[MOPS][K_PAGE_MIXER][3] = 40;   /* the stab in the hall and the delay */
+    /* the sounds: the instruments' own presets, a few values over them */
+    preset(MUTR, "Kick");  tweak(MUTR, "NOIS=8 FM=12 LV2=18 FRQ2=7 CUT=64 RES=26 ADCY=76");   /* the kick, and a little VCO 2 and noise for the percussion */
+    preset(STIR, "Stier"); tweak(STIR, "OCT=0 DRV=64 CUT=26 EMPH=24 CAMT=20 FDCY=30 LVL=127 LSUS=118 LDCY=80 REL=1");   /* low, driven, long: the rumble */
+    sound(MOPS, "OCT1=8' WAV1=Saw LV2=0 LV3=0 NOIS=0 MOD=0 CUT=26 EMPH=100 CONT=86 KTRK=1/3 FATK=0 FDCY=34 FSUS=0 GLID=30");   /* the acid */
+    g.params[MOPS][K_PAGE_ENV1][0] = 0; g.params[MOPS][K_PAGE_ENV1][1] = 60; g.params[MOPS][K_PAGE_ENV1][2] = 85; g.params[MOPS][K_PAGE_ENV1][3] = 12;
+    preset(NEBL, "Dunkel"); tweak(NEBL, "BRIT=30 ENS=100");
+    for (t = STIR; t <= NEBL; t++) g.params[t][K_PAGE_SCL][0] = 7;   /* the key: G */
+    {   /* the LFOs, free over the notes: Mops' filter opening and closing over ~8 bars, Mutter's a little */
+        const KParamDesc *d = k_page_desc(K_PAGE_LFO);
+        g.params[MOPS][K_PAGE_LFO][0] = 4; g.params[MOPS][K_PAGE_LFO][5] = 34; (void)d;
+        g.params[MUTR][K_PAGE_LFO][0] = 10; g.params[MUTR][K_PAGE_LFO][5] = 8;
+    }
+    /* the mixer: loud and low; the percussion and the acid into the room and the echo, the pad deep in the room */
+    g.params[MUTR][K_PAGE_MIXER][0] = 86; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MOPS][K_PAGE_MIXER][0] = 78; g.params[NEBL][K_PAGE_MIXER][0] = 72;
+    g.params[MUTR][K_PAGE_MIXER][2] = 22; g.params[MOPS][K_PAGE_MIXER][2] = 26; g.params[MOPS][K_PAGE_MIXER][3] = 30; g.params[NEBL][K_PAGE_MIXER][2] = 70;
+    g.params[MOPS][K_PAGE_MIXER][1] = 42; g.params[NEBL][K_PAGE_MIXER][1] = 58;
+    for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 70; g.params[t][K_PAGE_BUS1][1] = 72; g.params[t][K_PAGE_BUS1][2] = 30; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 46; }
     for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* the channel strip */
 
-    /* the drums: A the main, B the intro, C the break, D the build */
-    hits(0, BD, "X...X...X...X...");  hits(0, B2, "...o...o...o..oo");  hits(0, SD, "....x.......x...");
-    hits(0, CH, "xoooxoooxoooxooo");  hits(0, OH, "..X...X...X...X.");  hits(0, RS, "......x.......x.");
-    hits(1, BD, "X...X...X...X...");  hits(1, CH, "..x...x...x...x.");  hits(1, RS, "...x......x.....");
-    hits(2, CH, "x.x.x.x.x.x.xxxx");  hits(2, RS, "x..x..x..x..x...");  hits(2, LT, "......x.......xx");  hits(2, OH, "..x.......x.....");
-    hits(3, BD, "X...X...X...X...");  hits(3, SD, "x...x...x.x.xxxx");  hits(3, CH, "xxxxxxxxxxxxxxxx");  hits(3, S2, "........xxxxXXXX");
-    k_pattern_set(&g, DRUM, 0);
-
-    /* Stier: the rumble, the three sixteenths after each kick */
+    /* Mutter: A the main (the kick on the quarters, the percussion between), B without the kick (intro, breaks), C the build (the
+     * kick every beat, the percussion rolling up), D the outro */
+    {
+        static const Hit A[16] = {{G1, 127}, {G3, 84}, {0, 0}, {BB3, 58}, {G1, 127}, {D4, 92}, {0, 0}, {G3, 70},
+                                  {G1, 127}, {F4, 86}, {0, 0}, {BB3, 58}, {G1, 127}, {D4, 92}, {G3, 52}, {G4, 76}};
+        static const Hit B[16] = {{0, 0}, {G3, 84}, {G3, 40}, {BB3, 58}, {0, 0}, {D4, 92}, {0, 0}, {G3, 70},
+                                  {0, 0}, {F4, 86}, {G3, 40}, {BB3, 58}, {0, 0}, {D4, 92}, {G3, 52}, {G4, 76}};
+        static const Hit C[16] = {{G1, 127}, {G3, 60}, {G3, 66}, {BB3, 70}, {G1, 127}, {BB3, 72}, {C4, 76}, {D4, 80},
+                                  {G1, 127}, {D4, 84}, {F4, 88}, {F4, 92}, {G1, 127}, {G4, 100}, {G4, 110}, {G4, 120}};
+        static const Hit D[16] = {{G1, 127}, {0, 0}, {0, 0}, {BB3, 50}, {G1, 127}, {0, 0}, {0, 0}, {G3, 60},
+                                  {G1, 127}, {0, 0}, {0, 0}, {BB3, 50}, {G1, 127}, {D4, 70}, {0, 0}, {0, 0}};
+        hitline(MUTR, 0, A); hitline(MUTR, 1, B); hitline(MUTR, 2, C); hitline(MUTR, 3, D);
+    }
+    /* Stier: A the rumble, the three sixteenths after each kick; B the break's drone; C the build climbing */
     {
         static const St A[16] = {R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0},
-                                 R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}};
-        static const St B[16] = {R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {G1, 0, 0}, {BB1, 1, 0}, {G1, 0, 0},
-                                 R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {F2, 0, 0}, {D2, 1, 0}, {BB1, 0, 1}};
-        static const St D[16] = {{G1, 1, 0}, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, {BB1, 1, 0}, {BB1, 0, 0}, {BB1, 1, 0}, {BB1, 0, 0},
-                                 {C2, 1, 0}, {C2, 0, 0}, {C2, 1, 0}, {C2, 0, 0}, {D2, 1, 0}, {D2, 1, 0}, {F2, 1, 0}, {G2, 1, 0}};
-        line(STIR, 0, A, 16, 1); line(STIR, 1, B, 16, 1); line(STIR, 3, D, 16, 1);
-        k_roll_add(&g, STIR, 2, 0, G1, 16, 90);   /* C: the break, one long note growling */
+                                 R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {G1, 0, 0}, {G1, 1, 0}, {AB1, 0, 0}};
+        static const St C[16] = {R, {G1, 0, 0}, {G1, 1, 0}, {G1, 0, 0}, R, {BB1, 0, 0}, {BB1, 1, 0}, {BB1, 0, 0},
+                                 R, {C2, 0, 0}, {C2, 1, 0}, {C2, 0, 0}, R, {D2, 0, 0}, {F2, 1, 0}, {G2, 1, 0}};
+        line(STIR, 0, A, 16, 1); line(STIR, 2, C, 16, 1);
+        k_roll_add(&g, STIR, 1, 0, G1, 16, 100);
     }
-    /* Mutter: five steps of metal */
+    /* Mops: the acid, A and a busier B (slides: into the next note, legato, gliding) */
     {
-        static const St M[5] = {{G3, 1, 0}, R, {D4, 0, 0}, {G3, 0, 0}, R};
-        static const St M2[5] = {{G3, 1, 0}, {BB3, 0, 0}, {D4, 1, 0}, {G3, 0, 0}, {F3, 0, 0}};
-        line(MUTR, 0, M, 5, 1); line(MUTR, 1, M2, 5, 1);
+        static const St A[16] = {{G2, 0, 0}, R, {G3, 1, 0}, {G2, 0, 0}, {BB2, 0, 1}, R, {G2, 0, 0}, {F3, 1, 0},
+                                 {G2, 0, 0}, {G2, 0, 0}, {D3, 1, 0}, R, {G2, 0, 1}, {AB2, 0, 0}, {G3, 1, 0}, R};
+        static const St B[16] = {{G2, 0, 0}, {G3, 1, 0}, R, {G2, 0, 1}, {C3, 0, 0}, {BB2, 0, 0}, {G3, 1, 0}, R,
+                                 {G2, 0, 0}, R, {F3, 1, 1}, {G3, 0, 0}, {D3, 0, 0}, R, {BB2, 1, 1}, {AB2, 0, 0}};
+        line(MOPS, 0, A, 16, 1); line(MOPS, 1, B, 16, 1);
     }
-    /* Mops: the stab, off the beat (A), wider (B, the break), every eighth in the build (C) */
+    /* Nebel: Gm (A), Eb (B), a bar each, long */
     {
-        static const St A[16] = {R, R, {G3, 1, 0}, R, R, {G3, 0, 0}, R, R, R, R, {BB3, 1, 0}, R, R, {F3, 0, 0}, R, R};
-        static const St C[16] = {{G3, 1, 0}, R, {G3, 0, 0}, R, {G3, 1, 0}, R, {BB3, 0, 0}, R, {C4, 1, 0}, R, {C4, 0, 0}, R, {D4, 1, 0}, R, {D4, 1, 0}, R};
-        line(MOPS, 0, A, 16, 1); line(MOPS, 2, C, 16, 1);
-        k_roll_add(&g, MOPS, 1, 0, G3, 3, 127); k_roll_add(&g, MOPS, 1, 6, BB3, 3, 110); k_roll_add(&g, MOPS, 1, 12, A3, 4, 100);
+        static const int GM[3] = {G3, BB3, D4}, EBM[4] = {EB3, G3, BB3, D4};
+        chord(NEBL, 0, 0, 16, GM, 3, 90); chord(NEBL, 1, 0, 16, EBM, 4, 84);
     }
     for (t = 0; t < 4; t++) k_pattern_set(&g, t, 0);
 
     /* the scenes and the chain */
     {
         enum { O = K_SCENE_REST };
-        static const uint8_t SC[7][4] = {
-            {1, O, O, O},   /* 1 intro: kick and hats */
-            {0, 0, O, O},   /* 2 rumble: the full groove, the rumble under it */
-            {0, 0, 0, O},   /* 3 metal: Mutter's five steps */
-            {0, 1, 1, 0},   /* 4 main: the stab, the rumble moves */
-            {2, 2, 0, 1},   /* 5 break: no kick, the rumble growls, the stab wide */
-            {3, 3, 1, 2},   /* 6 build: the snare roll, the rumble climbs, the stab on every eighth */
-            {0, 0, 1, 0},   /* 7 main 2 */
+        static const uint8_t SC[8][4] = {
+            {1, O, O, 0},   /* 1 intro: the percussion, the pad */
+            {0, 0, O, O},   /* 2 the kick and the rumble */
+            {0, 0, 0, O},   /* 3 the acid comes in */
+            {0, 0, 1, 0},   /* 4 main: the acid busier, the pad under it */
+            {1, 1, 0, 1},   /* 5 break: no kick, the rumble a drone, the pad on Eb */
+            {2, 2, 1, 1},   /* 6 build: the kick on every beat, the percussion and the rumble climbing */
+            {0, 0, 1, O},   /* 7 main 2: dry and hard */
+            {3, 0, O, 0},   /* 8 outro */
         };
-        static const KChainEntry CH[] = {{0, 4}, {1, 8}, {2, 8}, {3, 16}, {4, 8}, {5, 4}, {3, 16}, {6, 8}, {1, 4}};
+        static const KChainEntry CH[] = {{0, 8}, {1, 8}, {2, 8}, {3, 16}, {4, 8}, {5, 4}, {6, 16}, {3, 8}, {7, 8}};
         int s;
-        for (s = 0; s < 7; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
+        for (s = 0; s < 8; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
         for (i = 0; i < (int)(sizeof CH / sizeof CH[0]); i++) g.chain[i] = CH[i];
         g.chain_loop = 1;
     }
@@ -132,9 +195,11 @@ int main(int argc, char **argv)
     }
     {
         static KAudio a;
-        const int bars = 48, fr = (int)(44100.0 * 60.0 / 145.0 * 4 * bars) + 44100;
+        const int bars = 76, fr = (int)(44100.0 * 60.0 / 143.0 * 4 * bars) + 44100;
         float *buf = calloc((size_t)fr * 2, sizeof(float));
         double s2 = 0; float pk = 0;
+        g.master = 100;   /* (the render as heard at the top of MASTER: the song file keeps none) */
+        if (getenv("SOLO")) { const int so = atoi(getenv("SOLO")); for (t = 0; t < 4; t++) if (t != so) g.params[t][K_PAGE_MIXER][0] = 0; }   /* (analysis: one track alone) */
         k_audio_init(&a, 44100); k_audio_sync(&a, &g);
         g.playing = 1; g.chain_play = 1; k_audio_sync(&a, &g);
         for (i = 0; i < fr; i += 735) {

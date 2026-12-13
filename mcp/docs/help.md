@@ -7,7 +7,7 @@ cable (not a charging-only one). Four steps on one page:
 
 1. **The firmware.** Connect, tick "At my own risk", Install. Do not unplug while it writes.
 2. **The instruments**: Mutter, Stier, Kiesel, Mops, Nebel, all at once, about a minute; ones already there at their version are kept.
-3. **A first song**: Beton (hard techno, 145 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
+3. **A first song**: Beton (dark rumble techno, 143 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 
 On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
@@ -126,8 +126,10 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## The demo songs
 
-- **Beton** (the installer's first song): hard warehouse techno, G minor, 145 BPM: Kiesel, Stier (the rumble under the kick),
-  Mutter (5-step metal against the 16), Mops (a short stab). Intro, rumble, metal, main, break, build, main; the chain loops.
+- **Beton** (the installer's first song): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as a DFAM in such a
+  set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
+  Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
+  kick and rumble, acid, main, break without the kick, build, main, outro; the chain loops.
 - **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
   break (no kick, by design), a build with a snare roll, back to main; it loops.
 - **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.

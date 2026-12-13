@@ -26,10 +26,13 @@ Spurlängen, Kanalzug auf jeder Spur. `vier-muetter.krs` (683 Bytes), Hörprobe 
 
 # BETON (MUCKE HARD) – der erste Song des Installers
 
-Harter Warehouse-Techno, G-Moll, 145 BPM, nur unsere Instrumente: Kiesel (Drums), Stier (das Rumble unter der Kick), Mutter
-(5 Steps Metall gegen die 16), Mops (ein kurzer Stab). Eine eigene Komposition im Stil, kein Zitat. Szenen: Intro, Rumble, Metall,
-Main, Break, Build, Main 2; die Kette läuft im Kreis. Der Installer spielt ihn in Schritt 3 auf. Erzeugt mit `tools/make-demo.sh`
-(`tools/demo/hard_demo.c`). `mucke-hard.mp3`: die ersten 48 Takte, durch Funes Mix gerendert.
+Dunkler Rumble-Techno, G-Moll, 143 BPM, nur unsere Instrumente. Mutter ist die ganze Drum-Maschine wie ein DFAM in so einem Set:
+Kick auf den Vierteln, dazwischen gestimmte Percussion, Tonhöhe und Velocity pro Step (leiser = kürzere Hüllkurven). Stier rollt
+das Rumble in den Sechzehnteln nach jeder Kick, Mops spielt eine Acid-Linie (ein Sägezahn, viel Resonanz, kurze Kontur, Slides),
+deren Filter ein langsamer LFO über die Takte öffnet, Nebel eine dunkle Fläche in Intro und Breaks. Eigene Komposition nach der
+Dynamik des Genres (dunkel, der Sub immer da, kaum Höhen, Breaks ohne Kick), ohne Zitat. Szenen: Intro, Kick + Rumble, Acid, Main,
+Break, Build, Main 2, Outro; die Kette läuft im Kreis. Erzeugt mit `tools/make-demo.sh` (`tools/demo/hard_demo.c`).
+`mucke-hard.mp3`: 76 Takte, durch Funes Mix gerendert (MASTER ganz auf).
 
 # NACHTZUG (MUCKE TECHNO) – das dritte Demo-Set
 

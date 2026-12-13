@@ -23,7 +23,7 @@ for a, b in [
      '    <p><button class="primary" id="ins">Install the instruments</button></p>\n'
      '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s4">\n    <h2>Step 3 · A first song</h2>\n'
-     '    <p><b>Beton</b> – hard warehouse techno, 145 BPM, only the instruments from step 2. It goes into a free song slot (nothing is overwritten) and is loaded: press PLAY on the FM-1.</p>\n'
+     '    <p><b>Beton</b> – dark rumble techno, 143 BPM: Mutter as the drum machine, the rumble on Stier, an acid line on Mops, a pad on Nebel. It goes into a free song slot (nothing is overwritten) and is loaded: press PLAY on the FM-1.</p>\n'
      '    <audio controls preload="none" src="../demo-set/mucke-hard.mp3" style="width:100%;margin-bottom:12px"></audio>\n'
      '    <p><button class="primary" id="song">Put the song on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'
