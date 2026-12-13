@@ -81,9 +81,9 @@ Only one page or program can use the FM-1's console at a time: close the Archiv,
 | Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 1 |
 | Nebel | polyphonic pad: string machine and ensemble (6 voices) | 1 |
 
-Pick one on a track: SYNTH page (SEL), turn ALGORITHM. Each track keeps its own engine. ALGORITHM's order: MuckeFM's five first
-(*MuckeFM* in green before the name), then other plugins (*Plugin*), then Fune's built-in engines (*Fune* at their bar's left);
-at the first and the last the arrow goes dim.
+Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
+Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
+From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own engine.
 
 ## The demo songs
 

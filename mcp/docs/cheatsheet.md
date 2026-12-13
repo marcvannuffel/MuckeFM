@@ -24,7 +24,8 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.
 - PRESETS: Next / previous preset. HOME+ = octave.
-- ALGORITHM: Engine (sound pages) · effect (FX) · pattern A–D (SEQ).
+- ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–D (SEQ).
+- SEL+ALGORITHM: The bin: Fune's engines and other plugins. ALGORITHM alone: back to ours.
 - OCT−OCT+: Octave, everywhere.
 - 16 white: The steps of the track. On ROLL: they play notes.
 - 11 black: Drums: pick / play a lane.

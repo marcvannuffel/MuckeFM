@@ -1,0 +1,156 @@
+From 4f04a87c0d6cc7272e48acd8e6f7067ec9674cd5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 12:13:25 +0000
+Subject: [PATCH 54/54] ALGORITHM goes round MuckeFM's own instruments; SEL
+ held + ALGORITHM: the bin (Fune's engines, other plugins), round; a plain
+ turn from the bin back to MuckeFM's; tests
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ docs/MANUAL.md      |  2 +-
+ src/kreisel.c       | 23 +++++++++++++++++++----
+ src/ui/draw_synth.c |  3 +--
+ tests/core_test.c   | 38 ++++++++++++++++++++++++++++++--------
+ 4 files changed, 51 insertions(+), 15 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 79247f1..5b83788 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -183,7 +183,7 @@ the second turn lets the changes go, but HOME held + REC brings them back once.
+ 
+ The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, ENV 1 / ENV 2 and LFO.
+ 
+-- **ALGORITHM** on a synth page picks the engine (MuckeFM first: its own five, marked *MuckeFM*; then other plugins; then Fune's built-in ones, marked *Fune*). Each engine keeps its own values per track, so turning back brings the sound
++- **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (marked *MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (marked *Fune* / *Plugin*), round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound
+   back.
+ - **PRESETS** steps through the factory sounds and your own. When a sound has changed since its preset, the name shows a `*`.
+ - **To keep a sound**: on a synth page press SAVE, then SAVE again in the dialog (HOME keeps the preset as it was). This overwrites the user preset in hand. A new
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1c4cb12..bad15a4 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1781,12 +1781,23 @@ int k_engine_rank(int e)   /* engine e's place in ALGORITHM's order (0 first) */
+     return r;
+ }
+ int k_engine_by_rank(int r) { int i, n = k_engine_count(); for (i = 0; i < n; i++) if (k_engine_rank(i) == r) return i; return 0; }
+-static void engine_step(KApp *a,int d,uint32_t ms) {
+-    int old=a->sound[a->track];
+-    a->sound[a->track]=k_engine_by_rank(clamp(k_engine_rank(old)+(d>0)-(d<0),0,k_engine_count()-1));   /* (MuckeFM: in its order) */
+-    if(a->sound[a->track]!=old){engine_switch(a,a->track,old);seq_follow(a);}
++/* (MuckeFM) ALGORITHM turns through MuckeFM's own instruments, round (after the last the first again); SEL held + ALGORITHM through
++ * the rest, the bin (Fune's built-in engines, other plugins), round too. From an engine of the other kind a turn lands on its list's
++ * first (or last, turned back). No instrument of ours here (none installed): every engine, round */
++static void engine_go(KApp *a,int d,int bin,uint32_t ms) {
++    int list[K_PLUGIN_SLOTS+K_ENGINE_COUNT+1],n=0,r,i,pos=-1,e;
++    const int old=a->sound[a->track],cnt=k_engine_count();
++    if(!d)return;
++    for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin)list[n++]=e;}
++    if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);
++    if(!n)return;
++    for(i=0;i<n;i++)if(list[i]==old)pos=i;
++    e=pos<0?list[d>0?0:n-1]:list[((pos+(d>0?1:-1))%n+n)%n];
++    a->sound[a->track]=e;
++    if(e!=old){engine_switch(a,a->track,old);seq_follow(a);}
+     k_balloon_show(&a->balloon,K_BALLOON_PRESET,ms);
+ }
++static void engine_step(KApp *a,int d,uint32_t ms) { engine_go(a,d,0,ms); }
+ static void dispatch(KApp *a,KAction e);
+ /* the tools' list over STEP, DRUM and ROLL (kreisel_seqtool.c): SELECT (or up / down) the row, a knob its
+  * values; a tool with values is tried on the track as they turn (heard and seen at once), SAVE / ACCEPT keeps it, HOME / BACK
+@@ -2247,6 +2258,10 @@ static void dispatch(KApp *a,KAction e) {
+         return;
+     }
+     if(a->group_held==K_GROUP_FX && e.type==K_ACT_PARAM_DELTA){if(e.b){k_live_knob(a,e.a,e.b);a->group_combo=1;}return;}   /* FX held: K1 .. K4 Live FX's */
++    if(a->group_held==K_GROUP_SOUND&&e.type==K_ACT_TYPE_DELTA&&e.a&&!a->menu_open&&!a->tools_open&&
++       (a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT||a->page==K_PAGE_ENV1||a->page==K_PAGE_ENV2||a->page==K_PAGE_LFO)){
++        engine_go(a,e.a,1,e.time_ms);a->group_combo=1;return;   /* (MuckeFM) SEL held + ALGORITHM: the bin (Fune's engines, other plugins); its release no page turn */
++    }
+     if(a->group_held>=0)return;   /* (a page key held: SELECT opens its tools, above; nothing else moves) */
+     if(a->rows_view && (a->page==K_PAGE_ROLL||a->page==K_PAGE_DRUM||a->page==K_PAGE_STEP) &&
+        (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||(e.type==K_ACT_PARAM_DELTA&&e.a==0))){
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 6b91e87..c1c67b8 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -157,8 +157,7 @@ void engine_selector(KApp *a, int xr, int y, const char *name, uint32_t col, int
+ {
+     const int nw = g_text_w(GF_S, name), ew = 6 + 8 + nw + 8 + 6, x0 = xr - ew, ty = y + 3, ay = ty + (g_text_h(GF_S) - 10) / 2;
+     const int list = (a->lay & K_LAY_ENGINE_LIST) != 0;
+-    const int rk = k_engine_rank(a->sound[a->track]);
+-    const int first = list && rk <= 0, last = list && rk >= k_engine_count() - 1;
++    const int first = 0, last = 0;   /* (MuckeFM: ALGORITHM goes round, no end) */
+     const uint32_t dim = k_mix(th.bg, col, 30);
+     {   /* (MuckeFM) where it comes from, before the arrows: MuckeFM's own in the accent, Fune's built-in and other plugins dim */
+         const int src = k_engine_source(a->sound[a->track]);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index b678054..7511863 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -146,7 +146,8 @@ int main(void){
+         act(&d,K_ACT_TRACK_DELTA,1,0,20);assert(d.page==K_PAGE_ROLL && d.track==1);   /* the next track is a synth: SEQ shows its piano roll */
+         k_open_page(&d,K_PAGE_STEP);act(&d,K_ACT_PARAM_DELTA,1,5,30);assert(d.swing==5);   /* the step view's cards: the tempo, the swing */
+         assert(k_seq_page(&d)==K_PAGE_ROLL);
+-        eng(&d,20,50);assert(d.sound[1]==k_engine_find(K_UID('D','R','U','M')) && k_seq_page(&d)==K_PAGE_DRUM);   /* a drum engine on the track in hand: SEQ shows its lanes */
++        {int n=0;while(d.sound[1]!=k_engine_find(K_UID('D','R','U','M'))&&n++<40)eng(&d,1,50);}   /* (MuckeFM: ALGORITHM goes round: turned to DRUM) */
++        assert(d.sound[1]==k_engine_find(K_UID('D','R','U','M')) && k_seq_page(&d)==K_PAGE_DRUM);   /* a drum engine on the track in hand: SEQ shows its lanes */
+     }
+     {   /* the engine registry: ids are unique and never an index; a foreign or corrupt value cannot reach past the table */
+         int i,j;
+@@ -193,11 +194,14 @@ int main(void){
+             di = k_plugin_register(&q); assert(di == K_ENGINE_COUNT + 1); }
+         assert(k_engine_find(K_UID('f','u','z','z')) == fi && k_engine_at(fi) == &fz && k_engine_uid(di) == K_UID('b','o','o','m'));
+         {   KApp c; k_init(&c); c.set_v[K_SET_KEYS] = 1;   /* a track can have it: SOUND steps past the built-in ones; a drum plugin plays lanes */
+-            for (i = 0; i < 20; i++) eng(&c, -1, (unsigned)i);   /* (MuckeFM: ALGORITHM's order puts the plugins before the built-in engines) */
+-            assert(c.sound[c.track] == fi && k_engine_rank(fi) == 0 && k_engine_source(fi) == K_SRC_PLUGIN && k_engine_source(0) == K_SRC_FUNE);
+-            eng(&c, 1, 30); assert(c.sound[c.track] == di && k_is_drum(&c, c.track));
+-            eng(&c, 1, 31); assert(c.sound[c.track] == 0);   /* past the plugins: Fune's first */
+-            eng(&c, -1, 32); assert(c.sound[c.track] == di);
++            /* (MuckeFM) none of MuckeFM's own here: ALGORITHM goes round every engine, the plugins before the built-in ones */
++            k_track_engine(&c, c.track, 0);
++            assert(k_engine_rank(fi) == 0 && k_engine_source(fi) == K_SRC_PLUGIN && k_engine_source(0) == K_SRC_FUNE);
++            eng(&c, -1, 30); assert(c.sound[c.track] == di && k_is_drum(&c, c.track));
++            eng(&c, -1, 31); assert(c.sound[c.track] == fi);
++            eng(&c, -1, 32); assert(c.sound[c.track] == K_ENGINE_COUNT - 1);   /* round: from the first to the last */
++            eng(&c, 1, 33); assert(c.sound[c.track] == fi);
++            eng(&c, 1, 34); assert(c.sound[c.track] == di);
+             c.sound[2] = fi;   /* a song names it by its id, and finds it again */
+             len = k_song_save(&c, buf, sizeof buf); assert(len > 0);
+             { KApp d; k_init(&d); d.set_v[K_SET_KEYS] = 1; assert(k_song_load(&d, buf, len) == 0 && d.sound[2] == fi && d.sound[c.track] == di); }
+@@ -205,6 +209,23 @@ int main(void){
+         for (i = 0; i < K_PLUGIN_SLOTS; i++) { static KEngine more[K_PLUGIN_SLOTS]; KPlugin m = p; more[i] = fz; more[i].uid = K_UID('m','o','r',(char)('a'+i)); m.desc = &more[i];
+             int r = k_plugin_register(&m); assert(i < K_PLUGIN_SLOTS - 2 ? r >= 0 : r == K_PLUG_E_FULL); }
+         k_plugin_reset(); assert(k_plugin_count() == K_ENGINE_COUNT && k_engine_find(K_UID('f','u','z','z')) == -1);
++        {   /* (MuckeFM) one of MuckeFM's own (Nebel's id) and another plugin: ALGORITHM turns among MuckeFM's only, round; SEL held +
++             * ALGORITHM through the bin (Fune's and the other plugin), round; a plain turn from the bin lands on MuckeFM's again */
++            static KEngine nb, ot; KPlugin pn = p, po = p; int ni, oi; KApp c;
++            nb = fz; nb.name = "NEBEL"; nb.uid = K_UID('n','e','b','l'); pn.desc = &nb; ni = k_plugin_register(&pn); assert(ni >= K_ENGINE_COUNT);
++            ot = fz; ot.name = "OTHER"; ot.uid = K_UID('o','t','h','r'); po.desc = &ot; oi = k_plugin_register(&po); assert(oi > ni);
++            assert(k_engine_source(ni) == K_SRC_MUCKEFM && k_engine_source(oi) == K_SRC_PLUGIN && k_engine_rank(ni) == 0);
++            k_init(&c); c.set_v[K_SET_KEYS] = 1; k_track_engine(&c, c.track, 0);
++            eng(&c, 1, 10); assert(c.sound[c.track] == ni);   /* from Fune's: to MuckeFM's */
++            eng(&c, 1, 11); assert(c.sound[c.track] == ni);   /* round among MuckeFM's (one here) */
++            k_open_page(&c, K_PAGE_SOUND);
++            act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 20); act(&c, K_ACT_TYPE_DELTA, 1, 0, 30); assert(c.sound[c.track] == oi);   /* the bin: the other plugin first */
++            act(&c, K_ACT_TYPE_DELTA, 1, 0, 40); assert(c.sound[c.track] == 0);   /* then Fune's */
++            act(&c, K_ACT_TYPE_DELTA, -1, 0, 50); act(&c, K_ACT_TYPE_DELTA, -1, 0, 60); assert(c.sound[c.track] == K_ENGINE_COUNT - 1);   /* round */
++            act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 70); assert(c.page == K_PAGE_SOUND);   /* the release: no page turn */
++            act(&c, K_ACT_TYPE_DELTA, -1, 0, 80); assert(c.sound[c.track] == ni);   /* a plain turn: back to MuckeFM's */
++            k_plugin_reset();
++        }
+         {   /* what a plugin needs against a device's room: the installer asks k_plugin_fits, registering asks it again */
+             static const KDeviceCaps fm1 = {44100u, 16384u, 120u, 6u, 0u};
+             KPlugin n = p; n.desc = &fz;
+@@ -421,8 +442,9 @@ int main(void){
+         assert(k_param(&b,K_PAGE_SOUND,0)==&b.params[0][K_PAGE_SOUND][4]);
+         act(&b,K_ACT_TYPE_DELTA,5,0,1);assert(b.sound[0]==1);act(&b,K_ACT_TYPE_DELTA,-5,0,2);assert(b.sound[0]==0);     /* ALGORITHM: the engine, one at a time */
+         act(&b,K_ACT_TYPE_DELTA,1,0,3);assert(b.sound[0]==1 && b.params[0][K_PAGE_SOUND][4]==0);                     /* LOFI at its defaults (CHIP 0) */
+-        for(int i=0;i<12;i++)act(&b,K_ACT_TYPE_DELTA,2,0,4+i);assert(b.sound[0]==K_ENGINE_COUNT-1);                     /* the last engine, no more */
+-        for(int i=0;i<12;i++)act(&b,K_ACT_TYPE_DELTA,-2,0,21+i);assert(b.sound[0]==0);                                   /* back to ANALOG */
++        for(int i=0;i<K_ENGINE_COUNT-2;i++)act(&b,K_ACT_TYPE_DELTA,2,0,4+i);assert(b.sound[0]==K_ENGINE_COUNT-1);      /* the last engine */
++        act(&b,K_ACT_TYPE_DELTA,1,0,19);assert(b.sound[0]==0);act(&b,K_ACT_TYPE_DELTA,-1,0,20);assert(b.sound[0]==K_ENGINE_COUNT-1);   /* (MuckeFM) round */
++        for(int i=0;i<K_ENGINE_COUNT-1;i++)act(&b,K_ACT_TYPE_DELTA,-2,0,21+i);assert(b.sound[0]==0);                    /* back to ANALOG */
+         act(&b,K_ACT_PARAM_DELTA,0,5,30);assert(b.params[0][K_PAGE_SOUND][4]==1);                                      /* K1: PITCH, a semitone a detent */
+         act(&b,K_ACT_PARAM_DELTA,2,40,31);assert(b.params[0][K_PAGE_SOUND][6]==48);                                    /* K3: DTN, 0..127, by the turn */
+         for(int i=0;i<5;i++)act(&b,K_ACT_PARAM_DELTA,2,100,32+i);assert(b.params[0][K_PAGE_SOUND][6]==127);            /* clamped to the range */
