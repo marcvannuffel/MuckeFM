@@ -3,7 +3,7 @@
 // (IndexedDB, nothing leaves the device unless shared or downloaded). Share: the Web Share API with files (Google Drive,
 // OneDrive, iCloud, mail ...), else a download.
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
-import { UsbSerialPort } from "./usbserial.js";
+import { UsbSerialPort, pickPort } from "./usbserial.js";
 import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
 import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio, safeName } from "../lib/audio.js";
 
@@ -237,7 +237,7 @@ $("connect").onclick = async () => {
   if (busy) return;
   if (con) { await con.close(); disconnected(); }
   let port;
-  try { port = navigator.serial ? await navigator.serial.requestPort() : await UsbSerialPort.request(); } catch (_) { status("No port chosen.", "bad"); return; }
+  try { port = await pickPort(); } catch (_) { status("No port chosen.", "bad"); return; }
   $("found").textContent = "Connecting…"; status(""); busy = true; enable();
   try {
     con = new Console(port); await con.open(); slots = await listSlots(con);

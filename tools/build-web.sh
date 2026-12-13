@@ -24,6 +24,7 @@ docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerf
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
   fm1-live/build bash platforms/web/installer/build.sh /site/install
 python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
+cp "$ROOT/web/install/instruments.js" "$ROOT/site/install/"   # (step 2 on the installer page: the instruments)
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/site/"
 # the firmware's build, for the Archiv's update check (the console's ver says the FM-1's)
 printf '{"build": "%s"}\n' "$(cat "$ROOT/build/fm1-build.txt")" > "$ROOT/site/version.json"

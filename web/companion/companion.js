@@ -2,7 +2,7 @@
 // MUCKE FM Companion: help that follows the FM-1 (the console's stat: page, track, engine, live mode, REC, tools), recording
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { Console } from "./transfer.js";
-import { UsbSerialPort } from "./usbserial.js";
+import { UsbSerialPort, pickPort } from "./usbserial.js";
 import { takes, migrateCompanion } from "../lib/store.js";
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
@@ -92,7 +92,7 @@ function gone() { con = null; led(false, "FM-1 offline"); $("connect").textConte
 $("connect").onclick = async () => {
   if (con) { try { await con.close(); } catch (_) {} gone(); return; }
   let port;
-  try { port = navigator.serial ? await navigator.serial.requestPort() : await UsbSerialPort.request(); } catch (_) { status("No port chosen.", "bad"); return; }
+  try { port = await pickPort(); } catch (_) { status("No port chosen.", "bad"); return; }
   try { con = new Console(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); poll(); tab("now"); }
   catch (e) { con = null; status("That port is not the FM-1. Try again.", "bad"); }
 };

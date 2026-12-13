@@ -1,0 +1,103 @@
+From d0086e013d3cb713d285c232de4ac09716008d2d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 09:07:38 +0000
+Subject: [PATCH 44/44] Android: the FM-1's console over WebUSB (Chrome's Web
+ Serial there finds no USB cable); USB name from MUCKEFM_USB_NAME; plugins
+ sheet on phones
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/build.sh            |  2 +-
+ platforms/web/fm1_plugins_sheet.js  | 14 ++++++++++----
+ platforms/web/sw.js                 |  2 +-
+ platforms/web/transfer/usbserial.js |  5 +++++
+ 4 files changed, 17 insertions(+), 6 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 98ad687..f8c8d0d 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -86,7 +86,7 @@ MCPU=""
+ # snprintf as newlib's integer-only sniprintf: nothing here prints a float, and the float one pulled svfprintf, dtoa and mprec
+ # in (~9.6 KB of the app; 2026-11-21)
+ NOFLOATPRINTF="-Dsnprintf=sniprintf -Dvsnprintf=vsniprintf"
+-APPFLAGS="$CFLAGS $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} ${MUCKEFM_BUILD:+-DMUCKEFM_BUILD=\"$MUCKEFM_BUILD\"} ${MUCKEFM_PRODUCT:+-DFELUCCA_ID=\"$MUCKEFM_PRODUCT\"} ${MUCKEFM_WEBUSB_URL:+-DFELUCCA_WEBUSB_URL=\"$MUCKEFM_WEBUSB_URL\"} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
++APPFLAGS="$CFLAGS $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} ${MUCKEFM_BUILD:+-DMUCKEFM_BUILD=\"$MUCKEFM_BUILD\"} ${MUCKEFM_PRODUCT:+-DFELUCCA_ID=\"$MUCKEFM_PRODUCT\"} ${MUCKEFM_USB_NAME:+-DFELUCCA_USB_PRODUCT=\"$MUCKEFM_USB_NAME\"} ${MUCKEFM_WEBUSB_URL:+-DFELUCCA_WEBUSB_URL=\"$MUCKEFM_WEBUSB_URL\"} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
+ OBJS=""
+ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
+     o="$OUT/obj/$(basename "$f" .c).o"
+diff --git a/platforms/web/fm1_plugins_sheet.js b/platforms/web/fm1_plugins_sheet.js
+index 38890aa..a62b4f6 100644
+--- a/platforms/web/fm1_plugins_sheet.js
++++ b/platforms/web/fm1_plugins_sheet.js
+@@ -6,6 +6,8 @@
+ // Reached from the file mark's menu (a "Plugins" button this adds) or by dropping a .kpl. States are pictures: the FM-1 playing
+ // (writes wait for the stop), the room in its flash, its RAM pool and its eight places, the install's ring.
+ import * as P from "./fm1_plugins.js";
++import { UsbSerialPort, preferUsb } from "./transfer/usbserial.js";   /* (MuckeFM) a phone: no Web Serial, the FM-1's serial over WebUSB */
++const canUsb = preferUsb;
+ 
+ const FLASH = 0x49000;   // the FM-1's region for images (0x097000 .. 0x0DFFFF): kpl_build.py REGION
+ const CSS = `
+@@ -267,9 +269,13 @@ async function connect(gesture) {
+   if (L && L.state() === "on" && L.io) { S.io = L.io; S.via = "link"; S.conn = "link"; }
+   else if (L && L.state() === "sync") { S.conn = "wait"; render(); setTimeout(() => S.open && connect(false), 600); return; }
+   else {
+-    if (!navigator.serial) { S.conn = "none"; render(); return; }
++    if (!navigator.serial && !canUsb()) { S.conn = "none"; render(); return; }
+     let port = null;
+-    try {
++    if (canUsb()) try {   /* (MuckeFM) the device allowed before, else the chooser on a tap */
++      const known = (await navigator.usb.getDevices()).filter((d) => d.configuration?.interfaces.some((i) => i.alternates[0].interfaceClass === 0x0A));
++      port = known.length === 1 ? new UsbSerialPort(known[0]) : gesture ? await UsbSerialPort.request() : null;
++    } catch (_) {}
++    else try {
+       const known = await navigator.serial.getPorts();
+       if (known.length === 1) port = known[0];
+       if (!port && gesture) port = window.funePickPort ? await window.funePickPort() : await navigator.serial.requestPort({});
+@@ -342,7 +348,7 @@ async function onClick(e) {
+ 
+ // the file mark's menu gets a Plugins button (Web Serial only); a .kpl dropped on the page opens the sheet with it
+ function hook() {
+-  if (!navigator.serial && !window.__funePlugTest) return;
++  if (!navigator.serial && !canUsb() && !window.__funePlugTest) return;
+   const menu = document.getElementById("filemenu");
+   if (menu && !document.getElementById("f-plugs")) {
+     const b = document.createElement("button"); b.id = "f-plugs"; b.textContent = "Plugins";
+@@ -356,5 +362,5 @@ function hook() {
+ }
+ hook();
+ // (MuckeFM) #plugins opens the sheet (the Connect button then asks for the port)
+-if ((location.hash === "#plugins" || location.hash === "#plugins-alle") && (navigator.serial || window.__funePlugTest)) addEventListener("load", () => open(null, false));
++if ((location.hash === "#plugins" || location.hash === "#plugins-alle") && (navigator.serial || canUsb() || window.__funePlugTest)) addEventListener("load", () => open(null, false));
+ window.funePlugins = { open, close, state: () => ({ conn: S.conn, dev: S.dev, playing: S.playing, busy: !!S.busy, fail: S.fail, file: S.file && (S.file.k?.uidText || S.file.bad) }), takeFile };
+diff --git a/platforms/web/sw.js b/platforms/web/sw.js
+index bcea60d..8c48f7e 100644
+--- a/platforms/web/sw.js
++++ b/platforms/web/sw.js
+@@ -6,7 +6,7 @@
+ importScripts('dist/version.js');
+ const VERSION = 'fune-' + self.FUNE_VERSION;
+ const FILES = ['app.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+-               'dist/kreisel.js', 'dist/kreisel_audio.js', 'fm1_plugins_sheet.js', 'fm1_plugins.js', 'fune_library.js', 'transfer/transfer.js'];
++               'dist/kreisel.js', 'dist/kreisel_audio.js', 'fm1_plugins_sheet.js', 'fm1_plugins.js', 'fune_library.js', 'transfer/transfer.js', 'transfer/usbserial.js'];
+ self.addEventListener('install', e => {
+   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+ });
+diff --git a/platforms/web/transfer/usbserial.js b/platforms/web/transfer/usbserial.js
+index 3b3edf2..3bd52d6 100644
+--- a/platforms/web/transfer/usbserial.js
++++ b/platforms/web/transfer/usbserial.js
+@@ -5,6 +5,11 @@
+ // readable, writable, setSignals). Bulk endpoints for the data, SET_LINE_CODING and SET_CONTROL_LINE_STATE (DTR: the FM-1 speaks
+ // only while it is up) on the communication interface. Experimental: to be tried on a phone with an FM-1 (MuckeFM's phase 6).
+ 
++// Which way to the FM-1's console: Web Serial on a computer; WebUSB on Android, where Chrome's Web Serial finds Bluetooth
++// devices but not a USB cable (seen 2026-12-13: "no compatible devices"), and wherever there is no Web Serial at all.
++export const preferUsb = () => !!navigator.usb && (!navigator.serial || /Android/i.test(navigator.userAgent));
++export async function pickPort() { return preferUsb() ? UsbSerialPort.request() : navigator.serial.requestPort(); }
++
+ const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
+ 
+ export class UsbSerialPort {

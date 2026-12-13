@@ -14,13 +14,41 @@ for a, b in [
     ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
     ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
-     '<p class="lead" style="font-size:1rem;margin-top:24px">Next: <a href="../app/#plugins-alle">step 2 – install all engines (Mutter, Stier, Kiesel, Mops, Nebel)</a></p>\n    <p><a href="../archiv/">Songs and presets</a>'),
+     '<p class="lead" style="font-size:1rem;margin-top:24px">Next: <a href="#s3">step 2 – the instruments (Mutter, Stier, Kiesel, Mops, Nebel)</a></p>\n    <p><a href="../archiv/">Songs and presets</a>'),
+    ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',
+     '<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>\n\n'
+     '  <section class="panel" id="s3">\n    <h2>Step 2 · The instruments</h2>\n'
+     '    <p id="s3hint">Mutter, Stier, Kiesel, Mops, Nebel: all at once, about a minute. After step 1 the FM-1 restarts: leave it plugged in, not playing.</p>\n'
+     '    <p><button class="primary" id="ins">Install the instruments</button></p>\n'
+     '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>'),
+    ('<section class="panel" id="s1">\n    <p><button', '<section class="panel" id="s1">\n    <h2>Step 1 · The firmware</h2>\n    <p><button'),
+    ("</body>", '<script src="next.js"></script>\n<script src="../app/mfm_plugins.js"></script>\n<script type="module" src="instruments.js"></script>\n</body>'),
+    ("#status { margin-top: 10px;", "#status, #status2 { margin-top: 10px;"),
+    ("#status.ok { color: var(--go); } #status.bad { color: var(--stop); }", "#status.ok, #status2.ok { color: var(--go); } #status.bad, #status2.bad { color: var(--stop); } #s3.now { border-color: var(--go); box-shadow: 0 0 0 2px var(--go); }"),
+    (".bar b { letter-spacing: .12em; text-transform: uppercase; }", ".bar b { letter-spacing: .12em; text-transform: uppercase; }"),
     ("<p>Fune is custom firmware (CFW).", "<p>MuckeFM is custom firmware (CFW), based on Fune by Hügelton Instruments; it is not made or endorsed by them."),
 ]:
     if a not in s:
         sys.exit(f"rebrand: not found: {a[:60]}")
     s = s.replace(a, b)
 s = re.sub(r'\s*<img class="hero" src="screens.jpg"[^>]*>', "", s)   # Fune's own screenshots
+# (the big step-2 button: shown once the install is done, the bar full and the status "ok")
+open(os.path.join(d, "next.js"), "w").write("""// MuckeFM: once the firmware is in, step 2 (the instruments) lit and in view
+(function () {
+  var st = document.getElementById("status"), bar = document.getElementById("bar");
+  new MutationObserver(function () {
+    if (st.className === "ok" && bar && +bar.value >= +bar.max) {
+      var s3 = document.getElementById("s3"); s3.classList.add("now"); s3.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }).observe(st, { childList: true, characterData: true, subtree: true, attributes: true });
+})();
+""")
+# the package shown as MuckeFM and its version (its identity FM-1_6633AABBCC: version AA.BB.CC), not a build number
+pj_ = os.path.join(d, "page.js"); ps = open(pj_, encoding="utf-8").read()
+a = "build: (n) => ` → build ${n}`,"
+if a not in ps: sys.exit("rebrand: page.js build line not found")
+ps = ps.replace(a, "build: (n) => /^6633\\d{6}$/.test(n) ? ` → MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : ` → build ${n}`,", 1)
+open(pj_, "w", encoding="utf-8").write(ps)
 open(p, "w", encoding="utf-8").write(s)
 for f in ("icon-192.png", "screens.jpg"):
     if os.path.exists(os.path.join(d, f)):

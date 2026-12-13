@@ -17,9 +17,10 @@ docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerf
 MUCKEFM_BUILD="${MUCKEFM_BUILD:-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
 MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-}"   # (off until tried on a real FM-1; MUCKEFM_WEBUSB_URL=marcvannuffel.github.io/MuckeFM/archiv/ turns it on)
 MUCKEFM_PRODUCT="${MUCKEFM_PRODUCT:-FM-1_6633000003}"   # the package's identity: FM-1_6633 + the version (0.0.3 = 000003), no other firmware's (Firmware Hub catalog, 2026-12-13)
+MUCKEFM_USB_NAME="${MUCKEFM_USB_NAME:-MuckeFM}"   # the name phones and computers show for the FM-1 on USB (one word: no spaces)
 mkdir -p "$ROOT/build"; printf '%s\n' "$MUCKEFM_BUILD" > "$ROOT/build/fm1-build.txt"
 docker run --rm $DOCKER_NET $DOCKER_ENV \
-  -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_PRODUCT="$MUCKEFM_PRODUCT" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
+  -e MUCKEFM_BUILD="$MUCKEFM_BUILD" -e MUCKEFM_PRODUCT="$MUCKEFM_PRODUCT" -e MUCKEFM_USB_NAME="$MUCKEFM_USB_NAME" -e MUCKEFM_WEBUSB_URL="$MUCKEFM_WEBUSB_URL" \
   -v "$FUNE:/work" -v "$TC:/opt/jieli:ro" \
   -e JIELI_TOOLCHAIN=/opt/jieli -e JIELI_DOCKER=0 $SDKV \
   -e KREISEL_FM1_BOOTCHECK="$([ "${EMU:-0}" = 1 ] && echo 0 || echo 1)" \
