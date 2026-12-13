@@ -1,6 +1,6 @@
 // MUCKE FM Companion: works offline once seen (network first, the cache when there is none)
-const C = "muckefm-companion-1";
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(C).then((c) => c.addAll(["./", "companion.js", "transfer.js", "usbserial.js", "manifest.webmanifest"]))); self.skipWaiting(); });
+const C = "muckefm-companion-2";
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(C).then((c) => c.addAll(["./", "companion.js", "transfer.js", "usbserial.js", "manifest.webmanifest", "../lib/store.js", "../lib/audio.js", "../lib/lame.min.js"]))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;

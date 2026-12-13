@@ -4,6 +4,8 @@
 // OneDrive, iCloud, mail ...), else a download.
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
 import { UsbSerialPort } from "./usbserial.js";
+import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
+import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
 const KIND = { song: "song", preset: "preset" };
@@ -19,20 +21,10 @@ function status(t, c = "") { $("status").textContent = t; $("status").className 
 const errText = (e) => (e.code === "wrongkind" ? `That file is a ${e.kind}. Use a ${e.kind} slot.` : ERR[e.code] || e.message);
 const stamp = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/* ---- the library: IndexedDB ---- */
-let dbp = null;
-function db() {
-  if (!dbp) dbp = new Promise((ok, no) => {
-    const r = indexedDB.open("muckefm-archiv", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("files", { keyPath: "id", autoIncrement: true });
-    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
-  });
-  return dbp;
-}
-async function tx(mode, f) { const d = await db(); return new Promise((ok, no) => { const t = d.transaction("files", mode), s = t.objectStore("files"); const r = f(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }); }
-const libAll = () => tx("readonly", (s) => s.getAll());
-const libPut = (e) => tx("readwrite", (s) => s.add(e));
-const libDel = (id) => tx("readwrite", (s) => s.delete(id));
+/* ---- the library: the site's store (lib/store.js): files, and the Companion's takes under their song ---- */
+const libAll = () => files.all();
+const libPut = (e) => files.add(e);
+const libDel = (id) => files.del(id);
 async function keep(data, origin) {   // a file into the library (checked first)
   const f = fileInfo(data);
   const file = fileName(f.kind, 0, f.name).replace(/^song0|^preset0/, f.kind);
@@ -57,29 +49,61 @@ async function share(files) {   // [{name, data, type}]: the share menu, else do
 }
 
 async function drawLib() {
-  const all = (await libAll()).sort((a, b) => b.date - a.date), ul = $("lib");
+  const all = (await libAll()).sort((a, b) => b.date - a.date), tk = (await takes.all()).sort((a, b) => (b.date || 0) - (a.date || 0)), ul = $("lib");
   ul.textContent = "";
-  all.forEach((e) => {
-    const li = document.createElement("li");
-    const k = document.createElement("span"); k.className = "k"; k.textContent = e.kind;
-    const nm = document.createElement("span"); nm.className = "name"; nm.textContent = e.name;
-    const sm = document.createElement("small"); sm.textContent = `${e.file} · ${new Date(e.date).toLocaleString()} · ${e.origin}`; nm.append(sm);
-    const acts = document.createElement("span"); acts.className = "acts";
-    const b = (t, f, hot) => { const x = document.createElement("button"); x.textContent = t; if (hot) x.className = "hot"; x.onclick = f; acts.append(x); return x; };
-    b("Share", () => share([{ name: e.file, data: e.data }]), true);
-    b("Download", () => download(e.file, e.data));
-    if (con && slots) {
-      const sel = document.createElement("select");
-      for (let n = 1; n <= SLOTS[e.kind]; n++) { const o = document.createElement("option"); o.value = n; o.textContent = `${e.kind} ${n}${slots[e.kind][n - 1] !== null ? " · " + (slots[e.kind][n - 1] || "used") : " · empty"}`; sel.append(o); }
-      { const free = slots[e.kind].indexOf(null); sel.value = String(free >= 0 ? free + 1 : 1); }   /* (the first empty slot) */
-      acts.append(sel);
-      b("→ FM-1", () => toSlot(e, +sel.value, li));
-    }
-    b("Delete", async () => { if (confirm(`Delete “${e.name}” from this device?`)) { await libDel(e.id); drawLib(); } });
-    li.append(k, nm, acts); ul.append(li);
-  });
-  $("libcount").textContent = all.length ? `${all.length}` : "empty";
+  const groups = new Map();   // a song's name: its setup files and its takes; presets on their own
+  for (const e of all) { const k = e.kind === "song" ? "song:" + songKey(e.name) : "preset"; if (!groups.has(k)) groups.set(k, { name: e.kind === "song" ? e.name : "Presets", files: [], takes: [] }); groups.get(k).files.push(e); }
+  for (const t of tk) { const k = "song:" + songKey(t.song); if (!groups.has(k)) groups.set(k, { name: t.song && t.song !== "—" ? t.song : "Takes without a song", files: [], takes: [] }); groups.get(k).takes.push(t); }
+  for (const [k, g] of groups) {
+    const h = document.createElement("li"); h.className = "group";
+    h.innerHTML = `<span class="k">${k === "preset" ? "presets" : "song"}</span><span class="name"><b></b><small></small></span>`;
+    h.querySelector("b").textContent = g.name;
+    h.querySelector("small").textContent = k === "preset" ? `${g.files.length} preset${g.files.length === 1 ? "" : "s"}` : `${g.files.length} setup file${g.files.length === 1 ? "" : "s"} · ${g.takes.length} take${g.takes.length === 1 ? "" : "s"}`;
+    ul.append(h);
+    g.files.forEach((e) => ul.append(fileRow(e)));
+    g.takes.forEach((t) => ul.append(takeRow(t)));
+  }
+  $("libcount").textContent = all.length + tk.length ? `${all.length} files · ${tk.length} takes` : "empty";
   $("shareall").disabled = $("dlall").disabled = !all.length;
+}
+function fileRow(e) {
+  const li = document.createElement("li");
+  const k = document.createElement("span"); k.className = "k"; k.textContent = e.kind === "song" ? "setup" : "preset";
+  const nm = document.createElement("span"); nm.className = "name"; nm.textContent = e.name;
+  const sm = document.createElement("small"); sm.textContent = `${e.file} · ${new Date(e.date).toLocaleString()} · ${e.origin}`; nm.append(sm);
+  const acts = document.createElement("span"); acts.className = "acts";
+  const b = (t, f, hot) => { const x = document.createElement("button"); x.textContent = t; if (hot) x.className = "hot"; x.onclick = f; acts.append(x); return x; };
+  b("Share", () => share([{ name: e.file, data: e.data }]), true);
+  b("Download", () => download(e.file, e.data));
+  if (con && slots) {
+    const sel = document.createElement("select");
+    for (let n = 1; n <= SLOTS[e.kind]; n++) { const o = document.createElement("option"); o.value = n; o.textContent = `${e.kind} ${n}${slots[e.kind][n - 1] !== null ? " · " + (slots[e.kind][n - 1] || "used") : " · empty"}`; sel.append(o); }
+    { const free = slots[e.kind].indexOf(null); sel.value = String(free >= 0 ? free + 1 : 1); }   /* (the first empty slot) */
+    acts.append(sel);
+    b("→ FM-1", () => toSlot(e, +sel.value, li));
+  }
+  b("Delete", async () => { if (confirm(`Delete “${e.name}” from this device?`)) { await libDel(e.id); drawLib(); } });
+  li.append(k, nm, acts);
+  return li;
+}
+function takeRow(t) {   // a recording from the Companion: its master, a format, share
+  const li = document.createElement("li"), secs = t.pcm.length / 2 / t.sr;
+  const k = document.createElement("span"); k.className = "k"; k.textContent = "take";
+  const nm = document.createElement("span"); nm.className = "name"; nm.textContent = t.name;
+  const sm = document.createElement("small"); sm.textContent = `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")} · master ${t.m || "Club"} · ${t.f || "MP3 320"}`; nm.append(sm);
+  const acts = document.createElement("span"); acts.className = "acts";
+  const au = document.createElement("audio"); au.controls = true; au.preload = "none"; au.style.width = "100%";
+  const fsel = document.createElement("select"); Object.keys(FORMATS).forEach((f) => { const o = document.createElement("option"); o.value = o.textContent = f; fsel.append(o); }); fsel.value = t.f || "MP3 320";
+  fsel.onchange = () => { t.f = fsel.value; takes.put(t); };
+  const out = async () => { status(`Mastering ${t.m || "Club"}…`); const b = await master(t, t.m || "Club"); status(`Encoding ${fsel.value}…`); const e = await encode(b, fsel.value); status(""); return { name: `${t.name} (${t.m || "Club"}).${e.ext}`, blob: e.blob, b }; };
+  const b = (txt, f, hot) => { const x = document.createElement("button"); x.textContent = txt; if (hot) x.className = "hot"; x.onclick = f; acts.append(x); return x; };
+  b("Listen", async () => { const bb = await master(t, t.m || "Club"); au.src = URL.createObjectURL(wav(bb)); au.play().catch(() => {}); });
+  acts.append(fsel);
+  b("Share", async () => { const o = await out(); const r = await shareAudio(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "Downloaded (this browser can't share files here)." : "", "ok"); }, true);
+  b("Download", async () => { const o = await out(); dlAudio(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); });
+  b("Delete", async () => { if (confirm(`Delete the take “${t.name}”?`)) { await takes.del(t.id); drawLib(); } });
+  li.append(k, nm, acts, au);
+  return li;
 }
 async function libZip() {
   const all = await libAll();
@@ -94,7 +118,7 @@ async function addFiles(list) {
     try { await keep(new Uint8Array(await f.arrayBuffer()), "added"); n++; } catch (e) { status(`${f.name}: ${errText(e)}`, "bad"); }
   }
   if (n) status(`${n} file${n === 1 ? "" : "s"} kept on this device.`, "ok");
-  drawLib();
+  migrateCompanion().catch(() => {}).then(drawLib);
 }
 $("import").onclick = () => { $("files").value = ""; $("files").click(); };
 $("files").onchange = () => addFiles([...$("files").files]);
@@ -103,7 +127,7 @@ $("demos").onclick = async () => {
   for (const f of ["mucke-acid.krs", "vier-muetter.krs"]) {
     try { const r = await fetch(`../demo-set/${f}`); if (r.ok) { await keep(new Uint8Array(await r.arrayBuffer()), "demo set"); n++; } } catch (_) {}
   }
-  status(n ? `${n} demo set${n === 1 ? "" : "s"} kept on this device.` : "No demo sets found.", n ? "ok" : "bad"); drawLib();
+  status(n ? `${n} demo set${n === 1 ? "" : "s"} kept on this device.` : "No demo sets found.", n ? "ok" : "bad"); migrateCompanion().catch(() => {}).then(drawLib);
 };
 const zone = $("zone");
 zone.ondragover = (e) => { e.preventDefault(); zone.classList.add("on"); };
@@ -151,7 +175,7 @@ function draw() {
   $("allpresets").hidden = !slots.preset.some((s) => s === null);
   $("allpresets").textContent = showEmpty ? "Hide empty slots" : "Show empty slots";
   $("songs").hidden = $("presets").hidden = false;
-  enable(); drawLib();
+  enable(); migrateCompanion().catch(() => {}).then(drawLib);
 }
 async function refresh() { slots = await listSlots(con); draw(); }
 async function doPull(kind, n, li) {
@@ -188,7 +212,7 @@ $("backup").onclick = () => run(async () => {
   if (!files.length) { status("Nothing to back up."); return; }
   const name = `muckefm-fm1-${stamp()}.zip`;
   download(name, zip(files), "application/zip");
-  status(`${files.length} files kept on this device, and ${name} downloaded.`, "ok"); drawLib();
+  status(`${files.length} files kept on this device, and ${name} downloaded.`, "ok"); migrateCompanion().catch(() => {}).then(drawLib);
 });
 $("allpresets").onclick = () => { showEmpty = !showEmpty; draw(); };
 // (MuckeFM) the FM-1's firmware (the console's ver: "ver 0.0.3 Alpha muckefm=2026.12.13-abc1234") against the website's
@@ -222,4 +246,4 @@ if (navigator.serial) navigator.serial.addEventListener("disconnect", (ev) => { 
 if (navigator.usb) navigator.usb.addEventListener("disconnect", (ev) => { if (con && con.port.device === ev.device) { disconnected(); status("Disconnected.", "bad"); } });
 if ((!navigator.serial && !navigator.usb) || !window.isSecureContext) { $("noserial").hidden = false; $("s1").hidden = true; }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // (ask the browser not to clear it on its own)
-drawLib();
+migrateCompanion().catch(() => {}).then(drawLib);

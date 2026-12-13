@@ -31,7 +31,8 @@ mkdir -p "$ROOT/site/archiv" "$ROOT/site/plugins" "$ROOT/site/demo-set"
 cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/archiv/* "$ROOT/site/archiv/"
 cp "$ROOT/web/icon-192.png" "$ROOT/web/icon-512.png" "$ROOT/site/"   # (our own: Fune's mark is Fune's)
 # the companion (web/companion: live help over the console, recording, master, share; a PWA) on Fune's transfer.js
-mkdir -p "$ROOT/site/companion"
+mkdir -p "$ROOT/site/companion" "$ROOT/site/lib"
+cp "$ROOT"/web/lib/* "$ROOT/site/lib/"   # (the store and the audio the Archiv and the Companion share; LAME for MP3, LGPL)
 cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/companion/* "$ROOT/site/companion/"
 # the plugins and the demo set
 "$ROOT/tools/build-kpl.sh" >/dev/null
