@@ -12,7 +12,7 @@ export const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0
 export const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 export const FINISH_CHECK = 0xE0000000, FINISH_WRITE = 0xF0000000;
 const MAXDATA = 512;
-const PORT_RE = /fm-1|felucca|ota|composite|sinco|usb-midi|smk|mke/i;   // never probe other gear
+const PORT_RE = /fm-1|felucca|muckefm|ota|composite|sinco|usb-midi|smk|mke/i;   // never probe other gear (MuckeFM: its own USB name too)
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 export const modelOf = (text) => text.split("_")[0].replace(/^ota-/i, "");
 
