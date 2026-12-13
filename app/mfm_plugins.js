@@ -1,1 +1,1 @@
-window.MFM_PLUGINS = [{"name": "Mutter", "url": "../plugins/dfam.kpl"}, {"name": "Stier", "url": "../plugins/taurus.kpl"}, {"name": "Kiesel", "url": "../plugins/plaits.kpl"}, {"name": "Mops", "url": "../plugins/mops.kpl"}];
+window.MFM_PLUGINS = [{"name": "Mutter", "url": "../plugins/dfam.kpl"}, {"name": "Stier", "url": "../plugins/taurus.kpl"}, {"name": "Kiesel", "url": "../plugins/plaits.kpl"}, {"name": "Mops", "url": "../plugins/mops.kpl"}, {"name": "Nebel", "url": "../plugins/nebel.kpl"}];

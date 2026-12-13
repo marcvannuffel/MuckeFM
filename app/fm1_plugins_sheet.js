@@ -61,6 +61,7 @@ const CSS = `
 #plugsheet .empty { color: #5a5d63; padding: 18px 0; text-align: center; border-bottom: 1px solid #2a2b30; }
 #plugsheet .empty svg { width: 32px; height: 32px; }
 #plugsheet .mfmrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#plugsheet .mfm.all { background: #2a7a4f; }
 #plugsheet .ft { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 #plugsheet .file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #111214; color: #8b8f96; min-height: 40px; box-sizing: border-box; }
 #plugsheet .file b { color: #e8e9eb; font-weight: 600; }
@@ -194,7 +195,8 @@ function footHtml() {
   // (MuckeFM) window.MFM_PLUGINS: [{name, url}] the page brings along; one click takes one (then the install button sends it)
   const mine = (window.MFM_PLUGINS || []).map((m, i) => `<button class="pick mfm" data-act="mfm" data-i="${i}"${b ? " disabled" : ""}>${svg("box")}<span>${esc(m.name)}</span></button>`).join("");
   if (S.playing) return `<div class="ft">${card}<div class="stop" aria-label="Stop the FM-1"><span class="key lit">${svg("play")}</span>${svg("arrow", "arrow")}<span class="key">${svg("stopsq")}</span></div></div>`;
-  if (mine) return `<div class="mfmrow">${mine}</div><div class="ft">${card}${pick}${go_(file, f, b)}</div>`;
+  const all = (window.MFM_PLUGINS || []).length > 1 ? `<button class="pick mfm all" data-act="mfmall"${b ? " disabled" : ""}>${svg("down")}<span>${S.allMsg ? esc(S.allMsg) : "Alle installieren"}</span></button>` : "";
+  if (mine) return `<div class="mfmrow">${all}${mine}</div><div class="ft">${card}${pick}${go_(file, f, b)}</div>`;
   if (S.playing) return `<div class="ft">${card}<div class="stop" aria-label="Stop the FM-1"><span class="key lit">${svg("play")}</span>${svg("arrow", "arrow")}<span class="key">${svg("stopsq")}</span></div></div>`;
   return `<div class="ft">${card}${pick}${go_(file, f, b)}</div>`;
 }
@@ -218,6 +220,30 @@ function render() {
     `<div class="fail">${svg("warn")}<code>${esc(S.fail.reply || S.fail.code)}</code></div>` : "";
   const hadDrag = root.querySelector(".ps.drag");
   root.innerHTML = `<div class="ps${hadDrag ? " drag" : ""}"><div class="hd"><h2>Plugins</h2>${conn}<button class="x" data-act="close" aria-label="Close">${svg("x")}</button></div>${body}${fail}</div>`;
+}
+
+// (MuckeFM) every plugin the page brings, one after the other: one the FM-1 has already (the same id, this version or newer) is left
+async function installAll() {
+  const list = window.MFM_PLUGINS || [];
+  let done = 0, kept = 0, i;
+  S.fail = null;
+  for (i = 0; i < list.length; i++) {
+    const m = list[i];
+    S.allMsg = `${m.name} ${i + 1}/${list.length}`; S.busy = { p: 0 }; render();
+    try {
+      const r = await fetch(m.url); if (!r.ok) throw Object.assign(new Error(m.url + " " + r.status), { code: "fetch" });
+      const data = new Uint8Array(await r.arrayBuffer()), k = P.parseKpl(data);
+      const have = (S.dev?.plugs || []).find((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad");
+      if (have) { kept++; continue; }
+      const f = S.dev ? P.fits(k, S.dev) : null;
+      if (f && !f.ok) throw Object.assign(new Error(m.name + ": no room"), { code: "noroom" });
+      await P.install(S.io, data, (p) => { S.busy.p = p; const c = root.querySelector(".go .ring circle"); if (c) { const C = 2 * Math.PI * 28; c.setAttribute("stroke-dashoffset", (C * (1 - p)).toFixed(1)); } });
+      done++;
+      await refresh();
+    } catch (err) { S.busy = null; S.allMsg = ""; fault(err); if (!S.fail) S.fail = { code: err.code || "fail", reply: err.message }; await refresh(); return; }
+  }
+  S.busy = null; S.allMsg = `Fertig: ${done} neu, ${kept} schon da`; S.done = true; await refresh();
+  setTimeout(() => { S.allMsg = ""; S.done = false; if (S.open) render(); }, 6000);
 }
 
 async function refresh() {
@@ -254,6 +280,7 @@ async function connect(gesture) {
     try { S.io = await P.consoleIo(port); S.via = "own"; S.conn = "own"; } catch (e) { S.conn = "none"; S.fail = { code: "port", reply: e.message }; render(); return; }
   }
   await refresh();
+  if (location.hash === "#plugins-alle" && !S.autoAll && !S.playing) { S.autoAll = 1; installAll(); }   /* (MuckeFM: the installer's step 2) */
   clearInterval(S.poll);
   S.poll = setInterval(() => { if (S.open && S.io && !S.busy) P.isPlaying(S.io).then((p) => { if (p !== S.playing) { S.playing = p; if (!p && S.fail?.code === "playing") S.fail = null; render(); } }, () => {}); }, 1500);
 }
@@ -293,6 +320,7 @@ async function onClick(e) {
     catch (err) { S.fail = { code: "fetch", reply: m.url + " " + err.message }; render(); }
     return;
   }
+  if (act === "mfmall") { await installAll(); return; }
   if (act === "erase" && S.armed !== n) { S.armed = n; render(); setTimeout(() => { if (S.armed === n) { S.armed = 0; render(); } }, 3000); return; }
   S.armed = 0; S.fail = null;
   if (act === "install") {
@@ -328,5 +356,5 @@ function hook() {
 }
 hook();
 // (MuckeFM) #plugins opens the sheet (the Connect button then asks for the port)
-if (location.hash === "#plugins" && (navigator.serial || window.__funePlugTest)) addEventListener("load", () => open(null, false));
+if ((location.hash === "#plugins" || location.hash === "#plugins-alle") && (navigator.serial || window.__funePlugTest)) addEventListener("load", () => open(null, false));
 window.funePlugins = { open, close, state: () => ({ conn: S.conn, dev: S.dev, playing: S.playing, busy: !!S.busy, fail: S.fail, file: S.file && (S.file.k?.uidText || S.file.bad) }), takeFile };
