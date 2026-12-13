@@ -3,7 +3,7 @@
 // (IndexedDB, nothing leaves the device unless shared or downloaded). Share: the Web Share API with files (Google Drive,
 // OneDrive, iCloud, mail ...), else a download.
 import { Console, SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
-import { UsbSerialPort, pickPort } from "./usbserial.js";
+import { UsbSerialPort, pickPort, preferUsb } from "./usbserial.js";
 import { files, takes, songKey, migrateCompanion } from "../lib/store.js";
 import { MASTERS, FORMATS, master, wav, encode, share as shareAudio, download as dlAudio, safeName } from "../lib/audio.js";
 
@@ -248,6 +248,11 @@ $("connect").onclick = async () => {
 };
 if (navigator.serial) navigator.serial.addEventListener("disconnect", (ev) => { if (con && ev.target === con.port) { disconnected(); status("Disconnected. Connect again.", "bad"); } });
 if (navigator.usb) navigator.usb.addEventListener("disconnect", (ev) => { if (con && con.port.device === ev.device) { disconnected(); status("Disconnected.", "bad"); } });
+if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
+  const h = document.createElement("p"); h.className = "pickhint";
+  h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
+  $("connect").parentNode.after(h);
+}
 if ((!navigator.serial && !navigator.usb) || !window.isSecureContext) { $("noserial").hidden = false; $("s1").hidden = true; }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // (ask the browser not to clear it on its own)
 migrateCompanion().catch(() => {}).then(drawLib);

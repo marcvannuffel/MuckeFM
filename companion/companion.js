@@ -2,7 +2,7 @@
 // MUCKE FM Companion: help that follows the FM-1 (the console's stat: page, track, engine, live mode, REC, tools), recording
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { Console } from "./transfer.js";
-import { UsbSerialPort, pickPort } from "./usbserial.js";
+import { UsbSerialPort, pickPort, preferUsb } from "./usbserial.js";
 import { takes, migrateCompanion } from "../lib/store.js";
 import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
 
@@ -96,6 +96,11 @@ $("connect").onclick = async () => {
   try { con = new Console(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + (/muckefm=(\S+)/.exec(v) || ["", "online"])[1]); $("connect").textContent = "Disconnect"; status(""); poll(); tab("now"); }
   catch (e) { con = null; status("That port is not the FM-1. Try again.", "bad"); }
 };
+if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
+  const h = document.createElement("p"); h.className = "pickhint";
+  h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
+  $("connect").parentNode.after(h);
+}
 if (!navigator.serial && !navigator.usb) { $("connect").disabled = true; $("conhint").textContent = "This browser can't reach the FM-1's console (iPhone, Firefox). Recording and the help still work."; }
 
 /* ---------- recording: the input's PCM into 16-bit chunks ---------- */

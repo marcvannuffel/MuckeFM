@@ -16,7 +16,7 @@ async function go() {
   if (busy) return;
   const list = window.MFM_PLUGINS || [];
   let io = null, port;
-  say(preferUsb() ? "In the list: tap MuckeFM, then Connect." : "Pick the FM-1 in the list, then Connect.");   // (an older message goes)
+  say(preferUsb() ? "In the list at the top: tap MuckeFM, then Verbinden / Connect." : "Pick the FM-1 in the list, then Connect.");   // (an older message goes)
   try { port = await pickPort(); } catch (_) { say("No FM-1 chosen. In the list, tap MuckeFM first – then Connect lights up. Not in the list: unplug, plug in, wait for the MUCKE FM logo, then again.", "bad"); return; }
   busy = true; $("ins").disabled = true; $("bar2").hidden = false; $("bar2").value = 0;
   try {
@@ -46,4 +46,9 @@ async function go() {
 
 if (!navigator.serial && !navigator.usb) { $("ins").disabled = true; say("This browser can't reach USB: Chrome or Edge on a computer or Android.", "bad"); }
 else $("ins").onclick = go;
-if (preferUsb()) $("s3hint").textContent += " On Android: pick the FM-1 when the phone asks.";
+if (preferUsb()) {   // (Android's chooser lists the FM-1 small at the top, and its Connect stays grey until it is tapped: said before)
+  const h = document.createElement("p"); h.className = "readout pickhint";
+  h.innerHTML = "<b>Then a list opens at the top.</b> Tap <b>MuckeFM</b> in it – only then does <b>Verbinden / Connect</b> light up.";
+  $("ins").parentNode.before(h);
+  const st = document.createElement("style"); st.textContent = ".pickhint { border-color: var(--go) !important; color: var(--head); margin-bottom: 12px; }"; document.head.append(st);
+}
