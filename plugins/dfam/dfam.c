@@ -79,11 +79,16 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t eg1 = D127(D127(P(D_EG1) * 960) * vq), eg2 = D127(D127(P(D_EG2) * 960) * vq);     /* +- 60 semitones, in 1/16 */
     const int32_t veg = D127(P(D_VEG) * (int32_t)v->vel);                     /* the velocity scales the VCF EG */
     const int32_t egf = D127(veg * 2048);                                     /* +- 8 octaves, Q8 */
-    const int32_t base = D127(P(D_CUT) * 2551);                               /* 20 Hz .. 20 kHz, octaves Q8 */
+    /* the host's cutoff modulation (LFO FLT, ENV 2, ENV DEST: 0 .. 127 << 8, CUT's own scale), without the host's accent (velocity over
+     * 100 opens the filter with its envelope, which this one holds open: a constant brightening, where the velocity already scales
+     * VEG here, as on the original). kreisel_audio.c's own formula, taken off again */
+    const int32_t acc = v->vel > 100 ? (m->envq15 * (((int32_t)v->vel - 100) * 8 / 9)) >> 7 : 0;
+    const int32_t base = D127(P(D_CUT) * 2551) + (((m->cutoff - acc) * 2551) >> 15);   /* 20 Hz .. 20 kHz, octaves Q8 */
     const uint32_t k = (uint32_t)D127(P(D_RES) * 20480);                    /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
     const uint32_t gin = 4096u + (k >> 1);                                    /* make-up for the ladder's loss */
     const int32_t l1 = P(D_LV1) * 258, l2 = P(D_LV2) * 258, ln = P(D_NOIS) * 258, nmod = P(D_NMOD) * 258;
-    const int32_t fm = P(D_FM) * 516;                                         /* 0 .. 2.0, Q15 */
+    const int32_t fm = clamp(P(D_FM) + ((m->shape - (64 << 8)) >> 8), 0, 127) * 516;   /* 0 .. 2.0, Q15; the host's shape modulation
+                                                                                 * (LFO SHP, ENV 2) moves the FM amount */
     const int sq1 = (P(D_WAVE) & 1) != 0, sq2 = (P(D_WAVE) & 2) != 0, sync = P(D_SYNC) != 0, hp = P(D_MODE) != 0;
     int32_t atk = v->s[3] & DFAM_ATK;
     int32_t eV0 = v->s[2], eF0 = v->s[3] & ~DFAM_ATK, eA0 = v->s[6], eV1, eF1, eA1;
@@ -192,7 +197,6 @@ static const KEngine DFAM_DESC = {
     .macro = {D_CUT, D_VEG, D_FM, D_ADCY},          /* K1..K4 in the live mode: cutoff, VCF EG, FM, VCA decay */
     .nparams = D_N,
     .page2 = D_CUT,                                 /* the VCOs and the mixer on SOUND, the filter and the VCA on EDIT */
-    .nomod = K_NOMOD_FILTER | K_NOMOD_SHAPE,
     .gate = 1,
 };
 
@@ -229,7 +233,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, 0, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }
