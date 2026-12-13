@@ -11,7 +11,7 @@ MUCKE FM 0.0.3 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Groove: song templates with intro, main, break, build
 
 **Package:** identity `FM-1_6633000003`, Felucca's update loader, size 612223 B,
-SHA-256 `e3b2ec6817419870b8f5e3622c97895bf77c4fdb0c48dff650520c455abc639b`.
+SHA-256 `1a56bd412895ffaa2e21703cc262a3f065ff12e9effeac836e6da930e51a327a`.
 
 **Sounds:** none – all synthesised.
 

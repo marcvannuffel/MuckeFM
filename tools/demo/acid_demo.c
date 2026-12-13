@@ -4,7 +4,7 @@
  * then saved with k_song_save (so the file is exactly what the FM-1 reads) and rendered through Fune's mix as a WAV to listen to.
  * An original composition of MuckeFM's: no line, riff or sample taken from a record.
  *   Track 1  Kiesel (kies)  drums: A intro (kick, hats), B full, C break, D fill
- *   Track 2  Acid   (acid)  the line, accents (velocity 127) and slides (a note two steps long); B carries a recorded cutoff sweep
+ *   Track 2  Mops   (mops)  the line on the ladder, resonance high; slides (a note two steps long) glide; B carries a recorded cutoff sweep
  *   Track 3  Mutter (mutr)  an 8-step percussion sequence (the track 8 steps long against the others' 16)
  *   Track 4  Stier  (stir)  the sub bass
  *   tools/make-demo.sh  ->  web/demo/mucke-acid.krs, build/demo/mucke-acid.wav */
@@ -38,11 +38,11 @@ enum { BD = 0, B2, SD, S2, CH, OH, LT, RS };   /* Kiesel's lanes */
 int main(int argc, char **argv)
 {
     const char *krs = argc > 1 ? argv[1] : "mucke-acid.krs", *out = argc > 2 ? argv[2] : "mucke-acid.wav";
-    static const char *SO[4] = {"plaits.so", "acid.so", "dfam.so", "taurus.so"};
+    static const char *SO[4] = {"plaits.so", "mops.so", "dfam.so", "taurus.so"};   /* the line on Mops: MuckeFM's own instruments only */
     int idx[4], t, i;
     for (t = 0; t < 4; t++) {
         char p[512];
-        snprintf(p, sizeof p, "%s/%s", t == ACID ? (argc > 4 ? argv[4] : ".") : (argc > 3 ? argv[3] : "."), SO[t]);
+        snprintf(p, sizeof p, "%s/%s", argc > 3 ? argv[3] : ".", SO[t]);
         idx[t] = k_plugin_load_file(p);
         if (idx[t] < 0) { fprintf(stderr, "%s refused (%d)\n", p, idx[t]); return 1; }
     }
@@ -60,7 +60,7 @@ int main(int argc, char **argv)
 
     /* the sounds */
     sound(DRUM, "");
-    sound(ACID, "WAVE=Saw CUT=34 RES=104 ENV=72 ACC=96 DRV=24");
+    sound(ACID, "OCT1=16' WAV1=Saw LV2=0 LV3=0 CUT=26 EMPH=108 CONT=84 KTRK=2/3 FATK=0 FDCY=30 FSUS=0 GLID=22");   /* a squelch on the ladder: one saw, the resonance high, a short contour, glide on the slides */
     sound(MUTR, "SEQP=1+2 FRQ1=0 EG1=40 VDCY=46 WAVE=T/S LV1=127 LV2=80 FM=30 NOIS=8 CUT=90 RES=56 VEG=50 FDCY=38 ADCY=48");
     sound(STIR, "OCT=0 BEAT=4 WAVE=0 DRV=40 LVL=127 CUT=48 EMPH=30 CAMT=40 FDCY=70 LSUS=127");
     g.params[ACID][K_PAGE_ENV1][0] = 0; g.params[ACID][K_PAGE_ENV1][1] = 50; g.params[ACID][K_PAGE_ENV1][2] = 100; g.params[ACID][K_PAGE_ENV1][3] = 20;
