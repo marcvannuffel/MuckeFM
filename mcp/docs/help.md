@@ -62,6 +62,13 @@ INIT is no fault: the new engine starts from its plain default sound (no preset 
 To keep a sound: on the synth page SAVE, then SAVE again (a new user preset: from the SAVE page). A changed sound shows a `*` after its name.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
 
+## Effects: NO ROOM
+
+The effects share one store in the FM-1 (80 KB since 14 Dec; it was 44 KB). The two buses take about 35 KB of it while a track
+sends to them (BUS 1's room 10.5 KB, BUS 2's delay 24 KB); an insert DLY takes 24 KB, a REV 10.5, a PITCH 8, the others little.
+An insert that finds no room, or would take a track past its share of the FM-1's time, is left out: its FX page says so,
+NO ROOM in red under its name (before, it was left out silently). Take another effect, or one out elsewhere.
+
 ## ALGORITHM and PRESETS
 
 ALGORITHM picks the **instrument** (the engine) of the track; PRESETS picks a **sound** (a preset: an instrument with its settings,
