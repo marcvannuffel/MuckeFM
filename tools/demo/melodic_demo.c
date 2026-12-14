@@ -72,20 +72,20 @@ int main(int argc, char **argv)
     /* the sounds: a warm deep kick in front, the bass under it, the lead and the chords wide in the room and the echo */
     sound(KIES, "");
     lane(KIES, BD, "TUNE=-5 DCAY=60 CHAR=40 TONE=40 LVL=80");    /* (the ghost kicks: soft and low) */
-    lane(KIES, B2, "TUNE=2 DCAY=72 CHAR=127 TONE=100 LVL=127");  /* the kick: the synthetic one, a driven sine swept down from ~110 Hz, hard and fat */
+    lane(KIES, B2, "TUNE=0 DCAY=78 CHAR=104 TONE=72 LVL=127");  /* the kick: the synthetic one, a driven sine swept down from ~110 Hz, hard and fat */
     lane(KIES, SD, "DCAY=64 CHAR=124 TONE=62 LVL=78");            /* a clap more than a snare, with hiss */
     lane(KIES, S2, "DCAY=66 CHAR=120 TONE=60 LVL=70");
-    lane(KIES, CH, "TONE=68 DCAY=18 CHAR=96 LVL=58 DENS=112");   /* snappy, short, now and then one left out */
-    lane(KIES, OH, "TONE=64 DCAY=44 CHAR=92 LVL=56");
+    lane(KIES, CH, "TONE=54 DCAY=18 CHAR=80 LVL=56 DENS=112");   /* snappy, short, now and then one left out */
+    lane(KIES, OH, "TONE=52 DCAY=44 CHAR=78 LVL=52");
     lane(KIES, LT, "TUNE=2 DCAY=70 LVL=78");
     lane(KIES, RS, "TONE=56 DCAY=26 LVL=50");
-    preset(STIR, "Fat Saw");     tweak(STIR, "OCT=-1 CUT=36 FDCY=40 FSUS=30 LDCY=56 LSUS=60 REL=0 LVL=127");   /* round and plucked, an octave low: the offbeat */
+    preset(STIR, "Fat Saw");     tweak(STIR, "OCT=-1 CUT=46 FDCY=50 FSUS=50 LDCY=72 LSUS=96 REL=1 LVL=127");   /* round and plucked, an octave low: the offbeat */
     preset(MOPS, "Sunset");      tweak(MOPS, "GLID=18 CUT=54");
     preset(NEBL, "Deep Chord");  tweak(NEBL, "SUS=110 BRIT=40 ENS=100 LV2=120 SUB=50 VEL=10");   /* dull: C and D open it */
     for (t = STIR; t <= NEBL; t++) g.params[t][K_PAGE_SCL][0] = 2;   /* the key: D */
     g.params[NEBL][K_PAGE_LFO][0] = 4; g.params[NEBL][K_PAGE_LFO][5] = 18;   /* the chords' filter breathing over ~8 bars */
     g.params[MOPS][K_PAGE_LFO][0] = 6; g.params[MOPS][K_PAGE_LFO][5] = 10;   /* the lead's a little */
-    g.params[KIES][K_PAGE_MIXER][0] = 116; g.params[STIR][K_PAGE_MIXER][0] = 96; g.params[MOPS][K_PAGE_MIXER][0] = 82; g.params[NEBL][K_PAGE_MIXER][0] = 84;
+    g.params[KIES][K_PAGE_MIXER][0] = 116; g.params[STIR][K_PAGE_MIXER][0] = 88; g.params[MOPS][K_PAGE_MIXER][0] = 82; g.params[NEBL][K_PAGE_MIXER][0] = 84;
     g.params[MOPS][K_PAGE_MIXER][1] = 60; g.params[MOPS][K_PAGE_MIXER][2] = 34; g.params[MOPS][K_PAGE_MIXER][3] = 40;   /* the lead: room and echo */
     g.params[NEBL][K_PAGE_MIXER][1] = 42; g.params[NEBL][K_PAGE_MIXER][2] = 58;                                       /* the chords: deep in the room */
     g.params[KIES][K_PAGE_MIXER][2] = 12;
@@ -174,10 +174,10 @@ int main(int argc, char **argv)
         int s;
         for (s = 0; s < 15; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
 #define SFX(sc, eff, dep, rt, tg) (g.scene_fx[sc].mask |= (uint16_t)(1u << (eff)), g.scene_fx[sc].depth[eff] = (dep), g.scene_fx[sc].rate = (rt), g.scene_fx[sc].target = (tg))
-        SFX(5, LFX_DUCK, 75, LFX_R4, LFX_T_NODRUM); SFX(6, LFX_DUCK, 65, LFX_R4, LFX_T_NODRUM); SFX(7, LFX_DUCK, 65, LFX_R4, LFX_T_NODRUM);
+        SFX(5, LFX_DUCK, 60, LFX_R4, LFX_T_NODRUM); SFX(6, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM); SFX(7, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM);
         SFX(9, LFX_HIGH, 70, LFX_R4, LFX_T_ALL);                       /* the fade: the high-pass up over the build's 4 bars */
         SFX(10, LFX_ROLL, 100, LFX_R8, LFX_T_ALL); SFX(10, LFX_HIGH, 90, LFX_R8, LFX_T_ALL);   /* the stutter, thinning out to the drop */
-        SFX(11, LFX_DUCK, 60, LFX_R4, LFX_T_NODRUM); SFX(12, LFX_DUCK, 60, LFX_R4, LFX_T_NODRUM); SFX(13, LFX_DUCK, 70, LFX_R4, LFX_T_NODRUM);
+        SFX(11, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM); SFX(12, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM); SFX(13, LFX_DUCK, 55, LFX_R4, LFX_T_NODRUM);
 #undef SFX
         for (i = 0; i < (int)(sizeof CH / sizeof CH[0]); i++) g.chain[i] = CH[i];
         g.chain_loop = 1;
