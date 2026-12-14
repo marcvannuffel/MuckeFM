@@ -14,7 +14,7 @@ static const KPreset DFAM_PRESETS[] = {
     {"Seq Bass", "SEQP=1+2 FRQ1=-12 FRQ2=-12 EG1=0 EG2=0 WAVE=S/T LV1=110 LV2=90 CUT=55 RES=70 VEG=70 FDCY=55 ATK=Slow ADCY=80"},
     {"Zap", "SEQP=1+2 FRQ1=24 EG1=110 VDCY=45 LV1=127 LV2=0 CUT=110 RES=40 ADCY=60"},
     /* the genres MuckeFM is for (techno, rumble, acid, dub, DnB and jungle, goa, electro, ambient, balearic): our own sketches */
-    {"Rumble Kick", "SEQP=1+2 FRQ1=0 EG1=64 VDCY=75 WAVE=T/T LV1=127 LV2=0 NOIS=6 FM=0 EG2=0 CUT=78 RES=10 VEG=55 FDCY=55 NMOD=0 ATK=Fast ADCY=92"},
+    {"Rumble Kick", "SEQP=Aus FRQ1=-30 EG1=64 VDCY=75 WAVE=T/T LV1=127 LV2=0 NOIS=6 FM=0 EG2=0 CUT=78 RES=10 VEG=55 FDCY=55 NMOD=0 ATK=Fast ADCY=92"},   /* (its pitch fixed, as the hard kicks: a kick on any note) */
     {"Rim", "SEQP=1+2 FRQ1=31 EG1=40 VDCY=30 WAVE=S/S LV1=110 LV2=0 NOIS=20 FM=0 EG2=0 CUT=110 RES=30 VEG=20 FDCY=30 ADCY=34"},
     {"Cowbell", "SEQP=Aus FRQ1=24 FRQ2=31 EG1=0 EG2=0 WAVE=S/S LV1=100 LV2=100 NOIS=0 FM=0 MODE=HP CUT=70 RES=40 VEG=20 FDCY=40 ADCY=48"},
     {"Shaker", "SEQP=Aus LV1=0 LV2=0 NOIS=127 MODE=HP CUT=92 RES=25 VEG=0 NMOD=0 ATK=Fast ADCY=42"},
