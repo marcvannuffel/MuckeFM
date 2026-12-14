@@ -3,7 +3,7 @@
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
 | **MuckeFM firmware** | **0.1.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000100`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 11 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 6 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
 | Mops | 5 | `plugins/mops/mops.c` | the same |

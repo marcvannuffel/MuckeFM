@@ -168,7 +168,7 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 11 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 12 |
 | Stier | bass voice after a 1970s bass-pedal synth | 6 |
 | Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
 | Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 5 |
@@ -176,7 +176,7 @@ is the exception: switched on in the Companion, it goes through it.
 
 Presets (PRESETS on the SYNTH page): Mutter 20, Stier 15, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
-kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick*; Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
+kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick* (their pitch fixed: a kick on any note); Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
 Bass, Trance Bass, Jungle Sub*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
 Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
 has no presets of its own: its sounds are its eight lanes.
