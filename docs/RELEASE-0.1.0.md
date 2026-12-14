@@ -26,7 +26,7 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Demo songs: Beton (the installer's first), Nachtzug, Mucke Acid, Vier Mütter
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `41656c4237191f369be174f182855946a88eea95d39af228b26f290a52372043`.
+SHA-256 `ceb2bd0bc12f86a13bb2ff38a61b74bb23a8ce44f6857e3eb29355453f929b2c`.
 
 **Sounds:** none – all synthesised.
 
