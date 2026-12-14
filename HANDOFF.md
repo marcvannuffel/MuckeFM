@@ -152,7 +152,7 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
    **Plugins (fune 0086):** 16 Plätze statt 8, 4 KB Plugin-RAM statt 2 (Kiesel allein 1 KB). Vorher fand eine neue Version keinen
    Platz neben der laufenden alten, und der Installer brauchte pro Instrument einen Neustart (beim Benutzer am Handy hängengeblieben).
    Jetzt: alles prüfen, Nötiges installieren, am Schluss ein Neustart; ältere Versionen löscht der nächste Besuch. Gegen ein
-   Modell geprüft, am Gerät noch nicht.
+   Modell geprüft; am 14.12. abends beim Benutzer (Android) bestätigt: Firmware und alle Instrumente in einem Durchgang.
    **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
