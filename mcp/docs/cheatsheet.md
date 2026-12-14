@@ -39,11 +39,12 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - SEQ+black: Drums: mute that lane.
 - SEQ+PLAY: Tap tempo.
 - GLO+white: Launch scene.
-- GLO+black 1–4 / 5–8: Mute / solo track.
+- GLO+black 1–4 / 6–9: Mute / solo track.
 - FX+white 1–16: Live FX while held, tap twice = lock: Low · High · Swp · Rpt · Roll · Stop · Gate · Crsh · Thrw · Echo · Drop · Kick · Half · Fill · Wide · Duck (the pump). Also in live mode.
 - FX+black / K1–4: Rate, which tracks / depth, rate, colour, mix. Never saved.
 - hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
-- hold a step+later step: The note lasts up to there (STEP). Tap it twice = copy there. An earlier step = copy.
+- hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy.
+- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. SAVE closes.
 ## Live mode
 - white 1–16: Scenes (playing: at the next bar).
 - black 1–4: Mute track 1–4.

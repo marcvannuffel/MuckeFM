@@ -33,15 +33,19 @@ Not tried by us; follow their instructions.
 ## Quick controls people look for
 
 - **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. On HOME and the mixer SELECT alone.
-- **Solo a track to hear it alone**: hold GLO + black key 5–8 (tracks 1–4); the same again: back as before (solo does not touch the mutes).
+- **Solo a track to hear it alone**: hold GLO + black key 6–9 (tracks 1–4: the mutes' layout, an octave up); the same again: back as before (solo does not touch the mutes).
   **Mute**: GLO + black key 1–4.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Black keys and K1–K4: rate, tracks, depth, colour, mix. Also in the live mode. Never saved.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Track length** (1–16 steps): hold SEQ + white key N.
-- **A note's length**: on STEP hold the step and press a later step – the note lasts up to there (also shorter). The same
-  later step twice quickly: a copy there instead. On ROLL: K3 (LEN), 1–16 steps.
+- **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
+  twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
+  K3 (LEN), 1–16 steps. A step key switches when you let go of it.
+- **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page and in the
+  web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
+  strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
 - **Lock a value on one step**: hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
@@ -49,7 +53,7 @@ Not tried by us; follow their instructions.
 ## Tips on the screen
 
 Each page you open shows one of its hidden key combinations at the top of the screen (under the header) for four seconds (SYNTH: *SEL +
-PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length; HOME: *GLO + black key* mute and solo ...),
+PRESETS* Fune's factory sounds; any page: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
 the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
 drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
 
@@ -164,16 +168,18 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 10 |
-| Stier | bass voice after a 1970s bass-pedal synth | 5 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 4 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 4 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 4 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 11 |
+| Stier | bass voice after a 1970s bass-pedal synth | 6 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 5 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 5 |
 
-Presets (PRESETS on the SYNTH page): Mutter 16, Stier 12, Mops 14, Nebel 14. Besides the originals' own sounds, sounds for
-the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*; Stier *Rumble,
-Dub Sub, Reese, Goa Roll, Electro, Blip, House*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone*; Nebel *Dub
-Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau*.
+Presets (PRESETS on the SYNTH page): Mutter 20, Stier 15, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
+the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
+kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick*; Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
+Bass, Trance Bass, Jungle Sub*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
+Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
+has no presets of its own: its sounds are its eight lanes.
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
@@ -181,13 +187,16 @@ From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own 
 
 **What the LFO and the envelopes do on our instruments** (from the instruments' December versions):
 
-| | ENV 1 page | LFO / ENV 2: PIT | FLT | SHP | AMP |
-| --- | --- | --- | --- | --- | --- |
-| Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level |
-| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level |
-| Kiesel | none: each lane's own decay | – | each hit's TONE | each hit's DECAY | level |
-| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level |
-| Nebel | the filter contour | pitch | cutoff | pulse width | level |
+| | ENV 1 page | LFO: PIT | FLT | SHP | AMP | ENV 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level | the level only (LVL) |
+| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level | the level only (LVL) |
+| Kiesel | none: each lane's own decay | – (dim: the lanes keep their tune) | each hit's TONE | each hit's DECAY | level | the level only (LVL) |
+| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level | LVL, and pitch and cutoff as far as ENV 1's PIT FLT say |
+| Nebel | the filter contour | pitch | cutoff | pulse width | level | LVL, and pitch, cutoff, pulse width as far as ENV 1's PIT FLT SHP say |
+
+A destination an instrument does not read is drawn dim: it still turns, and changes nothing. Neither the LFO nor the envelopes
+reach the effects (inserts, buses): only the instrument's own pitch, filter, shape and level.
 
 On all five the LFO runs free across the notes: a sequence of short notes or drum hits gets a new LFO value on every step, so a
 filter sweep moves across the whole pattern (Fune's own engines restart it at PHS when a note comes after silence). Where an

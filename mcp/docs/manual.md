@@ -60,7 +60,7 @@ The top line of the screen shows:
 - **HOME** opens the mixer: one row per track, with its level, pan and the sends to BUS 1 and BUS 2.
 - **HOME again** shows the track's four macros, its most-used values. A third press goes back to the mixer.
 - **Change track**: HOME held + SELECT. On HOME and the mixer, SELECT alone does it.
-- **Mute and solo**: GLO held + a black key.
+- **Mute and solo**: GLO held + a black key: 1–4 mute tracks 1–4, (MuckeFM) 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
 - **A drum lane's mute**: on a drum track, SEQ held + the lane's black key (again: back). The lane is dimmed and its steps
   are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
 - **Scenes**: GLO held + a white key (see *Scenes and the song*).
@@ -108,7 +108,7 @@ turn is DRUM, then the tracker view.
   - HOME + K1–K4 takes that lock off.
   - SELECT moves the step earlier or later, in twelfths of a step (5 early to 6 late): its line moves left or right.
   - ALGORITHM strikes it 1, 2, 3 or 4 times within the step (a ratchet): 2 to 4 lines.
-  - A later step's key (STEP, a synth track; MuckeFM): the held step's notes last up to that step (an empty step gets a note
+  - A later step's key (a synth track; MuckeFM: on every page whose keys are steps): the held step's notes last up to that step (an empty step gets a note
     first); shorter works the same way. The same key twice quickly: a copy there instead.
   - An earlier step's key (and on DRUM any other step's): copies the step there: its notes, locks, timing, strength and condition.
   - Let go without turning anything: the step switches on or off, as a press always did. Once you turned something it stays
@@ -120,6 +120,14 @@ turn is DRUM, then the tracker view.
     whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off.
   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
+- **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum
+  track always) a step key works as on STEP: it switches when you let go of it untouched; held, a later step's key sets the length
+  (a drum track: a copy), the same key twice quickly copies, an earlier key copies. Only on STEP and DRUM do the knobs lock values.
+- **(MuckeFM) The step menu.** Hold a step's key a moment without turning anything (as long as SEQ for its tools, the *Hold*
+  setting) and a box opens for that step, on every page and in the web app: K1 its condition (100 %, 75 %, 50 %, 25 %, 1:2, 2:2,
+  1:4 .. 4:4, 1st, !1st, Fill, !Fill), K2 its velocity (a drum hit: its strength), K3 its length (a synth step), K4 its ratchet
+  (1x .. 4x). SELECT moves the row and ALGORITHM turns it too. An empty step held long gets its note (its hit) first. The box stays
+  when you let go of the step; SAVE, HOME or any step key closes it.
 - **The tracker view** shows the same notes as a table: a row per step, a column per track.
   - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
   - The keys write a note into the row.
