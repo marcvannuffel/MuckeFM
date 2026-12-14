@@ -13,7 +13,7 @@ if [ "${1:-}" = export ]; then
   ls "$ROOT/patches/fune"; exit 0
 fi
 rm -rf "$SRC"
-git clone -q --no-checkout "$ROOT/extern/Fune" "$SRC"
+git clone -q --no-checkout -c core.autocrlf=false -c core.eol=lf "$ROOT/extern/Fune" "$SRC"   # (LF on Windows too: built in Linux containers)
 git -C "$SRC" checkout -q "$BASE"
 git -C "$SRC" submodule -q update --init --recursive 2>/dev/null || true
 for d in extern/fune-plugins third_party/felucca-bsp; do   # (submodules: copy from the checkout, no network)

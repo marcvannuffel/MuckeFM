@@ -15,7 +15,11 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 ```
 
 - **JieLi-Toolchain** für den FM-1-Build nach `~/.jieli/toolchain` legen (README.md, Abschnitt «Einrichten»).
-- **Windows:** am besten in WSL2 (Ubuntu) mit Docker Desktop arbeiten. Die Skripte sind POSIX-sh.
+- **Windows:** geht auch ohne WSL, in Git Bash mit Docker Desktop (`tools/docker-env.sh` gibt Docker die Pfade passend,
+  `tools/fune-src.sh` checkt Fune mit LF aus). Die Toolchain mit aufgelösten Links entpacken (Windows legt keine Symlinks an):
+  im Container entpacken und mit `cp -rL` nach `~/.jieli/toolchain`. Die drei SDK-Dateien fürs `.fwsc` (`uboot.boot`,
+  `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`) lassen sich aus dem eigenen veröffentlichten `.fwsc` zurückholen (mit `fm1pkg.py`s
+  `enc`/`sfc`; nachgebaut byte-gleich, 14.12.). Das offizielle SDK-Repo von JieLi ist auf GitHub nicht mehr da.
 - **Emulator** (optional): `tools/build-emu.sh`, dann die Erweiterungen anwenden:
   `git -C tools/fm1-emu apply ../../patches/fm1-emu/*.patch` und `cargo build --release -p fm1-live` in `tools/fm1-emu`.
   Das Submodul danach nicht committen. Die Änderungen leben nur im Patch.
@@ -108,10 +112,21 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
 
 ## 6. Offen / nächste Schritte
 
-1. **Am echten FM-1 prüfen** (jetzt am Computer möglich):
-   - Track-Inserts Reverb, Delay und KANAL laufen (kein NO ROOM). Mögliche Kombinationen: 1 Delay + 2 Reverb + KANAL überall.
-   - Echte CPU-Last mit vielen Effekten: Konsole `prof` (setzt die Messung zurück), dann `stat`/`uac` lesen. Achten auf Unterläufe.
-     Wenn es knapp wird: eine Gesamt-CPU-Grenze für Inserts einführen (`fx_place` in `kreisel_fx.c`).
+1. **Am echten FM-1 geprüft (14.12., Firmware 414e3df, Song BETON, `fm1_diag`, je 15 s Spitze pro Halbblock 5,8 ms, Lastwächter ab 5,22 ms):**
+   - Track-Inserts Reverb, Delay und KANAL bekommen Platz (2 Reverb + Delay + 4× KANAL liefen alle).
+   - **Die CPU ist das Problem, nicht der Platz.** BETON ohne Inserts 5,09 ms (98 %); 4× KANAL 5,36 (Stimmen auf 3); 1 Delay
+     5,25; 1 Reverb 5,46 (eine Stimme pro Spur); 2 Reverb + Delay + 4× KANAL 7,07 ms und 8 Aussetzer.
+   - Aufteilung: Grundlast ohne Noten und Inserts 1,12 ms, 4× KANAL auch bei Stille +0,39 (KANAL ist ein Plugin und schläft
+     nie), Mutter +1,32, Mops +1,16, Nebel +1,09, Stier +0,81. Busse und eingebaute Inserts schlafen schon bei Stille.
+   - `cost_us` in `kreisel_fx.c` stimmt mit dem Gerät (Reverb 0,42 geschätzt / 0,37 gemessen pro Halbblock, Delay 0,18 / 0,16),
+     aber 120 µs pro Spur erlauben zusammen bis 3,8 ms. **Nächster Schritt: eine Gesamt-CPU-Grenze für Inserts in `fx_place`**
+     (lieber «NO CPU» als ausgedünnte Stimmen und Aussetzer).
+   - **`-O2` statt `-Os` geprüft und verworfen:** am Gerät langsamer (ganzer Song 5,71 ms mit Aussetzern). Der Code läuft aus dem
+     Flash; grösserer Code heisst mehr Cache-Fehlgriffe. Bleibt `-Os`.
+   - Grösster ungenutzter Hebel: der **zweite Kern** (BSP `fm1_cpu1.h`, aus Melodee). Auf manchen FM-1 liest er RAM falsch
+     (keremimo/melodee#17, charlesvestal/fm1-x0x#10): nur mit Prüfung beim Start und Rückfall auf einen Kern.
+   - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
+1. **Noch am Gerät prüfen:**
    - Der Chrome-Hinweis beim Einstecken (Desktop).
    - Live FX ohne Knackser, die neuen Demo-Songs anhören.
 2. Wenn ein Delay pro Spur zu wenig ist: Insert-Delay kürzer machen (`PD_DLY_MAX_SAMPLES` in `fm1.toml`, zurzeit 12000 = 0,54 s

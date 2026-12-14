@@ -8,7 +8,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
 TC="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
-[ -x "$TC/pi32v2/bin/clang" ] || { echo "no JieLi toolchain in $TC"; exit 1; }
+[ -f "$TC/pi32v2/bin/clang" ] || { echo "no JieLi toolchain in $TC"; exit 1; }
 SDK="${AC79_SDK:-$HOME/.jieli/ac79-sdk}"
 SDKV=""; [ -d "$SDK" ] && SDKV="-v $SDK:/opt/ac79-sdk:ro -e AC79_SDK=/opt/ac79-sdk"
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
@@ -16,7 +16,7 @@ docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerf
 # WebUSB landing page a browser offers when the FM-1 is plugged in
 # MuckeFM's version: the file VERSION (semver: a fix the last number, new things the middle one, a break such as a new song
 # format the first). The build's name carries it: 0.1.0-2026.12.13-abc1234
-MUCKEFM_VERSION="$(tr -d ' \n' < "$ROOT/VERSION")"
+MUCKEFM_VERSION="$(tr -d ' \r\n' < "$ROOT/VERSION")"
 MUCKEFM_BUILD="${MUCKEFM_BUILD:-$MUCKEFM_VERSION-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
 MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-marcvannuffel.github.io/MuckeFM/companion/}"   # (desktop Chrome offers the Companion when the FM-1 is plugged in; MUCKEFM_WEBUSB_URL= turns it off)
 MUCKEFM_PRODUCT="${MUCKEFM_PRODUCT:-FM-1_6633$(echo "$MUCKEFM_VERSION" | awk -F. '{printf "%02d%02d%02d", $1, $2, $3}')}"   # the package's identity: FM-1_6633 + the version (0.1.0 = 000100), no other firmware's (Firmware Hub catalog, 2026-12-13)

@@ -19,3 +19,15 @@ for v in http_proxy https_proxy no_proxy; do eval "val=\${$v:-}"; [ -n "$val" ] 
 # The Fune tree every build uses: the submodule with patches/fune applied (tools/fune-src.sh makes it when it is missing)
 FUNE="$ROOT/build/fune-src"
 [ -f "$FUNE/CMakeLists.txt" ] || sh "$ROOT/tools/fune-src.sh"
+# Windows (Git Bash, no WSL): the container's paths (-w /work, -e X=/opt/..) as they are, not turned into C:\...; the
+# build context and the Dockerfile, which the Docker CLI reads on this computer, as C:/... (cygpath)
+if command -v cygpath >/dev/null 2>&1; then
+  docker() {
+    if [ "$1" = build ]; then
+      _n=$#
+      for _a do case "$_a" in /*) [ -e "$_a" ] && _a=$(cygpath -m "$_a") ;; esac; set -- "$@" "$_a"; done
+      shift "$_n"
+    fi
+    MSYS_NO_PATHCONV=1 command docker "$@"
+  }
+fi

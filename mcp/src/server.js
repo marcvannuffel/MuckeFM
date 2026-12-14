@@ -8,9 +8,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, basename } from "node:path";
+import { join, basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as S from "./song.js";
 import { FM1 } from "./fm1.js";
 import { Bridge } from "./bridge.js";
@@ -259,7 +260,16 @@ export function makeServer(fm1 = new FM1()) {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || basename(process.argv[1] || "") === "muckefm-mcp") {
+// run as a program (node src/server.js, Claude Desktop's extension, the muckefm-mcp bin), not imported by the tests: the paths
+// compared as files (on Windows import.meta.url is file:///C:/..., argv[1] C:\...; a link or another letter case the same file)
+export function isEntry(url = import.meta.url, arg = process.argv[1]) {
+  if (!arg) return false;
+  if (basename(arg) === "muckefm-mcp") return true;
+  const real = (p) => { try { return realpathSync(p); } catch (_) { return resolve(p); } };
+  const a = real(fileURLToPath(url)), b = real(resolve(arg));
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+if (isEntry()) {
   const bridge = new Bridge();   // (the Companion, when open with Claude on: the way to the FM-1)
   await bridge.start();
   const server = makeServer(new FM1({ bridge }));
