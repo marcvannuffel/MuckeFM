@@ -3,6 +3,7 @@
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
+import { UsbRec } from "./usbrec.js";
 import { takes, files, migrateCompanion } from "../lib/store.js";
 import { onWant, onFree } from "../lib/handoff.js";
 import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
@@ -65,7 +66,7 @@ function showHelp(st) {
 showHelp(null);
 
 /* ---------- the FM-1's console: stat, a few times a second ---------- */
-let con = null, last = null, polling = false;
+let con = null, last = null, polling = false, conPort = null;
 function parseStat(r) {
   const g = (k) => { const m = new RegExp(`(?:^| )${k}=(-?\\w+)`).exec(r); return m ? m[1] : null; };
   if (!/^stat/.test(r)) return null;
@@ -118,7 +119,7 @@ async function firmwareCheck(v) {
 }
 async function attach(port, quiet) {
   try {
-    con = new PlugConsole(port); await con.open(); const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
+    con = new PlugConsole(port); await con.open(); conPort = port; const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
     await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); if (!asked || asked === "connect") tab("now");
     try { info.ins = await instrumentStatus(con); drawInfo(); } catch (_) {}
     refreshSlots(); poll(); return true;
@@ -133,6 +134,7 @@ $("connect").onclick = async () => {
 };
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
 knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && !info.insBad) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
+if (!preferUsb() && $("usbrecl")) $("usbrecl").hidden = true;   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
   const h = document.createElement("p"); h.className = "pickhint";
   h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
@@ -167,6 +169,23 @@ function onRecTab() { const p = document.querySelector('.panel[data-tab="rec"]')
 async function startRec(how) {
   if (recording) return;
   const uac0 = await uacStat();
+  if (con && conPort && conPort.device && $("usbrec") && $("usbrec").checked) {   // (MuckeFM) straight from the FM-1 (WebUSB): past the phone's audio
+    const u = new UsbRec(conPort.device);
+    if (u.usable) try {
+      recording = { auto: how === "auto", chunks: [], n: 0, sr: 44100, t0: Date.now(), peak: 0, song: last ? last.song : "—", slot: last ? last.slot : 0,
+        zero: 0, gaps: 0, gapSamples: 0, heard: false, uac0, fx: [], ch: 2, strict: true, usb: u, via: "straight from the FM-1 over USB" };
+      await u.start((b) => {
+        if (!recording || recording.usb !== u) return;
+        let pk = 0; for (let i = 0; i < b.length; i++) { const v = b[i] < 0 ? -b[i] : b[i]; if (v > pk) pk = v; }
+        recording.chunks.push(b); recording.n += b.length >> 1; recording.peak = Math.max(recording.peak * 0.95, pk / 32768);
+        if (recording.n > MAX_S * recording.sr) stopRec();
+      });
+      $("rec").classList.add("on"); $("stop").disabled = false; $("led").className = "dot rec"; tab("rec");
+      tick();
+      status((how === "auto" ? "Recording – the FM-1 plays." : "Recording.") + " Straight from the FM-1 over USB.", "ok");
+      return;
+    } catch (e) { recording = null; try { await u.stop(); } catch (_) {} status("The phone keeps the FM-1's audio to itself (" + (e.message || e) + "): recording the usual way.", "bad"); }
+  }
   try {
     // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
     // the processing off as a must (exact), so Android takes its unprocessed path, not the voice one (mono, a gate, automatic level:
@@ -238,11 +257,14 @@ function holes(r, pcm) {
 }
 async function stopRec() {
   if (!recording) return;
-  const r = recording; recording = null; cleanup();
+  const r = recording; recording = null;
+  if (r.usb) { await r.usb.stop(); r.usbStat = { packets: r.usb.packets, empty: r.usb.empty, bad: r.usb.bad }; }
+  cleanup();
   let pcm = new Int16Array(r.n * 2); { let o = 0; for (const c of r.chunks) { pcm.set(c, o); o += c.length; } }
   if (r.n < r.sr / 2) { status("Too short: nothing kept."); return; }
-  r.via = "worklet";
-  if (r.mrec) try {   // the MediaRecorder's take, decoded at the track's own rate: in place of the worklet's when it holds the sound
+  if (r.usb) holes(r, pcm);
+  else r.via = "worklet";
+  if (r.mrec && !r.usb) try {   // the MediaRecorder's take, decoded at the track's own rate: in place of the worklet's when it holds the sound
     await Promise.race([r.mrec.done, new Promise((res) => setTimeout(res, 3000))]);
     const blob = new Blob(r.mrec.parts, { type: r.mrec.type });
     const rate = r.mrec.rate >= 8000 ? r.mrec.rate : r.sr;
@@ -269,7 +291,8 @@ async function stopRec() {
     const d = (k) => (uac1[k] || 0) - (u0[k] || 0), under = d("underruns"), over = d("overruns"), missed = d("missed");
     r.uac = { rate: uac1.r48 ? 48000 : 44100, under, over, missed, phone: r.sr };
     fm1 = under + over + missed ? ` The FM-1 itself counted ${under} underruns, ${over} overruns, ${missed} missed packets: it could not keep up (sends ${r.uac.rate / 1000} kHz).`
-                                : ` The FM-1 sent cleanly (${r.uac.rate / 1000} kHz, no underruns): the cuts happened in the phone (it records at ${r.sr / 1000} kHz).`;
+                                : r.usb ? ` The FM-1 sent cleanly (no underruns)${r.usbStat && r.usbStat.empty + r.usbStat.bad ? `; ${r.usbStat.empty + r.usbStat.bad} of ${r.usbStat.packets} packets came empty` : ""}.`
+                                         : ` The FM-1 sent cleanly (${r.uac.rate / 1000} kHz, no underruns): the cuts happened in the phone (it records at ${r.sr / 1000} kHz).`;
   }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
   if (r.gaps >= 3) status(`Take kept (${r.via}) – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
