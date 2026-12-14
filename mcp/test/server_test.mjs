@@ -36,6 +36,8 @@ function answer(cmd) {
     case "save": dev.slots[+w[1] - 1] = dev.current; return `ok slot=${w[1]}`;
     case "load": { const s = dev.slots[+w[1] - 1]; if (!s) return "err load 2"; dev.current = s; return `ok slot=${w[1]}`; }
     case "play": dev.playing ^= 1; return "ok";
+    case "prof": dev.prof = (dev.prof || 0) + 1; return "ok";
+    case "uac": return "uac alt=1 r48=0 go=1 flowing=1 feed=0 starts=1 pkts=900 frames=14400 underruns=2 overruns=0 missed=0 stalls=0 rate_sets=1";
     case "plugs": return "plugs n=0 live=0 free=299008 ram=0 pool=40960 boot=none";
     default: return "err ?";
   }
@@ -127,6 +129,10 @@ r = await call("fm1_help", { question: "qqqzzz xxyywv" });
 check(!r.err && /Nothing in MuckeFM's docs matches/.test(r.t), "help: nothing found, said so");
 r = await call("fm1_help");
 check(!r.err && /The FM-1 shows: HOME/.test(r.t) && /mixer/i.test(r.t), "help without a question: the page in view");
+r = await call("fm1_diag", { commands: ["stat", "uac"], measure_s: 1 });
+check(!r.err && dev.prof === 1 && /measured over 1 s/.test(r.t) && /"underruns":2/.test(r.t) && /"bpm":130/.test(r.t), "diag: prof, then stat and uac parsed");
+r = await call("fm1_diag", { commands: ["save"] });
+check(r.err, "diag: no command that changes anything");
 const res = (await client.listResources()).resources.map((x) => x.uri);
 check(res.includes("muckefm://docs/help.md") && res.includes("muckefm://docs/manual.md"), `resources: ${res.length}`);
 const man = await client.readResource({ uri: "muckefm://docs/manual.md" });

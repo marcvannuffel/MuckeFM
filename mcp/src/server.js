@@ -174,6 +174,25 @@ export function makeServer(fm1 = new FM1()) {
       if (used !== null && !overwrite) return fail({ user: true, message: `Slot ${slot} holds "${used || "unnamed"}". Ask the user; then again with overwrite: true.` });
       return text(await fm1.save(slot));
     }));
+  // diagnosis: the console's read-only counters, never a command that changes the song or the device (prof only resets the measurement)
+  server.registerTool("fm1_diag", { title: "Diagnosis (CPU, audio, USB)", description: "The FM-1's own counters, as its console gives them, each line also as key=value pairs. stat: the audio's load (audio_max_us of a 725 µs block, audio_over and audio_offs: the times it ran late or paused, vcap: the voices a track may take now) and the UI's. uac: USB audio (underruns, overruns, missed). usb: USB counters. inp: the key scan. crash: the last crash record. ver: the firmware. measure_s: first prof (resets the measurement), then that many seconds of playing, then the commands. Changes nothing on the FM-1.",
+    inputSchema: { commands: z.array(z.enum(["stat", "uac", "usb", "inp", "crash", "ver"])).min(1).default(["stat", "uac"]),
+      measure_s: z.number().int().min(1).max(60).optional().describe("reset the measurement (prof), wait this long, then read") } },
+    tool(async ({ commands, measure_s }) => {
+      const out = [];
+      if (measure_s) {
+        const r = await fm1.ask("prof", 2000);
+        if (!r.startsWith("ok")) throw Object.assign(new Error(`prof: ${r}`), { user: true });
+        await new Promise((ok) => setTimeout(ok, measure_s * 1000));
+        out.push(`(measured over ${measure_s} s since prof)`);
+      }
+      for (const c of commands) {
+        const r = await fm1.ask(c, 3000), kv = {};
+        for (const m of r.matchAll(/(\w+(?:\([^)]*\))?)=(\S+)/g)) kv[m[1]] = /^-?\d+$/.test(m[2]) ? Number(m[2]) : m[2];
+        out.push(Object.keys(kv).length ? `${c}: ${r}\n${JSON.stringify(kv)}` : `${c}: ${r}`);
+      }
+      return text(out.join("\n\n"));
+    }));
   server.registerTool("fm1_play", { title: "Play or stop", description: "Start or stop the FM-1's sequencer.", inputSchema: { play: z.boolean() } },
     tool(async ({ play }) => text((await fm1.play(play)) ? "Playing." : "Stopped.")));
 

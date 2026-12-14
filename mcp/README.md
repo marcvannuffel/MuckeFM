@@ -41,6 +41,10 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
   only the MuckeFM site let in; `MUCKEFM_BRIDGE_PORT=0` switches it off). Help and recording go on meanwhile.
 - Without the Companion the server opens the cable itself; then close the Archiv, Companion or installer tab first (one program at a
   time on the console).
+- **In Docker** (no Node.js on the computer): the server can run in a container; it then reaches the FM-1 only through the
+  Companion. `MUCKEFM_BRIDGE_HOST=0.0.0.0` lets the bridge listen inside the container; publish the port on the computer's
+  127.0.0.1 only. For example (a Docker volume keeps `node_modules`; install once with `npm ci` in the same container):
+  `docker run -i --rm -p 127.0.0.1:7466:7466 -e MUCKEFM_BRIDGE_HOST=0.0.0.0 -v /path/to/MuckeFM:/work -v muckefm-mcp-nm:/work/mcp/node_modules -w /work/mcp node:20-slim node src/server.js`
 - The FM-1 is found by itself (USB 1209:0001). If not, set the port: `MUCKEFM_PORT=/dev/cu.usbmodem1101` (macOS),
   `COM5` (Windows), `/dev/ttyACM0` (Linux; your user in the `dialout` group).
 
@@ -57,6 +61,7 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 | `fm1_new_song` | a new song, from empty or from one of your templates |
 | `fm1_slots`, `fm1_load_slot`, `fm1_save_slot` | the six song slots |
 | `fm1_play` | start, stop |
+| `fm1_diag` | the FM-1's own counters: audio load (`stat`), USB audio (`uac`), USB, key scan, the last crash; optionally measured over some seconds of playing (`prof` first). Changes nothing |
 | `fm1_midi_clock` | the tempo from the FM-1 (it sends clock) or from USB / TRS MIDI clock |
 | `fm1_templates` | your own setups as files: keep, list, show, use |
 | `fm1_backup` | every song as a file |

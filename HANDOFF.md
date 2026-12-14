@@ -120,7 +120,9 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
 ## 7. Mit dem Gerät arbeiten (Konsole)
 
 Die Konsole läuft über USB-Seriell (CDC, die Baudrate ist egal). Am Computer: Chrome → Companion → Connect, oder ein serielles Terminal (Zeilenende CR).
-Der MCP-Server spricht dieselbe Konsole (`mcp/README.md`: `claude mcp add muckefm -- node …/mcp/src/server.js`).
+Der MCP-Server spricht dieselbe Konsole (`mcp/README.md`). Auf diesem Computer läuft er in Docker (kein Node auf dem Host):
+eingetragen in `.mcp.json` (lokal, nicht in git), erreicht das FM-1 über den Companion (Tab 6, «Let Claude use the FM-1»).
+CPU-Last und Zähler liest das Werkzeug `fm1_diag` (`stat`, `uac`, `usb`, … ; `measure_s` setzt vorher mit `prof` zurück).
 Befehle (`help`): `stat page track play key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev
 ping link songinfo songclear plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot`, dazu
 `ver`, `uac` (USB-Audio-Zähler), `usbaudio`.

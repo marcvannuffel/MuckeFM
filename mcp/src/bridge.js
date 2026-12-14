@@ -17,7 +17,8 @@ export class Bridge {
   start() {
     if (!this.port) return Promise.resolve(false);
     return new Promise((ok) => {
-      const wss = new WebSocketServer({ host: "127.0.0.1", port: this.port, maxPayload: 64 * 1024,
+      // MUCKEFM_BRIDGE_HOST: only for a server in a container (0.0.0.0 there, published on the computer's 127.0.0.1 only)
+      const wss = new WebSocketServer({ host: process.env.MUCKEFM_BRIDGE_HOST || "127.0.0.1", port: this.port, maxPayload: 64 * 1024,
         verifyClient: ({ origin }) => ORIGINS.some((o) => o.test(origin || "")) });
       wss.on("listening", () => { this.wss = wss; ok(true); });
       wss.on("error", () => ok(false));
