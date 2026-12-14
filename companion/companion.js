@@ -3,7 +3,7 @@
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
 import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
-import { UsbRec } from "./usbrec.js";
+import { UsbRec, crumb, lastCrumb } from "./usbrec.js";
 import { takes, files, migrateCompanion } from "../lib/store.js";
 import { onWant, onFree } from "../lib/handoff.js";
 import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
@@ -135,7 +135,8 @@ $("connect").onclick = async () => {
 };
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
 knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && !info.insBad) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
-if (!preferUsb() && $("usbrecl")) $("usbrecl").hidden = true;   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
+if (!preferUsb() && $("usbrecl")) $("usbrecl").hidden = true;
+{ const c = lastCrumb(); if (c) { crumb(""); setTimeout(() => status("Last time the browser closed while recording straight over USB, at: " + c + ". Tell MuckeFM's maker (this line). Untick Straight from the FM-1 over USB to record the usual way meanwhile.", "bad"), 1500); } }   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
   const h = document.createElement("p"); h.className = "pickhint";
   h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
