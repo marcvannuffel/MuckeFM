@@ -66,7 +66,7 @@ function showHelp(st) {
 showHelp(null);
 
 /* ---------- the FM-1's console: stat, a few times a second ---------- */
-let con = null, last = null, polling = false, conPort = null;
+let con = null, last = null, polling = false, conPort = null, usbRefused = "";
 function parseStat(r) {
   const g = (k) => { const m = new RegExp(`(?:^| )${k}=(-?\\w+)`).exec(r); return m ? m[1] : null; };
   if (!/^stat/.test(r)) return null;
@@ -183,9 +183,11 @@ async function startRec(how) {
       $("rec").classList.add("on"); $("stop").disabled = false; $("led").className = "dot rec"; tab("rec");
       tick();
       status((how === "auto" ? "Recording – the FM-1 plays." : "Recording.") + " Straight from the FM-1 over USB.", "ok");
+      usbRefused = "";
       return;
-    } catch (e) { recording = null; try { await u.stop(); } catch (_) {} status("The phone keeps the FM-1's audio to itself (" + (e.message || e) + "): recording the usual way.", "bad"); }
-  }
+    } catch (e) { recording = null; try { await u.stop(); } catch (_) {} usbRefused = String(e && (e.name ? e.name + ": " : "") + (e.message || e)); status("The phone keeps the FM-1's audio to itself (" + usbRefused + "): recording the usual way.", "bad"); }
+    else usbRefused = "no audio stream found on the FM-1's USB (" + (conPort.device.configuration ? conPort.device.configuration.interfaces.length + " interfaces" : "no configuration") + ")";
+  } else usbRefused = !$("usbrec") || !$("usbrec").checked ? "" : !con ? "the FM-1 not connected (tab 1)" : !conPort || !conPort.device ? "connected over Web Serial, not WebUSB" : "";
   try {
     // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
     // the processing off as a must (exact), so Android takes its unprocessed path, not the voice one (mono, a gate, automatic level:
@@ -295,7 +297,8 @@ async function stopRec() {
                                          : ` The FM-1 sent cleanly (${r.uac.rate / 1000} kHz, no underruns): the cuts happened in the phone (it records at ${r.sr / 1000} kHz).`;
   }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
-  if (r.gaps >= 3) status(`Take kept (${r.via}) – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
+  if (r.gaps >= 3) status(`Take kept (${r.via}${!r.usb && usbRefused ? "; not straight over USB: " + usbRefused : ""}) – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
+  else if (!r.usb && usbRefused) status(`Take kept the usual way (${r.via}, ${r.sr / 1000} kHz) – not straight over USB: ${usbRefused}.${fm1}`, "bad");
   else status(`Take kept (${r.via}, ${r.sr / 1000} kHz${r.ticks ? `, ${r.ticks} tiny gaps` : ""})${r.ch === 1 ? " – the phone gave the FM-1's sound in mono" : ""}. Press ▶ Listen; RAW against a master.${fm1}`, fm1 && r.uac && r.uac.under + r.uac.over + r.uac.missed ? "bad" : "ok");
   tab("takes");
 }
