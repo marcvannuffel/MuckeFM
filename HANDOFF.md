@@ -149,6 +149,10 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
    halten + späterer Step = Länge, zweimal = Kopie), Step lange halten = Step-Menü (K1 Bedingung, K2 Velocity, K3 Länge,
    K4 Ratchet; SAVE/HOME/Step-Taste schliesst); Solo auf GLO + schwarz 6–9; harte Kicks und Genre-Presets (Mutter 11, Stier 6,
    Mops 5, Nebel 5); Kiesel 5 mit abgedunkeltem PIT (`K_NOMOD_PITCH`).
+   **Plugins (fune 0086):** 16 Plätze statt 8, 4 KB Plugin-RAM statt 2 (Kiesel allein 1 KB). Vorher fand eine neue Version keinen
+   Platz neben der laufenden alten, und der Installer brauchte pro Instrument einen Neustart (beim Benutzer am Handy hängengeblieben).
+   Jetzt: alles prüfen, Nötiges installieren, am Schluss ein Neustart; ältere Versionen löscht der nächste Besuch. Gegen ein
+   Modell geprüft, am Gerät noch nicht.
    **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
