@@ -171,8 +171,8 @@ is the exception: switched on in the Companion, it goes through it.
 | Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 12 |
 | Stier | bass voice after a 1970s bass-pedal synth | 7 |
 | Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 5 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 5 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 6 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 6 |
 
 Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno

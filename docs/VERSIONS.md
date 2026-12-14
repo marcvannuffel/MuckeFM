@@ -6,8 +6,8 @@
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
-| Mops | 5 | `plugins/mops/mops.c` | the same |
-| Nebel | 5 | `plugins/nebel/nebel.c` | the same |
+| Mops | 6 | `plugins/mops/mops.c` | the same |
+| Nebel | 6 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
