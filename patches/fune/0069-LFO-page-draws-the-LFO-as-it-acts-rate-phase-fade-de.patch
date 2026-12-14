@@ -1,0 +1,329 @@
+From d9428f9f3eca5acf920bdce9659cf1392ed3c181 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 00:02:42 +0000
+Subject: [PATCH 69/70] LFO page draws the LFO as it acts (rate, phase, fade,
+ depth; a dot where it is); the oscilloscope's window a setting (Scope), its
+ gain 4x at most; tips at the top
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ docs/MANUAL.md        |  4 ++--
+ src/kreisel.c         |  3 ++-
+ src/kreisel.h         |  3 ++-
+ src/kreisel_audio.c   | 34 ++++++++++++++++++++++++----------
+ src/kreisel_audio.h   |  2 ++
+ src/ui/draw_engines.c | 41 +++++++++++++++++++++++++++--------------
+ src/ui/draw_fx.c      | 28 +++++++++++++++++++++++-----
+ src/ui/draw_header.c  |  9 ++++-----
+ src/ui/draw_synth.c   |  9 ++++++---
+ 9 files changed, 92 insertions(+), 41 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index b7b2603..853b695 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -36,7 +36,7 @@ Rules that hold everywhere:
+   while something asks, HOME only cancels it.
+ - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+ 
+-**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the bottom of the screen
++**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the top of the screen
+ (SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the note's length ...), the next one each time,
+ round. The same page opened again within 20 s shows none; turning a knob drops it out of the way. Settings > Display > Help
+ Off: no tips.
+@@ -305,7 +305,7 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
+ 
+ | Tab | Rows |
+ | --- | --- |
+-| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays |
++| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms) |
+ | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
+ | Metro | the metronome, its sound, count-in |
+ | Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock is the SEQ card *Clk*): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 0607e1c..a4caa00 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -921,7 +921,7 @@ static const char *const SV_ONOFF[2]={"On","Off"}, *const SV_LEDS[3]={"On","Dim"
+ static const char *const SV_SCREEN[5]={"Never","5 min","15 min","30 min","60 min"};
+ static const char *const SV_USB[2]={"Fixed","Volume"};
+ static const char *const SV_VEL[3]={"Fixed","Keys","Soft"};   /* (the keys' strength: 100 always; read, a normal or a soft curve: A1) */   /* (the USB audio: at full level, or as the volume knob) */
+-static const char *const SV_HOLD[3]={"Normal","Long","Short"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
++static const char *const SV_HOLD[3]={"Normal","Long","Short"}, *const SV_SCOPE[3]={"Normal","Long","Short"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
+ static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Play"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
+ #if K_WITH_CONNECT
+@@ -947,6 +947,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Keys",1,2,SV_KEYS},   /* (MuckeFM: Steps, Play) */
+     {"Stereo",1,3,SV_STEREO},   /* (MuckeFM: Normal, Wide, Mono) */
+     {"Hold",0,3,SV_HOLD},   /* (MuckeFM: how long a hold takes) */
++    {"Scope",0,3,SV_SCOPE},   /* (MuckeFM: the oscilloscope's window) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 4d6a377..8327fdf 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -146,7 +146,8 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_KEY,        /* (MuckeFM) the key: Global (SCALE's ROOT, SCL and TRN turned on one track move every melodic track's), Track */
+        K_SET_KEYS,       /* (MuckeFM) the keys on a synth track: Steps (the 16 lower keys are its steps on every page but ROLL, as a drum track's), Play */
+        K_SET_STEREO,     /* (MuckeFM) the output's image: Normal, Wide, Mono (a club's mono PA) */
+-       K_SET_HOLD,       /* (MuckeFM) how long a hold takes: Normal, Long, Short (k_hold_ms); last, as the rows are kept by place */
++       K_SET_HOLD,       /* (MuckeFM) how long a hold takes: Normal, Long, Short (k_hold_ms) */
++       K_SET_SCOPE,      /* (MuckeFM) the oscilloscope's window: Normal (~12 ms), Long (~23 ms), Short (~6 ms, as before); last, as the rows are kept by place */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 117df20..324b3af 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -331,14 +331,15 @@ static void arp_release(KAudio *a, int t);
+ /* Caller holds the audio-device lock. Nothing in the callback reads mutable KApp. */
+ /* The scope (a plugin's K_W_SCOPE): the track in hand as the host hears it, after its engine and inserts, before its fader;
+  * every 4th sample, 8 bits. The render writes, the UI reads (a torn read is a glitch on the screen, nothing more). */
+-#define SCOPE_N 128
++#define SCOPE_N 512   /* (MuckeFM: 512, was 128: room for the longer windows, k_audio_scope_step) */
+ static int8_t scope_buf[SCOPE_N];
+-static volatile uint8_t scope_w;
++static volatile uint16_t scope_w;
+ static uint8_t scope_t, scope_d;
+ static void scope_take(const int32_t *b, uint32_t n)
+ {
+     uint32_t i;
+-    uint8_t w = scope_w, d = scope_d;
++    uint16_t w = scope_w;
++    uint8_t d = scope_d;
+     for(i = 0; i < n; i++) {
+         if(++d < 4) continue;
+         d = 0;
+@@ -346,24 +347,37 @@ static void scope_take(const int32_t *b, uint32_t n)
+             const int32_t x = b[i] >> 5;   /* (a loud track flattens at the top: the picture, not the sound) */
+             scope_buf[w] = (int8_t)(x > 127 ? 127 : x < -127 ? -127 : x);
+         }
+-        w = (uint8_t)((w + 1) & (SCOPE_N - 1));
++        w = (uint16_t)((w + 1) & (SCOPE_N - 1));
+     }
+     scope_d = d;
+     scope_w = w;
+ }
+-int k_audio_scope(int8_t *dst, int n)
++/* (MuckeFM) a track's LFO as it runs now: its phase (2^32 a cycle) and its fade-in (0 .. 32767), for the LFO page's picture.
++ * The render writes, the UI reads (a torn read is a dot a pixel off, once) */
++uint32_t k_audio_lfo_phase(int t, int32_t *fade)
++{
++    if (t < 0 || t >= NPART) { if (fade) *fade = 32767; return 0; }
++    if (fade) *fade = trk[t].lfo_fade;
++    return trk[t].lfo_ph;
++}
++int k_audio_scope(int8_t *dst, int n) { return k_audio_scope_step(dst, n, 1); }
++/* n points, each step-th of the buffer's (every 4th sample): a window of 4 n step samples, from a rising zero crossing */
++int k_audio_scope_step(int8_t *dst, int n, int step)
+ {
+     const int w = scope_w;
+-    int k, start = 0, got;
++    int k, start = 0, got, span;
+     if(!dst || n <= 0) return 0;
+-    if(n > SCOPE_N / 2) n = SCOPE_N / 2;
++    if(step < 1) step = 1;
++    if(n > 64) n = 64;
++    span = n * step;
++    if(span > SCOPE_N / 2) { step = SCOPE_N / 2 / n; if(step < 1) step = 1; span = n * step; }
+     /* the oldest points it may start at: a rising zero crossing among them holds the picture still */
+-    for(k = 1; k < SCOPE_N - n; k++) {
++    for(k = 1; k < SCOPE_N - span; k++) {
+         const int at = (w + k) & (SCOPE_N - 1);
+         if(scope_buf[(at - 1) & (SCOPE_N - 1)] < 0 && scope_buf[at] >= 0) { start = k; break; }
+     }
+-    if(!start) start = SCOPE_N - n;
+-    for(got = 0; got < n; got++) dst[got] = scope_buf[(w + start + got) & (SCOPE_N - 1)];
++    if(!start) start = SCOPE_N - span;
++    for(got = 0; got < n; got++) dst[got] = scope_buf[(w + start + got * step) & (SCOPE_N - 1)];
+     return got;
+ }
+ 
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 2492542..c76dc45 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -202,6 +202,8 @@ extern const uint8_t k_audio_gm_drum[K_LANES];   /* a lane's General MIDI note:
+ void k_audio_note(KAudio *audio, int track, int note, int velocity, int on);
+ /* the scope: the track in hand's sound (after its engine and inserts), n points (64 at most) from a rising zero crossing; how many */
+ int k_audio_scope(int8_t *dst, int n);
++int k_audio_scope_step(int8_t *dst, int n, int step);   /* (MuckeFM) each step-th point: a longer window (the setting Scope) */
++uint32_t k_audio_lfo_phase(int track, int32_t *fade);   /* (MuckeFM) the track's LFO now: phase (2^32 a cycle), fade-in 0 .. 32767 */
+ /* Fill interleaved stereo float32 (-1..1), independent of SDL and independent of buffer length. */
+ /* after a render: the patterns and the scene taken at a bar into the app (the screen follows them), the chain's entry playing, the
+  * bars played (Take); at the end of the chain (Stop) the transport stops. The platform calls it where it takes the playhead
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 7585ae7..58ad525 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -3,6 +3,7 @@
+ /* The engines' own views on the 240 x 240 screen (ORGAN, DRUM, TRIO, PHASE, ENSEMBLE, FM2) and the envelopes and
+  * the LFO as pictures. */
+ #include "draw_int.h"
++#include "kreisel_audio.h"
+ int synth_view_korgan(KApp *a)
+ {
+     const int row = a->win / 4, wx = whole.x;
+@@ -429,23 +430,35 @@ int lfo_view(KApp *a)
+         snprintf(tg, sizeof tg, "LFO  %s", rd);
+         r = sk_screen(tg, 0, lit);
+     } else r = sk_screen("LFO", rd, lit);
+-    {   /* the wave, two and a half cycles; S&H from an integer hash */
+-        int p16[2 * 101], ww = r.w - (drum_track(a) ? 80 : 16);
++    {   /* (MuckeFM) the LFO as it acts: its cycles by RATE (1 .. 8 over the screen) from PHS, faded in over FADE, its height the
++         * deepest of the depths in use (a faint full-height wave behind it: the shape alone); a dot where the LFO is now */
++        const int ww = r.w - (drum_track(a) ? 80 : 16), x0 = r.x + 8, yc = r.y + r.h / 2 + 7, ah = r.h / 2 - 14;
++        const int sc = 127 + 7 * P[0], fd = 5 * (45 * P[3] + 127);
++        int depth = 0, k, p16[2 * 101], g16[2 * 101];
++        for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
++        if (depth > 64) depth = 64;
+         for (q = 0; q <= 100; q++) {
+-            const uint32_t ph = (uint32_t)q * 107374182u;   /* 2.5 turns over 100 points */
+-            int y;
+-            switch (wv) {
+-            case 0: y = g_isin(ph); break;
+-            case 1: y = ph < 0x80000000u ? (int)(ph >> 16) - 16384 : 49152 - (int)(ph >> 16); break;
+-            case 2: y = 16384 - (int)(ph >> 17); break;
+-            case 3: y = ph < 0x80000000u ? 16384 : -16384; break;
+-            default: { uint32_t h = (uint32_t)(q / 10) * 2654435761u; h ^= h >> 15; y = (int)(h & 32767u) - 16384; } break;
+-            }
+-            p16[2 * q] = (r.x + 8) * 16 + q * ww * 16 / 100;
+-            p16[2 * q + 1] = (r.y + r.h / 2 + 7) * 16 - y * (r.h / 2 - 14) / 1024;
++            const int i = q * 160 / 100, num = i * sc + 160 * P[2], cyc = num / 20320, f = (int)((uint32_t)(num % 20320) * 211367u >> 16);
++            const int amp = P[3] > 2 ? (int)((uint32_t)(6350 * i) * 2048u / (uint32_t)fd) : 65536;
++            int y = lfo_wave16(wv, cyc, f);
++            if (amp < 65536) y = (y >> 1) * (amp >> 1) >> 14;
++            g16[2 * q] = p16[2 * q] = x0 * 16 + q * ww * 16 / 100;
++            g16[2 * q + 1] = yc * 16 - y * ah / 4096;   /* (Q16 wave, 16ths of a px) */
++            p16[2 * q + 1] = yc * 16 - (y / 64 * depth) * ah / 4096;
+         }
+         if (ui_mark) ui_mark(12);
+-        g_curve16(&cv, p16, 101, 17, lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62));   /* (1.2 px) */
++        if (depth < 64) g_curve16(&cv, g16, 101, 17, k_mix(sk.lcd, SK_LCD_WAVE, 28));   /* (the shape, faint) */
++        if (depth) g_curve16(&cv, p16, 101, 17, lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62));   /* (1.2 px) */
++        else g_text_box(&cv, r.x, r.y + r.h - 14, r.w - (drum_track(a) ? 64 : 0), 12, GF_S, "depth 0", k_mix(sk.lcd, SK_LCD_WAVE, 62), 0);
++        {   int32_t fade; const uint32_t ph = k_audio_lfo_phase(a->track, &fade), at = ph - ((uint32_t)P[2] << 25);
++            const int i = (int)((((uint64_t)at * 20320u) >> 32) / (uint32_t)sc);   /* (the first cycle drawn: i of 160) */
++            if (i >= 0 && i <= 160) {
++                const int y = lfo_wave16(wv, 0, (int)(at >> 16)) / 64 * (depth ? depth : 64) / 64 * (fade < 32767 ? fade : 32767) / 32767 * 64;
++                const int x = x0 + i * ww / 160, yy = yc - y / 64 * ah / 1024;
++                g_rrect(&cv, x - 2, yy - 2, 5, 5, 2, depth ? 0xFFFFFF : k_mix(sk.lcd, SK_LCD_WAVE, 62));
++            }
++            plug_scope_on = 1;   /* (it runs: drawn again soon) */
++        }
+     }
+ 
+     if (ui_mark) ui_mark(14);
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index ab9b0e9..3aa1d66 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -3,6 +3,7 @@
+ /* FX (the inserts' effects), LFO, ARP and SCALE as pictures. */
+ #include "draw_int.h"
+ #include "kreisel_fx.h"
++#include "kreisel_audio.h"
+ /* part: a choice by name with a step either way, as text, "<  NAME  >" (a small screen): x, y where its text starts; arrows[] its two
+  * targets (a pointer or a finger) */
+ static void select_text(int x, int y, GFont f, const char *name, uint32_t name_col, uint32_t caret_col, KRect arrows[2])
+@@ -177,19 +178,36 @@ void pic_fx(KApp *a)
+ void pic_lfo(KApp *a)
+ {
+     const KVal *P = a->params[a->track][K_PAGE_LFO]; int i, N = 160, gx = pic.x + 4, gy = pic.y + 6, gw = pic.w - 8, gh = pic.h - 12;
++    /* (MuckeFM) the curve as it acts: its height the deepest of the depths in use (PIT FLT SHP AMP, an engine's own), a faint
++     * full-height one behind it for the wave's shape; where the LFO is now, a dot on it that runs (the audio's phase) */
++    int depth = 0, k;
++    for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+     {   /* t (1 + 7 P0 / 127) + P2 / 127 cycles, as a whole number of 20320ths; faded in over (.9 P3 / 127 + .02) */
+-        int p16[2 * 161];
+-        const int sc = 127 + 7 * P[0], fd = 5 * (45 * P[3] + 127);
++        int p16[2 * 161], g16[2 * 161];
++        const int sc = 127 + 7 * P[0], fd = 5 * (45 * P[3] + 127), scale = depth > 63 ? 64 : depth;
+         g_fill(&cv, gx, gy + gh / 2, gw, 1, th.line);
+         for (i = 0; i <= N; i++) {
+             const int num = i * sc + 160 * P[2], cyc = num / 20320, f = (int)((uint32_t)(num % 20320) * 211367u >> 16);   /* (the cycle; its phase, Q16) */
+             const int amp = P[3] > 2 ? (int)((uint32_t)(6350 * i) * 2048u / (uint32_t)fd) : 65536;
+             int w = lfo_wave16(P[1], cyc, f);
+             if (amp < 65536) w = (w >> 1) * (amp >> 1) >> 14;
+-            p16[2 * i] = gx * 16 + i * (gw - 1) * 16 / N;
+-            p16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - w * (gh / 2) * 136 / 10) >> 16;   /* (.85 of half the height, 16ths: 13.6) */
++            g16[2 * i] = p16[2 * i] = gx * 16 + i * (gw - 1) * 16 / N;
++            g16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - w * (gh / 2) * 136 / 10) >> 16;   /* (.85 of half the height, 16ths: 13.6) */
++            p16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - (w * scale / 64) * (gh / 2) * 136 / 10) >> 16;
++        }
++        if (scale < 64) curve_glow16(g16, N + 1, k_mix(th.bg, th.line, 70));   /* the wave's shape, faint */
++        if (scale) curve_glow16(p16, N + 1, k_mix(th.theme, 0xFFFFFF, 30));
++        else g_text_box(&cv, gx, gy + gh - 18, gw, 16, GF_S, "depth 0: turn PIT FLT SHP AMP", th.mid, 1);
++        {   /* the dot: where the LFO is (its phase, less the drawn start), on the first cycle drawn */
++            int32_t fade; const uint32_t ph = k_audio_lfo_phase(a->track, &fade), at = ph - ((uint32_t)P[2] << 25);
++            const int x16 = (int)(((uint64_t)at * (uint32_t)(127 * N)) >> 32) * 16 / sc;   /* (i = phase x 127 N / sc) */
++            if (x16 >= 0 && x16 / 16 <= N) {
++                const int ii = x16 / 16, w = lfo_wave16(P[1], 0, (int)(at >> 16)) / 64 * (scale ? scale : 64) / 64 * (fade < 32767 ? fade : 32767) / 32767 * 64;
++                const int x = gx + ii * (gw - 1) / N, y = gy + gh / 2 - w / 64 * (gh / 2) * 85 / 100 / 1024;
++                g_rrect(&cv, x - 3, y - 3, 7, 7, 3, scale ? 0xFFFFFF : th.mid);
++            }
++            plug_scope_on = 1;   /* (it runs: drawn again soon) */
+         }
+-        curve_glow16(p16, N + 1, k_mix(th.theme, 0xFFFFFF, 30));
+     }
+ }
+ /* ARP. While it plays (a note in the last two seconds): what it really plays, its last eight notes as bars by their pitch, the
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 2fc1e48..862bfd1 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -250,7 +250,7 @@ void draw_hint(const KApp *a)
+     g_text_box(&cv, x0 + 6, y + 4, cw, h - 8, GF_S, cap, th.ink, 0);
+     g_text(&cv, x0 + 6 + cw + 8, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, what, th.text);   /* (1 px up: on the cushion's middle) */
+ }
+-/* (MuckeFM) a tip (k_tip_show): as the hint, from the bottom, but two lines: the keys on their cushion, what they do under it, for
++/* (MuckeFM) a tip (k_tip_show): as the hint, but from the top (under the header) and two lines: the keys on their cushion, what they do under it, for
+  * K_TIP_MS. Not while the hint shows (a drum track's lanes, SYNTH's rows: the same place) */
+ void draw_tip(const KApp *a)
+ {
+@@ -259,8 +259,6 @@ void draw_tip(const KApp *a)
+     int cw, ww, w2, h, x0, rest, y, travel;
+     uint32_t k;   /* (Q16) */
+     if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS)) || !k_tip_active(a, now)) return;   /* (the keys it names: a device that has them) */
+-    if ((a->balloon.kind == K_BALLOON_HINT && k_balloon_active(&a->balloon, now) && a->page != K_PAGE_SOUND) ||
+-        (a->hint.kind == K_BALLOON_HINT && k_balloon_active(&a->hint, now) && (prof->input & K_IN_KEYS) && k_is_drum(a, a->track))) return;
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_TIP_MS + K_BALLOON_OUT_MS)) return;
+@@ -270,8 +268,9 @@ void draw_tip(const KApp *a)
+     w2 = 12 + (cw > ww ? cw : ww) + 12;
+     if (w2 > cv.w - 2 * MARGIN) w2 = cv.w - 2 * MARGIN;
+     h = 6 + 16 + 4 + lh + 8;
+-    x0 = (cv.w - w2) / 2; rest = cv.h - MARGIN - 6 - h; travel = cv.h - rest;
+-    y = rest + (int)(((uint32_t)travel * (65536u - k) + 32768u) >> 16);
++    /* (MuckeFM) at the top, under the header, dropping down from it: the bottom of a page has its cards and strips */
++    x0 = (cv.w - w2) / 2; rest = LINE_Y + 4; travel = rest + h;
++    y = rest - (int)(((uint32_t)travel * (65536u - k) + 32768u) >> 16);
+     g_drop(&cv, x0, y, w2, h, 6, 3, 50);
+     g_rrect_frame(&cv, x0, y, w2, h, 9, th.accent, th.surf);
+     g_rrect(&cv, x0 + 10, y + 6, cw, 16, 8, k_mix(th.surf, th.text, 72));   /* the keys: on the cushion */
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index c1c67b8..70777e0 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -305,9 +305,12 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+         break; }
+     case K_W_SCOPE: {
+         int8_t sm[64];
+-        int n = k_audio_scope(sm, r.w / 2 < 64 ? r.w / 2 : 64), k, mid = r.y + r.h / 2, amp = r.h / 2 - 1, pk = 8;
+-        for (k = 0; k < n; k++) pk = sm[k] > pk ? sm[k] : -sm[k] > pk ? -sm[k] : pk;   /* a quiet sound shown as large (up to 16 x) */
+-        amp = amp * 120 / (pk < 8 ? 8 : pk);
++        static const int STEP[3] = {2, 4, 1};   /* (MuckeFM) the setting Scope: Normal ~12 ms, Long ~23 ms, Short ~6 ms (as before) */
++        const int sv = a->set_v[K_SET_SCOPE] < 3 ? a->set_v[K_SET_SCOPE] : 0;
++        int n = k_audio_scope_step(sm, r.w / 2 < 64 ? r.w / 2 : 64, STEP[sv]), k, mid = r.y + r.h / 2, amp = r.h / 2 - 1, pk = 24;
++        for (k = 0; k < n; k++) pk = sm[k] > pk ? sm[k] : -sm[k] > pk ? -sm[k] : pk;   /* a quiet sound shown larger (up to ~4 x, MuckeFM;
++                                                 * was 16 x: every sound filled the box), its peak at ~3/4 of the height */
++        amp = amp * 96 / pk;
+         const uint32_t c = th.accent;
+         plug_scope_on = 1;
+         if (!flat) g_rrect_frame(&cv, r.x, r.y, r.w, r.h, 3, k_mix(th.bg, th.text, 12), k_mix(th.bg, th.text, 4));

@@ -48,7 +48,7 @@ Not tried by us; follow their instructions.
 
 ## Tips on the screen
 
-Each page you open shows one of its hidden key combinations at the bottom of the screen for four seconds (SYNTH: *SEL +
+Each page you open shows one of its hidden key combinations at the top of the screen (under the header) for four seconds (SYNTH: *SEL +
 PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length; HOME: *GLO + black key* mute and solo ...),
 the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
 drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
@@ -74,6 +74,13 @@ NO ROOM in red under its name (before, it was left out silently). Take another e
 ALGORITHM picks the **instrument** (the engine) of the track; PRESETS picks a **sound** (a preset: an instrument with its settings,
 so PRESETS can change the instrument too). Both start with MuckeFM's own; SEL held reaches the bin (Fune's engines and their
 77 factory sounds, other plugins). Your saved presets (24 slots, SAVE) are in PRESETS' plain list.
+
+## The LFO page and the oscilloscope
+
+The LFO page draws the LFO as it acts: its cycles by RATE, from PHASE, faded in over FADE, as tall as the deepest of PITCH
+FILTER SHAPE AMP (a faint full-height wave behind it: the shape alone; *depth 0* when all four are at 0 %), and a dot where it
+is now. The oscilloscope on an instrument's page (SEL) shows about 12 ms of the track; settings > Display > **Scope**: Normal
+(~12 ms), Long (~23 ms), Short (~6 ms, as before). A quiet sound is drawn larger, up to 4 times (it was 16: everything filled the box).
 
 ## Settings: Hold
 

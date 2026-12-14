@@ -36,7 +36,7 @@ Rules that hold everywhere:
   while something asks, HOME only cancels it.
 - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
 
-**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the bottom of the screen
+**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the top of the screen
 (SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the note's length ...), the next one each time,
 round. The same page opened again within 20 s shows none; turning a knob drops it out of the way. Settings > Display > Help
 Off: no tips.
@@ -305,7 +305,7 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
 
 | Tab | Rows |
 | --- | --- |
-| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays |
+| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms) |
 | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
 | Metro | the metronome, its sound, count-in |
 | Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock is the SEQ card *Clk*): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
