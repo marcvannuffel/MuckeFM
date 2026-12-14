@@ -1,0 +1,184 @@
+From 487211c76927cc48896b4a8b35c86b9c68f7d302 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:00:08 +0100
+Subject: [PATCH 76/82] FX: a limit on the inserts' time together (FM-1: 120 us
+ a block), NO CPU
+
+fx_place counts the cost of every track's insert, track by track and slot
+by slot; one that would take the inserts past K_FX_INSERT_COST is left out
+and the FX page says NO CPU (NO ROOM stays for the pool). 0: no limit (the
+desktop, the web). On the FM-1, 14 Dec, two rooms, a delay and four KANALs
+on BETON (four instruments) put the sound off eight times in 15 s; at 120
+a room, a delay and four KANALs run and a second room is NO CPU.
+KANAL's cost measured on the device: 14 (was the estimate 25).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/targets/fm1.toml |  1 +
+ src/fx_kanal.c             |  3 ++-
+ src/kreisel_fx.c           | 16 ++++++++++++++--
+ src/kreisel_fx.h           |  9 +++++++++
+ src/ui/draw_fx.c           |  4 +++-
+ tests/fx_test.c            | 29 +++++++++++++++++++++++++++++
+ 6 files changed, 58 insertions(+), 4 deletions(-)
+
+diff --git a/platforms/targets/fm1.toml b/platforms/targets/fm1.toml
+index ad09c92..7a07573 100644
+--- a/platforms/targets/fm1.toml
++++ b/platforms/targets/fm1.toml
+@@ -16,6 +16,7 @@ K_FX_POOL_BYTES = "81920"          # the inserts' room (MuckeFM: 80 KB; the buse
+ K_UNDO = "32"                      # the undo history's entries (D7: 256 B)
+ K_PLUGIN_SLOTS = "8"                # the synth plugins beside the built-in engines (KApp.eng_mem: 8 x 4 tracks x the parameters); 16 elsewhere
+ K_SYS_VOICES = "16"                # the voices of the four tracks together (4 x 6 would be 24; the load guard lowers it further)
++K_FX_INSERT_COST = "120u"          # (MuckeFM) us a block (725) all the inserts may take together: a room 52, a delay 22, a KANAL 14 (kreisel_fx.c, fx_kanal.c). The render may take 653 before the load guard thins the voices, and four instruments take most of it (BETON 636 at its peak, 14 Dec): 120 lets a room, a delay and four KANALs in; a second room is NO CPU
+ PD_DLY_MAX_SAMPLES = "12000u"
+ PD_DLY_DECIM = "2"                 # the line at half rate: 0.54 s in the same 24 KB (a thinner echo)
+ PD_ROOM_DECIM = "2"                # the room (BUS 1, REV) at half rate: its lines in 10.5 KB (a darker top)
+diff --git a/src/fx_kanal.c b/src/fx_kanal.c
+index 8dae082..006c8af 100644
+--- a/src/fx_kanal.c
++++ b/src/fx_kanal.c
+@@ -201,6 +201,7 @@ static void kanal_draw(const KDraw *g, int id, const int16_t *val, int n)
+ static const KPluginExt KANAL_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, LAYOUTS,
+                                      (uint8_t)(sizeof LAYOUTS / sizeof LAYOUTS[0]), kanal_draw, 0, 0, "Kanalzug", 0};
+ static const KPlugin KANAL = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_EFFECT, &KANAL_DESC, &KANAL_DSP,
+-                              44100, sizeof(Kanal), 25, 0, 0, &KANAL_EXT};   /* (cost: ~90 32-bit products a sample with the EQ and the filter on, an estimate until measured; 0 when all at 50) */
++                              44100, sizeof(Kanal), 14, 0, 0, &KANAL_EXT};   /* (cost: measured on the FM-1, 14 Dec: four KANALs 0.39 ms a half
++                                                                * buffer (8 blocks) more, also on silence: 12 us a block, +15 %. Was 25, an estimate) */
+ 
+ const KPlugin *k_fx_kanal(void) { return &KANAL; }   /* (built in: effect type K_FX_BUILTINS + 1, pagedefs.c) */
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index b7b4037..e41fc54 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -111,6 +111,7 @@ typedef struct {
+     uint8_t bpm;     /* the tempo it was given (a built-in's PD_HOST_TEMPO), 0 none yet */
+     const PendelDSP *pd;   /* a built-in's Pendel effect (its idle step, pd_fx_idle), 0 an outside plugin's */
+     uint8_t zout, zknown;  /* its last block's output was silent; its memory is known to be zero (idle took the last block) */
++    uint8_t nocpu;         /* (MuckeFM) left out: the inserts' time together (K_FX_INSERT_COST) */
+ } FxSlot;
+ static FxSlot slots[FX_ROWS][FX_SLOTS];
+ static uint16_t balance[FX_TRACKS][2];   /* a track's left and right after its inserts (GAIN's PAN), Q12; 0 0: centred */
+@@ -132,6 +133,12 @@ int k_fx_slot_runs(unsigned t, unsigned s, int type)
+     if (t >= FX_TRACKS || s >= FX_SLOTS || !type || slots[t][s].type != type) return 1;
+     return slots[t][s].dsp != 0;
+ }
++static uint32_t insert_cost = K_FX_INSERT_COST;
++void k_fx_set_insert_cost(uint32_t us) { insert_cost = us; }
++int k_fx_slot_nocpu(unsigned t, unsigned s, int type)
++{
++    return t < FX_TRACKS && s < FX_SLOTS && type && slots[t][s].type == type && !slots[t][s].dsp && slots[t][s].nocpu;
++}
+ void k_fx_forget(void) { fx_owner = 0; used = 0; memset(slots, 0, sizeof(slots)); memset(balance, 0, sizeof(balance)); }
+ void k_fx_bind(const void *owner)
+ {
+@@ -143,13 +150,13 @@ void k_fx_bind(const void *owner)
+ static int fx_place(int desired[FX_ROWS][FX_SLOTS], int full)
+ {
+     const KDeviceCaps *caps = k_plugin_caps();
+-    uint32_t budget_used = 0, cost_used[FX_ROWS] = {0};
++    uint32_t budget_used = 0, cost_used[FX_ROWS] = {0}, inserts_used = 0;   /* (inserts_used: the tracks' rows, not the buses) */
+     unsigned t, s;
+     for (t = 0; t < FX_ROWS && !full; t++)
+         for (s = 0; s < FX_SLOTS; s++)
+             if (slots[t][s].dsp && slots[t][s].type == desired[t][s]) {
+                 const KPlugin *p = k_effect_at(slots[t][s].type);
+-                if (p) { budget_used += p->ram; cost_used[t] += p->cost; }
++                if (p) { budget_used += p->ram; cost_used[t] += p->cost; if (t < FX_TRACKS) inserts_used += p->cost; }
+             }
+     for (t = 0; t < FX_ROWS; t++)
+         for (s = 0; s < FX_SLOTS; s++) {
+@@ -166,6 +173,10 @@ static int fx_place(int desired[FX_ROWS][FX_SLOTS], int full)
+             if (caps && (k_plugin_fits(p, caps, budget_used) ||
+                 cost_used[t] > caps->cost || p->cost > caps->cost - cost_used[t]))
+                 continue; /* the device cannot safely run this instance */
++            if (t < FX_TRACKS && insert_cost && p->cost > insert_cost - (inserts_used < insert_cost ? inserts_used : insert_cost)) {
++                node->nocpu = 1;   /* (the inserts together past their time: the earlier tracks' and slots' kept) */
++                continue;
++            }
+             d = (const KEffectDSP *)p->dsp;
+             extra = d->mem_size ? d->mem_size(K_AUDIO_FS) : 0;
+             state = alloc_state(d->state_size); mem = extra ? alloc_state(extra) : 0;
+@@ -179,6 +190,7 @@ static int fx_place(int desired[FX_ROWS][FX_SLOTS], int full)
+             for (unsigned k = 0; k < 2 + K_FX_EXTRA_PER_SLOT; k++) node->v[k] = -1;
+             budget_used += p->ram;
+             cost_used[t] += p->cost;
++            if (t < FX_TRACKS) inserts_used += p->cost;
+         }
+     return 1;
+ }
+diff --git a/src/kreisel_fx.h b/src/kreisel_fx.h
+index 06478dc..ce564af 100644
+--- a/src/kreisel_fx.h
++++ b/src/kreisel_fx.h
+@@ -20,6 +20,15 @@ void k_fx_process_track(unsigned track, int32_t *samples, unsigned n);
+ int k_fx_track_active(unsigned track);
+ int k_fx_slot_runs(unsigned track, unsigned slot, int type);   /* (MuckeFM) 0: the insert of that type found no room (pool, budget) and is
+                                                  * left out; 1 it runs, is empty, or is not placed yet */
++/* (MuckeFM) the microseconds a block all the tracks' inserts may take together (a built-in's cost_us, a plugin's cost), counted
++ * track by track, slot by slot: one past it is left out (NO CPU). 0: no such limit. The render's own load guard thins the voices
++ * when a half buffer runs late; this keeps the inserts from taking the time the instruments need (FM-1, 2026-12-14: two rooms, a
++ * delay and four KANALs on a song of four instruments: the sound off eight times in 15 s) */
++#ifndef K_FX_INSERT_COST
++#define K_FX_INSERT_COST 0u
++#endif
++void k_fx_set_insert_cost(uint32_t us);   /* (tests: another limit; K_FX_INSERT_COST at start) */
++int k_fx_slot_nocpu(unsigned track, unsigned slot, int type);   /* 1: that insert is left out for the limit above (NO CPU) */
+ /* 1: the track is balanced after its inserts (GAIN's PAN), *l and *r its left and right gains (Q12, 4096 unity); 0: centred */
+ int k_fx_track_balance(unsigned track, int32_t *l, int32_t *r);
+ int k_fx_bus_active(unsigned bus);   /* bus 0 (the reverb) or 1 (the delay) runs: a track sends to it */
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index fcde8ad..f901922 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -120,7 +120,9 @@ void pic_fx(KApp *a)
+                                                                          * longest name, TREMOLO, fits beside the knobs) */
+         if (on) { const int ti = fx_type_item(a, slot); if (ti >= 0) k_set_bounds(a, K_NODE_PARAM, ti, (KRect){gx - 4, gy, xbase - gx, g_text_h(nf) + 12}); }   /* (the effect: its name) */
+         if (type && !k_fx_slot_runs((unsigned)a->track, (unsigned)slot, type))   /* (MuckeFM) left out for want of room: said, not silent */
+-            g_text(&cv, gx, gy + 6 + g_text_h(nf) + 3, GF_S, "NO ROOM", th.rec);
++            g_text(&cv, gx, gy + 6 + g_text_h(nf) + 3, GF_S,
++                   k_fx_slot_nocpu((unsigned)a->track, (unsigned)slot, type) ? "NO CPU" : "NO ROOM", th.rec);   /* (NO CPU: the inserts'
++                                                                         * time together, K_FX_INSERT_COST) */
+         if (!type) {   /* an empty insert in hand: how to put one in (, a balloon in the slot) */
+             if (on) {   /* the key that does it on its cushion (as the tools' SAVE), then what it does: the FM-1's ALGORITHM, a keyboard's
+                                                  * b and n, a pad's A held + < >; a pointer has the < > beside the name already */
+diff --git a/tests/fx_test.c b/tests/fx_test.c
+index b0ad0b1..7ad0ab6 100644
+--- a/tests/fx_test.c
++++ b/tests/fx_test.c
+@@ -112,6 +112,35 @@ int main(void)
+         assert(memcmp(b, original, sizeof b) == 0);
+         k_plugin_set_caps(NULL);
+     }
++    /* (MuckeFM) the inserts' time together: placed track by track, slot by slot; the one past the limit is left out (NO CPU),
++     * the others run; a freed slot lets it in again; 0 is no limit */
++    {
++        const KPlugin *rev = k_effect_at(4), *dly = k_effect_at(3);   /* REV, DLY */
++        assert(rev && dly && rev->cost > dly->cost);
++        k_plugin_set_caps(NULL);
++        k_fx_set_insert_cost(rev->cost + dly->cost);
++        k_init(&app);
++        app.params[0][K_PAGE_FX][0] = 4; app.params[0][K_PAGE_FX][3] = 100;   /* track 1: REV */
++        app.params[1][K_PAGE_FX][0] = 3; app.params[1][K_PAGE_FX][3] = 100;   /* track 2: DLY */
++        app.params[2][K_PAGE_FX][0] = 4; app.params[2][K_PAGE_FX][3] = 100;   /* track 3: REV, past the limit */
++        k_audio_init(&audio, K_AUDIO_FS);
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 3));
++        assert(!k_fx_slot_runs(2, 0, 4) && k_fx_slot_nocpu(2, 0, 4));
++        assert(!k_fx_slot_nocpu(0, 0, 4) && !k_fx_slot_nocpu(1, 0, 3));
++        assert(k_fx_track_active(0) && !k_fx_track_active(2));
++        app.params[1][K_PAGE_FX][0] = 0;   /* track 2's delay out: its time free, but not enough for the room */
++        k_audio_sync(&audio, &app);
++        assert(!k_fx_slot_runs(2, 0, 4) && k_fx_slot_nocpu(2, 0, 4));
++        app.params[0][K_PAGE_FX][0] = 0;   /* track 1's room out: track 3's room comes in */
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(2, 0, 4) && !k_fx_slot_nocpu(2, 0, 4));
++        k_fx_set_insert_cost(0);           /* no limit: all three */
++        app.params[0][K_PAGE_FX][0] = 4; app.params[1][K_PAGE_FX][0] = 3;
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 3) && k_fx_slot_runs(2, 0, 4));
++        k_fx_set_insert_cost(K_FX_INSERT_COST);
++    }
+     /* Both insert slots can expose independent extended parameter rows.
+      * Those values survive a song round-trip at fixed legacy-compatible indexes. */
+     {

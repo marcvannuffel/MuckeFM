@@ -1,0 +1,352 @@
+From a527784e6a6088dcbffab203f2ec49cc50026726 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 15:37:37 +0100
+Subject: [PATCH 79/82] Audio: tracks rendered into their own rows, then mixed;
+ a second core may render tracks 3 and 4
+
+render_tracks (voices, lanes, inserts) and the mix are apart now; k_audio_par_run and
+k_audio_par_wait, unset everywhere but a test image, hand tracks 3 and 4 to another
+core meanwhile. tests/par_test.c: the same samples bit for bit, with the job run
+first and with it dropped. FM-1: MUCKEFM_CPU1_AUDIO=1 (with MUCKEFM_CPU1_TEST) sets
+them to the second core; FM1_CPU1_USTACK_BYTES gives its jobs a larger stack; stat
+shows c1_audio and c1_stack.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt                          |  3 +
+ platforms/fm1hw/build.sh                |  5 +-
+ platforms/fm1hw/fm1_console.c           |  1 +
+ platforms/fm1hw/fm1_main.c              | 12 +++-
+ src/kreisel_audio.c                     | 90 ++++++++++++++++---------
+ src/kreisel_audio.h                     |  5 ++
+ tests/par_test.c                        | 57 ++++++++++++++++
+ third_party/felucca-bsp/chip/fm1_cpu1.S |  5 +-
+ third_party/felucca-bsp/chip/fm1_cpu1.h |  5 +-
+ 9 files changed, 148 insertions(+), 35 deletions(-)
+ create mode 100644 tests/par_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 35a6474..a0ff650 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -188,6 +188,9 @@ add_test(NAME kreisel_drum_dsp_check COMMAND kreisel_drum_meas check)   # the DS
+ add_executable(kreisel_audio_test tests/audio_test.c)
+ target_link_libraries(kreisel_audio_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_audio_test COMMAND kreisel_audio_test)
++add_executable(kreisel_par_test tests/par_test.c)
++target_link_libraries(kreisel_par_test PRIVATE kreisel_core)
++add_test(NAME kreisel_par_test COMMAND kreisel_par_test)
+ add_executable(kreisel_step_test tests/step_test.c)   # the step data: locks, conditions, nudge, ratchet, strength, the held step
+ target_link_libraries(kreisel_step_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_step_test COMMAND kreisel_step_test)
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index a1b34c3..3ce4d31 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -97,8 +97,9 @@ cc -c "$BSP/chip/crt0.S" -o "$OUT/obj/crt0.o"
+ cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
+ cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"
+ C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: a test image with the second core kept busy (fm1_main.c), its entry and stacks
+-if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
+-cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
++C1DEF="-DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CPU1_AUDIO=${MUCKEFM_CPU1_AUDIO:-0} -DFM1_CPU1_USTACK_BYTES=${FM1_CPU1_USTACK_BYTES:-2816}"
++if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc $C1DEF -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
++cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} $C1DEF -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+ run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" $C1OBJ \
+     "$OUT/obj/fm1_main.o" $OBJS -L"$LIB" --start-group -lm -lg -lc -lcompiler-rt --end-group -Map "$OUT/kreisel.map" -o "$OUT/kreisel.elf"
+ run common/bin/objcopy -O binary -j .text "$OUT/kreisel.elf" "$OUT/text.bin"
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index d0bb48b..269eb1c 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -450,6 +450,7 @@ static void con_stat(void)
+ #if MUCKEFM_CPU1_TEST
+     con_kv("c1_on", fm1_cpu1_on); con_kv("c1_jobs", (int32_t)c1_jobs); con_kv("c1_bad", (int32_t)c1_bad);
+     con_kv("c1_rej", (int32_t)fm1_cpu1_mb.rejected); con_kv("c1_gave", fm1_cpu1_gave_up); con_kv("c1_faults", (int32_t)fm1_cpu1_fault.count);
++    con_kv("c1_audio", (int32_t)audio.par_blocks); con_kv("c1_stack", (int32_t)fm1_cpu1_stack_used());   /* (blocks it rendered tracks 3, 4 in; its stack, bytes) */
+ #endif
+     {   uint32_t u = k_engine_at(app.sound[app.track])->uid; int b;   /* the engine of the track in hand, as its 4-letter id) */
+         con_puts(" eng=");
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index e5cfa20..a4bcd43 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -27,6 +27,9 @@
+ #ifndef MUCKEFM_CPU1_TEST
+ #define MUCKEFM_CPU1_TEST 0   /* (MuckeFM) 1: a test image only: the second core started at power-on and kept busy (cpu1_test_tick) */
+ #endif
++#ifndef MUCKEFM_CPU1_AUDIO
++#define MUCKEFM_CPU1_AUDIO 0  /* (MuckeFM) 1 (with MUCKEFM_CPU1_TEST): the second core renders tracks 3 and 4 (k_audio_par_run), no test jobs */
++#endif
+ #if MUCKEFM_CPU1_TEST
+ #define FM1_CPU1 1            /* fm1_irq.h hands the second core's faults to fm1_cpu1.h */
+ #define FM1_CPU1_FALLBACK 1   /* a misread, a fault, a late job: the second core retired, this one goes on (no restart) */
+@@ -69,6 +72,10 @@ static void cpu1_test_tick(void)
+         if (c1_sum != want) c1_bad++;
+     }
+ }
++#if MUCKEFM_CPU1_AUDIO
++static int cpu1_par_run(void (*fn)(uint32_t), uint32_t arg) { return fm1_cpu1_run(fn, arg); }   /* (k_audio_par_run's) */
++static int cpu1_par_wait(void) { return fm1_cpu1_wait(); }
++#endif
+ #endif
+ #ifndef FM1_BOARD_SMK37
+ /* The keys' strength (2026-11-21, the gap list's A1; the settings' Velocity, off by default: Fixed). With it on the scan reads the
+@@ -1303,6 +1310,9 @@ static void app_main(void)
+         const uint32_t f = irq_save();
+         (void)fm1_cpu1_start();
+         irq_restore(f);
++#if MUCKEFM_CPU1_AUDIO
++        if (fm1_cpu1_on) { k_audio_par_run = cpu1_par_run; k_audio_par_wait = cpu1_par_wait; }   /* tracks 3 and 4 there */
++#endif
+     }
+ #endif
+     KSTAGE(KS_LCD);
+@@ -1407,7 +1417,7 @@ static void app_main(void)
+         uint32_t now = ms, busy;
+         static uint8_t slow_anim;
+         fm1_wdt_feed();
+-#if MUCKEFM_CPU1_TEST
++#if MUCKEFM_CPU1_TEST && !MUCKEFM_CPU1_AUDIO   /* (with the audio on it: the audio interrupt is its only user, one writer) */
+         cpu1_test_tick();
+ #endif
+ #ifdef KREISEL_FM1_USB_HOST
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 324b3af..a1ad628 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -1277,37 +1277,24 @@ static void track_idle(KAudio *a, int t)   /* (track_quiet's track: what track_b
+ }
+ 
+ void k_host_transport(int bpm, int playing, int step, unsigned bar);   /* (pagedefs.c) */
+-static void mix_block(KAudio *a)
++/* (MuckeFM) a track's block before the mix: its voices, drum lanes and inserts into par_b (the lanes panned apart into par_dl,
++ * par_dr when the track has no insert). Tracks touch only their own voices, lanes, inserts and these rows, so two ranges of
++ * tracks may render at once on two cores (k_audio_par_run); the mix, the buses and the master stay with the caller */
++enum { PAR_QUIET = 0, PAR_SILENT, PAR_SOUND };
++static int32_t par_b[K_TRACKS][CTL], par_dl[K_TRACKS][CTL], par_dr[K_TRACKS][CTL];
++static uint8_t par_state[K_TRACKS];
++static KAudio *par_a;
++int (*k_audio_par_run)(void (*fn)(uint32_t), uint32_t arg);
++int (*k_audio_par_wait)(void);
++static void render_tracks(KAudio *a, int t0, int t1)
+ {
+-    k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
+-    int32_t sl[CTL], sr[CTL], b[CTL], bus[2][CTL], ll[CTL], lr[CTL];
+-    uint32_t i;
+-    int t, k, mixed = 0;
+-    const int bus_on[2] = {k_fx_bus_active(0), k_fx_bus_active(1)};
+-    for(i = 0; i < CTL; i++) sl[i] = sr[i] = bus[0][i] = bus[1][i] = 0;
+-    k_live_begin(&a->lv);   /* Live FX: the tracks it acts on summed apart this block (ll, lr), or not at all (as before) */
+-    if(a->lv.routed) for(i = 0; i < CTL; i++) ll[i] = lr[i] = 0;
+-    k_live_tick(&a->lv, a->frame, a->playing && !a->chain_end, CTL);
+-    if((a->lv.on >> LFX_STOP & 1u) && !a->lv.stop_on) a->lv.stop_frame = a->frame;   /* (Stop begun: its beat from here) */
+-    a->lv.stop_on = (uint8_t)(a->lv.on >> LFX_STOP & 1u);
+-    if(a->lv.on >> LFX_STOP & 1u) {   /* Stop: the pitch falls two octaves over a beat (the tracks acted on) */
+-        const uint64_t beat = (uint64_t)(a->lv.step_dur > 0 ? a->lv.step_dur : 5512) * 4u, e = a->frame - a->lv.stop_frame;
+-        const int32_t p16 = e >= beat ? 65536 : (int32_t)((e << 16) / beat);
+-        a->lv.bend16 = -(k_mulsh(p16, p16, 16) * 384 >> 16);
+-    } else a->lv.bend16 = 0;
+-    /* releases: sequenced notes at their time */
+-    for(t = 0; t < K_TRACKS; t++) {
+-        track_t *tr = &trk[t];
+-        for(k = 0; k < NVOICE; k++) {
+-            voice_t *v = &tr->v[k];
+-            if(v->active && v->gate && a->frame >= a->rel_at[t][k]) { v->gate = 0; v->stage = 3; mo_arp_off(a, t, (int)k); }
+-        }
+-    }
+-    for(t = 0; t < K_TRACKS; t++) {
++    int t;
++    uint32_t i, k;
++    for(t = t0; t < t1; t++) {
+         uint32_t nr = 0, any = 0;
+-        int32_t dl[CTL], dr[CTL];
++        int32_t *b = par_b[t], *dl = par_dl[t], *dr = par_dr[t];
+         for(k = 0; k < NVOICE; k++) any |= trk[t].v[k].active;
+-        if(track_quiet(a, t, any)) { track_idle(a, t); continue; }
++        if(track_quiet(a, t, any)) { track_idle(a, t); par_state[t] = PAR_QUIET; continue; }
+         /* a synth track renders (and switches engines) always; a drum track only the synth voices left from before it was one */
+         if(any || !is_drum(a->sound[t])) nr = track_block(a, t, b);
+         else {   /* a drum track: its LFO runs on (a hit takes its value, drum_on) */
+@@ -1335,11 +1322,54 @@ static void mix_block(KAudio *a)
+         }
+         a->voices[t] = (uint8_t)(nr > 255 ? 255 : nr);
+         k_fx_process_track((unsigned)t, b, CTL); /* per-track inserts, before fader/pan */
+-        if(t == scope_t) scope_take(b, CTL);
+         if(!nr) {
+             for(i = 0; i < CTL; i++) if(b[i]) { nr = 1; break; } /* FX tails may outlive notes */
+         }
+-        if(!nr) continue;
++        par_state[t] = nr ? PAR_SOUND : PAR_SILENT;
++    }
++}
++static void par_job(uint32_t t0) { render_tracks(par_a, (int)t0, K_TRACKS); }   /* (on the other core) */
++static void mix_block(KAudio *a)
++{
++    k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
++    int32_t sl[CTL], sr[CTL], bus[2][CTL], ll[CTL], lr[CTL];
++    uint32_t i;
++    int t, k, mixed = 0;
++    const int bus_on[2] = {k_fx_bus_active(0), k_fx_bus_active(1)};
++    for(i = 0; i < CTL; i++) sl[i] = sr[i] = bus[0][i] = bus[1][i] = 0;
++    k_live_begin(&a->lv);   /* Live FX: the tracks it acts on summed apart this block (ll, lr), or not at all (as before) */
++    if(a->lv.routed) for(i = 0; i < CTL; i++) ll[i] = lr[i] = 0;
++    k_live_tick(&a->lv, a->frame, a->playing && !a->chain_end, CTL);
++    if((a->lv.on >> LFX_STOP & 1u) && !a->lv.stop_on) a->lv.stop_frame = a->frame;   /* (Stop begun: its beat from here) */
++    a->lv.stop_on = (uint8_t)(a->lv.on >> LFX_STOP & 1u);
++    if(a->lv.on >> LFX_STOP & 1u) {   /* Stop: the pitch falls two octaves over a beat (the tracks acted on) */
++        const uint64_t beat = (uint64_t)(a->lv.step_dur > 0 ? a->lv.step_dur : 5512) * 4u, e = a->frame - a->lv.stop_frame;
++        const int32_t p16 = e >= beat ? 65536 : (int32_t)((e << 16) / beat);
++        a->lv.bend16 = -(k_mulsh(p16, p16, 16) * 384 >> 16);
++    } else a->lv.bend16 = 0;
++    /* releases: sequenced notes at their time */
++    for(t = 0; t < K_TRACKS; t++) {
++        track_t *tr = &trk[t];
++        for(k = 0; k < NVOICE; k++) {
++            voice_t *v = &tr->v[k];
++            if(v->active && v->gate && a->frame >= a->rel_at[t][k]) { v->gate = 0; v->stage = 3; mo_arp_off(a, t, (int)k); }
++        }
++    }
++    /* (MuckeFM) each track rendered into its own buffers first (render_tracks: its voices, lanes and inserts), then mixed here in
++     * track order. A platform with a second core takes tracks 3 and 4 there meanwhile (k_audio_par_run); without one, or when it
++     * refuses, all four here: the same sound either way */
++    par_a = a;
++    if(k_audio_par_run && k_audio_par_run(par_job, (uint32_t)(K_TRACKS / 2))) {
++        render_tracks(a, 0, K_TRACKS / 2);
++        if(k_audio_par_wait()) render_tracks(a, K_TRACKS / 2, K_TRACKS);   /* (the other core retired: its job dropped, done here) */
++        else a->par_blocks++;
++    } else render_tracks(a, 0, K_TRACKS);
++    for(t = 0; t < K_TRACKS; t++) {
++        const int32_t *dl = par_dl[t], *dr = par_dr[t];
++        int32_t *b = par_b[t];
++        if(par_state[t] == PAR_QUIET) continue;
++        if(t == scope_t) scope_take(b, CTL);
++        if(par_state[t] == PAR_SILENT) continue;
+         mixed = 1;
+         {
+             int32_t *ol = (a->lv.routed && (a->lv.tmask >> t & 1u)) ? ll : sl, *orr = ol == ll ? lr : sr;   /* (Live FX's tracks: apart) */
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index c76dc45..23b12fe 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -125,6 +125,7 @@ typedef struct {
+     uint64_t last_trigger_frame[K_TRACKS];
+     uint8_t arp_last[K_TRACKS];       /* the arp's last note on each track (its pitch), for the screen: k_audio_arp_last */
+     uint8_t voices[K_TRACKS];         /* voices sounding on a track, as of the last block (a drum track: lanes) */
++    uint32_t par_blocks;              /* (MuckeFM) blocks whose tracks 3 and 4 the other core rendered (k_audio_par_run) */
+     /* Arpeggio playback: per-track keyed notes, the sequencer's held steps, clocks
+      * and note release masks. Pages/songs already store MODE RATE OCT GATE. */
+     KArpKey arp_live[K_TRACKS][K_ARP_LIVE_MAX];
+@@ -216,6 +217,10 @@ void k_audio_render(KAudio *audio, float *stereo, size_t frames);
+  * (32767 << 7: -6 dBFS, as Felucca's OUT_SCALE) and the sample is the output word as it is, all 22 bits used (the mix runs in
+  * Q24 to the end, then TPDF dither; until 2026-11-21 it was a 16-bit sample << 7). Use this one on a device with no FPU. */
+ void k_audio_render_s32(KAudio *audio, int32_t *stereo, size_t frames);
++/* (MuckeFM) a second core for the tracks (unset: one core). par_run hands it fn(arg) and gives 1, or 0 (do it yourself);
++ * par_wait waits for it: 0 done, else the job was dropped (do it yourself). The FM-1 test image sets them (MUCKEFM_CPU1_AUDIO) */
++extern int (*k_audio_par_run)(void (*fn)(uint32_t), uint32_t arg);
++extern int (*k_audio_par_wait)(void);
+ /* MASTER outside the render (on: 1): the render stays at full level (the limiter's ceiling) and the platform scales its own output
+  * by k_audio_master_q12 (0 .. 4096, the audio taper), so a second output (the FM-1's USB audio) keeps its level whatever the
+  * volume knob says. Off (the default): MASTER is applied in the render, as before. */
+diff --git a/tests/par_test.c b/tests/par_test.c
+new file mode 100644
+index 0000000..5241b3e
+--- /dev/null
++++ b/tests/par_test.c
+@@ -0,0 +1,57 @@
++/* SPDX-License-Identifier: MPL-2.0 */
++/* (MuckeFM) tracks 3 and 4 rendered by a "second core" (k_audio_par_run): the same samples, bit for bit, as all four in one go.
++ * The stand-in core runs the job at once, so tracks 3 and 4 come before 1 and 2: a track that read another's state would show.
++ * And a job the core drops (par_wait says so) is done by the caller: the same samples again. */
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include <assert.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++
++#define FRAMES 44100
++static int32_t one[FRAMES * 2], two[FRAMES * 2];
++static int ran, drop;
++static void (*pending)(uint32_t);
++static uint32_t pending_arg;
++static int run_now(void (*fn)(uint32_t), uint32_t arg) { if (drop) { pending = fn; pending_arg = arg; return 1; } fn(arg); ran++; return 1; }
++static int wait_now(void) { if (drop) { pending = 0; return -1; } return 0; }
++
++static void play(int32_t *out)
++{
++    static KApp app;
++    static KAudio a;
++    int t, n;
++    k_init(&app);
++    for (t = 0; t < K_TRACKS; t++) app.params[t][K_PAGE_FX][3] = 100;
++    app.params[2][K_PAGE_FX][0] = 4;   /* track 3: a room insert */
++    app.params[3][K_PAGE_FX][0] = 3;   /* track 4: a delay insert */
++    k_audio_init(&a, 44100);
++    k_audio_sync(&a, &app);
++    for (t = 0; t < K_TRACKS; t++) { k_audio_note(&a, t, 48 + 5 * t, 110, 1); k_audio_note(&a, t, 55 + 5 * t, 90, 1); }
++    for (n = 0; n < FRAMES; n += 441) {
++        if (n == FRAMES / 2) for (t = 0; t < K_TRACKS; t++) k_audio_note(&a, t, 48 + 5 * t, 0, 0);
++        k_audio_render_s32(&a, out + n * 2, 441);
++    }
++}
++
++int main(void)
++{
++    long nz = 0;
++    int i;
++    k_audio_par_run = 0; k_audio_par_wait = 0;
++    play(one);
++    for (i = 0; i < FRAMES * 2; i++) nz += one[i] != 0;
++    assert(nz > FRAMES / 2);   /* (it sounds) */
++    k_audio_par_run = run_now; k_audio_par_wait = wait_now;
++    play(two);
++    printf("par_test: %d jobs\n", ran);
++    assert(ran > 1000);
++    assert(memcmp(one, two, sizeof one) == 0);
++    drop = 1; ran = 0;
++    play(two);
++    assert(ran == 0 && memcmp(one, two, sizeof one) == 0);
++    k_audio_par_run = 0; k_audio_par_wait = 0;
++    puts("par_test: ok");
++    return 0;
++}
+diff --git a/third_party/felucca-bsp/chip/fm1_cpu1.S b/third_party/felucca-bsp/chip/fm1_cpu1.S
+index 391bbe7..6411402 100644
+--- a/third_party/felucca-bsp/chip/fm1_cpu1.S
++++ b/third_party/felucca-bsp/chip/fm1_cpu1.S
+@@ -6,6 +6,9 @@
+ /* Entry of the second core (CPU1), as the SDK's cpu.a/startup.S.o: interrupts off, no interrupt configuration, its
+  * own user and supervisor stacks, then out of the start-up interrupt into fm1_cpu1_main (in RAM, fm1_cpu1.h), which
+  * never returns. fm1_cpu1_start puts this address in the word the chip starts CPU1 from (0x01C7FFF8). */
++#ifndef FM1_CPU1_USTACK_BYTES
++#define FM1_CPU1_USTACK_BYTES 2816   /* (MuckeFM: a build may give the jobs more, -DFM1_CPU1_USTACK_BYTES; fm1_cpu1.h the same) */
++#endif
+ 	.section .text.fm1_cpu1,"ax",@progbits
+ 	.balign 4
+ 	.globl fm1_cpu1_entry
+@@ -22,7 +25,7 @@ fm1_cpu1_entry:
+ 	.balign 8
+ 	.globl fm1_cpu1_ustack
+ fm1_cpu1_ustack:		/* after rti CPU1 runs on this one: the jobs' (FM1_CPU1_USTACK_WORDS; marked at start) */
+-	.space 2816
++	.space FM1_CPU1_USTACK_BYTES
+ fm1_cpu1_ustack_top:
+ 	.space 256		/* exceptions only (no interrupts on this core) */
+ 	.globl fm1_cpu1_sstack_top
+diff --git a/third_party/felucca-bsp/chip/fm1_cpu1.h b/third_party/felucca-bsp/chip/fm1_cpu1.h
+index 245bfb4..e7685ce 100644
+--- a/third_party/felucca-bsp/chip/fm1_cpu1.h
++++ b/third_party/felucca-bsp/chip/fm1_cpu1.h
+@@ -72,7 +72,10 @@ enum { FM1_CPU1_MISREAD = 1, FM1_CPU1_LATE = 2, FM1_CPU1_BARRED = 3, FM1_CPU1_FA
+ 
+ extern void fm1_cpu1_entry(void);                       /* fm1_cpu1.S */
+ extern uint32_t fm1_cpu1_ustack[], fm1_cpu1_sstack_top[];
+-#define FM1_CPU1_USTACK_WORDS (2816u / 4u)              /* (fm1_cpu1.S) */
++#ifndef FM1_CPU1_USTACK_BYTES
++#define FM1_CPU1_USTACK_BYTES 2816
++#endif
++#define FM1_CPU1_USTACK_WORDS (FM1_CPU1_USTACK_BYTES / 4u)   /* (fm1_cpu1.S) */
+ #define FM1_CPU1_MARK 0x43314D4Bu                       /* "C1MK": how deep its stack has gone */
+ 
+ typedef void (*fm1_cpu1_fn)(uint32_t);

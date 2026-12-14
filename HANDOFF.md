@@ -43,10 +43,12 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 ## 3. Bauen, prüfen, veröffentlichen
 
 ```sh
-# Tests (59, alle grün)
+# Tests (60, alle grün)
 docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev sh -c 'cmake --build build/native -j3; cd build/native && ctest'
 
-tools/build-fm1.sh                 # Geräte-Image  -> build/fune-src/build/fm1/kreisel.fwsc
+tools/build-fm1.sh                 # Geräte-Image  -> build/fune-src/build/fm1/kreisel.fwsc (zwei Kerne, 320 MHz)
+MUCKEFM_DUAL=0 tools/build-fm1.sh  # ein Kern, 360 MHz, wie bis 0.1.0
+MUCKEFM_AUDIO_PROF=1 tools/build-fm1.sh   # Testimage: stat zeigt p_* (Zeit pro Spur, Busse, Mix, Warten, p_split)
 EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – NIE auf ein Gerät; danach wieder ohne EMU bauen
 
 tools/build-web.sh                 # baut Firmware + Website nach site/
@@ -59,7 +61,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-16`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-17`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -119,13 +121,27 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
    - Aufteilung: Grundlast ohne Noten und Inserts 1,12 ms, 4× KANAL auch bei Stille +0,39 (KANAL ist ein Plugin und schläft
      nie), Mutter +1,32, Mops +1,16, Nebel +1,09, Stier +0,81. Busse und eingebaute Inserts schlafen schon bei Stille.
    - `cost_us` in `kreisel_fx.c` stimmt mit dem Gerät (Reverb 0,42 geschätzt / 0,37 gemessen pro Halbblock, Delay 0,18 / 0,16),
-     aber 120 µs pro Spur erlauben zusammen bis 3,8 ms. **Nächster Schritt: eine Gesamt-CPU-Grenze für Inserts in `fx_place`**
-     (lieber «NO CPU» als ausgedünnte Stimmen und Aussetzer).
+     aber 120 µs pro Spur erlauben zusammen bis 3,8 ms. Darum gibt es jetzt eine **Gesamtgrenze für Inserts**
+     (`K_FX_INSERT_COST`, FM-1 120 µs pro Block; was nicht mehr passt, zeigt «NO CPU»). Mit zwei Kernen neu einstellen.
    - **`-O2` statt `-Os` geprüft und verworfen:** am Gerät langsamer (ganzer Song 5,71 ms mit Aussetzern). Der Code läuft aus dem
      Flash; grösserer Code heisst mehr Cache-Fehlgriffe. Bleibt `-Os`.
-   - Grösster ungenutzter Hebel: der **zweite Kern** (BSP `fm1_cpu1.h`, aus Melodee). Auf manchen FM-1 liest er RAM falsch
-     (keremimo/melodee#17, charlesvestal/fm1-x0x#10): nur mit Prüfung beim Start und Rückfall auf einen Kern.
+   - **Takt:** Der M-VAVE-Bootloader stellt 360 MHz ein (PLL1 540 × 2/3), m-bootloader 1.2 320 MHz (PLL0 480 × 2/3). Der Chip ist
+     für 320 MHz spezifiziert (AC7911B-Datenblatt: DC–320 MHz). Ein Kern allein bei 320 MHz reicht für BETON nicht (6,5 ms, Aussetzer).
+   - **Zweiter Kern** (BSP `fm1_cpu1.h`, aus Melodee): bei 360 MHz stürzte das Testimage ab, bei 320 MHz lief er über eine Million
+     Audio-Blöcke ohne Fehllesung oder Fehler.
+2. **Zwei Kerne sind jetzt der Standard (`MUCKEFM_DUAL=1`, fune 0079–0082), noch nicht veröffentlicht.**
+   - Jede Spur rechnet in eigene Puffer (`render_tracks`), dann wird gemischt. Die Busse (Hall, Delay) laufen einen Block
+     hinter den Sends (0,7 ms, nur der Send-Anteil), also parallel zu den Spuren. Kern 1 nimmt die Busse und die Spuren, die
+     `k_audio_par_pick` nach den gemessenen Kosten wählt. Klang auf einem und zwei Kernen bit-gleich (`tests/par_test.c`).
+   - Startet Kern 1 nicht oder steigt er aus (`c1_gave`), rechnet Kern 0 alles und der Takt geht zurück auf 360 MHz.
+   - Gemessen (µs pro 32-Frame-Block, Budget 725; Testimage mit Zeitmarken): BETON 538 → **461**, Spitze 5,02 → 4,48 ms;
+     NACHTZUG 532 → **486**, Spitze 5,78 → 5,39 ms, behält jetzt 6 statt 1 Stimme pro Spur; keine Aussetzer; Bildschirm
+     69 → 44 ms pro Bild. Davor (1 Kern, 360 MHz): BETON 5,09 ms Spitze.
+   - **Vor dem Veröffentlichen:** das Release-Image (ohne Zeitmarken) länger am Gerät spielen (`c1_gave` 0, `audio_offs` 0),
+     TRS-MIDI-Eingang bei 320 MHz prüfen (der UART läuft am 48-MHz-PLL, sollte gleich sein), USB-Audio-Aufnahme prüfen.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
+   - Die Desktop-Erweiterung erreicht das FM-1 unter Windows nicht direkt über das Kabel («GetOverlappedResult: Invalid handle»
+     in `mcp/src/fm1.js`). Zwei Versuche liegen uncommittet im Arbeitsverzeichnis; über den Companion geht es.
 1. **Noch am Gerät prüfen:**
    - Der Chrome-Hinweis beim Einstecken (Desktop).
    - Live FX ohne Knackser, die neuen Demo-Songs anhören.

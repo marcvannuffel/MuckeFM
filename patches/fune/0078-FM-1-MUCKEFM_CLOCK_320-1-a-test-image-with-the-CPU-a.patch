@@ -1,0 +1,97 @@
+From 047e495a9e8b25d6cf1efffa626a1357987003f9 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 15:16:35 +0100
+Subject: [PATCH 78/82] FM-1: MUCKEFM_CLOCK_320=1, a test image with the CPU at
+ 320 MHz; stat shows clk_sys
+
+M-VAVE's bootloader leaves the CPU at 360 MHz (PLL1 * 2/3); m-bootloader 1.2 left
+it at 320 (PLL0 * 2/3), and the AC79 family is specified to 320 MHz. The test:
+whether the second core's misreads (and the single core's one-bit errors) are the
+360 MHz. Off by default.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh      |  2 +-
+ platforms/fm1hw/fm1_console.c |  3 +++
+ platforms/fm1hw/fm1_main.c    | 27 +++++++++++++++++++++++++++
+ 3 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 58fe92a..a1b34c3 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -98,7 +98,7 @@ cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
+ cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"
+ C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: a test image with the second core kept busy (fm1_main.c), its entry and stacks
+ if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
+-cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
++cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+ run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" $C1OBJ \
+     "$OUT/obj/fm1_main.o" $OBJS -L"$LIB" --start-group -lm -lg -lc -lcompiler-rt --end-group -Map "$OUT/kreisel.map" -o "$OUT/kreisel.elf"
+ run common/bin/objcopy -O binary -j .text "$OUT/kreisel.elf" "$OUT/text.bin"
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 4fe117d..d0bb48b 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -444,6 +444,9 @@ static void con_stat(void)
+     con_kv("live", app.stage);                              /* (MuckeFM: the companion's help: live mode, REC, the tools' list, */
+     con_kv("rec", app.recording);
+     con_kv("tools", app.tools_open);
++#if MUCKEFM_CPU1_TEST || MUCKEFM_CLOCK_320
++    con_kv("clk_sys", (int32_t)(*(volatile uint32_t *)0x10014u & 0xFFu));   /* 6: 360 MHz (PLL1 2/3), 2: 320 MHz (PLL0 2/3) */
++#endif
+ #if MUCKEFM_CPU1_TEST
+     con_kv("c1_on", fm1_cpu1_on); con_kv("c1_jobs", (int32_t)c1_jobs); con_kv("c1_bad", (int32_t)c1_bad);
+     con_kv("c1_rej", (int32_t)fm1_cpu1_mb.rejected); con_kv("c1_gave", fm1_cpu1_gave_up); con_kv("c1_faults", (int32_t)fm1_cpu1_fault.count);
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 94e7bd3..e5cfa20 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -36,6 +36,9 @@
+ #include "fm1_irq.h"
+ #include "fm1_guard.h"
+ #include "fm1_timer.h"
++#ifndef MUCKEFM_CLOCK_320
++#define MUCKEFM_CLOCK_320 0   /* (MuckeFM) 1: a test image only: the CPU at 320 MHz (fm1_clock_320_ram) */
++#endif
+ #if MUCKEFM_CPU1_TEST
+ #include "fm1_cpu1.h"
+ /* Some FM-1s' second core reads shared RAM wrong now and then, more often under load (keremimo/melodee#17,
+@@ -86,6 +89,19 @@ static volatile uint8_t key_an_n[27];
+ #include "kreisel_mul.h"   /* (the fade-in's products out of line: the CPU erratum) */
+ #include "fm1_lcd_hw.h"
+ #include "fm1_flash.h"
++#if MUCKEFM_CLOCK_320
++#include "fm1_clock.h"
++static RAMFN void fm1_clock_320_ram(void)   /* (fm1_clock_set_stock_ram's steps: from RAM, interrupts off, the flash's clock moves) */
++{
++    CLK_MUX_CON &= ~(1u << 8);                  /* the system clock on the crystal meanwhile */
++    __asm__ volatile("csync" ::: "memory");
++    fm1_clock_wait_us(20);
++    CLK_SYS_CON = (CLK_SYS_CON & ~0xFFu) | 2u;  /* PLL0 * 2/3: 320 MHz */
++    CLK_MUX_CON |= (1u << 8);                   /* back onto the mux */
++    __asm__ volatile("csync" ::: "memory");
++    fm1_clock_wait_us(20);
++}
++#endif
+ #include "fm1_uart.h"
+ #define AUDIO_RATE 44117u         /* 24 MHz / 544 TIMER4 ticks per I2S frame (what the I2S really runs at) */
+ #define HALF_FRAMES 256u          /* frames per half buffer: ~5.8 ms */
+@@ -1271,6 +1287,17 @@ static void app_main(void)
+         safe_main();
+         return;
+     }
++#if MUCKEFM_CLOCK_320
++    {   /* (MuckeFM, a test image) the CPU at 320 MHz, not M-VAVE's bootloader's 360: PLL0 (24 / 2 * 40 = 480 MHz, running
++         * under M-VAVE's bootloader too) * 2/3, as m-bootloader 1.2 left it (fm1_clock.h). The AC79 family is specified to
++         * 320 MHz (AC7911B's datasheet: DC-320 MHz). Does the second core still misread there, and the single core's
++         * one-bit errors (docs/CPU.md)? The audio's and the timers' clock is the crystal's: unchanged. The peripherals'
++         * (LSB) 53 MHz instead of 60: TRS MIDI's baud rate is off in this image */
++        const uint32_t f = irq_save();
++        FL_FAR(fm1_clock_320_ram)();
++        irq_restore(f);
++    }
++#endif
+ #if MUCKEFM_CPU1_TEST
+     {   /* at power-on, before the audio (Melodee's and X0X's finding: that is the start that works), interrupts off */
+         const uint32_t f = irq_save();

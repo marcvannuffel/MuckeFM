@@ -1,0 +1,118 @@
+From 84bc81d419fdc1fa7d59f19ff841a4b2ae6d9c0f Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:29:55 +0100
+Subject: [PATCH 82/82] FM-1: both cores at 320 MHz by default
+ (MUCKEFM_DUAL=1); without the second core back to 360 MHz
+
+build.sh's MUCKEFM_DUAL (default 1) turns on MUCKEFM_CPU1_TEST,
+MUCKEFM_CPU1_AUDIO and MUCKEFM_CLOCK_320, with an 8 KB stack for the second
+core. When it does not start, or retires while playing, the first core takes
+the whole render and the clock goes back to M-VAVE's 360 MHz.
+MUCKEFM_DUAL=0 builds the single-core image as before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh   |  9 ++++++++-
+ platforms/fm1hw/fm1_main.c | 36 ++++++++++++++++++++++++++++--------
+ 2 files changed, 36 insertions(+), 9 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 554d7f1..9e94e61 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -96,7 +96,14 @@ done
+ cc -c "$BSP/chip/crt0.S" -o "$OUT/obj/crt0.o"
+ cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
+ cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"
+-C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: a test image with the second core kept busy (fm1_main.c), its entry and stacks
++# (MuckeFM) MUCKEFM_DUAL=1 (the default): both cores at 320 MHz, the second rendering the buses and some tracks (fm1_main.c);
++# MUCKEFM_DUAL=0: one core at M-VAVE's 360 MHz, as up to 0.1.0. Each switch below may still be set on its own (test images)
++MUCKEFM_DUAL="${MUCKEFM_DUAL:-1}"
++MUCKEFM_CPU1_TEST="${MUCKEFM_CPU1_TEST:-$MUCKEFM_DUAL}"
++MUCKEFM_CPU1_AUDIO="${MUCKEFM_CPU1_AUDIO:-$MUCKEFM_DUAL}"
++MUCKEFM_CLOCK_320="${MUCKEFM_CLOCK_320:-$MUCKEFM_DUAL}"
++[ "$MUCKEFM_DUAL" = 1 ] && FM1_CPU1_USTACK_BYTES="${FM1_CPU1_USTACK_BYTES:-8192}"   # (the tracks' and buses' render: 1.5 KB measured)
++C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: the second core's entry and stacks
+ C1DEF="-DMUCKEFM_AUDIO_PROF=${MUCKEFM_AUDIO_PROF:-0} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CPU1_AUDIO=${MUCKEFM_CPU1_AUDIO:-0} -DFM1_CPU1_USTACK_BYTES=${FM1_CPU1_USTACK_BYTES:-2816}"
+ if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc $C1DEF -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
+ cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} $C1DEF -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index f880eff..d3e361a 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -25,13 +25,13 @@
+ #endif
+ #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+ #ifndef MUCKEFM_CPU1_TEST
+-#define MUCKEFM_CPU1_TEST 0   /* (MuckeFM) 1: a test image only: the second core started at power-on and kept busy (cpu1_test_tick) */
++#define MUCKEFM_CPU1_TEST 0   /* (MuckeFM) 1: the second core started at power-on (build.sh: on); alone, without MUCKEFM_CPU1_AUDIO, a test image that keeps it busy (cpu1_test_tick) */
+ #endif
+ #ifndef MUCKEFM_AUDIO_PROF
+ #define MUCKEFM_AUDIO_PROF 0  /* (MuckeFM) 1: the render's parts timed (k_audio_ticks), stat's p_* fields, reset with prof */
+ #endif
+ #ifndef MUCKEFM_CPU1_AUDIO
+-#define MUCKEFM_CPU1_AUDIO 0  /* (MuckeFM) 1 (with MUCKEFM_CPU1_TEST): the second core renders tracks 3 and 4 (k_audio_par_run), no test jobs */
++#define MUCKEFM_CPU1_AUDIO 0  /* (MuckeFM) 1 (with MUCKEFM_CPU1_TEST; build.sh: on): the second core renders the buses and some tracks (k_audio_par_run) */
+ #endif
+ #if MUCKEFM_CPU1_TEST
+ #define FM1_CPU1 1            /* fm1_irq.h hands the second core's faults to fm1_cpu1.h */
+@@ -43,7 +43,7 @@
+ #include "fm1_guard.h"
+ #include "fm1_timer.h"
+ #ifndef MUCKEFM_CLOCK_320
+-#define MUCKEFM_CLOCK_320 0   /* (MuckeFM) 1: a test image only: the CPU at 320 MHz (fm1_clock_320_ram) */
++#define MUCKEFM_CLOCK_320 0   /* (MuckeFM) 1 (build.sh: on): the CPU at 320 MHz (fm1_clock_320_ram), the two cores' clock */
+ #endif
+ #if MUCKEFM_AUDIO_PROF || MUCKEFM_CPU1_AUDIO
+ static uint32_t prof_ticks(void) { return fm1_ticks(); }   /* (k_audio_ticks: TIMER4, 24 a us, both cores read it) */
+@@ -1301,11 +1301,12 @@ static void app_main(void)
+         return;
+     }
+ #if MUCKEFM_CLOCK_320
+-    {   /* (MuckeFM, a test image) the CPU at 320 MHz, not M-VAVE's bootloader's 360: PLL0 (24 / 2 * 40 = 480 MHz, running
+-         * under M-VAVE's bootloader too) * 2/3, as m-bootloader 1.2 left it (fm1_clock.h). The AC79 family is specified to
+-         * 320 MHz (AC7911B's datasheet: DC-320 MHz). Does the second core still misread there, and the single core's
+-         * one-bit errors (docs/CPU.md)? The audio's and the timers' clock is the crystal's: unchanged. The peripherals'
+-         * (LSB) 53 MHz instead of 60: TRS MIDI's baud rate is off in this image */
++    {   /* (MuckeFM) the CPU at 320 MHz, not M-VAVE's bootloader's 360: PLL0 (24 / 2 * 40 = 480 MHz, running under M-VAVE's
++         * bootloader too) * 2/3, as m-bootloader 1.2 leaves it (fm1_clock.h). The AC79 family is specified to 320 MHz
++         * (AC7911B's datasheet: DC-320 MHz); at 360 the second core's test image crashed (14 Dec), at 320 it rendered
++         * millions of blocks without a misread. Two cores at 320 do more than one at 360; without the second core the start
++         * goes back to 360 (below). The audio's and the timers' clock is the crystal's, TRS MIDI's UART the 48 MHz PLL's:
++         * unchanged. The peripherals' (LSB) 53 MHz instead of 60 */
+         const uint32_t f = irq_save();
+         FL_FAR(fm1_clock_320_ram)();
+         irq_restore(f);
+@@ -1318,6 +1319,13 @@ static void app_main(void)
+         irq_restore(f);
+ #if MUCKEFM_CPU1_AUDIO
+         if (fm1_cpu1_on) { k_audio_par_run = cpu1_par_run; k_audio_par_wait = cpu1_par_wait; }   /* the buses and some tracks there */
++#endif
++#if MUCKEFM_CLOCK_320 && MUCKEFM_CPU1_AUDIO
++        else {   /* no second core: one alone needs the 360 MHz (its 320 do not keep up with a full song) */
++            const uint32_t g = irq_save();
++            (void)fm1_clock_stock();
++            irq_restore(g);
++        }
+ #endif
+     }
+ #endif
+@@ -1429,6 +1437,18 @@ static void app_main(void)
+ #if MUCKEFM_CPU1_TEST && !MUCKEFM_CPU1_AUDIO   /* (with the audio on it: the audio interrupt is its only user, one writer) */
+         cpu1_test_tick();
+ #endif
++#if MUCKEFM_CPU1_AUDIO
++        if (k_audio_par_run && !fm1_cpu1_on) {   /* the second core retired while playing (c1_gave says why): this one alone
++                                                  * from here, back at M-VAVE's 360 MHz (the render already does it all: its
++                                                  * par_run refuses), until the next start */
++            const uint32_t g = irq_save();
++            k_audio_par_run = 0; k_audio_par_wait = 0;
++#if MUCKEFM_CLOCK_320
++            (void)fm1_clock_stock();
++#endif
++            irq_restore(g);
++        }
++#endif
+ #ifdef KREISEL_FM1_USB_HOST
+         usb_host_task(now);                     /* (the host: finds and keeps a controller; before usb_retry, as its notes say) */
+         {

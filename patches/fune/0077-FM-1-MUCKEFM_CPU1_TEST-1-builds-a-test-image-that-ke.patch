@@ -1,0 +1,139 @@
+From 90ceedcf78d5df569869416c9d3242e99ff6623e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:02:59 +0100
+Subject: [PATCH 77/82] FM-1: MUCKEFM_CPU1_TEST=1 builds a test image that
+ keeps the second core busy
+
+The core is started at power-on (fm1_cpu1.h, Melodee's start) and each main-loop
+pass hands it 16 jobs that add up a block CPU0 wrote; CPU0 checks each sum.
+stat shows c1_on, c1_jobs, c1_bad, c1_rej, c1_gave, c1_faults. A misread or a
+fault retires it (FM1_CPU1_FALLBACK 1). Off by default: release images unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh      | 11 +++++---
+ platforms/fm1hw/fm1_console.c |  4 +++
+ platforms/fm1hw/fm1_main.c    | 48 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 60 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 29d79d4..58fe92a 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -96,15 +96,20 @@ done
+ cc -c "$BSP/chip/crt0.S" -o "$OUT/obj/crt0.o"
+ cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
+ cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"
+-cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+-run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" \
++C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: a test image with the second core kept busy (fm1_main.c), its entry and stacks
++if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
++cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
++run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" $C1OBJ \
+     "$OUT/obj/fm1_main.o" $OBJS -L"$LIB" --start-group -lm -lg -lc -lcompiler-rt --end-group -Map "$OUT/kreisel.map" -o "$OUT/kreisel.elf"
+ run common/bin/objcopy -O binary -j .text "$OUT/kreisel.elf" "$OUT/text.bin"
+ run common/bin/objcopy -O binary -j .data "$OUT/kreisel.elf" "$OUT/data.bin"
+ run common/bin/objcopy -O binary -j .ram_text "$OUT/kreisel.elf" "$OUT/rt.bin"
+ run common/bin/objdump -t "$OUT/kreisel.elf" > "$OUT/kreisel.sym"
+ # code that runs from RAM while the flash is busy must not call into XIP
+-if run common/bin/objdump -d -j .ram_text "$OUT/kreisel.elf" | grep -q "call"; then echo "build.sh: .ram_text contains calls"; exit 1; fi
++# (MuckeFM) the CPU1 test image: the second core's loop calls its job through a register (call rN), from the flash on purpose
++# (fm1_cpu1.h: only with no flash write outstanding); any other call is still refused
++C1CALL='^$'; [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ] && C1CALL='call r[0-9]+$'
++if run common/bin/objdump -d -j .ram_text "$OUT/kreisel.elf" | grep "call" | grep -Evq "$C1CALL"; then echo "build.sh: .ram_text contains calls"; exit 1; fi
+ # the CPU erratum (third_party/felucca-bsp/docs/CPU.md): no 64-bit multiply beside a 16-bit load (src/kreisel_mul.h)
+ run common/bin/objdump -d "$OUT/kreisel.elf" > "$OUT/kreisel.dis"
+ "$PY" -I tools/fm1_mul_scan.py "$OUT/kreisel.dis" "$OUT/kreisel.sym" || { echo "build.sh: a 64-bit multiply beside a 16-bit load (above)"; exit 1; }
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 4cef351..4fe117d 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -444,6 +444,10 @@ static void con_stat(void)
+     con_kv("live", app.stage);                              /* (MuckeFM: the companion's help: live mode, REC, the tools' list, */
+     con_kv("rec", app.recording);
+     con_kv("tools", app.tools_open);
++#if MUCKEFM_CPU1_TEST
++    con_kv("c1_on", fm1_cpu1_on); con_kv("c1_jobs", (int32_t)c1_jobs); con_kv("c1_bad", (int32_t)c1_bad);
++    con_kv("c1_rej", (int32_t)fm1_cpu1_mb.rejected); con_kv("c1_gave", fm1_cpu1_gave_up); con_kv("c1_faults", (int32_t)fm1_cpu1_fault.count);
++#endif
+     {   uint32_t u = k_engine_at(app.sound[app.track])->uid; int b;   /* the engine of the track in hand, as its 4-letter id) */
+         con_puts(" eng=");
+         for (b = 24; b >= 0; b -= 8) { const char c = (char)(u >> b); con_putc(c > ' ' && c < 127 ? c : '_'); } }
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index b256e28..94e7bd3 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -24,11 +24,49 @@
+ #define FELUCCA_ID "FM-1_1300"    /* the identity the installer sees, == the package's (fm1pkg.py --product) */
+ #endif
+ #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
++#ifndef MUCKEFM_CPU1_TEST
++#define MUCKEFM_CPU1_TEST 0   /* (MuckeFM) 1: a test image only: the second core started at power-on and kept busy (cpu1_test_tick) */
++#endif
++#if MUCKEFM_CPU1_TEST
++#define FM1_CPU1 1            /* fm1_irq.h hands the second core's faults to fm1_cpu1.h */
++#define FM1_CPU1_FALLBACK 1   /* a misread, a fault, a late job: the second core retired, this one goes on (no restart) */
++#endif
+ #include "fm1_time.h"
+ #include "fm1_sys.h"
+ #include "fm1_irq.h"
+ #include "fm1_guard.h"
+ #include "fm1_timer.h"
++#if MUCKEFM_CPU1_TEST
++#include "fm1_cpu1.h"
++/* Some FM-1s' second core reads shared RAM wrong now and then, more often under load (keremimo/melodee#17,
++ * charlesvestal/fm1-x0x#10). This keeps it busy while the FM-1 plays: each main-loop pass hands it jobs that add up a
++ * block CPU0 has just written, and CPU0 checks the sum. stat shows c1_on, c1_jobs, c1_bad (wrong sums), c1_rej (the
++ * mailbox's misreads), c1_gave (why it was retired: 1 misread, 2 late, 3 barred, 4 fault, 5 silent) */
++static volatile uint32_t c1_buf[64], c1_sum, c1_jobs, c1_bad;
++static void c1_job(uint32_t seed)              /* on the second core, from the flash */
++{
++    uint32_t i, s = seed;
++    for (i = 0; i < 64u; i++) s += c1_buf[i] ^ (i * 0x9E3779B9u);
++    c1_sum = s;
++    FM1_CPU1_SYNC();
++}
++static void cpu1_test_tick(void)
++{
++    uint32_t j, i;
++    if (!fm1_cpu1_on) return;
++    for (j = 0; j < 16u; j++) {
++        const uint32_t seed = c1_jobs * 2654435761u + j;
++        uint32_t want = seed;
++        for (i = 0; i < 64u; i++) { c1_buf[i] = seed + i * 7u; want += (seed + i * 7u) ^ (i * 0x9E3779B9u); }
++        FM1_CPU1_SYNC();
++        if (!fm1_cpu1_run(c1_job, seed)) return;
++        if (fm1_cpu1_wait()) return;          /* (retired: fm1_cpu1_gave_up says why) */
++        FM1_CPU1_SYNC();
++        c1_jobs++;
++        if (c1_sum != want) c1_bad++;
++    }
++}
++#endif
+ #ifndef FM1_BOARD_SMK37
+ /* The keys' strength (2026-11-21, the gap list's A1; the settings' Velocity, off by default: Fixed). With it on the scan reads the
+  * keys' analog rows (fm1_input.h's fm1_an: PA7, PA8, each key once in two frames, ~2.2 ms), a held key with its row driven, and
+@@ -1233,6 +1271,13 @@ static void app_main(void)
+         safe_main();
+         return;
+     }
++#if MUCKEFM_CPU1_TEST
++    {   /* at power-on, before the audio (Melodee's and X0X's finding: that is the start that works), interrupts off */
++        const uint32_t f = irq_save();
++        (void)fm1_cpu1_start();
++        irq_restore(f);
++    }
++#endif
+     KSTAGE(KS_LCD);
+     lcd_init();
+     lcd_lut_init();
+@@ -1335,6 +1380,9 @@ static void app_main(void)
+         uint32_t now = ms, busy;
+         static uint8_t slow_anim;
+         fm1_wdt_feed();
++#if MUCKEFM_CPU1_TEST
++        cpu1_test_tick();
++#endif
+ #ifdef KREISEL_FM1_USB_HOST
+         usb_host_task(now);                     /* (the host: finds and keeps a controller; before usb_retry, as its notes say) */
+         {

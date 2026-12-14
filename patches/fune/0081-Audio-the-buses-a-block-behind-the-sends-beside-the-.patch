@@ -1,0 +1,405 @@
+From 8a88c0df0d1fe0ad0b8cc4e4aa89807362d76e9c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:21:31 +0100
+Subject: [PATCH 81/82] Audio: the buses a block behind the sends, beside the
+ tracks; the second core's tracks follow their cost
+
+The buses' effects (bus_block) take the last block's sends, so they no
+longer wait for the mix: the second core runs them alongside its tracks.
+Which tracks it takes is picked each block from the smoothed costs of the
+last blocks (k_audio_par_pick: the slower core as fast as it can be), when
+the platform gives a clock; else tracks 3 and 4 as before. The sound is the
+same on one core or two, for every split (par_test). The FM-1's CPU1 image
+now always sets k_audio_ticks; stat shows p_split.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c |   4 +-
+ platforms/fm1hw/fm1_main.c    |   8 +-
+ src/kreisel_audio.c           | 138 ++++++++++++++++++++++------------
+ src/kreisel_audio.h           |  14 +++-
+ tests/par_test.c              |  49 ++++++++----
+ 5 files changed, 144 insertions(+), 69 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 54dea39..b5d3fc9 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -446,7 +446,8 @@ static void con_stat(void)
+     con_kv("tools", app.tools_open);
+ #if MUCKEFM_AUDIO_PROF
+     {   /* the render's parts since prof, us a block (32 frames, 725 us): avg/max. p_t: tracks 1..4 (their core's), p_wait: the first
+-         * core waiting for the second, p_mix: faders and sends, p_bus: Live FX and the buses; the block's rest: master, limiter */
++         * core waiting for the second, p_mix: faders, sends, Live FX, p_bus: the buses (on the second core when it runs), p_split:
++         * the second core's tracks (a bit a track); the block's rest: master, limiter */
+         KAudioProf q; unsigned i;
+         k_audio_prof(&q, 0);
+ #define PAV(s) (q.blocks ? (int32_t)((s) / q.blocks / FM1_TICKS_PER_US) : 0)
+@@ -457,6 +458,7 @@ static void con_stat(void)
+         con_puts(" p_wait="); con_dec(PAV(q.wait_sum)); con_putc('/'); con_dec(PMX(q.wait_max));
+         con_puts(" p_mix="); con_dec(PAV(q.mix_sum)); con_putc('/'); con_dec(PMX(q.mix_max));
+         con_puts(" p_bus="); con_dec(PAV(q.bus_sum)); con_putc('/'); con_dec(PMX(q.bus_max));
++        con_kv("p_split", (int32_t)q.split);
+ #undef PAV
+ #undef PMX
+     }
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 74b80bf..f880eff 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -45,7 +45,7 @@
+ #ifndef MUCKEFM_CLOCK_320
+ #define MUCKEFM_CLOCK_320 0   /* (MuckeFM) 1: a test image only: the CPU at 320 MHz (fm1_clock_320_ram) */
+ #endif
+-#if MUCKEFM_AUDIO_PROF
++#if MUCKEFM_AUDIO_PROF || MUCKEFM_CPU1_AUDIO
+ static uint32_t prof_ticks(void) { return fm1_ticks(); }   /* (k_audio_ticks: TIMER4, 24 a us, both cores read it) */
+ #endif
+ #if MUCKEFM_CPU1_TEST
+@@ -1317,12 +1317,12 @@ static void app_main(void)
+         (void)fm1_cpu1_start();
+         irq_restore(f);
+ #if MUCKEFM_CPU1_AUDIO
+-        if (fm1_cpu1_on) { k_audio_par_run = cpu1_par_run; k_audio_par_wait = cpu1_par_wait; }   /* tracks 3 and 4 there */
++        if (fm1_cpu1_on) { k_audio_par_run = cpu1_par_run; k_audio_par_wait = cpu1_par_wait; }   /* the buses and some tracks there */
+ #endif
+     }
+ #endif
+-#if MUCKEFM_AUDIO_PROF
+-    k_audio_ticks = prof_ticks;                 /* (before the audio starts) */
++#if MUCKEFM_AUDIO_PROF || MUCKEFM_CPU1_AUDIO
++    k_audio_ticks = prof_ticks;                 /* (before the audio starts; with the second core: the split follows the costs) */
+ #endif
+     KSTAGE(KS_LCD);
+     lcd_init();
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 98302b2..d9ebc7a 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -275,6 +275,8 @@ static void bind(KAudio *a)
+     g_owner = a;
+ }
+ 
++/* (MuckeFM) the sends of the last block: the buses take them this block (bus_block) */
++static int32_t bus_in[2][CTL];
+ void k_audio_init(KAudio *a, uint32_t rate)
+ {
+     int t;
+@@ -297,6 +299,7 @@ void k_audio_init(KAudio *a, uint32_t rate)
+         a->pan_s[t] = (uint16_t)(sinf((K_PI_2) * (float)t / 100.f) * 4096.f);
+     }
+     a->mcur = -1;
++    memset(bus_in, 0, sizeof bus_in);   /* (no sends left from another render) */
+     k_live_sound_init(&a->lv);
+     if(a->rate != FS && (a->rate > FS ? a->rate - FS : FS - a->rate) * 500u > FS) {
+         /* the tables are for 44100: the pitch is moved by the ratio (1/16 semitone, and the rest as the engines' "fine") */
+@@ -1293,16 +1296,41 @@ static KAudioProf prof;
+ #define PROF_NOW() (k_audio_ticks ? k_audio_ticks() : 0u)
+ static void prof_add(uint32_t *sum, uint32_t *max, uint32_t d) { *sum += d; if (d > *max) *max = d; }
+ void k_audio_prof(KAudioProf *out, int reset) { if (out) *out = prof; if (reset) memset(&prof, 0, sizeof prof); }
+-static void render_tracks(KAudio *a, int t0, int t1)
++/* what each track and the buses cost lately (ticks, a block's, smoothed: 3/4 the old), for the split between the cores */
++static uint32_t par_cost[K_TRACKS], par_bus_cost;
++static unsigned par_split = 0xCu;   /* the second core's tracks (a bit a track): 3 and 4 until there are costs */
++static int par_forced = -1;
++static void cost_take(uint32_t *c, uint32_t d) { *c = *c - (*c >> 2) + (d >> 2); }
++unsigned k_audio_par_pick(const uint32_t cost[K_TRACKS], uint32_t bus, unsigned last)
++{
++    unsigned m, best = last & 0xFu;
++    uint32_t best_t = ~0u;
++    int best_moved = 99;
++    for(m = 0; m < 16u; m++) {
++        uint32_t c0 = 0, c1 = bus, slow;
++        int t, moved = 0;
++        for(t = 0; t < K_TRACKS; t++) { if(m >> t & 1u) c1 += cost[t]; else c0 += cost[t]; moved += (int)((m ^ last) >> t & 1u); }
++        slow = c0 > c1 ? c0 : c1;
++        if(slow < best_t || (slow == best_t && moved < best_moved)) { best = m; best_t = slow; best_moved = moved; }
++    }
++    return best;
++}
++void k_audio_par_force(int mask) { par_forced = mask; if(mask >= 0) par_split = (unsigned)mask & 0xFu; }
++static void render_tracks(KAudio *a, unsigned mask)
+ {
+     int t;
+     uint32_t i, k;
+-    for(t = t0; t < t1; t++) {
++    for(t = 0; t < K_TRACKS; t++) {
+         uint32_t nr = 0, any = 0;
+         int32_t *b = par_b[t], *dl = par_dl[t], *dr = par_dr[t];
+         const uint32_t p0 = PROF_NOW();
++        if(!(mask >> t & 1u)) continue;
+         for(k = 0; k < NVOICE; k++) any |= trk[t].v[k].active;
+-        if(track_quiet(a, t, any)) { track_idle(a, t); par_state[t] = PAR_QUIET; if (k_audio_ticks) prof_add(&prof.trk_sum[t], &prof.trk_max[t], PROF_NOW() - p0); continue; }
++        if(track_quiet(a, t, any)) {
++            track_idle(a, t); par_state[t] = PAR_QUIET;
++            if (k_audio_ticks) { const uint32_t d = PROF_NOW() - p0; prof_add(&prof.trk_sum[t], &prof.trk_max[t], d); cost_take(&par_cost[t], d); }
++            continue;
++        }
+         /* a synth track renders (and switches engines) always; a drum track only the synth voices left from before it was one */
+         if(any || !is_drum(a->sound[t])) nr = track_block(a, t, b);
+         else {   /* a drum track: its LFO runs on (a hit takes its value, drum_on) */
+@@ -1334,18 +1362,56 @@ static void render_tracks(KAudio *a, int t0, int t1)
+             for(i = 0; i < CTL; i++) if(b[i]) { nr = 1; break; } /* FX tails may outlive notes */
+         }
+         par_state[t] = nr ? PAR_SOUND : PAR_SILENT;
+-        if (k_audio_ticks) prof_add(&prof.trk_sum[t], &prof.trk_max[t], PROF_NOW() - p0);
++        if (k_audio_ticks) { const uint32_t d = PROF_NOW() - p0; prof_add(&prof.trk_sum[t], &prof.trk_max[t], d); cost_take(&par_cost[t], d); }
++    }
++}
++/* the buses (bus 1 a reverb, bus 2 a delay: kreisel_fx.c), a block behind: the last block's sends (bus_in, in place) through
++ * the effect, its TONE (a one-pole low-pass) and its RTN into both sides (the reverb: a side each), into bus_rl, bus_rr. Only
++ * the bus rows and these buffers: it runs beside the tracks, on either core */
++static int32_t bus_rl[CTL], bus_rr[CTL];
++static int par_bus_on[2];
++static void bus_block(KAudio *a)
++{
++    const uint32_t p0 = PROF_NOW();
++    uint32_t i;
++    int k;
++    for(i = 0; i < CTL; i++) bus_rl[i] = bus_rr[i] = 0;
++    for(k = 0; k < 2; k++) if(par_bus_on[k]) {
++        int32_t lp = a->bus_lp[k], rb[CTL], *bus = bus_in[k];
++        uint32_t in_any = 0;
++        const int32_t kt = a->bus_tone_q15[k], rt = a->bus_ret_q12[k];
++        for(i = 0; i < CTL; i++) in_any |= (uint32_t)bus[i];
++        if(k_fx_bus_stereo((unsigned)k)) {   /* the reverb: its TONE before it (a linear room: the same sound as after, on one
++                                              * side instead of two), RTN on each side (|y| <= 2^18, rt <= 2^13: in pieces) */
++            for(i = 0; i < CTL; i++) { lp += k_mulsh(bus[i] * (1 << 9) - lp, kt, 15); bus[i] = (lp + 256) >> 9; }
++            if(k_fx_process_bus((unsigned)k, bus, rb, CTL))
++                for(i = 0; i < CTL; i++) { bus_rl[i] += ((bus[i] >> 1) * rt) >> 2; bus_rr[i] += ((rb[i] >> 1) * rt) >> 2; }
++        } else {
++            k_fx_process_bus((unsigned)k, bus, 0, CTL);
++            in_any = 0;
++            for(i = 0; i < CTL; i++) {   /* (the low-pass in Q24: its fraction kept) */
++                int32_t y;
++                in_any |= (uint32_t)bus[i];   /* (what the low-pass is given: the effect's output) */
++                lp += k_mulsh(bus[i] * (1 << 9) - lp, kt, 15);
++                y = k_mulsh(lp, rt, 12);
++                bus_rl[i] += y; bus_rr[i] += y;
++            }
++        }
++        if(!in_any && lp > -512 && lp < 512) lp = 0;   /* (under one step and nothing coming: rest, not a -1 held for ever,
++                                                        * which kept the reverb fed and the master awake) */
++        a->bus_lp[k] = lp;
+     }
++    if (k_audio_ticks) { const uint32_t d = PROF_NOW() - p0; prof_add(&prof.bus_sum, &prof.bus_max, d); cost_take(&par_bus_cost, d); }
+ }
+-static void par_job(uint32_t t0) { render_tracks(par_a, (int)t0, K_TRACKS); }   /* (on the other core) */
++static void par_job(uint32_t mask) { bus_block(par_a); render_tracks(par_a, (unsigned)mask); }   /* (on the other core) */
+ static void mix_block(KAudio *a)
+ {
+     k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
+-    int32_t sl[CTL], sr[CTL], bus[2][CTL], ll[CTL], lr[CTL];
++    int32_t sl[CTL], sr[CTL], ll[CTL], lr[CTL], (*const bus)[CTL] = bus_in;   /* (the sends: the buses' input next block) */
+     uint32_t i;
+     int t, k, mixed = 0;
+     const int bus_on[2] = {k_fx_bus_active(0), k_fx_bus_active(1)};
+-    for(i = 0; i < CTL; i++) sl[i] = sr[i] = bus[0][i] = bus[1][i] = 0;
++    for(i = 0; i < CTL; i++) sl[i] = sr[i] = 0;
+     k_live_begin(&a->lv);   /* Live FX: the tracks it acts on summed apart this block (ll, lr), or not at all (as before) */
+     if(a->lv.routed) for(i = 0; i < CTL; i++) ll[i] = lr[i] = 0;
+     k_live_tick(&a->lv, a->frame, a->playing && !a->chain_end, CTL);
+@@ -1365,17 +1431,24 @@ static void mix_block(KAudio *a)
+         }
+     }
+     /* (MuckeFM) each track rendered into its own buffers first (render_tracks: its voices, lanes and inserts), then mixed here in
+-     * track order. A platform with a second core takes tracks 3 and 4 there meanwhile (k_audio_par_run); without one, or when it
+-     * refuses, all four here: the same sound either way */
++     * track order. The buses meanwhile take the last block's sends (bus_block). A platform with a second core gives it the buses
++     * and the tracks of par_split (k_audio_par_run); without one, or when it refuses, all here: the same sound either way */
+     par_a = a;
+-    if(k_audio_par_run && k_audio_par_run(par_job, (uint32_t)(K_TRACKS / 2))) {
+-        uint32_t w;
+-        render_tracks(a, 0, K_TRACKS / 2);
+-        w = PROF_NOW();
+-        if(k_audio_par_wait()) render_tracks(a, K_TRACKS / 2, K_TRACKS);   /* (the other core retired: its job dropped, done here) */
+-        else a->par_blocks++;
+-        if (k_audio_ticks) prof_add(&prof.wait_sum, &prof.wait_max, PROF_NOW() - w);   /* (the first core waiting for the second) */
+-    } else render_tracks(a, 0, K_TRACKS);
++    par_bus_on[0] = bus_on[0]; par_bus_on[1] = bus_on[1];
++    if(k_audio_par_run) {
++        const unsigned split = par_split;
++        if(k_audio_par_run(par_job, (uint32_t)split)) {
++            uint32_t w;
++            render_tracks(a, ~split & 0xFu);
++            w = PROF_NOW();
++            if(k_audio_par_wait()) par_job(split);   /* (the other core retired: its job dropped, done here) */
++            else a->par_blocks++;
++            if (k_audio_ticks) prof_add(&prof.wait_sum, &prof.wait_max, PROF_NOW() - w);   /* (the first core waiting for the second) */
++        } else par_job(0xFu);
++        prof.split = split;
++        if(par_forced < 0 && k_audio_ticks) par_split = k_audio_par_pick(par_cost, par_bus_cost, split);   /* (the next block's) */
++    } else par_job(0xFu);
++    for(i = 0; i < CTL; i++) bus[0][i] = bus[1][i] = 0;   /* (bus_in: done with: this block's sends from here) */
+     const uint32_t pm = PROF_NOW();
+     for(t = 0; t < K_TRACKS; t++) {
+         const int32_t *dl = par_dl[t], *dr = par_dr[t];
+@@ -1418,36 +1491,9 @@ static void mix_block(KAudio *a)
+             }
+         }
+     }
+-    const uint32_t pb = PROF_NOW();
+-    if (k_audio_ticks) prof_add(&prof.mix_sum, &prof.mix_max, pb - pm);   /* (faders, pans, sends) */
+     if(a->lv.routed || a->lv.busy) k_live_block(&a->lv, ll, lr, sl, sr, bus[0], bus_on[0], a->frame, a->playing && !a->chain_end, CTL);
+-    for(k = 0; k < 2; k++) if(bus_on[k]) {   /* the buses (bus 1 a reverb, bus 2 a delay: kreisel_fx.c): the effect, its TONE (a
+-                                              * one-pole low-pass), its RTN into both sides (the reverb: a side each) */
+-        int32_t lp = a->bus_lp[k], rb[CTL];
+-        uint32_t in_any = 0;
+-        const int32_t kt = a->bus_tone_q15[k], rt = a->bus_ret_q12[k];
+-        for(i = 0; i < CTL; i++) in_any |= (uint32_t)bus[k][i];
+-        if(k_fx_bus_stereo((unsigned)k)) {   /* the reverb: its TONE before it (a linear room: the same sound as after, on one
+-                                              * side instead of two), RTN on each side (|y| <= 2^18, rt <= 2^13: in pieces) */
+-            for(i = 0; i < CTL; i++) { lp += k_mulsh(bus[k][i] * (1 << 9) - lp, kt, 15); bus[k][i] = (lp + 256) >> 9; }
+-            if(k_fx_process_bus((unsigned)k, bus[k], rb, CTL))
+-                for(i = 0; i < CTL; i++) { sl[i] += ((bus[k][i] >> 1) * rt) >> 2; sr[i] += ((rb[i] >> 1) * rt) >> 2; }
+-        } else {
+-            k_fx_process_bus((unsigned)k, bus[k], 0, CTL);
+-            in_any = 0;
+-            for(i = 0; i < CTL; i++) {   /* (the low-pass in Q24: its fraction kept) */
+-                int32_t y;
+-                in_any |= (uint32_t)bus[k][i];   /* (what the low-pass is given: the effect's output) */
+-                lp += k_mulsh(bus[k][i] * (1 << 9) - lp, kt, 15);
+-                y = k_mulsh(lp, rt, 12);
+-                sl[i] += y; sr[i] += y;
+-            }
+-        }
+-        if(!in_any && lp > -512 && lp < 512) lp = 0;   /* (under one step and nothing coming: rest, not a -1 held for ever,
+-                                                        * which kept the reverb fed and the master awake) */
+-        a->bus_lp[k] = lp;
+-    }
+-    if (k_audio_ticks) prof_add(&prof.bus_sum, &prof.bus_max, PROF_NOW() - pb);   /* (Live FX and the two buses' effects) */
++    if (k_audio_ticks) prof_add(&prof.mix_sum, &prof.mix_max, PROF_NOW() - pm);   /* (faders, pans, sends, Live FX) */
++    for(k = 0; k < 2; k++) if(bus_on[k]) { for(i = 0; i < CTL; i++) { sl[i] += bus_rl[i]; sr[i] += bus_rr[i]; } break; }   /* the buses' returns (bus_block) */
+     if(!mixed && !a->lv.busy && (!bus_on[0] || (k_fx_bus_asleep(0) && !a->bus_lp[0])) && (!bus_on[1] || (k_fx_bus_asleep(1) && !a->bus_lp[1])) && !a->click_env && !a->lim_red && a->dc[0] >= 0 && a->dc[0] < 4096 && a->dc[1] >= 0 && a->dc[1] < 4096) {
+         /* nothing mixed, the DC blocker's sum under a step (its output 0, the sum kept) and the limiter at rest: the master
+          * section would give zeros and change nothing (no dither on silence, the meters at 0). A bus asleep with its TONE's
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 6cdf2cf..4886cd3 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -218,16 +218,26 @@ void k_audio_render(KAudio *audio, float *stereo, size_t frames);
+  * Q24 to the end, then TPDF dither; until 2026-11-21 it was a 16-bit sample << 7). Use this one on a device with no FPU. */
+ void k_audio_render_s32(KAudio *audio, int32_t *stereo, size_t frames);
+ /* (MuckeFM) a second core for the tracks (unset: one core). par_run hands it fn(arg) and gives 1, or 0 (do it yourself);
+- * par_wait waits for it: 0 done, else the job was dropped (do it yourself). The FM-1 test image sets them (MUCKEFM_CPU1_AUDIO) */
++ * par_wait waits for it: 0 done, else the job was dropped (do it yourself). The FM-1 test image sets them (MUCKEFM_CPU1_AUDIO).
++ * The buses' effects run a block behind the sends on every platform (one core or two: the same sound), so the second core
++ * takes them alongside the tracks; which tracks it takes follows their cost in the last blocks when there is a clock
++ * (k_audio_ticks; none: tracks 3 and 4) */
+ extern int (*k_audio_par_run)(void (*fn)(uint32_t), uint32_t arg);
+ extern int (*k_audio_par_wait)(void);
++/* the tracks for the second core (a bit a track) with these costs (each track's, the buses'): the split whose slower core is
++ * fastest. Ties keep `last`, then the fewer tracks moved */
++unsigned k_audio_par_pick(const uint32_t cost[K_TRACKS], uint32_t bus, unsigned last);
++/* (tests) the second core's tracks fixed to `mask` (0 .. 15); -1: chosen again by cost */
++void k_audio_par_force(int mask);
+ /* (MuckeFM) the render's parts timed in the platform's ticks (k_audio_ticks; unset: nothing timed), sums and the worst block
+  * since the last reset: the whole block (32 frames), each track (on whichever core rendered it), the first core waiting for
+- * the second, the mix (faders, pans, sends), Live FX and the buses. The rest of a block: master, limiter, sequencer */
++ * the second, the mix (faders, pans, sends, Live FX), the buses' effects. The rest of a block: master, limiter, sequencer.
++ * split: the second core's tracks in the last block (a bit a track) */
+ typedef struct {
+     uint32_t blocks, block_sum, block_max;
+     uint32_t trk_sum[K_TRACKS], trk_max[K_TRACKS];
+     uint32_t wait_sum, wait_max, mix_sum, mix_max, bus_sum, bus_max;
++    uint32_t split;
+ } KAudioProf;
+ extern uint32_t (*k_audio_ticks)(void);
+ void k_audio_prof(KAudioProf *out, int reset);
+diff --git a/tests/par_test.c b/tests/par_test.c
+index 1358b03..7f38509 100644
+--- a/tests/par_test.c
++++ b/tests/par_test.c
+@@ -1,9 +1,11 @@
+ /* SPDX-License-Identifier: MPL-2.0 */
+-/* (MuckeFM) tracks 3 and 4 rendered by a "second core" (k_audio_par_run): the same samples, bit for bit, as all four in one go.
+- * The stand-in core runs the job at once, so tracks 3 and 4 come before 1 and 2: a track that read another's state would show.
+- * And a job the core drops (par_wait says so) is done by the caller: the same samples again. */
++/* (MuckeFM) tracks and the buses rendered by a "second core" (k_audio_par_run): the same samples, bit for bit, as all in one go,
++ * whichever tracks it takes (each split, and the split chosen by cost). The stand-in core runs the job at once, so its tracks
++ * come before the others: a track that read another's state would show. And a job the core drops (par_wait says so) is done
++ * by the caller: the same samples again. */
+ #include "kreisel.h"
+ #include "kreisel_audio.h"
++#include "kreisel_fx.h"
+ #include <assert.h>
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -12,10 +14,8 @@
+ #define FRAMES 44100
+ static int32_t one[FRAMES * 2], two[FRAMES * 2];
+ static int ran, drop;
+-static void (*pending)(uint32_t);
+-static uint32_t pending_arg;
+-static int run_now(void (*fn)(uint32_t), uint32_t arg) { if (drop) { pending = fn; pending_arg = arg; return 1; } fn(arg); ran++; return 1; }
+-static int wait_now(void) { if (drop) { pending = 0; return -1; } return 0; }
++static int run_now(void (*fn)(uint32_t), uint32_t arg) { if (drop) return 1; fn(arg); ran++; return 1; }
++static int wait_now(void) { return drop ? -1 : 0; }
+ static uint32_t ticks_now;
+ static uint32_t tick(void) { return ++ticks_now; }
+ 
+@@ -25,9 +25,8 @@ static void play(int32_t *out)
+     static KAudio a;
+     int t, n;
+     k_init(&app);
+-    for (t = 0; t < K_TRACKS; t++) app.params[t][K_PAGE_FX][3] = 100;
+-    app.params[2][K_PAGE_FX][0] = 4;   /* track 3: a room insert */
+-    app.params[3][K_PAGE_FX][0] = 3;   /* track 4: a delay insert */
++    for (t = 0; t < K_TRACKS; t++) { app.params[t][K_PAGE_FX][3] = 100; app.params[t][K_PAGE_MIXER][2 + (t & 1)] = 70; }   /* (the sends: both buses) */
++    app.params[2][K_PAGE_FX][0] = 2;   /* track 3: a chorus insert (the pool keeps room for both buses: no room or delay here) */
+     k_audio_init(&a, 44100);
+     k_audio_sync(&a, &app);
+     for (t = 0; t < K_TRACKS; t++) { k_audio_note(&a, t, 48 + 5 * t, 110, 1); k_audio_note(&a, t, 55 + 5 * t, 90, 1); }
+@@ -40,21 +39,38 @@ static void play(int32_t *out)
+ int main(void)
+ {
+     long nz = 0;
+-    int i;
++    int i, m;
++    {   /* the split: the slower core as fast as it can be; a tie keeps the last split, then moves the fewest tracks */
++        const uint32_t even[K_TRACKS] = {10, 10, 10, 10}, heavy[K_TRACKS] = {40, 10, 10, 10};
++        assert(k_audio_par_pick(even, 0, 0xC) == 0xC);   /* (any two a core: the last kept) */
++        assert(k_audio_par_pick(even, 0, 0x3) == 0x3);
++        m = (int)k_audio_par_pick(even, 20, 0xC);
++        assert(m == 0x4 || m == 0x8);   /* (the buses two tracks' worth: one of its tracks beside them) */
++        assert(k_audio_par_pick(heavy, 0, 0xC) == 0xE);  /* (the heavy one alone) */
++        assert(k_audio_par_pick(heavy, 0, 0x1) == 0x1);  /* (the same split mirrored: kept) */
++        assert(k_audio_par_pick(heavy, 70, 0xC) == 0x0); /* (the buses alone are all a core can take) */
++    }
+     k_audio_par_run = 0; k_audio_par_wait = 0;
+     play(one);
+     for (i = 0; i < FRAMES * 2; i++) nz += one[i] != 0;
+     assert(nz > FRAMES / 2);   /* (it sounds) */
++    assert(k_fx_bus_active(0) && k_fx_bus_active(1));
+     k_audio_par_run = run_now; k_audio_par_wait = wait_now;
+-    play(two);
+-    printf("par_test: %d jobs\n", ran);
+-    assert(ran > 1000);
+-    assert(memcmp(one, two, sizeof one) == 0);
++    for (m = 0; m < 16; m++) {   /* every split: the same sound */
++        k_audio_par_force(m);
++        ran = 0;
++        play(two);
++        assert(ran > 1000);
++        if (memcmp(one, two, sizeof one)) { printf("par_test: split %x differs\n", m); return 1; }
++    }
++    k_audio_par_force(-1);
++    printf("par_test: %d jobs a split\n", ran);
+     drop = 1; ran = 0;
+     play(two);
+     assert(ran == 0 && memcmp(one, two, sizeof one) == 0);
+     k_audio_par_run = 0; k_audio_par_wait = 0;
+-    {   /* the parts timed: a clock that ticks once a read. Every block counted, each part in it; the sound the same */
++    {   /* the parts timed: a clock that ticks once a read. Every block counted, each part in it; the split chosen by those
++         * costs; the sound the same */
+         KAudioProf q;
+         drop = 0;
+         k_audio_prof(0, 1);
+@@ -66,6 +82,7 @@ int main(void)
+         assert(memcmp(one, two, sizeof one) == 0);
+         assert(q.blocks >= FRAMES / 32 && q.blocks <= FRAMES / 32 + 1);   /* (the first block at once: the buffer starts empty) */
+         assert(q.block_sum > 0 && q.mix_sum > 0 && q.bus_sum > 0 && q.wait_sum > 0);
++        assert(q.split < 16);
+         for (i = 0; i < K_TRACKS; i++) assert(q.trk_sum[i] > 0 && q.trk_max[i] <= q.block_max);
+         k_audio_prof(&q, 0);
+         assert(q.blocks == 0);

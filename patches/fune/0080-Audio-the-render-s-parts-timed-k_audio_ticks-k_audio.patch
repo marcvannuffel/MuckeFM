@@ -1,0 +1,245 @@
+From dbff21ae480af7b6b7ef082b4497072b90cfd38d Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 16:05:21 +0100
+Subject: [PATCH 80/82] Audio: the render's parts timed (k_audio_ticks,
+ k_audio_prof); FM-1: MUCKEFM_AUDIO_PROF=1, stat's p_* fields
+
+Each track on the core that renders it, the first core waiting for the second, the
+mix, Live FX with the buses, and the whole block: sums and the worst block since the
+last reset (prof). Unset clock: nothing timed. tests/par_test.c checks every part is
+counted and the sound unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh      |  2 +-
+ platforms/fm1hw/fm1_console.c | 20 ++++++++++++++++++++
+ platforms/fm1hw/fm1_main.c    |  9 +++++++++
+ src/kreisel_audio.c           | 24 ++++++++++++++++++++++--
+ src/kreisel_audio.h           | 10 ++++++++++
+ tests/par_test.c              | 18 ++++++++++++++++++
+ 6 files changed, 80 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 3ce4d31..554d7f1 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -97,7 +97,7 @@ cc -c "$BSP/chip/crt0.S" -o "$OUT/obj/crt0.o"
+ cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
+ cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"
+ C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: a test image with the second core kept busy (fm1_main.c), its entry and stacks
+-C1DEF="-DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CPU1_AUDIO=${MUCKEFM_CPU1_AUDIO:-0} -DFM1_CPU1_USTACK_BYTES=${FM1_CPU1_USTACK_BYTES:-2816}"
++C1DEF="-DMUCKEFM_AUDIO_PROF=${MUCKEFM_AUDIO_PROF:-0} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CPU1_AUDIO=${MUCKEFM_CPU1_AUDIO:-0} -DFM1_CPU1_USTACK_BYTES=${FM1_CPU1_USTACK_BYTES:-2816}"
+ if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc $C1DEF -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
+ cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} $C1DEF -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+ run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" $C1OBJ \
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 269eb1c..54dea39 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -444,6 +444,23 @@ static void con_stat(void)
+     con_kv("live", app.stage);                              /* (MuckeFM: the companion's help: live mode, REC, the tools' list, */
+     con_kv("rec", app.recording);
+     con_kv("tools", app.tools_open);
++#if MUCKEFM_AUDIO_PROF
++    {   /* the render's parts since prof, us a block (32 frames, 725 us): avg/max. p_t: tracks 1..4 (their core's), p_wait: the first
++         * core waiting for the second, p_mix: faders and sends, p_bus: Live FX and the buses; the block's rest: master, limiter */
++        KAudioProf q; unsigned i;
++        k_audio_prof(&q, 0);
++#define PAV(s) (q.blocks ? (int32_t)((s) / q.blocks / FM1_TICKS_PER_US) : 0)
++#define PMX(m) ((int32_t)((m) / FM1_TICKS_PER_US))
++        con_kv("p_n", (int32_t)q.blocks);
++        con_puts(" p_blk="); con_dec(PAV(q.block_sum)); con_putc('/'); con_dec(PMX(q.block_max));
++        con_puts(" p_t="); for (i = 0; i < K_TRACKS; i++) { if (i) con_putc(','); con_dec(PAV(q.trk_sum[i])); con_putc('/'); con_dec(PMX(q.trk_max[i])); }
++        con_puts(" p_wait="); con_dec(PAV(q.wait_sum)); con_putc('/'); con_dec(PMX(q.wait_max));
++        con_puts(" p_mix="); con_dec(PAV(q.mix_sum)); con_putc('/'); con_dec(PMX(q.mix_max));
++        con_puts(" p_bus="); con_dec(PAV(q.bus_sum)); con_putc('/'); con_dec(PMX(q.bus_max));
++#undef PAV
++#undef PMX
++    }
++#endif
+ #if MUCKEFM_CPU1_TEST || MUCKEFM_CLOCK_320
+     con_kv("clk_sys", (int32_t)(*(volatile uint32_t *)0x10014u & 0xFFu));   /* 6: 360 MHz (PLL1 2/3), 2: 320 MHz (PLL0 2/3) */
+ #endif
+@@ -983,6 +1000,9 @@ static void con_exec(const char *p)
+         kdiag.frame_max_us = 0;
+         prof_n = prof_sum = 0;
+         diag_audio_reset();
++#if MUCKEFM_AUDIO_PROF
++        k_audio_prof(0, 1);
++#endif
+         con_ok();
+ #ifdef KREISEL_FM1_USB_HOST
+     } else if (con_word(&p, "host")) {                  /* host [seconds]: the port a USB-MIDI host for that long (this console goes with it), then a
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index a4bcd43..74b80bf 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -27,6 +27,9 @@
+ #ifndef MUCKEFM_CPU1_TEST
+ #define MUCKEFM_CPU1_TEST 0   /* (MuckeFM) 1: a test image only: the second core started at power-on and kept busy (cpu1_test_tick) */
+ #endif
++#ifndef MUCKEFM_AUDIO_PROF
++#define MUCKEFM_AUDIO_PROF 0  /* (MuckeFM) 1: the render's parts timed (k_audio_ticks), stat's p_* fields, reset with prof */
++#endif
+ #ifndef MUCKEFM_CPU1_AUDIO
+ #define MUCKEFM_CPU1_AUDIO 0  /* (MuckeFM) 1 (with MUCKEFM_CPU1_TEST): the second core renders tracks 3 and 4 (k_audio_par_run), no test jobs */
+ #endif
+@@ -42,6 +45,9 @@
+ #ifndef MUCKEFM_CLOCK_320
+ #define MUCKEFM_CLOCK_320 0   /* (MuckeFM) 1: a test image only: the CPU at 320 MHz (fm1_clock_320_ram) */
+ #endif
++#if MUCKEFM_AUDIO_PROF
++static uint32_t prof_ticks(void) { return fm1_ticks(); }   /* (k_audio_ticks: TIMER4, 24 a us, both cores read it) */
++#endif
+ #if MUCKEFM_CPU1_TEST
+ #include "fm1_cpu1.h"
+ /* Some FM-1s' second core reads shared RAM wrong now and then, more often under load (keremimo/melodee#17,
+@@ -1314,6 +1320,9 @@ static void app_main(void)
+         if (fm1_cpu1_on) { k_audio_par_run = cpu1_par_run; k_audio_par_wait = cpu1_par_wait; }   /* tracks 3 and 4 there */
+ #endif
+     }
++#endif
++#if MUCKEFM_AUDIO_PROF
++    k_audio_ticks = prof_ticks;                 /* (before the audio starts) */
+ #endif
+     KSTAGE(KS_LCD);
+     lcd_init();
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index a1ad628..98302b2 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -1286,6 +1286,13 @@ static uint8_t par_state[K_TRACKS];
+ static KAudio *par_a;
+ int (*k_audio_par_run)(void (*fn)(uint32_t), uint32_t arg);
+ int (*k_audio_par_wait)(void);
++/* (MuckeFM) the render's parts timed, block by block, when the platform gives a clock (k_audio_ticks; none: nothing timed).
++ * Each core writes only its own tracks' entries; the rest is the caller's (the first core) */
++uint32_t (*k_audio_ticks)(void);
++static KAudioProf prof;
++#define PROF_NOW() (k_audio_ticks ? k_audio_ticks() : 0u)
++static void prof_add(uint32_t *sum, uint32_t *max, uint32_t d) { *sum += d; if (d > *max) *max = d; }
++void k_audio_prof(KAudioProf *out, int reset) { if (out) *out = prof; if (reset) memset(&prof, 0, sizeof prof); }
+ static void render_tracks(KAudio *a, int t0, int t1)
+ {
+     int t;
+@@ -1293,8 +1300,9 @@ static void render_tracks(KAudio *a, int t0, int t1)
+     for(t = t0; t < t1; t++) {
+         uint32_t nr = 0, any = 0;
+         int32_t *b = par_b[t], *dl = par_dl[t], *dr = par_dr[t];
++        const uint32_t p0 = PROF_NOW();
+         for(k = 0; k < NVOICE; k++) any |= trk[t].v[k].active;
+-        if(track_quiet(a, t, any)) { track_idle(a, t); par_state[t] = PAR_QUIET; continue; }
++        if(track_quiet(a, t, any)) { track_idle(a, t); par_state[t] = PAR_QUIET; if (k_audio_ticks) prof_add(&prof.trk_sum[t], &prof.trk_max[t], PROF_NOW() - p0); continue; }
+         /* a synth track renders (and switches engines) always; a drum track only the synth voices left from before it was one */
+         if(any || !is_drum(a->sound[t])) nr = track_block(a, t, b);
+         else {   /* a drum track: its LFO runs on (a hit takes its value, drum_on) */
+@@ -1326,6 +1334,7 @@ static void render_tracks(KAudio *a, int t0, int t1)
+             for(i = 0; i < CTL; i++) if(b[i]) { nr = 1; break; } /* FX tails may outlive notes */
+         }
+         par_state[t] = nr ? PAR_SOUND : PAR_SILENT;
++        if (k_audio_ticks) prof_add(&prof.trk_sum[t], &prof.trk_max[t], PROF_NOW() - p0);
+     }
+ }
+ static void par_job(uint32_t t0) { render_tracks(par_a, (int)t0, K_TRACKS); }   /* (on the other core) */
+@@ -1360,10 +1369,14 @@ static void mix_block(KAudio *a)
+      * refuses, all four here: the same sound either way */
+     par_a = a;
+     if(k_audio_par_run && k_audio_par_run(par_job, (uint32_t)(K_TRACKS / 2))) {
++        uint32_t w;
+         render_tracks(a, 0, K_TRACKS / 2);
++        w = PROF_NOW();
+         if(k_audio_par_wait()) render_tracks(a, K_TRACKS / 2, K_TRACKS);   /* (the other core retired: its job dropped, done here) */
+         else a->par_blocks++;
++        if (k_audio_ticks) prof_add(&prof.wait_sum, &prof.wait_max, PROF_NOW() - w);   /* (the first core waiting for the second) */
+     } else render_tracks(a, 0, K_TRACKS);
++    const uint32_t pm = PROF_NOW();
+     for(t = 0; t < K_TRACKS; t++) {
+         const int32_t *dl = par_dl[t], *dr = par_dr[t];
+         int32_t *b = par_b[t];
+@@ -1405,6 +1418,8 @@ static void mix_block(KAudio *a)
+             }
+         }
+     }
++    const uint32_t pb = PROF_NOW();
++    if (k_audio_ticks) prof_add(&prof.mix_sum, &prof.mix_max, pb - pm);   /* (faders, pans, sends) */
+     if(a->lv.routed || a->lv.busy) k_live_block(&a->lv, ll, lr, sl, sr, bus[0], bus_on[0], a->frame, a->playing && !a->chain_end, CTL);
+     for(k = 0; k < 2; k++) if(bus_on[k]) {   /* the buses (bus 1 a reverb, bus 2 a delay: kreisel_fx.c): the effect, its TONE (a
+                                               * one-pole low-pass), its RTN into both sides (the reverb: a side each) */
+@@ -1432,6 +1447,7 @@ static void mix_block(KAudio *a)
+                                                         * which kept the reverb fed and the master awake) */
+         a->bus_lp[k] = lp;
+     }
++    if (k_audio_ticks) prof_add(&prof.bus_sum, &prof.bus_max, PROF_NOW() - pb);   /* (Live FX and the two buses' effects) */
+     if(!mixed && !a->lv.busy && (!bus_on[0] || (k_fx_bus_asleep(0) && !a->bus_lp[0])) && (!bus_on[1] || (k_fx_bus_asleep(1) && !a->bus_lp[1])) && !a->click_env && !a->lim_red && a->dc[0] >= 0 && a->dc[0] < 4096 && a->dc[1] >= 0 && a->dc[1] < 4096) {
+         /* nothing mixed, the DC blocker's sum under a step (its output 0, the sum kept) and the limiter at rest: the master
+          * section would give zeros and change nothing (no dither on silence, the meters at 0). A bus asleep with its TONE's
+@@ -1887,7 +1903,11 @@ static void fill(KAudio *a, int32_t *out, size_t frames)
+         run = arp_limit_run(a, run); /* respect the ARP's next sample-clock edge */
+         while(run) {
+             size_t n;
+-            if(a->bpos >= K_AUDIO_BLOCK) { mix_block(a); a->bpos = 0; }
++            if(a->bpos >= K_AUDIO_BLOCK) {
++                const uint32_t p0 = PROF_NOW();
++                mix_block(a); a->bpos = 0;
++                if (k_audio_ticks) { prof_add(&prof.block_sum, &prof.block_max, PROF_NOW() - p0); prof.blocks++; }
++            }
+             n = K_AUDIO_BLOCK - a->bpos;
+             if(n > run) n = run;
+             {
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 23b12fe..6cdf2cf 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -221,6 +221,16 @@ void k_audio_render_s32(KAudio *audio, int32_t *stereo, size_t frames);
+  * par_wait waits for it: 0 done, else the job was dropped (do it yourself). The FM-1 test image sets them (MUCKEFM_CPU1_AUDIO) */
+ extern int (*k_audio_par_run)(void (*fn)(uint32_t), uint32_t arg);
+ extern int (*k_audio_par_wait)(void);
++/* (MuckeFM) the render's parts timed in the platform's ticks (k_audio_ticks; unset: nothing timed), sums and the worst block
++ * since the last reset: the whole block (32 frames), each track (on whichever core rendered it), the first core waiting for
++ * the second, the mix (faders, pans, sends), Live FX and the buses. The rest of a block: master, limiter, sequencer */
++typedef struct {
++    uint32_t blocks, block_sum, block_max;
++    uint32_t trk_sum[K_TRACKS], trk_max[K_TRACKS];
++    uint32_t wait_sum, wait_max, mix_sum, mix_max, bus_sum, bus_max;
++} KAudioProf;
++extern uint32_t (*k_audio_ticks)(void);
++void k_audio_prof(KAudioProf *out, int reset);
+ /* MASTER outside the render (on: 1): the render stays at full level (the limiter's ceiling) and the platform scales its own output
+  * by k_audio_master_q12 (0 .. 4096, the audio taper), so a second output (the FM-1's USB audio) keeps its level whatever the
+  * volume knob says. Off (the default): MASTER is applied in the render, as before. */
+diff --git a/tests/par_test.c b/tests/par_test.c
+index 5241b3e..1358b03 100644
+--- a/tests/par_test.c
++++ b/tests/par_test.c
+@@ -16,6 +16,8 @@ static void (*pending)(uint32_t);
+ static uint32_t pending_arg;
+ static int run_now(void (*fn)(uint32_t), uint32_t arg) { if (drop) { pending = fn; pending_arg = arg; return 1; } fn(arg); ran++; return 1; }
+ static int wait_now(void) { if (drop) { pending = 0; return -1; } return 0; }
++static uint32_t ticks_now;
++static uint32_t tick(void) { return ++ticks_now; }
+ 
+ static void play(int32_t *out)
+ {
+@@ -52,6 +54,22 @@ int main(void)
+     play(two);
+     assert(ran == 0 && memcmp(one, two, sizeof one) == 0);
+     k_audio_par_run = 0; k_audio_par_wait = 0;
++    {   /* the parts timed: a clock that ticks once a read. Every block counted, each part in it; the sound the same */
++        KAudioProf q;
++        drop = 0;
++        k_audio_prof(0, 1);
++        k_audio_ticks = tick;
++        k_audio_par_run = run_now; k_audio_par_wait = wait_now;
++        play(two);
++        k_audio_prof(&q, 1);
++        k_audio_ticks = 0; k_audio_par_run = 0; k_audio_par_wait = 0;
++        assert(memcmp(one, two, sizeof one) == 0);
++        assert(q.blocks >= FRAMES / 32 && q.blocks <= FRAMES / 32 + 1);   /* (the first block at once: the buffer starts empty) */
++        assert(q.block_sum > 0 && q.mix_sum > 0 && q.bus_sum > 0 && q.wait_sum > 0);
++        for (i = 0; i < K_TRACKS; i++) assert(q.trk_sum[i] > 0 && q.trk_max[i] <= q.block_max);
++        k_audio_prof(&q, 0);
++        assert(q.blocks == 0);
++    }
+     puts("par_test: ok");
+     return 0;
+ }
