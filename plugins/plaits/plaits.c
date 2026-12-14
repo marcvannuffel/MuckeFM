@@ -844,7 +844,7 @@ static const KEngine KS_DESC = {
     .macro = {E_TONE, E_DCAY, E_DENS, E_TUNE},   /* (K3 the density: MuckeFM's live knobs) */
     .nparams = E_N,
     .page2 = E_N,
-    .nomod = K_NO_AMP_PAGE | K_LFO_FREE,           /* (MuckeFM: FLT and SHP move each hit; no ENV 1: the lanes' own decays) */
+    .nomod = K_NO_AMP_PAGE | K_LFO_FREE | K_NOMOD_PITCH,   /* (MuckeFM: FLT and SHP move each hit; PIT none: the lanes keep their tune; no ENV 1: the lanes' own decays) */
     .gate = 1,
 };
 
@@ -860,7 +860,7 @@ static const KWidget KI_SOUND_W[] = {
 };
 static const KLayout KI_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), 0, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

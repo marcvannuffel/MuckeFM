@@ -260,7 +260,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

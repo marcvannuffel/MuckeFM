@@ -355,7 +355,7 @@ static const KPluginExt NEBEL_EXT = {
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 4, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

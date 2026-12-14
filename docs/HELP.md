@@ -164,16 +164,18 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 10 |
-| Stier | bass voice after a 1970s bass-pedal synth | 5 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 4 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 4 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 4 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 11 |
+| Stier | bass voice after a 1970s bass-pedal synth | 6 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 5 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 5 |
 
-Presets (PRESETS on the SYNTH page): Mutter 16, Stier 12, Mops 14, Nebel 14. Besides the originals' own sounds, sounds for
-the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*; Stier *Rumble,
-Dub Sub, Reese, Goa Roll, Electro, Blip, House*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone*; Nebel *Dub
-Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau*.
+Presets (PRESETS on the SYNTH page): Mutter 20, Stier 15, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
+the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
+kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick*; Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
+Bass, Trance Bass, Jungle Sub*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
+Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
+has no presets of its own: its sounds are its eight lanes.
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
@@ -181,13 +183,16 @@ From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own 
 
 **What the LFO and the envelopes do on our instruments** (from the instruments' December versions):
 
-| | ENV 1 page | LFO / ENV 2: PIT | FLT | SHP | AMP |
-| --- | --- | --- | --- | --- | --- |
-| Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level |
-| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level |
-| Kiesel | none: each lane's own decay | – | each hit's TONE | each hit's DECAY | level |
-| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level |
-| Nebel | the filter contour | pitch | cutoff | pulse width | level |
+| | ENV 1 page | LFO: PIT | FLT | SHP | AMP | ENV 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level | the level only (LVL) |
+| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level | the level only (LVL) |
+| Kiesel | none: each lane's own decay | – (dim: the lanes keep their tune) | each hit's TONE | each hit's DECAY | level | the level only (LVL) |
+| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level | LVL, and pitch and cutoff as far as ENV 1's PIT FLT say |
+| Nebel | the filter contour | pitch | cutoff | pulse width | level | LVL, and pitch, cutoff, pulse width as far as ENV 1's PIT FLT SHP say |
+
+A destination an instrument does not read is drawn dim: it still turns, and changes nothing. Neither the LFO nor the envelopes
+reach the effects (inserts, buses): only the instrument's own pitch, filter, shape and level.
 
 On all five the LFO runs free across the notes: a sequence of short notes or drum hits gets a new LFO value on every step, so a
 filter sweep moves across the whole pattern (Fune's own engines restart it at PHS when a note comes after silence). Where an

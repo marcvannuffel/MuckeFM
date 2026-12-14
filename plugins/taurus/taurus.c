@@ -237,6 +237,9 @@ static const KPreset TAU_PRESETS[] = {
     {"Electro", "OCT=-1 INTV=0 BEAT=3 BAL=64 WAVE=Sqr DRV=45 GLID=10 CUT=30 EMPH=55 CAMT=85 KTRK=Full FATK=0 FDCY=45 FSUS=10 REL=1 LATK=0 LDCY=60 LSUS=90"},
     {"Blip", "OCT=0 INTV=12 BEAT=4 BAL=50 WAVE=S+Q DRV=48 GLID=0 CUT=56 EMPH=50 CAMT=60 KTRK=Full FATK=0 FDCY=25 FSUS=0 REL=0 LATK=0 LDCY=46 LSUS=0"},
     {"House", "OCT=-1 INTV=0 BEAT=4 BAL=50 WAVE=S+Q DRV=35 GLID=0 CUT=32 EMPH=25 CAMT=50 KTRK=Full FATK=0 FDCY=50 FSUS=30 REL=1 LATK=2 LDCY=65 LSUS=100 VEL=40"},
+    {"Techno Bass", "OCT=-1 INTV=0 BEAT=4 BAL=64 WAVE=Saw DRV=80 GLID=0 LVL=120 CUT=26 EMPH=40 CAMT=85 KTRK=Full FATK=0 FDCY=28 FSUS=0 REL=0 LATK=0 LDCY=40 LSUS=0"},
+    {"Trance Bass", "OCT=-1 INTV=12 BEAT=10 BAL=64 WAVE=Saw DRV=50 GLID=0 LVL=115 CUT=34 EMPH=30 CAMT=75 KTRK=Full FATK=0 FDCY=26 FSUS=10 REL=0 LATK=0 LDCY=36 LSUS=0"},
+    {"Jungle Sub", "OCT=-1 INTV=0 BEAT=0 BAL=0 WAVE=Sqr DRV=20 GLID=35 LVL=120 CUT=18 EMPH=0 CAMT=10 KTRK=Full FATK=0 FDCY=60 FSUS=60 REL=1 LATK=0 LDCY=80 LSUS=120"},
 };
 
 /* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
@@ -273,7 +276,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

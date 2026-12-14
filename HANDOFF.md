@@ -61,7 +61,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-18`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-19`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -145,7 +145,10 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      **Noch offen: TRS-MIDI-Eingang** (braucht ein MIDI-Gerät am TRS-Eingang).
    - Behoben (Companion 18): Steht das FM-1 auf *USB audio: Companion*, zeigt der Companion auch auf dem Computer «Back to
      Standard» (vorher nur auf dem Handy; dann sah Windows keine Soundkarte und es ging nur am FM-1 zurück).
-3. **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
+3. **Wunsch des Benutzers (Steps, überall gleich, auch in der Web-App):** Step halten + späterer Step = Notenlänge auf jeder
+   Seite (heute nur STEP, sonst Kopie); derselbe spätere Step zweimal schnell = Kopie; Step lange halten = Menü für die
+   Bedingung (Prob: 100/75/50/25 %, 1:2, 1:4 …, 1st, !1st; heute nur als vierte Karte auf STEP und DRUM).
+   **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
    - Die Desktop-Erweiterung erreicht das FM-1 unter Windows nicht direkt über das Kabel («GetOverlappedResult: Invalid handle»

@@ -61,7 +61,7 @@ function showHelp(st) {
   if (st && !st.live && ["SYNTH", "EDIT", "ENV 1", "ENV 2", "STEP", "DRUM", "ROLL"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
   $("where").textContent = st ? (st.live ? "Live mode" : name) : "—";
   $("meta").innerHTML = st ? `${st.song !== "—" ? `<b>${st.song.replace(/[<>&]/g, "")}</b> · ` : ""}Track <b>${st.track}</b> · ${engName(st.eng)} · ${st.bpm} BPM${st.playing ? ` · <b>playing</b> bar ${st.bar}` : ""}${st.rec ? " · <b>REC</b>" : ""}` : "Connect the FM-1 and the help follows the page you are on.";
-  $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a href="../cheatsheet.html" style="color:inherit">The whole cheatsheet</a></li>';
+  $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a class="plain" href="../cheatsheet.html">The whole cheatsheet</a></li>';
 }
 showHelp(null);
 

@@ -7,14 +7,14 @@ p = os.path.join(d, "index.html")
 s = open(p, encoding="utf-8").read()
 for a, b in [
     ("<title>Fune Installer</title>", "<title>MuckeFM Installer</title>"),
-    ("</head>", "<style>:root { --go: #c8ff00; --bg: #000; } .bar b { letter-spacing: .12em; text-transform: uppercase; } #steps { display: none; }</style>\n</head>"),
+    ("</head>", "<style>:root { --go: #c8ff00; --bg: #000; } .bar b { letter-spacing: .12em; text-transform: uppercase; } #steps { display: none; } .topnav a[aria-current=page] { color: var(--go); font-weight: 600; text-decoration: none; } .demoaudio { width: 100%; margin-bottom: 12px; } .nowfw { display: block; margin-top: 4px; }</style>\n</head>"),
     ('content="Install Fune, a small music studio for multiple platforms, on an M-VAVE FM-1 or SMK-37 over USB."',
      'content="Install MuckeFM, a live firmware based on Fune, on an M-VAVE FM-1 over USB."'),
     ('<meta property="og:title" content="Fune Installer">', '<meta property="og:title" content="MuckeFM Installer">'),
     ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
     ('<span class="tag">FM-1 and SMK-37</span>', '<span class="tag">M-VAVE FM-1</span>'),
     ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'
-     '<p class="topnav"><a href="../">Website</a> · <a href="../companion/">Companion</a> · <a href="../archiv/">Archiv</a> · '
+     '<p class="topnav"><a href="../">Website</a> · <a href="./" aria-current="page">Installer</a> · <a href="../companion/">Companion</a> · <a href="../archiv/">Archiv</a> · '
      '<a href="../cheatsheet.html">Cheatsheet</a> · <a href="https://github.com/marcvannuffel/MuckeFM">GitHub</a></p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
      '<p><a href="../companion/#songs">Songs</a> (the Companion) · <a href="../archiv/">presets</a>'),
@@ -26,7 +26,7 @@ for a, b in [
      '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s4">\n    <h2>Step 3 · A first song</h2>\n'
      '    <p><b>Beton</b> – dark rumble techno, 143 BPM: Mutter as the drum machine, the rumble on Stier, an acid line on Mops, a pad on Nebel. It goes into a free song slot (nothing is overwritten) and is loaded: press PLAY on the FM-1.</p>\n'
-     '    <audio controls preload="none" src="../demo-set/mucke-hard.mp3" style="width:100%;margin-bottom:12px"></audio>\n'
+     '    <audio controls preload="none" src="../demo-set/mucke-hard.mp3" class="demoaudio"></audio>\n'
      '    <p><button class="primary" id="song">Put the song on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s5">\n    <h2>Step 4 · The Companion</h2>\n'
@@ -64,7 +64,7 @@ b = '$("found").append(d, chosen ? T.build(chosen.product.split("_").pop()) : ""
 if b not in ps: sys.exit("rebrand: page.js found line not found")
 ps = ps.replace(b, b + """
   { const now = (dev.id.text || "").split("_").pop(), mf = (n) => /^6633\\d{6}$/.test(n) ? `MuckeFM ${+n.slice(4, 6)}.${+n.slice(6, 8)}.${+n.slice(8)}` : null;   /* (MuckeFM) */
-    const s = document.createElement("small"); s.style.display = "block"; s.style.marginTop = "4px";
+    const s = document.createElement("small"); s.className = "nowfw";
     s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
       : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
     $("found").append(s); }""", 1)
