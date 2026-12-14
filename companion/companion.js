@@ -174,15 +174,17 @@ function onRecTab() { const p = document.querySelector('.panel[data-tab="rec"]')
 let fm1Usb = "";
 async function usbMode(want) {
   const el = $("usbmode");
-  if (!con || !preferUsb()) { el.hidden = true; return; }
+  if (!con) { el.hidden = true; return; }
   let r = "";
   try { r = await con.ask(want ? "usbaudio " + want : "usbaudio", 1500); } catch (_) {}
   const m = /^usbaudio (standard|companion)/.exec(r);
   if (!m) { el.hidden = true; fm1Usb = ""; return; }
   fm1Usb = m[1];
-  el.hidden = false;
+  const phone = preferUsb();
+  el.hidden = !phone && fm1Usb === "standard";   // (a computer: the row only to come back from Companion, which hides the FM-1's audio from it)
   el.innerHTML = fm1Usb === "companion"
-    ? 'FM-1 USB audio: <b>Companion</b> – recorded here straight and whole; other apps do not see the FM-1 as audio. <button id="usbstd">Back to Standard</button>'
+    ? (phone ? 'FM-1 USB audio: <b>Companion</b> – recorded here straight and whole; other apps do not see the FM-1 as audio. <button id="usbstd">Back to Standard</button>'
+      : 'FM-1 USB audio: <b>Companion</b> – this computer does not see the FM-1 as audio, so it is missing from the inputs. <button id="usbstd" class="hot">Back to Standard</button> (the FM-1 reconnects: then tap Connect, tab 1)')
     : 'FM-1 USB audio: <b>Standard</b> – the phone takes it (mono, crackle on Android). <button id="usbcmp" class="hot">Switch to Companion</button> (the FM-1 reconnects: then tap Connect, tab 1)';
   const b = $("usbstd") || $("usbcmp");
   b.onclick = async () => {
