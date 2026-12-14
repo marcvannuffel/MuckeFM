@@ -94,7 +94,7 @@ function onState(st) {
   }
 }
 function led(on, txt) { $("led").className = "dot" + (on ? " on" : ""); $("ledtxt").textContent = txt; }
-function gone() { $("fwupdate").hidden = true; info.fw = info.ins = null; con = null; slots = null; drawSlots(); led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
+function gone() { $("fwupdate").hidden = true; if ($("usbmode")) $("usbmode").hidden = true; fm1Usb = ""; info.fw = info.ins = null; con = null; slots = null; drawSlots(); led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
 // (the firmware: the console's ver against the website's version.json, as the Archiv does; a newer one: a line with the installer)
 const verName = (b) => { const m = /^(\d{1,2}\.\d+\.\d+)-\d{4}\./.exec(b || ""); return m ? `MuckeFM ${m[1]}` : b ? `build ${b}` : "an unknown firmware"; };
 // (one box: the firmware and the instruments; calm when all is current, lit with the installer's link when not)
@@ -122,6 +122,7 @@ async function attach(port, quiet) {
     con = new PlugConsole(port); await con.open(); conPort = port; const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
     await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); if (!asked || asked === "connect") tab("now");
     try { info.ins = await instrumentStatus(con); drawInfo(); } catch (_) {}
+    usbMode().catch(() => {});
     refreshSlots(); poll(); return true;
   }
   catch (e) { try { con && await con.close(); } catch (_) {} con = null; if (!quiet) status("That port is not the FM-1. Try again.", "bad"); return false; }
@@ -166,6 +167,30 @@ async function uacStat() {
   try { const r = await con.ask("uac", 1500); if (!/^uac /.test(r)) return null; const o = {}; for (const m of r.matchAll(/(\w+)=(-?\d+)/g)) o[m[1]] = +m[2]; return o; } catch (_) { return null; }
 }
 function onRecTab() { const p = document.querySelector('.panel[data-tab="rec"]'); return !!(p && p.classList.contains("sel")); }
+// (MuckeFM) the FM-1's USB audio: Standard (USB audio 2.0: the phone's or computer's own audio takes it) or Companion (a vendor
+// stream only the Companion reads, straight and whole). Android: Chrome may not claim an audio class interface, so straight over
+// USB needs Companion. Firmware from 14 Dec on; an older one answers no `usbaudio` (the row stays hidden)
+let fm1Usb = "";
+async function usbMode(want) {
+  const el = $("usbmode");
+  if (!con || !preferUsb()) { el.hidden = true; return; }
+  let r = "";
+  try { r = await con.ask(want ? "usbaudio " + want : "usbaudio", 1500); } catch (_) {}
+  const m = /^usbaudio (standard|companion)/.exec(r);
+  if (!m) { el.hidden = true; fm1Usb = ""; return; }
+  fm1Usb = m[1];
+  el.hidden = false;
+  el.innerHTML = fm1Usb === "companion"
+    ? 'FM-1 USB audio: <b>Companion</b> – recorded here straight and whole; other apps do not see the FM-1 as audio. <button id="usbstd">Back to Standard</button>'
+    : 'FM-1 USB audio: <b>Standard</b> – the phone takes it (mono, crackle on Android). <button id="usbcmp" class="hot">Switch to Companion</button> (the FM-1 reconnects: then tap Connect, tab 1)';
+  const b = $("usbstd") || $("usbcmp");
+  b.onclick = async () => {
+    const to = fm1Usb === "companion" ? "standard" : "companion";
+    await usbMode(to);
+    status("The FM-1 drops off USB for a moment and comes back as " + (to === "companion" ? "the Companion's stream" : "USB audio") + ". Tap Connect (tab 1) and pick MuckeFM again.", "ok");
+    setTimeout(() => { try { con && con.close(); } catch (_) {} gone(); }, 600);
+  };
+}
 async function startRec(how) {
   if (recording) return;
   const uac0 = await uacStat();
@@ -185,9 +210,10 @@ async function startRec(how) {
       status((how === "auto" ? "Recording – the FM-1 plays." : "Recording.") + " Straight from the FM-1 over USB.", "ok");
       usbRefused = "";
       return;
-    } catch (e) { recording = null; try { await u.stop(); } catch (_) {} usbRefused = String(e && (e.name ? e.name + ": " : "") + (e.message || e)); status("The phone keeps the FM-1's audio to itself (" + usbRefused + "): recording the usual way.", "bad"); }
+    } catch (e) { recording = null; try { await u.stop(); } catch (_) {} usbRefused = e && e.name === "SecurityError" && fm1Usb === "standard" ? "Chrome may not take the FM-1's audio while it is USB audio: switch it to Companion (button above)" : String(e && (e.name ? e.name + ": " : "") + (e.message || e)); status("The phone keeps the FM-1's audio to itself (" + usbRefused + "): recording the usual way.", "bad"); }
     else usbRefused = "no audio stream found on the FM-1's USB (" + (conPort.device.configuration ? conPort.device.configuration.interfaces.length + " interfaces" : "no configuration") + ")";
   } else usbRefused = !$("usbrec") || !$("usbrec").checked ? "" : !con ? "the FM-1 not connected (tab 1)" : !conPort || !conPort.device ? "connected over Web Serial, not WebUSB" : "";
+  if (fm1Usb === "companion") { status("The FM-1 sends its Companion stream, which only the straight way takes" + (usbRefused ? " (" + usbRefused + ")" : "") + ". Tick Straight from the FM-1 over USB, or switch it back to Standard.", "bad"); return; }   // (else the phone's own microphone would be recorded)
   try {
     // (no rate forced: the browser's own, as the phone runs it – a forced 44.1 kHz meant resampling there, and dropouts)
     // the processing off as a must (exact), so Android takes its unprocessed path, not the voice one (mono, a gate, automatic level:

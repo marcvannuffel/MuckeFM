@@ -6,13 +6,15 @@
 // Only where the browser reaches the FM-1 over WebUSB (Android: the Companion's console already does) and Android lets the
 // audio interface be claimed; else the caller records the old way.
 
-// the audio streaming interface: its setting with an isochronous IN endpoint (UAC 1.0 or 2.0: class 1, subclass 2)
+// the audio streaming interface: its setting with an isochronous IN endpoint (UAC 1.0 or 2.0: class 1, subclass 2; or the vendor
+// stream of MuckeFM's setting USB audio: Companion, class 0xFF)
 export function findStream(device) {
   const cfg = device && device.configuration;
   if (!cfg) return null;
   for (const itf of cfg.interfaces)
     for (const alt of itf.alternates)
-      if (alt.interfaceClass === 1 && alt.interfaceSubclass === 2)
+      if ((alt.interfaceClass === 1 && alt.interfaceSubclass === 2) || alt.interfaceClass === 0xff)   // (0xFF: the FM-1's Companion stream,
+                                                 // setting USB audio: Companion – an audio class interface is protected from WebUSB)
         for (const ep of alt.endpoints)
           if (ep.direction === "in" && ep.type === "isochronous")
             return { ifn: itf.interfaceNumber, alt: alt.alternateSetting, ep: ep.endpointNumber, size: ep.packetSize || 184 };
