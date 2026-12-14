@@ -113,6 +113,8 @@ class), and Android's own way gives the FM-1 in mono with crackle. So the FM-1 c
 reads: settings (hold HOME) → System → **USB audio: Companion**, or in the Companion tab 3 the button *Switch to Companion* (the
 FM-1 drops off USB for a second; tap Connect again). Then the take is the FM-1's own: stereo, every sample. Other apps no longer
 see the FM-1 as an audio device then; *Back to Standard* (or the setting) makes it USB audio again, for computers and other apps.
+The stream goes as bulk transfers (as the console does): every frame once, as fast as the phone takes it. (Firmware before
+14 Dec 2026 sent it isochronous, and Chrome on Android closed at the first transfer: update the firmware.)
 
 **Android: straight from the FM-1 over USB** (tab 3, on by default): the Companion takes the FM-1's audio packets itself over the
 cable (WebUSB), past the phone's audio system, which gave the FM-1 in mono with a few samples of silence every 4 ms (crackle):

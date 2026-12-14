@@ -136,7 +136,7 @@ $("connect").onclick = async () => {
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
 knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && !info.insBad) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
 if (!preferUsb() && $("usbrecl")) $("usbrecl").hidden = true;
-{ const c = lastCrumb(); if (c) { crumb(""); setTimeout(() => status("Last time the browser closed while recording straight over USB, at: " + c + ". Tell MuckeFM's maker (this line). Untick Straight from the FM-1 over USB to record the usual way meanwhile.", "bad"), 1500); } }   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
+lastCrumb().then((c) => { if (c) { crumb(""); setTimeout(() => status("Last time the browser closed while recording straight over USB, at: " + c + ". Tell MuckeFM's maker (this line). Untick Straight from the FM-1 over USB to record the usual way meanwhile.", "bad"), 1500); } });   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
   const h = document.createElement("p"); h.className = "pickhint";
   h.textContent = "Android: a list opens at the top – tap “MuckeFM” in it, then “Verbinden / Connect”.";
@@ -212,7 +212,7 @@ async function startRec(how) {
       usbRefused = "";
       return;
     } catch (e) { recording = null; try { await u.stop(); } catch (_) {} usbRefused = e && e.name === "SecurityError" && fm1Usb === "standard" ? "Chrome may not take the FM-1's audio while it is USB audio: switch it to Companion (button above)" : String(e && (e.name ? e.name + ": " : "") + (e.message || e)); status("The phone keeps the FM-1's audio to itself (" + usbRefused + "): recording the usual way.", "bad"); }
-    else usbRefused = "no audio stream found on the FM-1's USB (" + (conPort.device.configuration ? conPort.device.configuration.interfaces.length + " interfaces" : "no configuration") + ")";
+    else usbRefused = u.old ? "the FM-1's firmware is older: update it (installer) for the Companion stream" : "no audio stream found on the FM-1's USB (" + (conPort.device.configuration ? conPort.device.configuration.interfaces.length + " interfaces" : "no configuration") + ")";
   } else usbRefused = !$("usbrec") || !$("usbrec").checked ? "" : !con ? "the FM-1 not connected (tab 1)" : !conPort || !conPort.device ? "connected over Web Serial, not WebUSB" : "";
   if (fm1Usb === "companion") { status("The FM-1 sends its Companion stream, which only the straight way takes" + (usbRefused ? " (" + usbRefused + ")" : "") + ". Tick Straight from the FM-1 over USB, or switch it back to Standard.", "bad"); return; }   // (else the phone's own microphone would be recorded)
   try {

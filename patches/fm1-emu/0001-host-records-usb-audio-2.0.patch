@@ -1,5 +1,87 @@
+diff --git a/crates/fm1-soc/src/lib.rs b/crates/fm1-soc/src/lib.rs
+index bbccae2..2f195b5 100644
+--- a/crates/fm1-soc/src/lib.rs
++++ b/crates/fm1-soc/src/lib.rs
+@@ -801,6 +801,11 @@ impl Soc {
+         if let Some((at, b)) = due.uart_rx {
+             self.write8(at, b);
+         }
++        if due.usb_tick && !due.usb_frame {
++            let mut u = std::mem::take(&mut self.usb);
++            u.bulk_tick(self);
++            self.usb = u;
++        }
+         if due.usb_frame {
+             let pullup = self.sfr_get(usb::USB_IO_CON0) & 0x40 != 0;
+             let mut u = std::mem::take(&mut self.usb);
+@@ -828,6 +833,7 @@ impl Soc {
+         self.usb.plug(self.periph.hz);
+         self.periph.usb_period = (self.periph.hz / 1000).max(1);
+         self.periph.usb_next = self.periph.cycles + self.periph.usb_period;
++        self.periph.usb_tick_next = self.periph.cycles + self.periph.usb_period / 20;
+         self.periph.next_due = 0;
+     }
+ 
+diff --git a/crates/fm1-soc/src/periph.rs b/crates/fm1-soc/src/periph.rs
+index ce8bdfa..1e02079 100644
+--- a/crates/fm1-soc/src/periph.rs
++++ b/crates/fm1-soc/src/periph.rs
+@@ -271,6 +271,8 @@ pub struct Periph {
+     /// USB frames (usb.rs): the next, and cycles per millisecond; MAX = no cable.
+     pub(crate) usb_next: u64,
+     pub(crate) usb_period: u64,
++    /// A twentieth of a frame (a bulk stream's IN tokens); MAX = no cable.
++    pub(crate) usb_tick_next: u64,
+     usb_sof_irq: bool,
+     usb_ctrl_irq: bool,
+     /// The cycle the watchdog runs out at (p33.rs; MAX: stopped).
+@@ -432,6 +434,7 @@ impl Default for Periph {
+             spi2_pending: false,
+             spi2_next: u64::MAX,
+             usb_next: u64::MAX,
++            usb_tick_next: u64::MAX,
+             usb_period: 0,
+             usb_sof_irq: false,
+             usb_ctrl_irq: false,
+@@ -480,6 +483,8 @@ pub struct Due {
+     pub uart_rx: Option<(u32, u8)>,
+     /// A USB frame is due (the SoC runs the host's millisecond: usb.rs).
+     pub usb_frame: bool,
++    /// A twentieth of a USB frame went by (a bulk stream's next IN token).
++    pub usb_tick: bool,
+     /// The watchdog ran out (the SoC resets the chip).
+     pub wdt: bool,
+ }
+@@ -561,7 +566,7 @@ impl Periph {
+     /// The next cycle at which something timed happens.
+     fn next_event(&self) -> u64 {
+         let mut n = self.t5_next.min(self.alnk_next).min(self.tick_next).min(self.spi2_next).min(self.adc_next).min(self.spi1_irq_at);
+-        n = n.min(self.uart.next).min(self.uart.ot_next).min(self.usb_next).min(self.wdt_at);
++        n = n.min(self.uart.next).min(self.uart.ot_next).min(self.usb_next).min(self.usb_tick_next).min(self.wdt_at);
+         for t in &self.tmr {
+             n = n.min(t.next);
+         }
+@@ -646,6 +651,10 @@ impl Periph {
+         if self.cycles >= self.uart.next {
+             due.uart_rx = self.uart_receive();
+         }
++        if self.cycles >= self.usb_tick_next {
++            due.usb_tick = true;
++            self.usb_tick_next = self.cycles + (self.usb_period / 20).max(1);
++        }
+         if self.cycles >= self.usb_next {
+             due.usb_frame = true;
+             self.usb_next += self.usb_period;
+@@ -705,6 +714,7 @@ impl Periph {
+             audio_halves: old.audio_halves,
+             adc_value: old.adc_value,
+             usb_next: old.usb_next,
++            usb_tick_next: old.usb_tick_next,
+             usb_period: old.usb_period,
+             uart,
+             sr_shift: old.sr_shift,
 diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
-index 37c1447..d13d1b8 100644
+index 37c1447..543d942 100644
 --- a/crates/fm1-soc/src/usb.rs
 +++ b/crates/fm1-soc/src/usb.rs
 @@ -177,6 +177,9 @@ enum AudioStep {
@@ -12,7 +94,7 @@ index 37c1447..d13d1b8 100644
      Streaming,
  }
  
-@@ -196,6 +199,13 @@ pub struct AudioStream {
+@@ -196,6 +199,15 @@ pub struct AudioStream {
      pub rate_range: Option<(u32, u32)>,
      /// Its class-specific endpoint descriptor has the sampling frequency control (SET_CUR).
      pub rate_control: bool,
@@ -23,10 +105,12 @@ index 37c1447..d13d1b8 100644
 +    pub clock: u8,
 +    /// A vendor interface (no class descriptors): its endpoint taken without a class-specific one after it.
 +    pub vendor: bool,
++    /// (a vendor stream) its endpoint is bulk: read as often as it has data (`bulk_tick`), not once a frame.
++    pub bulk: bool,
  }
  
  impl AudioStream {
-@@ -892,6 +902,10 @@ impl Usb {
+@@ -892,6 +904,10 @@ impl Usb {
              }
              Step::SetConfig => {
                  self.find_midi();
@@ -37,7 +121,7 @@ index 37c1447..d13d1b8 100644
                  self.audio_stream = find_audio(&self.conf);
                  self.audio_step = AudioStep::Off;
                  let vid = u16::from_le_bytes([self.dev_desc[8], self.dev_desc[9]]);
-@@ -974,6 +988,12 @@ impl Usb {
+@@ -974,6 +990,12 @@ impl Usb {
              AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
              // SET_CUR (class, to the endpoint) of SAMPLING_FREQ_CONTROL: 3 bytes, little endian
              AudioStep::SetRate => ([0x22, 0x01, 0x00, 0x01, a.ep, 0, 3, 0], rate.to_le_bytes()[..3].to_vec()),
@@ -50,7 +134,7 @@ index 37c1447..d13d1b8 100644
              _ => return,
          };
          self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
-@@ -984,10 +1004,36 @@ impl Usb {
+@@ -984,10 +1006,36 @@ impl Usb {
      fn audio_frame(&mut self, dma: &mut dyn Dma) {
          match self.audio_step {
              AudioStep::Off => {}
@@ -87,7 +171,46 @@ index 37c1447..d13d1b8 100644
                      Ok(Some(_)) => {
                          let rate = self.audio_want.unwrap_or(44_100);
                          let Some(a) = self.audio_stream.clone() else { return };
-@@ -1047,6 +1093,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1018,6 +1066,9 @@ impl Usb {
+             }
+             AudioStep::Streaming => {
+                 let Some(a) = self.audio_stream.clone() else { return };
++                if a.bulk {
++                    return; // (bulk_tick)
++                }
+                 let addr = self.addr;
+                 if let Reply::Data(d) = self.dev_in(dma, addr, (a.ep & 0xf) as usize, false) {
+                     self.audio_packets += 1;
+@@ -1038,6 +1089,28 @@ impl Usb {
+     }
+ }
+ 
++impl Usb {
++    /// A bulk stream's IN tokens (20 a millisecond, as a host with a transfer waiting asks again after a NAK): its packets
++    /// appended as they come.
++    pub fn bulk_tick(&mut self, dma: &mut dyn Dma) {
++        if self.audio_step != AudioStep::Streaming || self.host != HostState::Configured {
++            return;
++        }
++        let Some(a) = self.audio_stream.clone() else { return };
++        if !a.bulk {
++            return;
++        }
++        let addr = self.addr;
++        if let Reply::Data(d) = self.dev_in(dma, addr, (a.ep & 0xf) as usize, false) {
++            self.audio_packets += 1;
++            if d.len() != a.max_packet as usize {
++                self.audio_empty += 1; // (a short packet)
++            }
++            self.audio.extend(d.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
++        }
++    }
++}
++
+ /// The audio streaming interface (class 1, subclass 2) of a configuration: the first
+ /// alternate setting with an isochronous IN data endpoint (one its class-specific endpoint
+ /// descriptor follows: a synch endpoint has none) and no isochronous OUT one (a playback
+@@ -1047,6 +1120,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
      // the setting being read, its endpoint waiting for its class-specific descriptor, an iso OUT
      let (mut cur, mut pending, mut out): (Option<AudioStream>, Option<(u8, u16)>, bool) = (None, None, false);
      let done = |a: &Option<AudioStream>, out: bool| a.as_ref().is_some_and(|a| a.ep != 0 && !out);
@@ -96,7 +219,7 @@ index 37c1447..d13d1b8 100644
      while i + 2 <= conf.len() {
          let (len, ty) = (conf[i] as usize, conf[i + 1]);
          if len < 2 || i + len > conf.len() {
-@@ -1058,9 +1106,28 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1058,9 +1133,28 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
                  if done(&cur, out) {
                      break; // the setting before had it all
                  }
@@ -126,16 +249,21 @@ index 37c1447..d13d1b8 100644
              0x24 if len >= 8 && d[2] == 2 && d[3] == 1 => {
                  if let Some(a) = cur.as_mut() {
                      a.channels = d[4];
-@@ -1078,6 +1145,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1074,10 +1168,12 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+                     }
+                 }
+             }
+-            5 if len >= 7 && d[3] & 3 == 1 => {
++            5 if len >= 7 && (d[3] & 3 == 1 || (d[3] & 3 == 2 && cur.as_ref().is_some_and(|a| a.vendor))) => {
                  pending = None;
                  if d[2] & 0x80 == 0 {
                      out = true;
 +                } else if cur.as_ref().is_some_and(|a| a.ep == 0 && a.vendor) {
-+                    if let Some(a) = cur.as_mut() { (a.ep, a.max_packet) = (d[2], u16::from_le_bytes([d[4], d[5]])); }
++                    if let Some(a) = cur.as_mut() { (a.ep, a.max_packet, a.bulk) = (d[2], u16::from_le_bytes([d[4], d[5]]), d[3] & 3 == 2); }
                  } else if cur.as_ref().is_some_and(|a| a.ep == 0) {
                      pending = Some((d[2], u16::from_le_bytes([d[4], d[5]])));
                  }
-@@ -1085,7 +1154,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1085,7 +1181,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
              0x25 if len >= 4 && d[2] == 1 => {
                  // EP_GENERAL right after the endpoint: a data endpoint; bit 0, the rate's control
                  if let (Some(a), Some((ep, maxp))) = (cur.as_mut(), pending.take()) {
@@ -144,12 +272,12 @@ index 37c1447..d13d1b8 100644
                  }
              }
              _ => pending = None,
-@@ -1407,7 +1476,7 @@ mod tests {
+@@ -1407,7 +1503,7 @@ mod tests {
      fn a_usb_audio_device_is_recorded() {
          assert_eq!(find_audio(&audio_conf()), Some(AudioStream { interface: 2, alt: 1, ep: 0x84, max_packet: 196,
                                                                  channels: 2, sample_bytes: 2, rates: vec![44_100, 48_000],
 -                                                                rate_range: None, rate_control: true }));
-+                                                                rate_range: None, rate_control: true, uac2: false, ac_if: 0, clock: 0, vendor: false }));
++                                                                rate_range: None, rate_control: true, uac2: false, ac_if: 0, clock: 0, vendor: false, bulk: false }));
          assert_eq!(find_audio(&midi_conf(45)), None);
          // a continuous range offers what lies in it
          let a = find_audio(&audio_conf_with(true, &[0, 0x40, 0x1f, 0x00, 0x80, 0xbb, 0x00])).unwrap();

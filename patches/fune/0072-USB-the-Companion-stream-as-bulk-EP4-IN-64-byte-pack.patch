@@ -1,0 +1,185 @@
+From 2250744064b71ae69cf3c4428d519511510ca053 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 07:58:48 +0000
+Subject: [PATCH 72/72] USB: the Companion stream as bulk (EP4 IN, 64-byte
+ packets, served at 10 kHz)
+
+Chrome on Android closed at the isochronous transfer of the vendor stream. Bulk:
+one setting, every frame once, no pacing; ub_service from TIMER5 between usb_poll's ticks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ platforms/fm1hw/fm1_main.c         |  4 ++
+ third_party/felucca-bsp/chip/usb.c | 94 ++++++++++++++++++++++++++----
+ 2 files changed, 86 insertions(+), 12 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index bec10d1..7f39c2c 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -193,6 +193,10 @@ void fm1_timer5_irq(void)
+         usb_poll();
+         uart_midi_poll();
+     }
++#if FELUCCA_UAC2
++    else
++        usb_tick();                             /* (MuckeFM) the Companion's bulk audio stream, while the host reads it */
++#endif
+ }
+ extern void isr_timer5(void);
+ extern void isr_alnk0(void);
+diff --git a/third_party/felucca-bsp/chip/usb.c b/third_party/felucca-bsp/chip/usb.c
+index ca8b3e2..0fea44c 100644
+--- a/third_party/felucca-bsp/chip/usb.c
++++ b/third_party/felucca-bsp/chip/usb.c
+@@ -429,17 +429,18 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
+ #define D_AUDIO2(a) D_IAD((a), 2, 1, 0x00, 0x20), D_AC2(a) D_AS2((a) + 1) D_IAD((a) + 2, 2, 1, 1, 0), D_ACM((a) + 2) D_MIDI((a) + 3)
+ #define AUD_LEN2 (8 + 55 + 55 + 8 + 18 + 74)
+ #define AUD_NIF2 4
+-/* (MuckeFM) the same function for the Companion (usb_vend_switch): the stream a vendor interface (class 0xFF), the same endpoint and
+- * alternate settings, no class-specific descriptors. No audio driver of the host takes it (Android's gave the FM-1 in mono, with
+- * gaps), and a browser may claim it over WebUSB (an audio class interface is a protected class there): the Companion reads the
+- * packets itself. MIDI and the console as in the 2.0 configuration; the interfaces keep their numbers. */
++/* (MuckeFM) the same function for the Companion (usb_vend_switch): the stream a vendor interface (class 0xFF), no class-specific
++ * descriptors. No audio driver of the host takes it (Android's gave the FM-1 in mono, with gaps), and a browser may claim it over
++ * WebUSB (an audio class interface is a protected class there): the Companion reads it itself. Its endpoint is BULK (EP4 IN,
++ * 64-byte packets of 16 frames, 16-bit stereo at the I2S clock), one setting: Chrome on Android closed at the isochronous
++ * transfer. Bulk is not paced: every rendered frame goes once, as fast as the host takes it (ub_service, at 10 kHz).
++ * MIDI and the console as in the 2.0 configuration; the interfaces keep their numbers. */
+ #define D_AUDIOV(a) D_IAD((a), 2, 0xFF, 0, 0),                                                      \
+     9, 4, (a), 0, 0, 0xFF, 0, 0, 0,                       /* (the control's place: an empty vendor interface) */ \
+-    9, 4, (a) + 1, 0, 0, 0xFF, 0, 0, 0,                   /* the stream, alt 0: no bandwidth */          \
+-    9, 4, (a) + 1, 1, 1, 0xFF, 0, 0, 0,                   /* alt 1: EP4 IN isochronous, 16-bit stereo 44.1 kHz */ \
+-    7, 5, 0x84, 0x05, UAC_MAXP & 0xFF, UAC_MAXP >> 8, 1,                                              \
++    9, 4, (a) + 1, 0, 1, 0xFF, 0, 0, 0,                   /* the stream */                              \
++    7, 5, 0x84, 0x02, 64, 0, 0,                           /* EP4 IN bulk */                             \
+     D_IAD((a) + 2, 2, 1, 1, 0), D_ACM((a) + 2) D_MIDI((a) + 3)
+-#define AUD_LEN_V (8 + 9 + 9 + 9 + 7 + 8 + 18 + 74)
++#define AUD_LEN_V (8 + 9 + 9 + 7 + 8 + 18 + 74)
+ #endif
+ #define AUD_NIF (2 + FELUCCA_UAC + FELUCCA_UAC_OUT)
+ #define AUD_LEN (92 + (63 + FMT_LEN) * FELUCCA_UAC + 74 * FELUCCA_UAC_OUT)
+@@ -688,7 +689,7 @@ static void uac_ep4_reset(void)                         /* drop a queued packet;
+     sie_wr(S_TXCSR1, 0x48);                             /* ClrDataTog + FlushFIFO (SDK usb_g_ep_config) */
+     sie_wr(S_TXCSR2, 0);
+     sie_wr(S_TXCSR1, 0);
+-    sie_wr(S_TXCSR2, 0x40);                             /* ISO */
++    sie_wr(S_TXCSR2, USB_VEND ? 0 : 0x40);              /* ISO (the Companion's stream: bulk) */
+ }
+ 
+ #if FELUCCA_UAC_OUT
+@@ -916,6 +917,8 @@ static void ep0_service(void)
+ #if FELUCCA_UAC
+         if (usb.config != 1u)
+             uac_stream(0);
++        else if (USB_VEND)
++            uac_stream(1);                              /* (the Companion's stream has one setting: on while configured) */
+         uac_rate_set(UAC_RATE);                         /* a new configuration starts at 44.1 */
+ #endif
+ #if FELUCCA_UAC_OUT
+@@ -933,9 +936,9 @@ static void ep0_service(void)
+         return;
+     case 0x010B:                                        /* SET_INTERFACE: alt 0 (alt 1 for the audio stream) */
+ #if FELUCCA_UAC
+-        if (s[4] == UAC_AS_IF && wvalue <= 1u && usb.config) {
++        if (s[4] == UAC_AS_IF && wvalue <= (USB_VEND ? 0u : 1u) && usb.config) {
+             uac_ep4_reset();
+-            uac_stream(wvalue);
++            uac_stream(USB_VEND ? 1u : wvalue);
+             goto ack;
+         }
+ #endif
+@@ -953,7 +956,7 @@ static void ep0_service(void)
+ #if FELUCCA_UAC
+         if (s[4] == UAC_AS_IF) {
+             static uint8_t alt;
+-            alt = uac.alt;
++            alt = USB_VEND ? 0u : uac.alt;
+             e0_send(&alt, 1, wlength);
+             return;
+         }
+@@ -971,6 +974,11 @@ static void ep0_service(void)
+     case 0x0201: {                                      /* CLEAR_FEATURE(ENDPOINT_HALT): data toggle reset */
+         uint32_t ep = s[4] & 0x0Fu, last = USB_CDC_ON ? 3u : 1u;
+ #if FELUCCA_UAC
++        if (wvalue == 0 && USB_VEND && s[4] == 0x84u) {  /* (the Companion's bulk stream) its data toggle */
++            sie_wr(S_INDEX, 4);
++            sie_wr(S_TXCSR1, 0x40);
++            goto ack;
++        }
+         if (wvalue == 0 && (s[4] == 0x84u || (FELUCCA_UAC_OUT && s[4] == 0x04u)))
+             goto ack;                                   /* isochronous: no halt, no toggle */
+ #endif
+@@ -1724,9 +1732,71 @@ static __attribute__((noinline)) void uac_play(int32_t *out, uint32_t n, uint32_
+ }
+ #endif
+ 
++#if FELUCCA_UAC2
++/* (MuckeFM) the Companion's bulk stream (USB_VEND), from TIMER5 at 10 kHz (usb_poll's ticks too): the next 16 frames as soon as
++ * the host has taken the last packet. Until the host reads, one packet of silence waits: its going starts the stream (flowing:
++ * the render feeds the ring, primed with silence); a packet left > 20 ms stops it (the ring is primed again when it reads
++ * again). No repeats, no padding: a frame missing in the ring is waited for. */
++#define UB_FRAMES 16u
++static uint32_t ub_ms;                                  /* when the packet waiting was queued */
++static void ub_service(void)
++{
++    uint32_t csr, r, i;
++    if (!usb.up || !usb.config || !uac.alt)
++        return;
++    sie_wr(S_INDEX, 4);
++    csr = sie_rd(S_TXCSR1);
++    if (csr & 0x01u) {                                  /* still queued */
++        if (uac.flowing && fm1_ms - ub_ms > 20u) {
++            uac.flowing = 0;
++            uac.stalls++;
++        }
++        return;
++    }
++    if (uac.queued)
++        uac.flowing = 1;                                /* the host took it */
++    if (uac.flowing && !uac.go)
++        return;                                         /* the next render primes the ring */
++    r = ua_r;
++    if (uac.flowing) {
++        if (ua_w - r < UB_FRAMES) {
++            uac.queued = 0;                             /* nothing to send: wait for the render */
++            return;
++        }
++        RING_PUBLISH();
++        for (i = 0; i < UB_FRAMES; i++)
++            ep4tx[i] = ua_ring[(r + i) & (UA_N - 1u)];
++        RING_PUBLISH();
++        ua_r = r + UB_FRAMES;
++        uac.pkts++;
++        uac.frames += UB_FRAMES;
++    } else {
++        for (i = 0; i < UB_FRAMES; i++)                 /* (the host is not reading yet) */
++            ep4tx[i] = 0;
++    }
++    uac.queued = 1;
++    ub_ms = fm1_ms;
++    fm1_usb_ep4_send(ep4tx, UB_FRAMES * 4u);
++    sie_wr(S_TXCSR1, 0x01);
++}
++static inline void usb_tick(void)                       /* TIMER5, the ticks between usb_poll's */
++{
++    if (USB_VEND && uac.flowing)
++        ub_service();
++}
++#else
++static inline void usb_tick(void) {}
++#endif
++
+ static void uac_service(void)
+ {
+     uint32_t csr, n;
++#if FELUCCA_UAC2
++    if (USB_VEND) {
++        ub_service();
++        return;
++    }
++#endif
+ #if FELUCCA_UAC_OUT
+     if (usb.up && usb.config && uo.alt)
+         uo_service();
