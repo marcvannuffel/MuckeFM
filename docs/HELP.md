@@ -10,7 +10,7 @@ cable (not a charging-only one). Four steps on one page:
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
-3. **A first song**: Beton (dark rumble techno, 143 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
+3. **A first song**: Licht (melodic techno, 124 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 
 On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
@@ -145,7 +145,7 @@ inputs); the Companion stream does not.
 
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
 go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
-"Add the demo sets" brings Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
+"Add the demo sets" brings Licht, Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
 and the five instruments are current (with the way to the installer when not).
 
 ## Claude in the Companion (tab 6)
@@ -158,7 +158,7 @@ page may reach this computer (the server listens on 127.0.0.1:7466 only, and let
 ## Archiv (presets, and everything at once)
 
 https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
-written at the stop), back up all as a zip, the demo sets (Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
+written at the stop), back up all as a zip, the demo sets (Licht, Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
 Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
 
 Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another. Claude
@@ -212,7 +212,11 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## The demo songs
 
-- **Beton** (the installer's first song): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
+- **Licht** (the installer's first song): melodic techno, D minor, 124 BPM. Kiesel the drums (a fat synthetic kick, the clap on two
+  and four, double kicks now and then), Stier a full offbeat bass and a dark D1 rumble, Mops a singing lead and an acid line, Nebel
+  the chords, dull, opening up in the break and the drop. Its scenes carry Live FX: the pump on the rumble, the roller and the drop,
+  a high-pass fading in over the build, a bar of stutter before the drop.
+- **Beton**: dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
   set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
   Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
   kick and rumble, acid, main, break without the kick, build, main, outro; the chain loops.

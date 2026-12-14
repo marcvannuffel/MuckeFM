@@ -142,6 +142,11 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
   loops until you launch another.
 - **GLO held + an empty white key** keeps what plays now in that scene (the balloon: *Scene 5*). A used scene is never
   overwritten from the keys: use SONG's *Store*.
+- (MuckeFM) **A scene keeps Live FX.** Lock one or more Live FX (FX held, a white key tapped twice: Duck, High, Roll …), then keep
+  the scene (an empty key, or *Store*): whenever the scene plays, from a key or the song, those effects play with it, at the
+  depth, rate and tracks they had, and stop when the next scene comes. *Low* and *High* fade in over the scene's bars (a riser
+  before a drop; a launched scene: over 8 bars). Stored with nothing locked, the scene has none. They are saved with the song; an
+  effect you play yourself on top wins.
 - A track that **rests** in a scene is silent while the scene plays; its mute is not touched. Changing that track's pattern
   with ALGORITHM brings it back.
 - While GLO is held the key lights show the scenes (off: empty, dim: used, bright: playing, blinking: waiting for the bar)

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
 // The installer's steps 2 to 4, on the same page and in the same look as step 1: all of MuckeFM's instruments (window.MFM_PLUGINS,
 // ../app/mfm_plugins.js) into the FM-1 over its console (Fune's fm1_plugins.js), Web Serial on a computer, WebUSB on Android;
-// then the demo song "Beton" into a free song slot, loaded; then the Companion (which finds the allowed FM-1 by itself).
+// then the demo song "Licht" into a free song slot, loaded; then the Companion (which finds the allowed FM-1 by itself).
 import * as P from "../app/fm1_plugins.js";
 import { pickPort, preferUsb, knownPort } from "../app/transfer/usbserial.js";
 import { Console, listSlots, push } from "../app/transfer/transfer.js";
@@ -191,22 +191,22 @@ async function song() {
   try {
     say3("Connecting…");
     con = new Console(port); await con.open();
-    const data = new Uint8Array(await (await fetch("../demo-set/mucke-hard.krs")).arrayBuffer());
+    const data = new Uint8Array(await (await fetch("../demo-set/licht.krs")).arrayBuffer());
     const slots = await listSlots(con);
     let n = slots.song.findIndex((x) => x === null) + 1;
-    const had = slots.song.findIndex((x) => x === "BETON") + 1;
+    const had = slots.song.findIndex((x) => x === "LICHT") + 1;
     if (had) n = had;   // (put on before: the same slot again)
     if (!n) {
-      if (!confirm(`All six song slots are used. Replace slot 6 (“${slots.song[5] || "unnamed"}”) with Beton?`)) { say3("Nothing changed. Free a slot in the Companion (tab 5, Songs), then again.", "bad"); return; }
+      if (!confirm(`All six song slots are used. Replace slot 6 (“${slots.song[5] || "unnamed"}”) with Licht?`)) { say3("Nothing changed. Free a slot in the Companion (tab 5, Songs), then again.", "bad"); return; }
       n = 6;
     }
-    say3(`Writing Beton into song slot ${n}…`);
+    say3(`Writing Licht into song slot ${n}…`);
     const f = await push(con, "song", n, data);
-    if (f.queued) { say3(`Beton waits for slot ${n}: press STOP on the FM-1, it is written then. Load it on the SAVE page.`, "ok"); }
+    if (f.queued) { say3(`Licht waits for slot ${n}: press STOP on the FM-1, it is written then. Load it on the SAVE page.`, "ok"); }
     else {
       const r = await con.ask(`load ${n}`, 4000);
-      say3(r.startsWith("ok") ? `Beton is in slot ${n} and loaded: press PLAY on the FM-1. Scenes: HOME + GLO, then the white keys.`
-                              : `Beton is in slot ${n}. Load it on the FM-1's SAVE page (it said: ${r.slice(0, 40)}).`, "ok");
+      say3(r.startsWith("ok") ? `Licht is in slot ${n} and loaded: press PLAY on the FM-1. Scenes: HOME + GLO, then the white keys.`
+                              : `Licht is in slot ${n}. Load it on the FM-1's SAVE page (it said: ${r.slice(0, 40)}).`, "ok");
     }
     $("song").textContent = "Put it on again";
     light("s5");

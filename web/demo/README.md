@@ -1,3 +1,18 @@
+# LICHT – der erste Song des Installers (14.12.2026)
+
+Melodischer Techno, D-Moll, 124 BPM, eigene Komposition nach der Art des Genres, ohne Zitat; nur unsere Instrumente.
+Erzeugt mit `tools/make-demo.sh` (`tools/demo/melodic_demo.c`). `licht.mp3`: der ganze Song (93 Takte), durch Funes Mix gerendert.
+
+| Spur | Engine | Rolle |
+|---|---|---|
+| 1 | Kiesel | Drums: Kick auf B2 (der synthetische, tief und satt), Clap auf 2 und 4, dunkle Hats; A Start, B voll (Double Kick jeden 4. Takt), C Build, D Roller (Double Kick jeden 2. Takt) |
+| 2 | Stier | Fat Saw eine Oktave tief: A/B Offbeat auf Dm–B / F–C, C rollende Sechzehntel, D Rumble auf D1 (dunkel, lang) |
+| 3 | Mops | Sunset: A/B die Melodie, C die Acid-Linie (Filter per Locks) |
+| 4 | Nebel | Deep Chord, dumpf; C/D dieselben Akkorde hell (Locks) |
+
+Ablauf: Start, Groove, Melodie, Rumble, Roller, Acid, Break, Build mit Hochpass-Fade, ein Takt Stottern, Drop, Peak, Outro.
+Die Szenen tragen Live-FX (Firmware ab 14.12.2026): Duck auf Rumble, Roller, Acid und Drop, High als Fade im Build, Roll + High im Takt vor dem Drop.
+
 # MUCKE ACID – das Demo-Set
 
 Eigene Komposition für MuckeFM (keine Linie, kein Riff und kein Sample von einer Platte), A-Moll, 128 BPM, leichter Swing.
@@ -27,7 +42,7 @@ Viermal dieselbe Engine (Mutter) als Perkussions-Stück in D-Moll, 118 BPM: KICK
 Spurlängen, Kanalzug auf jeder Spur. `vier-muetter.krs` (683 Bytes), Hörprobe `vier-muetter.mp3`.
 
 
-# BETON (MUCKE HARD) – der erste Song des Installers
+# BETON (MUCKE HARD) – bis 14.12.2026 der erste Song des Installers
 
 Dunkler Rumble-Techno, G-Moll, 143 BPM, nur unsere Instrumente. Mutter ist die ganze Drum-Maschine wie ein DFAM in so einem Set:
 Kick auf den Vierteln, dazwischen gestimmte Percussion, Tonhöhe und Velocity pro Step (leiser = kürzere Hüllkurven). Stier rollt
