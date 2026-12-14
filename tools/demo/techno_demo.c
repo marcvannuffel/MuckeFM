@@ -64,22 +64,22 @@ int main(int argc, char **argv)
     /* the sounds (second version, 14 Dec 2026: the instruments' genre presets, each drum lane its own, the mix as a club's: the kick
      * in front, the bass under it, the metal and the pad back in the room and the echo, slow LFOs for the night's motion) */
     sound(KIES, "");
-    lane(KIES, BD, "TUNE=0 DCAY=70 CHAR=80 TONE=60 LVL=108");   /* ~52 Hz, punchy, driven: the kick */
-    lane(KIES, B2, "TUNE=-4 DCAY=70 CHAR=40 LVL=90");
+    lane(KIES, BD, "TUNE=-5 DCAY=60 CHAR=40 TONE=40 LVL=80");    /* (third version: only the ghost kicks) */
+    lane(KIES, B2, "TUNE=0 DCAY=78 CHAR=104 TONE=72 LVL=127");  /* the kick: the synthetic one, deep and fat (as Licht's) */
     lane(KIES, SD, "DCAY=52 CHAR=96 TONE=70 LVL=92");             /* a snap more than a snare */
     lane(KIES, S2, "DCAY=60 CHAR=110 TONE=80 LVL=88");
-    lane(KIES, CH, "TONE=84 DCAY=34 CHAR=70 LVL=78 DENS=118");    /* bright, short, now and then one left out */
-    lane(KIES, OH, "TONE=80 DCAY=58 CHAR=70 LVL=70");
+    lane(KIES, CH, "TONE=58 DCAY=24 CHAR=80 LVL=62 DENS=118");    /* short, darker, now and then one left out */
+    lane(KIES, OH, "TONE=56 DCAY=50 CHAR=76 LVL=58");
     lane(KIES, LT, "TUNE=-2 DCAY=74 LVL=84");
-    lane(KIES, RS, "TONE=96 DCAY=30 LVL=72");
-    preset(STIR, "Goa Roll");  tweak(STIR, "OCT=0 LVL=127");
+    lane(KIES, RS, "TONE=70 DCAY=28 LVL=60");
+    preset(STIR, "Fat Saw");   tweak(STIR, "OCT=0 CUT=44 EMPH=30 FDCY=30 FSUS=24 LDCY=44 LSUS=50 REL=0 LVL=127");   /* (third version) full, plucked: the roll */
     preset(MUTR, "Metal");     tweak(MUTR, "SEQP=2");
     preset(NEBL, "Weite");
     for (t = STIR; t <= NEBL; t++) g.params[t][K_PAGE_SCL][0] = 5;   /* the key: F */
     g.params[MUTR][K_PAGE_SCL][4] = 6;                               /* Mutter: 7 steps against the 16 */
     g.params[NEBL][K_PAGE_LFO][0] = 3; g.params[NEBL][K_PAGE_LFO][5] = 24;   /* the pad's filter breathing over ~8 bars */
     g.params[MUTR][K_PAGE_LFO][0] = 12; g.params[MUTR][K_PAGE_LFO][5] = 14;  /* the metal moving */
-    g.params[KIES][K_PAGE_MIXER][0] = 96; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MUTR][K_PAGE_MIXER][0] = 84; g.params[NEBL][K_PAGE_MIXER][0] = 80;
+    g.params[KIES][K_PAGE_MIXER][0] = 96; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MUTR][K_PAGE_MIXER][0] = 90; g.params[NEBL][K_PAGE_MIXER][0] = 94;
     g.params[MUTR][K_PAGE_MIXER][1] = 76; g.params[MUTR][K_PAGE_MIXER][2] = 24; g.params[MUTR][K_PAGE_MIXER][3] = 34;   /* the metal right, room, echo */
     g.params[NEBL][K_PAGE_MIXER][1] = 40; g.params[NEBL][K_PAGE_MIXER][2] = 64;   /* the pad left, deep in the room */
     g.params[KIES][K_PAGE_MIXER][2] = 10;
@@ -87,11 +87,11 @@ int main(int argc, char **argv)
     for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* the channel strip */
 
     /* the drums: A the groove, B full, C the break, D the build ('X' strong, 'o' soft: the hats' swing in the strengths) */
-    hits(0, BD, "X...X...X...X...");  hits(0, CH, "o.X.o.X.o.X.o.Xo");  hits(0, RS, "...........x....");
-    hits(1, BD, "X...X...X...X...");  hits(1, S2, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
-    hits(1, CH, "xoXoxoXoxoXoxoXo");  hits(1, RS, ".......x..x....o");  hits(1, B2, "..............o.");
+    hits(0, B2, "X...X...X...X...");  hits(0, CH, "o.X.o.X.o.X.o.Xo");  hits(0, RS, "...........x....");
+    hits(1, B2, "X...X...X...X...");  hits(1, S2, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
+    hits(1, CH, "xoXoxoXoxoXoxoXo");  hits(1, RS, ".......x..x....o");  hits(1, BD, "..............o.");
     hits(2, CH, "o.X.o.X.o.X.o.XX");  hits(2, RS, "x.....x.....x...");  hits(2, LT, "..........x..x.x");  hits(2, OH, "..............x.");
-    hits(3, BD, "X...X...X...X...");  hits(3, SD, "x.x.x.x.xxxxXXXX");  hits(3, CH, "xoxoxoxoxoxoXXXX");  hits(3, OH, "..x...x...x...x.");
+    hits(3, B2, "X...X...X...X...");  hits(3, SD, "x.x.x.x.xxxxXXXX");  hits(3, CH, "xoxoxoxoxoxoXXXX");  hits(3, OH, "..x...x...x...x.");
     k_pattern_set(&g, DRUM, 0);
 
     /* Stier: the rolling bass (the three sixteenths after each kick) */
@@ -119,17 +119,23 @@ int main(int argc, char **argv)
     /* the scenes and the chain */
     {
         enum { O = K_SCENE_REST };
-        static const uint8_t SC[6][4] = {
+        static const uint8_t SC[7][4] = {
             {0, O, 0, O},   /* 1 intro: kick, hats, the metal */
             {0, 0, 0, O},   /* 2 groove: the bass rolls in */
             {1, 0, 0, 0},   /* 3 main: full drums, the pad */
             {1, 1, 1, 0},   /* 4 main 2: the bass moves, the metal busier */
             {2, 2, O, 1},   /* 5 break: no kick, long bass, the pad open */
-            {3, 3, 1, 1},   /* 6 build: the snare roll, the bass climbs */
+            {3, 3, 1, 1},   /* 6 build: the snare roll, the bass climbs; a high-pass fading in */
+            {3, O, O, O},   /* 7 (third version) a bar of stutter before main 2 */
         };
-        static const KChainEntry CH[] = {{0, 4}, {1, 8}, {2, 8}, {3, 8}, {4, 4}, {5, 2}, {3, 8}, {2, 8}, {1, 4}};
+        static const KChainEntry CH[] = {{0, 4}, {1, 8}, {2, 8}, {3, 8}, {4, 4}, {5, 4}, {6, 1}, {3, 8}, {2, 8}, {1, 4}};
         int s;
-        for (s = 0; s < 6; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
+        for (s = 0; s < 7; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
+#define SFX(sc, eff, dep, rt, tg) (g.scene_fx[sc].mask |= (uint16_t)(1u << (eff)), g.scene_fx[sc].depth[eff] = (dep), g.scene_fx[sc].rate = (rt), g.scene_fx[sc].target = (tg))
+        SFX(1, LFX_DUCK, 45, LFX_R4, LFX_T_NODRUM); SFX(2, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM); SFX(3, LFX_DUCK, 55, LFX_R4, LFX_T_NODRUM);   /* the pump */
+        SFX(5, LFX_HIGH, 70, LFX_R4, LFX_T_ALL);                                                   /* the build: the fade */
+        SFX(6, LFX_ROLL, 100, LFX_R8, LFX_T_ALL); SFX(6, LFX_HIGH, 90, LFX_R8, LFX_T_ALL);         /* the stutter, thinning out */
+#undef SFX
         for (i = 0; i < (int)(sizeof CH / sizeof CH[0]); i++) g.chain[i] = CH[i];
         g.chain_loop = 1;
     }
@@ -145,7 +151,7 @@ int main(int argc, char **argv)
     }
     {
         static KAudio a;
-        const int bars = 36, fr = (int)(44100.0 * 60.0 / 130.0 * 4 * bars) + 44100;
+        const int bars = 57, fr = (int)(44100.0 * 60.0 / 130.0 * 4 * bars) + 44100;
         float *buf = calloc((size_t)fr * 2, sizeof(float));
         double s2 = 0; float pk = 0;
         g.master = 100;

@@ -48,7 +48,7 @@ typedef struct { int note, vel; } Hit;
 static void hitline(int t, int pat, const Hit *h)
 {
     int s;
-    for (s = 0; s < 16; s++) if (h[s].vel) k_roll_add(&g, t, pat, s, h[s].note + (h[s].note > G1 ? 5 : 0), 1, h[s].vel);   /* (the percussion up
+    for (s = 0; s < 16; s++) if (h[s].vel) k_roll_add(&g, t, pat, s, h[s].note, 1, h[s].vel);   /* (third version: the kick at FRQ1 0, the percussion as written; before, up
                                                  * by the fifth the kick went down: FRQ1 -5 lowers every step) */
 }
 static void chord(int t, int pat, int step, int len, const int *notes, int n, int vel)
@@ -80,9 +80,9 @@ int main(int argc, char **argv)
     g.bpm = 143; g.swing = 0;
 
     /* the sounds: the instruments' own presets, a few values over them */
-    preset(MUTR, "Kick");  tweak(MUTR, "NOIS=6 FM=10 LV2=14 FRQ2=7 FRQ1=-5 EG1=66 VDCY=70 CUT=66 RES=20 ADCY=90 VEG=50");   /* the kick deep and long (160 Hz falling
+    preset(MUTR, "Hard Kick"); tweak(MUTR, "SEQP=1+2 FRQ1=0 FRQ2=0 LV2=30 NOIS=14 ADCY=90");   /* (third version) the hard kick on G1, the steps' notes its pitch    /* the kick deep and long (160 Hz falling
                                                  * to ~45 Hz, its tail a third of a beat), a little VCO 2 and noise for the percussion */
-    preset(STIR, "Stier"); tweak(STIR, "OCT=0 DRV=64 CUT=26 EMPH=24 CAMT=20 FDCY=30 LVL=127 LSUS=118 LDCY=80 REL=1");   /* low, driven, long: the rumble */
+    preset(STIR, "Fat Saw"); tweak(STIR, "OCT=0 CUT=34 EMPH=22 CAMT=30 FDCY=40 LVL=127 LSUS=118 LDCY=80 REL=1");   /* (third version) fat and long: the rumble */   /* low, driven, long: the rumble */
     sound(MOPS, "OCT1=8' WAV1=Saw LV2=0 LV3=0 NOIS=0 MOD=0 CUT=26 EMPH=100 CONT=86 KTRK=1/3 FATK=0 FDCY=34 FSUS=0 GLID=30");   /* the acid */
     g.params[MOPS][K_PAGE_ENV1][0] = 0; g.params[MOPS][K_PAGE_ENV1][1] = 60; g.params[MOPS][K_PAGE_ENV1][2] = 85; g.params[MOPS][K_PAGE_ENV1][3] = 12;
     preset(NEBL, "Dunkel"); tweak(NEBL, "BRIT=30 ENS=100");
@@ -93,7 +93,7 @@ int main(int argc, char **argv)
         g.params[MUTR][K_PAGE_LFO][0] = 10; g.params[MUTR][K_PAGE_LFO][5] = 8;
     }
     /* the mixer: loud and low; the percussion and the acid into the room and the echo, the pad deep in the room */
-    g.params[MUTR][K_PAGE_MIXER][0] = 100; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MOPS][K_PAGE_MIXER][0] = 78; g.params[NEBL][K_PAGE_MIXER][0] = 72;
+    g.params[MUTR][K_PAGE_MIXER][0] = 92; g.params[STIR][K_PAGE_MIXER][0] = 90; g.params[MOPS][K_PAGE_MIXER][0] = 86; g.params[NEBL][K_PAGE_MIXER][0] = 92;   /* (third version: the drums less, the acid and the pad up) */
     g.params[MUTR][K_PAGE_MIXER][2] = 22; g.params[MOPS][K_PAGE_MIXER][2] = 26; g.params[MOPS][K_PAGE_MIXER][3] = 30; g.params[NEBL][K_PAGE_MIXER][2] = 70;
     g.params[MOPS][K_PAGE_MIXER][1] = 42; g.params[NEBL][K_PAGE_MIXER][1] = 58;
     for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 70; g.params[t][K_PAGE_BUS1][1] = 72; g.params[t][K_PAGE_BUS1][2] = 30; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 46; }
@@ -139,7 +139,7 @@ int main(int argc, char **argv)
     /* the scenes and the chain */
     {
         enum { O = K_SCENE_REST };
-        static const uint8_t SC[8][4] = {
+        static const uint8_t SC[9][4] = {
             {1, O, O, 0},   /* 1 intro: the percussion, the pad */
             {0, 0, O, O},   /* 2 the kick and the rumble */
             {0, 0, 0, O},   /* 3 the acid comes in */
@@ -148,10 +148,16 @@ int main(int argc, char **argv)
             {2, 2, 1, 1},   /* 6 build: the kick on every beat, the percussion and the rumble climbing */
             {0, 0, 1, O},   /* 7 main 2: dry and hard */
             {3, 0, O, 0},   /* 8 outro */
+            {2, O, O, O},   /* 9 (third version) a bar of stutter before main 2 */
         };
-        static const KChainEntry CH[] = {{0, 8}, {1, 8}, {2, 8}, {3, 16}, {4, 8}, {5, 4}, {6, 16}, {3, 8}, {7, 8}};
+        static const KChainEntry CH[] = {{0, 2}, {1, 8}, {2, 8}, {3, 16}, {4, 8}, {5, 4}, {8, 1}, {6, 16}, {3, 8}, {7, 8}};   /* (third version: the intro two bars, the stutter) */
         int s;
-        for (s = 0; s < 8; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
+        for (s = 0; s < 9; s++) for (t = 0; t < 4; t++) g.scene[s][t] = SC[s][t];
+#define SFX(sc, eff, dep, rt, tg) (g.scene_fx[sc].mask |= (uint16_t)(1u << (eff)), g.scene_fx[sc].depth[eff] = (dep), g.scene_fx[sc].rate = (rt), g.scene_fx[sc].target = (tg))
+        SFX(1, LFX_DUCK, 45, LFX_R4, LFX_T_NODRUM); SFX(3, LFX_DUCK, 50, LFX_R4, LFX_T_NODRUM); SFX(6, LFX_DUCK, 55, LFX_R4, LFX_T_NODRUM);   /* the pump */
+        SFX(5, LFX_HIGH, 70, LFX_R4, LFX_T_ALL);                                                   /* the build: the fade */
+        SFX(8, LFX_ROLL, 100, LFX_R8, LFX_T_ALL); SFX(8, LFX_HIGH, 90, LFX_R8, LFX_T_ALL);         /* the stutter, thinning out */
+#undef SFX
         for (i = 0; i < (int)(sizeof CH / sizeof CH[0]); i++) g.chain[i] = CH[i];
         g.chain_loop = 1;
     }
@@ -167,7 +173,7 @@ int main(int argc, char **argv)
     }
     {
         static KAudio a;
-        const int bars = 76, fr = (int)(44100.0 * 60.0 / 143.0 * 4 * bars) + 44100;
+        const int bars = 79, fr = (int)(44100.0 * 60.0 / 143.0 * 4 * bars) + 44100;
         float *buf = calloc((size_t)fr * 2, sizeof(float));
         double s2 = 0; float pk = 0;
         g.master = 100;   /* (the render as heard at the top of MASTER: the song file keeps none) */
