@@ -108,6 +108,12 @@ After a take the Companion says if it has holes or crackle, and the FM-1's own U
 not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
 record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
 
+**Android: straight from the FM-1 over USB** (tab 3, on by default): the Companion takes the FM-1's audio packets itself over the
+cable (WebUSB), past the phone's audio system, which gave the FM-1 in mono with a few samples of silence every 4 ms (crackle):
+stereo, every sample as the FM-1 sent it. Where the phone will not let go of the FM-1's audio, it says so and records the usual
+way. **Allow audio** asks the browser for the microphone permission: only the usual way needs it (to list the audio inputs and
+record one); straight over USB does not.
+
 ## Songs in the Companion (tab 5)
 
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
