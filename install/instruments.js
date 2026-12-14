@@ -47,6 +47,14 @@ async function pass(io, ours) {
     if (!p) break;
     await erase(p);
   }
+  // 1b. ours whose older version is live: all switched off at once (gone after a restart, the new one live then), so one restart
+  //     frees them all; before, each waited for a restart of its own (5 updated instruments: 5 restarts, more than a pass allows)
+  for (const o of ours) {
+    const old = dev.plugs.find((p) => p.uid === o.k.uidText && p.state === "live" && p.on && p.v < o.k.version);
+    if (!old) continue;
+    say(`${old.name || old.uid} v${old.v} off: v${o.k.version} replaces it after a restart…`);
+    await P.plugCmd(io, "off", old.n); dev = await P.listPlugs(io); r.restart = true;
+  }
   // 2. ours
   for (let i = 0; i < ours.length; i++) {
     const { m, data, k } = ours[i];
@@ -75,14 +83,19 @@ async function pass(io, ours) {
       r.extra.push(x.m.name); dev = await P.listPlugs(io);
     } catch (e) { if (e.code !== "noroom" && e.code !== "full" && e.code !== "noram") throw e; }
   }
-  r.restart = dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]) ||
+  r.restart = r.restart || dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]) ||
               dev.plugs.some((p) => p.state === "older");
   return r;
 }
 // the FM-1 restarted from here (its console's `reboot`, MuckeFM 0.1.0 on): the port closed, the FM-1 found again. 0: it does not know it
 async function restart(io) {
-  let r;
-  try { r = await io.ask("reboot", 2000); } catch (_) { return 0; }
+  let r = "";
+  for (let t = 0; t < 10; t++) {   // (a file still being written, right after the firmware's first start: it says busy; asked again a moment later)
+    try { r = await io.ask("reboot", 3000); } catch (_) { r = ""; }
+    if (!/busy/.test(r)) break;
+    say("The FM-1 is still writing a file: restarting it in a moment…");
+    await new Promise((res) => setTimeout(res, 1000));
+  }
   if (!/^ok/.test(r)) return 0;
   try { await io.close(); } catch (_) {}
   say("Restarting the FM-1… (it comes back by itself, ~10 s)");
