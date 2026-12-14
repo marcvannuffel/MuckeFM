@@ -71,3 +71,12 @@ Szenen und Kette (Schleife): Intro 4 → Groove 8 → Main 8 → Main 2 8 → Br
 Zweite Fassung (14.12.2026): Stier *Goa Roll*, Mutter *Metal*, Nebel *Weite*; jede Drum-Lane mit eigenen Werten (Kick ~52 Hz
 gedrückt, Clap auf 2 und 4, Hats mit Akzenten auf den Offbeats und ab und zu einem ausgelassenen Schlag); langsame LFOs auf der
 Fläche und dem Metall, Metall und Fläche im Raum und im Echo, die Kick vorn, der Bass ~8 dB darunter.
+
+## Dritte Fassungen (14.12.2026): Nachtzug und Beton
+
+- **Nachtzug:** Kick auf Kiesels B2 (der synthetische, tief und satt; BD nur noch der Ghost-Kick), Hats und Rim dunkler,
+  Stier *Fat Saw* kurz gezupft als Roll, Metall und Fläche etwas lauter. Szenen-FX: Duck in Groove und Main, der Build 4 Takte
+  mit Hochpass-Fade, danach ein Takt Stottern (Roll + High). 57 Takte, `mucke-techno.mp3` der ganze Song.
+- **Beton:** Mutter *Hard Kick* (FRQ1 0, die Percussion wie geschrieben), Stier *Fat Saw* als Rumble, Intro 2 Takte, der Mix neu
+  (die Drums vorn bei −12,5 dB statt −9, das Rumble ~6 dB darunter, Acid und Fläche hörbar). Szenen-FX: Duck auf Kick + Rumble,
+  Main und Main 2, Fade im Build, ein Takt Stottern vor Main 2. 79 Takte, `mucke-hard.mp3` der ganze Song.

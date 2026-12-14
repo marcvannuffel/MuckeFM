@@ -216,7 +216,7 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
   and four, double kicks now and then), Stier a full offbeat bass and a dark D1 rumble, Mops a singing lead and an acid line, Nebel
   the chords, dull, opening up in the break and the drop. Its scenes carry Live FX: the pump on the rumble, the roller and the drop,
   a high-pass fading in over the build, a bar of stutter before the drop.
-- **Beton**: dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
+- **Beton** (third version, 14 Dec: the Hard Kick, Fat Saw as the rumble, the pump, a fade and a stutter): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
   set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
   Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
   kick and rumble, acid, main, break without the kick, build, main, outro; the chain loops.
