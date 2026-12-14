@@ -21,14 +21,24 @@ export function findStream(device) {
   return null;
 }
 
+// a crumb of where the recording's start is (localStorage): Chrome closing at one of these steps, the Companion says which, next time
+export function crumb(step) { try { if (step) localStorage.setItem("muckefm-usbrec-step", step); else localStorage.removeItem("muckefm-usbrec-step"); } catch (_) {} }
+export function lastCrumb() { try { return localStorage.getItem("muckefm-usbrec-step") || ""; } catch (_) { return ""; } }
+
 export class UsbRec {
   constructor(device) { this.dev = device; this.s = findStream(device); this.run = false; this.pending = []; this.packets = 0; this.empty = 0; this.bad = 0; }
   get usable() { return !!this.s; }
   // onData(Int16Array interleaved L R) for each transfer's frames, in order
   async start(onData) {
     const { ifn, alt, ep, size } = this.s, d = this.dev;
+    crumb("claim interface " + ifn);
     await d.claimInterface(ifn);   // (refused where Android's audio driver holds it: the caller falls back)
+    crumb("select its setting " + alt);
     await d.selectAlternateInterface(ifn, alt);
+    crumb("the first isochronous transfer (EP " + ep + ", 8 x " + size + " B)");
+    const first = await d.isochronousTransferIn(ep, [size]);   // (one alone first: where Chrome falls over, the crumb says this step)
+    crumb("");
+    this.first = first.packets.map((k) => k.status + ":" + (k.data ? k.data.byteLength : 0)).join(",");
     this.run = true;
     const lens = new Array(8).fill(size);   // (8 ms a transfer, four in flight: the host polls every frame)
     const next = () => d.isochronousTransferIn(ep, lens);
