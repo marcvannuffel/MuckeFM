@@ -27,7 +27,7 @@ const PAGES = ["HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2"
 const K = (k) => `<kbd>${k}</kbd>`;
 const HELP = {
   HOME: ["Mixer: four tracks. K1–K4 = the track's macros.", `${K("SELECT")} picks the track. ${K("HOME")} held long = settings.`, `Live mode: hold ${K("HOME")} + ${K("GLO")}.`],
-  STEP: ["The steps of the track. White keys switch them.", `Hold a step + ${K("K1")}–${K("K4")} = lock a value on that step.`, "Hold a step + a later step = the note lasts up to there; that step twice = copy.", `${K("K4")} (Prob) = chance of the step in hand.`, `Hold ${K("SEQ")} + white key N = track length N.`],
+  STEP: ["The steps of the track. White keys switch them.", `Hold a step + ${K("K1")}–${K("K4")} = lock a value on that step.`, "Hold a step + a later step = the note lasts up to there; that step twice = copy.", "Hold a step long = its menu: condition, velocity, length, ratchet.", `${K("K4")} (Prob) = chance of the step in hand.`, `Hold ${K("SEQ")} + white key N = track length N.`],
   DRUM: ["Eight lanes. Black keys pick a lane, white keys set its steps.", `Hold ${K("SEQ")} + black key = mute that lane.`, `Hold a step: ${K("K1")} = strength, ${K("ALGORITHM")} = ratchet.`],
   ROLL: ["Piano roll: the keys play notes here.", `${K("REC")} + ${K("PLAY")} = record what you play.`, `${K("SEQ")} again = STEP, again = tracker.`],
   SONG: ["Scenes and the chain (the song).", `Hold ${K("GLO")} + white key = launch a scene.`, `Groove ▸ Song writes a whole song in a style.`],
@@ -36,7 +36,7 @@ const HELP = {
   "ENV 1": ["Envelope 1: attack, decay, sustain, release; lower row: where it goes.", `${K("ENV")} again = envelope 2.`],
   "ENV 2": ["Envelope 2.", `${K("ENV")} again = envelope 1.`],
   FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix.`, `Another track's effects: hold ${K("HOME")} + turn ${K("SELECT")} – the page stays.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + white keys = live FX (tap twice: locked). 16 = Duck, the pump. Black keys: rate, tracks.`],
-  MIXER: ["Level, pan, sends to bus 1 / 2.", `Hold ${K("GLO")} + black 1–4 = mute, 5–8 = solo.`],
+  MIXER: ["Level, pan, sends to bus 1 / 2.", `Hold ${K("GLO")} + black 1–4 = mute, 6–9 = solo.`],
   "BUS 1": ["Shared effect 1: every track sends to it from the mixer."], "BUS 2": ["Shared effect 2."],
   LFO: ["Rate, wave, phase, fade; lower row: where it goes."],
   ARP: ["Arp: mode, rate, octaves, gate, hold.", `${K("ARP")} again = scale (root, scale, quantise, LEN).`],
@@ -61,7 +61,7 @@ function showHelp(st) {
   if (st && !st.live && ["SYNTH", "EDIT", "ENV 1", "ENV 2", "STEP", "DRUM", "ROLL"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
   $("where").textContent = st ? (st.live ? "Live mode" : name) : "—";
   $("meta").innerHTML = st ? `${st.song !== "—" ? `<b>${st.song.replace(/[<>&]/g, "")}</b> · ` : ""}Track <b>${st.track}</b> · ${engName(st.eng)} · ${st.bpm} BPM${st.playing ? ` · <b>playing</b> bar ${st.bar}` : ""}${st.rec ? " · <b>REC</b>" : ""}` : "Connect the FM-1 and the help follows the page you are on.";
-  $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a href="../cheatsheet.html" style="color:inherit">The whole cheatsheet</a></li>';
+  $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a class="plain" href="../cheatsheet.html">The whole cheatsheet</a></li>';
 }
 showHelp(null);
 
