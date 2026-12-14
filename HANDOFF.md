@@ -141,6 +141,11 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      TRS-MIDI-Eingang bei 320 MHz prüfen (der UART läuft am 48-MHz-PLL, sollte gleich sein), USB-Audio-Aufnahme prüfen.
    - Dauertest Release-Kandidat (14.12., ohne Zeitmarken), je 3 min: BETON Spitze 4,49–4,53 ms, NACHTZUG 5,22–5,41 ms;
      Stimmen 6, keine Aussetzer, `c1_gave` 0, keine Fehler, 540'000 Blöcke auf Kern 1, Stack 1,5 KB.
+   - USB-Aufnahme (Standard, Windows, Companion Tab 3) mit dem Kandidaten: sauber, 0 underruns/overruns/missed.
+     **Noch offen: TRS-MIDI-Eingang** (braucht ein MIDI-Gerät am TRS-Eingang).
+   - Companion-Fehler: Steht das FM-1 auf *USB audio: Companion*, zeigt der Companion auf dem Computer kein «Back to
+     Standard» (`usbMode` in `web/companion/companion.js` nur bei `preferUsb()`). Dann sieht Windows keine Soundkarte;
+     zurück nur am FM-1 (HOME halten → System → USB audio).
 3. **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
