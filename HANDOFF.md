@@ -1,0 +1,126 @@
+# MuckeFM – Übergabe (Stand 14.12.2026, abends)
+
+Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
+liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
+committet und gepusht. Die Website (gh-pages) entspricht diesem Stand.
+
+## 1. Schnellstart lokal
+
+```sh
+git clone --recurse-submodules https://github.com/marcvannuffel/MuckeFM.git
+cd MuckeFM
+tools/fune-src.sh            # baut build/fune-src neu: extern/Fune + patches/fune/*.patch (75 Patches)
+tools/check-plugins.sh       # baut den Container muckefm/dev und die Plugins (die Skripte bauen ihre Container selbst)
+docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -B build/native   # einmalig, für die Tests
+```
+
+- **JieLi-Toolchain** für den FM-1-Build nach `~/.jieli/toolchain` legen (README.md, Abschnitt «Einrichten»).
+- **Windows:** am besten in WSL2 (Ubuntu) mit Docker Desktop arbeiten. Die Skripte sind POSIX-sh.
+- **Emulator** (optional): `tools/build-emu.sh`, dann die Erweiterungen anwenden:
+  `git -C tools/fm1-emu apply ../../patches/fm1-emu/*.patch` und `cargo build --release -p fm1-live` in `tools/fm1-emu`.
+  Das Submodul danach nicht committen. Die Änderungen leben nur im Patch.
+
+## 2. Wo was liegt
+
+| Pfad | Inhalt |
+|---|---|
+| `extern/Fune` | Fune, unverändert (Submodul) |
+| `patches/fune/*.patch` | **alle** unsere Änderungen an Fune (Kern, UI, FM-1-Plattform, USB, Effekte) |
+| `build/fune-src` | Arbeitskopie: Fune + Patches, eigenes git. **Hier ändern und committen**, dann `tools/fune-src.sh export` |
+| `plugins/` | unsere Instrumente: Mutter (dfam), Stier (taurus), Kiesel (plaits), Mops (mops), Nebel (nebel) |
+| `web/` | Quellen der Website: `companion/`, `archiv/`, `install/instruments.js`, `index.html`, `demo/` |
+| `site/` | gebaute Website (aus `tools/build-web.sh`), wird nach gh-pages kopiert |
+| `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
+| `tools/demo/*.c` | die Demo-Songs (Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
+| `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
+| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.1.0.md` Release-Text, `docs/VERSIONS.md` |
+| `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
+
+## 3. Bauen, prüfen, veröffentlichen
+
+```sh
+# Tests (59, alle grün)
+docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev sh -c 'cmake --build build/native -j3; cd build/native && ctest'
+
+tools/build-fm1.sh                 # Geräte-Image  -> build/fune-src/build/fm1/kreisel.fwsc
+EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – NIE auf ein Gerät; danach wieder ohne EMU bauen
+
+tools/build-web.sh                 # baut Firmware + Website nach site/
+rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
+# Prüfsumme im Release-Text nachführen:
+OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.1.0.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
+sed -i "s/$OLD/$NEW/" docs/RELEASE-0.1.0.md
+git add -A && git commit && git push origin HEAD:main
+```
+
+**Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
+ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-16`).
+
+**MCP:** `cd mcp && ./build-songtool.sh && npm test`.
+**Web-App als Claude-Artifact:** `tools/build-artifact.sh` → `build/webapp-artifact/`. Das Artifact
+(Slug `880354b7-1ea0-4eec-a40c-ccf3c593368e`) lässt sich nur aus einer Claude-Sitzung mit Artifact-Werkzeugen veröffentlichen.
+
+**Demo-Songs:** `tools/make-demo.sh` schreibt `web/demo/*.krs` und `build/demo/*.wav`. MP3 mit
+`ffmpeg -i build/demo/X.wav -b:a 192k web/demo/X.mp3`. Pegel pro Spur: `SOLO=n build/demo/techno_demo …`.
+
+## 4. Feste Regeln
+
+- Keine Markennamen in Plugin-Namen oder der Oberfläche (Kiesel, nicht «Plaits», usw.). Fune-Logo nicht verwenden. Keine Clubs nennen.
+- Sample-Packs nicht committen. Alle Klänge sind synthetisiert.
+- Nie ein `EMU=1`-Image ausliefern.
+- FM-1-Code: keine 64-bit-Multiplikation inline neben 16-bit-Loads (CPU-Erratum). Über `kreisel_mul.h` (`k_mulsh` usw.) oder 32-bit rechnen.
+  Der Build weist es zurück.
+- Commits: Autor «Claude» bzw. du selbst. Lizenz MPL-2.0 (Kiesel: MIT).
+
+## 5. Was in den letzten Tagen dazukam (alles auf main)
+
+**Aufnahme (Companion)**
+- FM-1 als USB Audio Class 2.0 (Clock Source 44,1 kHz). Die echte Taktrate des FM-1 ist 44'117,6 Hz.
+- Einstellung **USB audio: Standard / Companion** (FM-1: HOME halten → System; Konsole `usbaudio companion|standard`).
+- Companion-Modus: ein Vendor-Interface (Klasse 0xFF) mit **Bulk**-Endpoint EP4 IN, 64-Byte-Pakete à 16 Frames, aus dem
+  10-kHz-Timer bedient (`ub_service` in `third_party/felucca-bsp/chip/usb.c`). Der Companion liest es per WebUSB `transferIn`
+  (`web/companion/usbrec.js`). Isochron hat Chrome auf Android abstürzen lassen. Bulk läuft beim Benutzer «perfekt».
+- Erklärung im Companion (Tab 3, «How recording works»), in `docs/HELP.md` und im Handbuch.
+
+**WebUSB-Landing-Page:** Die Firmware meldet `https://marcvannuffel.github.io/MuckeFM/companion/` (BOS + GET_URL). Desktop-Chrome
+zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Abschalten: `MUCKEFM_WEBUSB_URL= tools/build-fm1.sh`.
+**Noch nicht am echten Gerät bestätigt.**
+
+**Effekte**
+- FX-Pool 80 KB (`platforms/targets/fm1.toml`). Seit heute Abend ist auch das Budget in `fm1_main.c` (KDeviceCaps.ram) =
+  `K_FX_POOL_BYTES`. Vorher stand es auf 40 KB, und Reverb, Delay und sogar KANAL als Track-Insert bekamen «NO ROOM».
+  **Am Gerät prüfen.**
+- Platz (FM-1): die Busse ~35 KB (Delay 24, Room 10,5). Insert-Delay 24 KB, Insert-Room 10,5, Pitch 8, der Rest unter 2.
+- Gemessene Kosten pro Block (725 µs) in `kreisel_fx.c` `cost_us`. Budget pro Spur 120 µs. Eine Gesamt-CPU-Grenze gibt es nicht.
+- Live FX: Rechenzeit 15–38 µs je Effekt. Knackser beim Ein- und Ausschalten behoben (Rampen pro Sample, Filter starten auf dem
+  Eingangspegel) – `src/kreisel_live_dsp.c`.
+
+**Weiteres**
+- 27 Genre-Presets (Stier, Mutter, Mops, Nebel).
+- Tipps pro Seite (Einstellungen → Help).
+- Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
+- Demo-Songs Nachtzug und Mucke Acid in zweiter Fassung (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes). Beton hat eine tiefere Kick.
+- Navigation oben in Companion, Archiv und Installer (Website, Installer, Companion, Archiv, Cheatsheet, GitHub).
+
+## 6. Offen / nächste Schritte
+
+1. **Am echten FM-1 prüfen** (jetzt am Computer möglich):
+   - Track-Inserts Reverb, Delay und KANAL laufen (kein NO ROOM). Mögliche Kombinationen: 1 Delay + 2 Reverb + KANAL überall.
+   - Echte CPU-Last mit vielen Effekten: Konsole `prof` (setzt die Messung zurück), dann `stat`/`uac` lesen. Achten auf Unterläufe.
+     Wenn es knapp wird: eine Gesamt-CPU-Grenze für Inserts einführen (`fx_place` in `kreisel_fx.c`).
+   - Der Chrome-Hinweis beim Einstecken (Desktop).
+   - Live FX ohne Knackser, die neuen Demo-Songs anhören.
+2. Wenn ein Delay pro Spur zu wenig ist: Insert-Delay kürzer machen (`PD_DLY_MAX_SAMPLES` in `fm1.toml`, zurzeit 12000 = 0,54 s
+   bei halber Rate). 6000 halbiert den Platz auf 12 KB, dann passen zwei. RAM: .data+.bss 410 von 442 KB.
+3. **Release v0.1.0 auf GitHub** anlegen (von Hand): Tag `v0.1.0`, Text aus `docs/RELEASE-0.1.0.md`, Datei
+   `site/install/muckefm-fm1.fwsc` anhängen, als Pre-Release markieren. Vorher die Prüfsumme kontrollieren.
+4. Rückmeldung des Benutzers ausstehend: Presets, Beton-Kick, Tipps, LFO- und Scope-Anzeige, die neuen Demo-Songs.
+
+## 7. Mit dem Gerät arbeiten (Konsole)
+
+Die Konsole läuft über USB-Seriell (CDC, die Baudrate ist egal). Am Computer: Chrome → Companion → Connect, oder ein serielles Terminal (Zeilenende CR).
+Der MCP-Server spricht dieselbe Konsole (`mcp/README.md`: `claude mcp add muckefm -- node …/mcp/src/server.js`).
+Befehle (`help`): `stat page track play key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev
+ping link songinfo songclear plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot`, dazu
+`ver`, `uac` (USB-Audio-Zähler), `usbaudio`.
