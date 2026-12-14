@@ -139,6 +139,10 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      69 → 44 ms pro Bild. Davor (1 Kern, 360 MHz): BETON 5,09 ms Spitze.
    - **Vor dem Veröffentlichen:** das Release-Image (ohne Zeitmarken) länger am Gerät spielen (`c1_gave` 0, `audio_offs` 0),
      TRS-MIDI-Eingang bei 320 MHz prüfen (der UART läuft am 48-MHz-PLL, sollte gleich sein), USB-Audio-Aufnahme prüfen.
+   - Dauertest Release-Kandidat (14.12., ohne Zeitmarken), je 3 min: BETON Spitze 4,49–4,53 ms, NACHTZUG 5,22–5,41 ms;
+     Stimmen 6, keine Aussetzer, `c1_gave` 0, keine Fehler, 540'000 Blöcke auf Kern 1, Stack 1,5 KB.
+3. **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
+   Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
    - Die Desktop-Erweiterung erreicht das FM-1 unter Windows nicht direkt über das Kabel («GetOverlappedResult: Invalid handle»
      in `mcp/src/fm1.js`). Zwei Versuche liegen uncommittet im Arbeitsverzeichnis; über den Companion geht es.
