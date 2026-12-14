@@ -58,26 +58,37 @@ int main(int argc, char **argv)
     }
     g.bpm = 128; g.swing = 8;
 
-    /* the sounds */
+    /* the sounds (second version, 14 Dec 2026: the genre presets, each drum lane its own, the mix with the kick in front, the line
+     * in the echo, its filter breathing on a slow LFO beside the recorded sweep) */
     sound(DRUM, "");
-    sound(ACID, "OCT1=16' WAV1=Saw LV2=0 LV3=0 CUT=26 EMPH=108 CONT=84 KTRK=2/3 FATK=0 FDCY=30 FSUS=0 GLID=22");   /* a squelch on the ladder: one saw, the resonance high, a short contour, glide on the slides */
-    sound(MUTR, "SEQP=1+2 FRQ1=0 EG1=40 VDCY=46 WAVE=T/S LV1=127 LV2=80 FM=30 NOIS=8 CUT=90 RES=56 VEG=50 FDCY=38 ADCY=48");
-    sound(STIR, "OCT=0 BEAT=4 WAVE=0 DRV=40 LVL=127 CUT=48 EMPH=30 CAMT=40 FDCY=70 LSUS=127");
-    g.params[ACID][K_PAGE_ENV1][0] = 0; g.params[ACID][K_PAGE_ENV1][1] = 50; g.params[ACID][K_PAGE_ENV1][2] = 100; g.params[ACID][K_PAGE_ENV1][3] = 20;
+    lane(DRUM, BD, "TUNE=1 DCAY=68 CHAR=78 TONE=60 LVL=108");    /* A1-ish, punchy */
+    lane(DRUM, B2, "TUNE=0 DCAY=60 CHAR=50 LVL=86");
+    lane(DRUM, SD, "DCAY=56 CHAR=90 TONE=66 LVL=90");
+    lane(DRUM, S2, "DCAY=62 CHAR=112 TONE=82 LVL=86");            /* the clap's place */
+    lane(DRUM, CH, "TONE=88 DCAY=30 CHAR=74 LVL=80 DENS=120");
+    lane(DRUM, OH, "TONE=84 DCAY=62 CHAR=74 LVL=72");
+    lane(DRUM, LT, "TUNE=0 DCAY=70 LVL=82");
+    lane(DRUM, RS, "TONE=100 DCAY=28 LVL=74");
+    preset(ACID, "Acid Line"); tweak(ACID, "GLID=24");
+    preset(MUTR, "Rim");       tweak(MUTR, "SEQP=1+2");
+    preset(STIR, "Dub Sub");   tweak(STIR, "LVL=127");
     g.params[MUTR][K_PAGE_SCL][4] = 7;   /* Mutter: 8 steps, as the original's sequencer */
     for (t = ACID; t <= STIR; t++) g.params[t][K_PAGE_SCL][0] = 9;   /* the key: A (Settings' Key Global) */
-    g.params[DRUM][K_PAGE_MIXER][0] = 96; g.params[ACID][K_PAGE_MIXER][0] = 76; g.params[MUTR][K_PAGE_MIXER][0] = 82; g.params[STIR][K_PAGE_MIXER][0] = 77;   /* (88 is 0 dB, a step half a dB) */
-    g.params[ACID][K_PAGE_MIXER][3] = 22;   /* the delay's send */
+    g.params[ACID][K_PAGE_LFO][0] = 5; g.params[ACID][K_PAGE_LFO][5] = 26;   /* the line's filter over ~4 bars */
+    g.params[DRUM][K_PAGE_MIXER][0] = 94; g.params[ACID][K_PAGE_MIXER][0] = 92; g.params[MUTR][K_PAGE_MIXER][0] = 84; g.params[STIR][K_PAGE_MIXER][0] = 100;
+    g.params[ACID][K_PAGE_MIXER][2] = 16; g.params[ACID][K_PAGE_MIXER][3] = 30;   /* the line in the room and the echo */
+    g.params[MUTR][K_PAGE_MIXER][1] = 64; g.params[MUTR][K_PAGE_MIXER][2] = 22; g.params[MUTR][K_PAGE_MIXER][3] = 14;
+    g.params[DRUM][K_PAGE_MIXER][2] = 8;
+    for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 62; g.params[t][K_PAGE_BUS1][1] = 66; g.params[t][K_PAGE_BUS1][2] = 36; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 48; }
     for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* KANAL, the channel strip, built in: insert 2 */
-    g.params[MUTR][K_PAGE_MIXER][2] = 18; g.params[MUTR][K_PAGE_MIXER][1] = 62;   /* a little room, a little right */
 
-    /* the drums */
-    hits(0, BD, "X...x...x...x...");  hits(0, CH, "..x...x...x...x.");
-    hits(1, BD, "X...x...x...x...");  hits(1, SD, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
-    hits(1, CH, ".o.o.o.o.o.o.o.x");  hits(1, RS, "...x......x....."); hits(1, B2, "...............o");
-    hits(2, CH, "xoxoxoxoxoxoxoxX");  hits(2, SD, "............X...");  hits(2, LT, "..............xx");
-    hits(3, BD, "X...x...x...x...");  hits(3, SD, "....X.......XxxX");  hits(3, OH, "..x...x...x.....");
-    hits(3, CH, ".o.o.o.o.o.o.o.."); hits(3, S2, "..........x.x...");
+    /* the drums ('X' strong, 'o' soft) */
+    hits(0, BD, "X...X...X...X...");  hits(0, CH, "o.X.o.X.o.X.o.X.");
+    hits(1, BD, "X...X...X...X...");  hits(1, S2, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
+    hits(1, CH, "xoxoXoxoxoxoXoxo");  hits(1, RS, "...x......x....."); hits(1, B2, "...............o");
+    hits(2, CH, "xoxoxoxoxoxoxoxX");  hits(2, S2, "............X...");  hits(2, LT, "..........x...xx");
+    hits(3, BD, "X...X...X...X...");  hits(3, S2, "....X.......XxxX");  hits(3, OH, "..x...x...x.....");
+    hits(3, CH, "xoxoxoxoxoxoxo.."); hits(3, SD, "..........x.x...");
     k_pattern_set(&g, DRUM, 0);
 
     /* the acid line */
@@ -140,6 +151,8 @@ int main(int argc, char **argv)
         float pk = 0;
         int bar = -1;
         if (argc > 5) g.solo = (uint8_t)atoi(argv[5]);   /* (a stem: the tracks soloed, a bit each) */
+        g.master = 100;
+        if (getenv("SOLO")) { const int so = atoi(getenv("SOLO")); for (t = 0; t < 4; t++) if (t != so) g.params[t][K_PAGE_MIXER][0] = 0; }   /* (analysis) */
         k_audio_init(&a, 44100);
         k_audio_sync(&a, &g);
         g.playing = 1; g.chain_play = 1; g.chain_pos = 0; g.chain_bar0 = 0; g.bars_played = 0;

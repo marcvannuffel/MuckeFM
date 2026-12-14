@@ -43,36 +43,6 @@ enum { MUTR = 0, STIR = 1, MOPS = 2, NEBL = 3 };
 #define G4 67
 #define R {-1, 0, 0}
 
-/* a factory preset by its name, then a few values over it ("LABEL=value ...", as sound() takes them, without its reset) */
-static void preset(int t, const char *name)
-{
-    const uint32_t uid = k_engine_uid(g.sound[t]);
-    int n;
-    for (n = 0; n < k_factory_count(uid); n++)
-        if (!strcmp(k_factory_name(uid, n), name)) { k_factory_apply(&g, t, n); return; }
-    fprintf(stderr, "no preset %s on track %d\n", name, t + 1);
-    exit(1);
-}
-static void tweak(int t, const char *set)
-{
-    const KEngine *e = k_engine_at(g.sound[t]);
-    const char *w = set;
-    while (*w) {
-        char lab[8], val[12];
-        int a = 0, b = 0, k, n;
-        while (*w == ' ') w++;
-        if (!*w) break;
-        while (*w && *w != '=' && a < 7) lab[a++] = *w++;
-        lab[a] = 0;
-        if (*w == '=') w++;
-        while (*w && *w != ' ' && b < 11) val[b++] = *w++;
-        val[b] = 0;
-        k = param_index(t, lab);
-        g.params[t][K_PAGE_SOUND][4 + k] = (KVal)atoi(val);
-        if (e->edit[k].fmt == KF_ENUM && e->edit[k].names)
-            for (n = 0; e->edit[k].names[n]; n++) if (!strcmp(e->edit[k].names[n], val)) g.params[t][K_PAGE_SOUND][4 + k] = (KVal)n;
-    }
-}
 /* a drum-machine step: a note at a velocity (0: none) */
 typedef struct { int note, vel; } Hit;
 static void hitline(int t, int pat, const Hit *h)

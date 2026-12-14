@@ -15,6 +15,9 @@ Szenen und Kette (läuft in Schleife): Intro 4 Takte → A 8 → A' 4 → B (Swe
 
 `mucke-acid.mp3`: die ersten 25 Takte, gerendert durch Funes Mix am Desktop (Intro, A, A', B mit Sweep).
 Für das Gerät nötig: Kiesel, Mops, Mutter, Stier – alles MuckeFM-Instrumente (Installer, Schritt 2). (Bis 2026-12-13 lag die Linie auf Funes Acid-Plugin.)
+Zweite Fassung (14.12.2026): die Genre-Presets (Mops *Acid Line*, Mutter *Rim*, Stier *Dub Sub*), jede Drum-Lane mit eigenen
+Werten (Kick ~55 Hz kurz und gedrückt, Clap statt Snare, helle kurze Hats mit Akzenten), ein langsamer LFO auf dem Filter der
+Linie neben dem aufgenommenen Sweep, die Linie im Raum und im Echo, die Kick vorn.
 
 
 # VIER MUETTER – das zweite Demo-Set
@@ -50,3 +53,6 @@ draufgespielt hat. (Bis Dezember 2026 der erste Song des Installers.) Erzeugt mi
 
 Szenen und Kette (Schleife): Intro 4 → Groove 8 → Main 8 → Main 2 8 → Break 4 → Build 2 → Main 2 8 → Main 8 → Groove 4.
 `mucke-techno.mp3`: die ersten 36 Takte, durch Funes Mix gerendert.
+Zweite Fassung (14.12.2026): Stier *Goa Roll*, Mutter *Metal*, Nebel *Weite*; jede Drum-Lane mit eigenen Werten (Kick ~52 Hz
+gedrückt, Clap auf 2 und 4, Hats mit Akzenten auf den Offbeats und ab und zu einem ausgelassenen Schlag); langsame LFOs auf der
+Fläche und dem Metall, Metall und Fläche im Raum und im Echo, die Kick vorn, der Bass ~8 dB darunter.

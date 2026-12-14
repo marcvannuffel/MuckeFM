@@ -63,6 +63,62 @@ static void line(int t, int pat, const St *st, int n, int len1)
         k_roll_add(&g, t, pat, s, st[s].note, len, st[s].acc ? 127 : 96);
     }
 }
+/* a factory preset by its name, then a few values over it ("LABEL=value ...", as sound() takes them, without its reset) */
+static void preset(int t, const char *name)
+{
+    const uint32_t uid = k_engine_uid(g.sound[t]);
+    int n;
+    for (n = 0; n < k_factory_count(uid); n++)
+        if (!strcmp(k_factory_name(uid, n), name)) { k_factory_apply(&g, t, n); return; }
+    fprintf(stderr, "no preset %s on track %d\n", name, t + 1);
+    exit(1);
+}
+static void tweak(int t, const char *set)
+{
+    const KEngine *e = k_engine_at(g.sound[t]);
+    const char *w = set;
+    while (*w) {
+        char lab[8], val[12];
+        int a = 0, b = 0, k, n;
+        while (*w == ' ') w++;
+        if (!*w) break;
+        while (*w && *w != '=' && a < 7) lab[a++] = *w++;
+        lab[a] = 0;
+        if (*w == '=') w++;
+        while (*w && *w != ' ' && b < 11) val[b++] = *w++;
+        val[b] = 0;
+        k = param_index(t, lab);
+        g.params[t][K_PAGE_SOUND][4 + k] = (KVal)atoi(val);
+        if (e->edit[k].fmt == KF_ENUM && e->edit[k].names)
+            for (n = 0; e->edit[k].names[n]; n++) if (!strcmp(e->edit[k].names[n], val)) g.params[t][K_PAGE_SOUND][4 + k] = (KVal)n;
+    }
+}
+/* (a drum plugin) a lane's own values ("TONE=80 DCAY=40 ..."): the lanes start from the track's values */
+static void lane(int t, int ln, const char *set)
+{
+    const KEngine *e = k_engine_at(g.sound[t]);
+    const uint32_t uid = k_engine_uid(g.sound[t]);
+    const char *w = set;
+    int k, l;
+    if (g.plug_lane_uid[t] != uid) {
+        g.plug_lane_uid[t] = uid;
+        for (l = 0; l < K_LANES; l++) for (k = 0; k < K_LANE_VALS && k < e->nparams; k++) g.plug_lane[t][l][k] = g.params[t][K_PAGE_SOUND][4 + k];
+    }
+    while (*w) {
+        char lab[8], val[12];
+        int a = 0, b = 0;
+        while (*w == ' ') w++;
+        if (!*w) break;
+        while (*w && *w != '=' && a < 7) lab[a++] = *w++;
+        lab[a] = 0;
+        if (*w == '=') w++;
+        while (*w && *w != ' ' && b < 11) val[b++] = *w++;
+        val[b] = 0;
+        k = param_index(t, lab);
+        if (k >= K_LANE_VALS) { fprintf(stderr, "%s is not a lane value\n", lab); exit(1); }
+        g.plug_lane[t][ln][k] = (KVal)atoi(val);
+    }
+}
 static void wav(const char *path, const float *x, int frames)
 {
     FILE *f = fopen(path, "wb");

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
-/* MuckeFM's demo set "NACHTZUG" (MUCKE TECHNO; F minor, 130 BPM): only MuckeFM's own instruments, so it plays as soon as the
+/* MuckeFM's demo set "NACHTZUG" (second version, 14 Dec 2026) (MUCKE TECHNO; F minor, 130 BPM): only MuckeFM's own instruments, so it plays as soon as the
  * installer's step 2 put them on: Kiesel (drums), Stier (a rolling bass), Mutter (a 7-step metal line against the 16), Nebel
  * (the pad). An original composition of MuckeFM's. Scenes and a chain as a set: intro, groove, main, break, build, main.
  * Built and saved as acid_demo.c is (tools/make-demo.sh).
@@ -61,24 +61,37 @@ int main(int argc, char **argv)
     }
     g.bpm = 130; g.swing = 4;
 
-    /* the sounds */
+    /* the sounds (second version, 14 Dec 2026: the instruments' genre presets, each drum lane its own, the mix as a club's: the kick
+     * in front, the bass under it, the metal and the pad back in the room and the echo, slow LFOs for the night's motion) */
     sound(KIES, "");
-    sound(STIR, "OCT=0 BEAT=4 WAVE=0 DRV=56 LVL=127 CUT=40 EMPH=44 CAMT=52 FDCY=34 LSUS=96");
-    sound(MUTR, "SEQP=2 WAVE=S/S SYNC=1 FRQ1=19 FRQ2=31 EG2=40 VDCY=38 LV1=60 LV2=110 FM=52 MODE=HP CUT=74 RES=66 ADCY=40");
-    sound(NEBL, "OCT=1 WAV2=0 INTV=1 DTUN=14 SUB=20 ENS=110 MODE=1 BRIT=52 FENV=12 LOW=40 ATK=70 DCY=90 SUS=110 REL=90");
+    lane(KIES, BD, "TUNE=0 DCAY=70 CHAR=80 TONE=60 LVL=108");   /* ~52 Hz, punchy, driven: the kick */
+    lane(KIES, B2, "TUNE=-4 DCAY=70 CHAR=40 LVL=90");
+    lane(KIES, SD, "DCAY=52 CHAR=96 TONE=70 LVL=92");             /* a snap more than a snare */
+    lane(KIES, S2, "DCAY=60 CHAR=110 TONE=80 LVL=88");
+    lane(KIES, CH, "TONE=84 DCAY=34 CHAR=70 LVL=78 DENS=118");    /* bright, short, now and then one left out */
+    lane(KIES, OH, "TONE=80 DCAY=58 CHAR=70 LVL=70");
+    lane(KIES, LT, "TUNE=-2 DCAY=74 LVL=84");
+    lane(KIES, RS, "TONE=96 DCAY=30 LVL=72");
+    preset(STIR, "Goa Roll");  tweak(STIR, "OCT=0 LVL=127");
+    preset(MUTR, "Metal");     tweak(MUTR, "SEQP=2");
+    preset(NEBL, "Weite");
     for (t = STIR; t <= NEBL; t++) g.params[t][K_PAGE_SCL][0] = 5;   /* the key: F */
     g.params[MUTR][K_PAGE_SCL][4] = 6;                               /* Mutter: 7 steps against the 16 */
-    g.params[KIES][K_PAGE_MIXER][0] = 96; g.params[STIR][K_PAGE_MIXER][0] = 82; g.params[MUTR][K_PAGE_MIXER][0] = 70; g.params[NEBL][K_PAGE_MIXER][0] = 70;
-    g.params[MUTR][K_PAGE_MIXER][1] = 78; g.params[MUTR][K_PAGE_MIXER][3] = 30;   /* the metal right, in the delay */
-    g.params[NEBL][K_PAGE_MIXER][2] = 40;                                          /* the pad in the room */
+    g.params[NEBL][K_PAGE_LFO][0] = 3; g.params[NEBL][K_PAGE_LFO][5] = 24;   /* the pad's filter breathing over ~8 bars */
+    g.params[MUTR][K_PAGE_LFO][0] = 12; g.params[MUTR][K_PAGE_LFO][5] = 14;  /* the metal moving */
+    g.params[KIES][K_PAGE_MIXER][0] = 96; g.params[STIR][K_PAGE_MIXER][0] = 100; g.params[MUTR][K_PAGE_MIXER][0] = 84; g.params[NEBL][K_PAGE_MIXER][0] = 80;
+    g.params[MUTR][K_PAGE_MIXER][1] = 76; g.params[MUTR][K_PAGE_MIXER][2] = 24; g.params[MUTR][K_PAGE_MIXER][3] = 34;   /* the metal right, room, echo */
+    g.params[NEBL][K_PAGE_MIXER][1] = 40; g.params[NEBL][K_PAGE_MIXER][2] = 64;   /* the pad left, deep in the room */
+    g.params[KIES][K_PAGE_MIXER][2] = 10;
+    for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 70; g.params[t][K_PAGE_BUS1][1] = 70; g.params[t][K_PAGE_BUS1][2] = 34; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 44; }
     for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* the channel strip */
 
-    /* the drums: A the groove, B full, C the break, D the build */
-    hits(0, BD, "X...X...X...X...");  hits(0, CH, "..x...x...x...x.");  hits(0, RS, "...........x....");
-    hits(1, BD, "X...X...X...X...");  hits(1, SD, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
-    hits(1, CH, "xoxoxoxoxoxoxoxo");  hits(1, RS, ".......x..x.....");  hits(1, B2, "..............o.");
-    hits(2, CH, "..x...x...x...xx");  hits(2, RS, "x.....x.....x...");  hits(2, LT, "..........x...x.");
-    hits(3, BD, "X...X...X...X...");  hits(3, SD, "x.x.x.x.xxxxXXXX");  hits(3, CH, "xxxxxxxxxxxxxxxx");
+    /* the drums: A the groove, B full, C the break, D the build ('X' strong, 'o' soft: the hats' swing in the strengths) */
+    hits(0, BD, "X...X...X...X...");  hits(0, CH, "o.X.o.X.o.X.o.Xo");  hits(0, RS, "...........x....");
+    hits(1, BD, "X...X...X...X...");  hits(1, S2, "....X.......X...");  hits(1, OH, "..x...x...x...x.");
+    hits(1, CH, "xoXoxoXoxoXoxoXo");  hits(1, RS, ".......x..x....o");  hits(1, B2, "..............o.");
+    hits(2, CH, "o.X.o.X.o.X.o.XX");  hits(2, RS, "x.....x.....x...");  hits(2, LT, "..........x..x.x");  hits(2, OH, "..............x.");
+    hits(3, BD, "X...X...X...X...");  hits(3, SD, "x.x.x.x.xxxxXXXX");  hits(3, CH, "xoxoxoxoxoxoXXXX");  hits(3, OH, "..x...x...x...x.");
     k_pattern_set(&g, DRUM, 0);
 
     /* Stier: the rolling bass (the three sixteenths after each kick) */
@@ -135,6 +148,8 @@ int main(int argc, char **argv)
         const int bars = 36, fr = (int)(44100.0 * 60.0 / 130.0 * 4 * bars) + 44100;
         float *buf = calloc((size_t)fr * 2, sizeof(float));
         double s2 = 0; float pk = 0;
+        g.master = 100;
+        if (getenv("SOLO")) { const int so = atoi(getenv("SOLO")); for (t = 0; t < 4; t++) if (t != so) g.params[t][K_PAGE_MIXER][0] = 0; }   /* (analysis) */
         k_audio_init(&a, 44100); k_audio_sync(&a, &g);
         g.playing = 1; g.chain_play = 1; k_audio_sync(&a, &g);
         for (i = 0; i < fr; i += 735) {
