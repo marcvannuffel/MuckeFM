@@ -1,0 +1,194 @@
+From 4788e04eed41bca4470735ceeee73f4049326028 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 09:32:45 +0000
+Subject: [PATCH 74/74] Live FX: no clicks on or off
+
+Amounts ramp sample by sample (they stepped each block: Throw, Echo, Crush, the filters,
+Wide); a filter starting starts on the input's level (Low, High, Sweep, Stop rose from
+silence under the dry sound); the last block of a fade still runs; Wide's delayed middle
+fades in once its line is full. Measured cost on the FM-1 (fm1-emu): 15-38 us a block each.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L5WFbtsPJqwjAUw2Anz2N1
+---
+ src/kreisel_live_dsp.c | 74 ++++++++++++++++++++++++++++++------------
+ src/kreisel_live_dsp.h |  2 ++
+ 2 files changed, 56 insertions(+), 20 deletions(-)
+
+diff --git a/src/kreisel_live_dsp.c b/src/kreisel_live_dsp.c
+index e70770b..3984d1c 100644
+--- a/src/kreisel_live_dsp.c
++++ b/src/kreisel_live_dsp.c
+@@ -28,16 +28,23 @@ static inline int32_t mul16(int32_t a, int32_t b) { return k_mulsh(a, b, 16); }
+ static inline int32_t mul15(int32_t a, int32_t b) { return k_mulsh(a, b, 15); }
+ static inline int32_t sat(int32_t x, int32_t m) { return x > m ? m : x < -m ? -m : x; }
+ 
+-/* a state-variable filter, trapezoidal (stable at any cutoff): g = tan(pi fc / fs), k = 1 / Q (Q16); hp 0 the low-pass, 1 the high */
+-static void svf_run(KLiveSvf *s, int32_t *x, int side, uint32_t n, int32_t g, int32_t k, int hp, int32_t amt)
++/* (MuckeFM) an amount's step a sample over the block: from amt0 (the block before) to amt, no steps a block (a zipper) */
++static inline int32_t ramp_d(const KLiveSound *l, int k, uint32_t n) { return (l->amt[k] - l->amt0[k]) / (int32_t)n; }
++
++/* a state-variable filter, trapezoidal (stable at any cutoff): g = tan(pi fc / fs), k = 1 / Q (Q16); hp 0 the low-pass, 1 the high.
++ * amt from a0 by da a sample. (MuckeFM) A filter starting (its state cleared) starts on the input's level: from zero it was a
++ * click (a low-pass rising from silence under the dry sound). */
++static void svf_run(KLiveSvf *s, int32_t *x, int side, uint32_t n, int32_t g, int32_t k, int hp, int32_t a0, int32_t da)
+ {
+     const int32_t a1 = (int32_t)(((int64_t)1 << 32) / (65536 + k_mulsh(g, g + k, 16))), a2 = mul16(g, a1), a3 = mul16(g, a2);
+-    int32_t ic1 = s->ic1[side], ic2 = s->ic2[side];
++    int32_t ic1 = s->ic1[side], ic2 = s->ic2[side], amt = a0;
+     uint32_t i;
++    if (!ic1 && !ic2) ic2 = x[0];
+     for (i = 0; i < n; i++) {
+         const int32_t v3 = x[i] - ic2, v1 = mul16(a1, ic1) + mul16(a2, v3), v2 = ic2 + mul16(a2, ic1) + mul16(a3, v3);
+         const int32_t y = hp ? x[i] - mul16(k, v1) - v2 : v2;
+         ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
++        amt += da;
+         x[i] += mul15(y - x[i], amt);
+     }
+     s->ic1[side] = ic1; s->ic2[side] = ic2;
+@@ -61,14 +68,23 @@ int32_t k_live_period(const KLiveSound *l, int32_t d)
+ void k_live_begin(KLiveSound *l)
+ {
+     int k, any = 0;
++    for (k = 0; k < LFX_COUNT; k++) {
++        l->amt0[k] = l->amt[k];
++    }
+     for (k = 0; k < LFX_COUNT; k++) {
+         const int32_t want = (FX_SOUND_MASK >> k & 1u) && (l->on >> k & 1) ? l->mix[k] * Q15 / 100 : 0;
+         int32_t *m = &l->amt[k];
+         if (*m < want) *m = *m + GLIDE > want ? want : *m + GLIDE;
+         else if (*m > want) *m = *m - GLIDE < want ? want : *m - GLIDE;
+-        any |= *m != 0;
++        any |= *m != 0 || l->amt0[k] != 0;   /* (MuckeFM) the last block of a fade too: its ramp down to 0 runs */
+     }
+     l->routed = (uint8_t)(any && l->tmask);
++    /* (MuckeFM) a filter that has stopped forgets (it starts on the input again), Wide's line its fill */
++    if (!l->amt[LFX_LOW] && !l->amt0[LFX_LOW]) memset(&l->svf[0], 0, sizeof l->svf[0]);
++    if (!l->amt[LFX_HIGH] && !l->amt0[LFX_HIGH]) memset(&l->svf[1], 0, sizeof l->svf[1]);
++    if (!l->amt[LFX_SWEEP] && !l->amt0[LFX_SWEEP]) memset(&l->svf[2], 0, sizeof l->svf[2]);
++    if (!l->amt[LFX_WIDE] && !l->amt0[LFX_WIDE]) l->wide_n = 0;
++    if (!(l->on >> LFX_STOP & 1) && l->stop_g == Q15) memset(&l->svf[3], 0, sizeof l->svf[3]);
+     if (!l->routed) {   /* (all off: the filters forget, so the next starts clean) */
+         memset(l->svf, 0, sizeof l->svf);
+         l->gate_g = l->duck_g = l->stop_g = Q15; l->hold_n = 0;
+@@ -111,23 +127,26 @@ void k_live_block(KLiveSound *l, int32_t *ll, int32_t *lr, int32_t *sl, int32_t
+     phase(l, frame, playing, &ph, &inc);
+     if (l->routed) {
+         int32_t a;
+-        if ((a = l->amt[LFX_CRUSH])) {   /* Crush: the bits (16 .. 4) and the rate (held 1 .. 12 samples) */
++        if (l->amt[LFX_CRUSH] || l->amt0[LFX_CRUSH]) {   /* Crush: the bits (16 .. 4) and the rate (held 1 .. 12 samples) */
+             const int d = l->depth[LFX_CRUSH], sh = 9 + d * 12 / 100, hold = 1 + (d * (l->color[LFX_CRUSH] + 20)) / 1100;
++            const int32_t da = ramp_d(l, LFX_CRUSH, n);
++            a = l->amt0[LFX_CRUSH];
+             for (i = 0; i < n; i++) {
+                 if (l->hold_n <= 0) { l->hold[0] = (ll[i] >> sh) * (1 << sh); l->hold[1] = (lr[i] >> sh) * (1 << sh); l->hold_n = hold; }
+                 l->hold_n--;
++                a += da;
+                 ll[i] += mul15(l->hold[0] - ll[i], a); lr[i] += mul15(l->hold[1] - lr[i], a);
+             }
+         }
+-        if ((a = l->amt[LFX_LOW])) { const int32_t g = tan_at((64 << 8) - l->depth[LFX_LOW] * 46 * 256 / 100), k = damp(l->color[LFX_LOW]);
+-            for (s = 0; s < 2; s++) svf_run(&l->svf[0], ch[s], s, n, g, k, 0, a); }
+-        if ((a = l->amt[LFX_HIGH])) { const int32_t g = tan_at(l->depth[LFX_HIGH] * 48 * 256 / 100 + 256), k = damp(l->color[LFX_HIGH]);
+-            for (s = 0; s < 2; s++) svf_run(&l->svf[1], ch[s], s, n, g, k, 1, a); }
+-        if ((a = l->amt[LFX_SWEEP])) {   /* Sweep: a low-pass up and down over the rate (a triangle), the depth its range */
++        if (l->amt[LFX_LOW] || l->amt0[LFX_LOW]) { const int32_t g = tan_at((64 << 8) - l->depth[LFX_LOW] * 46 * 256 / 100), k = damp(l->color[LFX_LOW]);
++            for (s = 0; s < 2; s++) svf_run(&l->svf[0], ch[s], s, n, g, k, 0, l->amt0[LFX_LOW], ramp_d(l, LFX_LOW, n)); }
++        if (l->amt[LFX_HIGH] || l->amt0[LFX_HIGH]) { const int32_t g = tan_at(l->depth[LFX_HIGH] * 48 * 256 / 100 + 256), k = damp(l->color[LFX_HIGH]);
++            for (s = 0; s < 2; s++) svf_run(&l->svf[1], ch[s], s, n, g, k, 1, l->amt0[LFX_HIGH], ramp_d(l, LFX_HIGH, n)); }
++        if (l->amt[LFX_SWEEP] || l->amt0[LFX_SWEEP]) {   /* Sweep: a low-pass up and down over the rate (a triangle), the depth its range */
+             const uint32_t m = ph + inc * (n / 2);
+             const int32_t tri = (int32_t)((m & (1u << 23)) ? (1u << 24) - (m & 0xFFFFFFu) : (m & 0xFFFFFFu)) >> 8;   /* 0 .. 32768 */
+             const int32_t g = tan_at((22 << 8) + mul15(l->depth[LFX_SWEEP] * 42 * 256 / 100, tri) * 2), k = damp(l->color[LFX_SWEEP] / 2 + 50);
+-            for (s = 0; s < 2; s++) svf_run(&l->svf[2], ch[s], s, n, g, k, 0, a);
++            for (s = 0; s < 2; s++) svf_run(&l->svf[2], ch[s], s, n, g, k, 0, l->amt0[LFX_SWEEP], ramp_d(l, LFX_SWEEP, n));
+         }
+         if ((a = l->amt[LFX_GATE]) || l->gate_g != Q15) {   /* Gate: open for the colour's part of each period, shut down to the depth */
+             const uint32_t duty = (uint32_t)(25 + l->color[LFX_GATE] / 2) * (1u << 24) / 100u;
+@@ -150,11 +169,17 @@ void k_live_block(KLiveSound *l, int32_t *ll, int32_t *lr, int32_t *sl, int32_t
+             }
+             if (!a && l->duck_g > Q15 - 64) l->duck_g = Q15;
+         }
+-        if ((a = l->amt[LFX_WIDE])) {   /* Wide: the sides up, and the middle ~9 ms back put to them (a mono sound spreads too) */
+-            const int32_t sg = Q15 + mul15(l->depth[LFX_WIDE] * Q15 * 3 / 200, a), hg = mul15(l->depth[LFX_WIDE] * Q15 * 2 / 500, a);
++        if (l->amt[LFX_WIDE] || l->amt0[LFX_WIDE]) {   /* Wide: the sides up, and the middle ~9 ms back put to them (a mono sound spreads too) */
++            const int32_t sd = l->depth[LFX_WIDE] * Q15 * 3 / 200, hd = l->depth[LFX_WIDE] * Q15 * 2 / 500, da = ramp_d(l, LFX_WIDE, n);
++            a = l->amt0[LFX_WIDE];
+             for (i = 0; i < n; i++) {
++                /* (MuckeFM) the amount a sample; the line's echo only once the line holds 9 ms of the sound, faded in over ~22 ms (from
++                 * the empty line it came in as a step) */
++                const int32_t sg = Q15 + mul15(sd, a += da), fill = l->wide_n > 384u ? (int32_t)(l->wide_n - 384u) * 34 : 0;
++                const int32_t hg = mul15(mul15(hd, a), fill > Q15 ? Q15 : fill);
+                 const int32_t m = (ll[i] >> 1) + (lr[i] >> 1), d = mul15((ll[i] >> 1) - (lr[i] >> 1), sg);
+                 const int32_t old = (int32_t)l->wide[(l->wide_w - 384u) & (K_LIVE_WIDE_N - 1)] * (1 << 9), h = mul15(old, hg);
++                if (l->wide_n < 2000u) l->wide_n++;
+                 l->wide[l->wide_w] = (int16_t)sat(m >> 9, 32767);
+                 l->wide_w = (uint16_t)((l->wide_w + 1u) & (K_LIVE_WIDE_N - 1));
+                 ll[i] = m + d + h; lr[i] = m - d - h;
+@@ -167,7 +192,7 @@ void k_live_block(KLiveSound *l, int32_t *ll, int32_t *lr, int32_t *sl, int32_t
+                 p16 = e >= beat ? 0 : 65536 - (int32_t)((e << 16) / beat);
+             }
+             {   const int32_t tg = k_mulsh(p16, p16, 17), g = tan_at((20 << 8) + mul16(44 << 8, p16));
+-                for (s = 0; s < 2; s++) if (p16 < 65536) svf_run(&l->svf[3], ch[s], s, n, g, 80000, 0, Q15);
++                for (s = 0; s < 2; s++) if (p16 < 65536) svf_run(&l->svf[3], ch[s], s, n, g, 80000, 0, Q15, 0);
+                 for (i = 0; i < n; i++) { l->stop_g += (tg - l->stop_g) >> 6; ll[i] = mul15(ll[i], l->stop_g); lr[i] = mul15(lr[i], l->stop_g); }
+                 if (!(l->on >> LFX_STOP & 1) && l->stop_g > Q15 - 64) l->stop_g = Q15;
+             }
+@@ -175,21 +200,30 @@ void k_live_block(KLiveSound *l, int32_t *ll, int32_t *lr, int32_t *sl, int32_t
+     }
+     {   /* Throw: into the reverb, the dry let go (its tail rings on in the bus); Echo: into the line at the rate. No reverb on the
+          * bus: Throw takes the line, longer */
+-        const int32_t at = l->routed ? l->amt[LFX_THROW] : 0, ae = l->routed ? l->amt[LFX_ECHO] : 0;
+-        const int thr_line = at && !bus0_on, line_on = ae || thr_line || l->echo_quiet < 400;
+-        if (at && bus0_on) for (i = 0; i < n; i++) {
++        /* (MuckeFM) both amounts a sample (from the block before's): their steps a block were heard */
++        const int32_t at1 = l->routed ? l->amt[LFX_THROW] : 0, ae1 = l->routed ? l->amt[LFX_ECHO] : 0;
++        const int32_t at0 = l->routed ? l->amt0[LFX_THROW] : 0, ae0 = l->routed ? l->amt0[LFX_ECHO] : 0;
++        const int32_t dt = (at1 - at0) / (int32_t)n, de = (ae1 - ae0) / (int32_t)n;
++        const int thr = at1 || at0, thr_line = thr && !bus0_on, line_on = ae1 || ae0 || thr_line || l->echo_quiet < 400;
++        int32_t at = at0, ae = ae0;
++        if (thr && bus0_on) for (i = 0; i < n; i++) {
+             const int32_t m = (ll[i] >> 1) + (lr[i] >> 1);
++            at += dt;
+             bus0[i] += mul15(m, at) >> 9;
+             ll[i] -= mul15(ll[i], at); lr[i] -= mul15(lr[i], at);
+         }
++        at = at0;
+         if (line_on) {
+             int32_t P = k_live_period(l, l->step_dur) / 4;
+-            const int32_t fb = thr_line ? 26000 : 9000 + l->color[LFX_ECHO] * 180, ain = ae > at ? ae : at;
+-            int32_t peak = 0;
++            const int32_t fb = thr_line ? 26000 : 9000 + l->color[LFX_ECHO] * 180;
++            int32_t peak = 0, ain = 0, any_in = 0;
+             while (P >= K_LIVE_ECHO_N - 1) P /= 2;
+             if (P < 8) P = 8;
+             for (i = 0; i < n; i++) {
+                 int32_t out;
++                at += dt; ae += de;
++                ain = ae > at ? ae : at;
++                any_in |= ain;
+                 l->echo_acc += ain ? mul15((ll[i] >> 1) + (lr[i] >> 1), ain) >> 2 : 0;
+                 if (++l->echo_ph >= 4) {   /* a quarter-rate sample: read the line P back, write the input and the feedback */
+                     const int32_t rd = (int32_t)l->echo[(uint16_t)(l->echo_w - (uint32_t)P) % K_LIVE_ECHO_N] * (1 << 9);
+@@ -204,7 +238,7 @@ void k_live_block(KLiveSound *l, int32_t *ll, int32_t *lr, int32_t *sl, int32_t
+                 sl[i] += out; sr[i] += out;
+                 if (out > peak) peak = out; else if (-out > peak) peak = -out;
+             }
+-            l->echo_quiet = ain || peak > (64 << 9) ? 0 : l->echo_quiet + 1;
++            l->echo_quiet = any_in || peak > (64 << 9) ? 0 : l->echo_quiet + 1;
+             if (l->echo_quiet >= 400) { memset(l->echo, 0, sizeof l->echo); l->echo_y0 = l->echo_y1 = l->echo_acc = 0; }
+         }
+     }
+diff --git a/src/kreisel_live_dsp.h b/src/kreisel_live_dsp.h
+index 99ba7eb..a67cb05 100644
+--- a/src/kreisel_live_dsp.h
++++ b/src/kreisel_live_dsp.h
+@@ -34,6 +34,8 @@ typedef struct {
+     uint8_t routed;                    /* this block the tracks acted on are summed apart (kreisel_audio.c: mix_block) */
+     uint8_t busy;                      /* something rings on (an effect fading, Echo's tail) */
+     int32_t amt[LFX_COUNT];            /* each effect's amount now, Q15 (it glides: no click on or off) */
++    int32_t amt0[LFX_COUNT];           /* (MuckeFM) and at the block before: each block ramps from it sample by sample (no steps) */
++    uint16_t wide_n;                   /* (MuckeFM) samples Wide's line has held since it began (its echo fades in once full) */
+     KLiveSvf svf[4];                   /* Low, High, Sweep, Stop's */
+     int32_t gate_g, duck_g, stop_g;    /* Q15 */
+     int32_t hold[2], hold_n;           /* Crush's sample held */
