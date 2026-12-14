@@ -69,4 +69,7 @@ writeFileSync(process.argv[1] + "/plugins/versions.json", JSON.stringify(out, nu
 console.log("plugins/versions.json: " + out.map((x) => x.name + " v" + x.version).join(", "));
 ' "$ROOT/site"
 node "$ROOT/mcp/sync-docs.mjs" >/dev/null   # (the MCP server's docs, from the same sources)
+# the MCP server as a Claude Desktop extension (the Companion's tab 6 links it), after the docs above
+sh "$ROOT/tools/build-mcpb.sh" >/dev/null
+mkdir -p "$ROOT/site/mcp" && cp "$ROOT/build/mcpb/muckefm.mcpb" "$ROOT/site/mcp/"
 echo "site/: app/ (MuckeFM in the browser), demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"

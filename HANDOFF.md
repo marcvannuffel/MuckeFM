@@ -57,7 +57,10 @@ git add -A && git commit && git push origin HEAD:main
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
 Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-16`).
 
-**MCP:** `cd mcp && ./build-songtool.sh && npm test`.
+**MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
+Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
+`tools/build-web.sh` legt sie nach `site/mcp/`, der Companion (Tab 6) verlinkt sie. Für Claude Code: `mcp/Dockerfile`
+(`docker build -t muckefm-mcp https://github.com/marcvannuffel/MuckeFM.git#main:mcp`).
 **Web-App als Claude-Artifact:** `tools/build-artifact.sh` → `build/webapp-artifact/`. Das Artifact
 (Slug `880354b7-1ea0-4eec-a40c-ccf3c593368e`) lässt sich nur aus einer Claude-Sitzung mit Artifact-Werkzeugen veröffentlichen.
 

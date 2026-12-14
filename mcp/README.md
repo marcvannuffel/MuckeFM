@@ -10,29 +10,24 @@ runs, so what it sends is a song the FM-1 loads.
 
 ## Set up
 
-You need Node.js 20 or newer, and the FM-1 running MuckeFM, plugged in with a data cable.
+The FM-1 running MuckeFM, plugged in with a data cable. Nothing else to install for Claude Desktop; Docker for Claude Code.
+
+**Claude Desktop (Windows, macOS):** download [`muckefm.mcpb`](https://marcvannuffel.github.io/MuckeFM/mcp/muckefm.mcpb)
+and double-click it; Claude Desktop installs it (it brings its own Node.js). In its settings you can name the serial port, if it
+is not found by itself.
+
+**Claude Code, with Docker:**
 
 ```sh
-git clone https://github.com/marcvannuffel/MuckeFM.git
-cd MuckeFM/mcp
-npm install
+docker build -t muckefm-mcp https://github.com/marcvannuffel/MuckeFM.git#main:mcp
+claude mcp add muckefm -- docker run -i --rm -p 127.0.0.1:7466:7466 -v "$HOME/MuckeFM:/root/MuckeFM" muckefm-mcp
 ```
 
-**Claude Code:**
+Docker can't reach the USB cable on Windows and macOS: switch Claude on in the Companion (below). The port is published on this
+computer's 127.0.0.1 only; inside the container the bridge listens on all addresses (`MUCKEFM_BRIDGE_HOST=0.0.0.0`).
 
-```sh
-claude mcp add muckefm -- node /full/path/to/MuckeFM/mcp/src/server.js
-```
-
-**Claude Desktop:** Settings → Developer → Edit Config, then add to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "muckefm": { "command": "node", "args": ["/full/path/to/MuckeFM/mcp/src/server.js"] }
-  }
-}
-```
+**From the source, with Node.js 20 or newer:** `npm install` here, then
+`claude mcp add muckefm -- node /full/path/to/MuckeFM/mcp/src/server.js`.
 
 Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 
@@ -41,10 +36,6 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
   only the MuckeFM site let in; `MUCKEFM_BRIDGE_PORT=0` switches it off). Help and recording go on meanwhile.
 - Without the Companion the server opens the cable itself; then close the Archiv, Companion or installer tab first (one program at a
   time on the console).
-- **In Docker** (no Node.js on the computer): the server can run in a container; it then reaches the FM-1 only through the
-  Companion. `MUCKEFM_BRIDGE_HOST=0.0.0.0` lets the bridge listen inside the container; publish the port on the computer's
-  127.0.0.1 only. For example (a Docker volume keeps `node_modules`; install once with `npm ci` in the same container):
-  `docker run -i --rm -p 127.0.0.1:7466:7466 -e MUCKEFM_BRIDGE_HOST=0.0.0.0 -v /path/to/MuckeFM:/work -v muckefm-mcp-nm:/work/mcp/node_modules -w /work/mcp node:20-slim node src/server.js`
 - The FM-1 is found by itself (USB 1209:0001). If not, set the port: `MUCKEFM_PORT=/dev/cu.usbmodem1101` (macOS),
   `COM5` (Windows), `/dev/ttyACM0` (Linux; your user in the `dialout` group).
 
@@ -91,6 +82,7 @@ Your files live in `~/MuckeFM/` (`templates/`, `backups/`), or wherever `MUCKEFM
 ```sh
 npm test                 # the song tool and the server against a simulated FM-1
 node sync-docs.mjs       # docs/ again from the repository (tools/build-web.sh does it too)
+../tools/build-mcpb.sh   # the Claude Desktop extension: ../build/mcpb/muckefm.mcpb (in Docker; tools/build-web.sh does it too)
 ./build-songtool.sh      # dist/songtool.mjs again (Docker: emscripten/emsdk; needs ../build/fune-src: tools/fune-src.sh)
 ```
 
