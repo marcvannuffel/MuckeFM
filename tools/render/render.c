@@ -48,7 +48,12 @@ int main(int argc, char **argv)
         int found = 0;
         if (!eq) continue;
         *eq = 0;
-        for (k = 0; k < d->nparams; k++) if (!strcasecmp(d->edit[k].label, argv[j])) { T.p[P_E0 + k] = (int16_t)atoi(eq + 1); found = 1; }
+        for (k = 0; k < d->nparams; k++) if (!strcasecmp(d->edit[k].label, argv[j])) {
+            int v = atoi(eq + 1), i;
+            const char *const *nm = d->edit[k].names;   /* (a choice by its name, as a preset says it: OCT1=8', WAVE=Saw) */
+            if (nm) for (i = 0; nm[i]; i++) if (!strcasecmp(nm[i], eq + 1)) { v = d->edit[k].min + i; break; }
+            T.p[P_E0 + k] = (int16_t)v; found = 1;
+        }
         if (!found && argv[j][0] && !argv[j][1] && strchr("ADSRadsr", argv[j][0])) {   /* ENV 1, as the host converts it */
             const int v = atoi(eq + 1) < 0 ? 0 : atoi(eq + 1) > 100 ? 100 : atoi(eq + 1), w = strchr("Aa", argv[j][0]) ? 0 : 1 + (int)(strchr("DSRdsr", argv[j][0]) - "DSRdsr") % 3;
             T.p[P_ATK + w] = (int16_t)(w ? (v * 127 + 50) / 100 : (v * v * 127 + 5000) / 10000); found = 1;
