@@ -15,13 +15,14 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - 27 genre presets (Techno, Acid, Dub, Goa, Trance, Electro, House, Ambient) on Stier, Mutter, Mops and Nebel
 - Tips: each page opened shows one of its hidden key combinations (Settings → Help to switch off)
 - FX: twice the room for inserts (a reverb, a delay and KANAL on the tracks beside the two buses); an insert that finds no room says NO ROOM instead of staying silent
+- Both of the FM-1's cores at work, at the chip's specified 320 MHz: the second renders the buses and the tracks that cost most, so a full song keeps all its voices (if the second core does not start, the first does it all at 360 MHz as before). Inserts past the CPU's time together say NO CPU
 - Live FX switch on and off without clicks
 - The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
 - Plugged into a computer, Chrome offers to open the Companion
 - Demo songs: Beton (the installer's first), Nachtzug, Mucke Acid, Vier Mütter
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `fa08ca7c6989d69784e4303b7bcc803d725009fc2371238c41a70056c164b849`.
+SHA-256 `ff21d3352c15a1b00fd15125567a0fa891bef30c08bd1d36f609447783435769`.
 
 **Sounds:** none – all synthesised.
 

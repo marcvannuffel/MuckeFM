@@ -61,7 +61,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-17`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-18`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -129,7 +129,7 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      für 320 MHz spezifiziert (AC7911B-Datenblatt: DC–320 MHz). Ein Kern allein bei 320 MHz reicht für BETON nicht (6,5 ms, Aussetzer).
    - **Zweiter Kern** (BSP `fm1_cpu1.h`, aus Melodee): bei 360 MHz stürzte das Testimage ab, bei 320 MHz lief er über eine Million
      Audio-Blöcke ohne Fehllesung oder Fehler.
-2. **Zwei Kerne sind jetzt der Standard (`MUCKEFM_DUAL=1`, fune 0079–0082), noch nicht veröffentlicht.**
+2. **Zwei Kerne sind der Standard (`MUCKEFM_DUAL=1`, fune 0079–0082), veröffentlicht am 14.12. abends.**
    - Jede Spur rechnet in eigene Puffer (`render_tracks`), dann wird gemischt. Die Busse (Hall, Delay) laufen einen Block
      hinter den Sends (0,7 ms, nur der Send-Anteil), also parallel zu den Spuren. Kern 1 nimmt die Busse und die Spuren, die
      `k_audio_par_pick` nach den gemessenen Kosten wählt. Klang auf einem und zwei Kernen bit-gleich (`tests/par_test.c`).
@@ -143,9 +143,8 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      Stimmen 6, keine Aussetzer, `c1_gave` 0, keine Fehler, 540'000 Blöcke auf Kern 1, Stack 1,5 KB.
    - USB-Aufnahme (Standard, Windows, Companion Tab 3) mit dem Kandidaten: sauber, 0 underruns/overruns/missed.
      **Noch offen: TRS-MIDI-Eingang** (braucht ein MIDI-Gerät am TRS-Eingang).
-   - Companion-Fehler: Steht das FM-1 auf *USB audio: Companion*, zeigt der Companion auf dem Computer kein «Back to
-     Standard» (`usbMode` in `web/companion/companion.js` nur bei `preferUsb()`). Dann sieht Windows keine Soundkarte;
-     zurück nur am FM-1 (HOME halten → System → USB audio).
+   - Behoben (Companion 18): Steht das FM-1 auf *USB audio: Companion*, zeigt der Companion auch auf dem Computer «Back to
+     Standard» (vorher nur auf dem Handy; dann sah Windows keine Soundkarte und es ging nur am FM-1 zurück).
 3. **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).

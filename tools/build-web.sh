@@ -5,6 +5,8 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/docker-env.sh"
+# the Python and Node steps in a container too (this machine has neither): ROOT as /m
+inbox() { docker run --rm -i $DOCKER_NET $DOCKER_ENV -v "$ROOT:/m" -w /m node:22-bookworm "$@"; }
 # always the device image (boot check on): never ship an EMU=1 build
 EMU=0 "$ROOT/tools/build-fm1.sh"
 FWSC="$FUNE/build/fm1/kreisel.fwsc"
@@ -23,7 +25,7 @@ sed -i 's#href="fm1-sid/"#href="https://joakimeriksson.github.io/fm1-emu/fm1-sid
 docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerfile" "$ROOT/docker" >/dev/null
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
   fm1-live/build bash platforms/web/installer/build.sh /site/install
-python3 "$ROOT/tools/rebrand_installer.py" "$ROOT/site/install"
+inbox python3 tools/rebrand_installer.py site/install
 cp "$ROOT/web/install/instruments.js" "$ROOT/site/install/"   # (step 2 on the installer page: the instruments)
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/site/"
 # the firmware's build, for the Archiv's update check (the console's ver says the FM-1's)
@@ -51,7 +53,7 @@ cp -r "$ROOT/build/webapp" "$ROOT/site/app"
 mkdir -p "$ROOT/site/plugins/extra"
 for e in acid-2 macro-3 vector-3; do cp "$FUNE/extern/fune-plugins/catalog/kpl/$e.kpl" "$ROOT/site/plugins/extra/${e%-*}.kpl"; done
 # the app's Plugins sheet (app/#plugins) offers our plugins with one click each: window.MFM_PLUGINS
-python3 - "$ROOT/site" <<'PY'
+inbox python3 - site <<'PY'
 import json, os, sys
 names = {"dfam": "Mutter", "taurus": "Stier", "plaits": "Kiesel", "mops": "Mops", "nebel": "Nebel"}
 site = sys.argv[1]
@@ -60,15 +62,15 @@ lst = [{"name": names.get(k, k), "url": "../plugins/%s.kpl" % k} for k in ks]
 open(os.path.join(site, "app", "mfm_plugins.js"), "w").write("window.MFM_PLUGINS = %s;\n" % json.dumps(lst, ensure_ascii=False))
 PY
 # the instruments' versions (plugins/versions.json), read from the .kpl headers: the Archiv and the Companion compare them with the FM-1's
-node --input-type=module -e '
+inbox node --input-type=module -e '
 import { readFileSync, writeFileSync } from "node:fs";
 const P = await import(process.argv[1] + "/app/fm1_plugins.js");
 const names = { dfam: "Mutter", taurus: "Stier", plaits: "Kiesel", mops: "Mops", nebel: "Nebel" };
 const out = Object.entries(names).map(([f, name]) => { const k = P.parseKpl(readFileSync(process.argv[1] + "/plugins/" + f + ".kpl")); return { name, file: f + ".kpl", uid: k.uidText, version: k.version }; });
 writeFileSync(process.argv[1] + "/plugins/versions.json", JSON.stringify(out, null, 1) + "\n");
 console.log("plugins/versions.json: " + out.map((x) => x.name + " v" + x.version).join(", "));
-' "$ROOT/site"
-node "$ROOT/mcp/sync-docs.mjs" >/dev/null   # (the MCP server's docs, from the same sources)
+' /m/site
+inbox node mcp/sync-docs.mjs >/dev/null   # (the MCP server's docs, from the same sources)
 # the MCP server as a Claude Desktop extension (the Companion's tab 6 links it), after the docs above
 sh "$ROOT/tools/build-mcpb.sh" >/dev/null
 mkdir -p "$ROOT/site/mcp" && cp "$ROOT/build/mcpb/muckefm.mcpb" "$ROOT/site/mcp/"
