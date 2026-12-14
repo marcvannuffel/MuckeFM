@@ -19,7 +19,7 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Steps the same on every page: let go to switch, hold + a later step for the length, twice for a copy; hold a step long for its menu (condition such as 50 % or 1:2, velocity, length, ratchet), on the FM-1 and in the web app
 - GLO + black keys: 1–4 mute, 6–9 solo (the same layout an octave up)
 - Instrument updates in one go: room for 16 plugins (was 8), so new versions go in beside the old ones and the FM-1 restarts once at the end
-- New presets: four hard techno kicks on Mutter, Techno Bass, Trance Bass, Jungle Sub on Stier, Acid Squelch, Techno Stab, Rave Stab, Trance Lead on Mops, Techno Chord, Deep Chord, Ambient Wash on Nebel. A modulation an instrument does not read is drawn dim (Kiesel's PIT)
+- New presets: four hard techno kicks on Mutter (a kick on any note), Techno Bass, Trance Bass, Jungle Sub and four fat basses on Stier, Acid Squelch, Techno Stab, Rave Stab, Trance Lead on Mops, Techno Chord, Deep Chord, Ambient Wash on Nebel. A modulation an instrument does not read is drawn dim (Kiesel's PIT)
 - Live FX switch on and off without clicks
 - The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
 - Plugged into a computer, Chrome offers to open the Companion
@@ -29,6 +29,8 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 SHA-256 `f25e8cda021a659e852aefc49ea5f523befd2faaaab2b5f81ab9976a3e32a896`.
 
 **Sounds:** none – all synthesised.
+
+**The instruments** are our own software, modelled on the sound of classic instruments (Kiesel: ports of the open-source Mutable Instruments Plaits drum models, MIT). MuckeFM is not affiliated with, endorsed or sponsored by the makers of those instruments, of the FM-1 (M-VAVE) or of Fune (Hügelton Instruments); product names are trademarks of their owners.
 
 **Alpha.** Back up your songs first (Archiv: "Back up all"). Back to the official firmware: M-VAVE's updater; if anything goes wrong, see "Notausgang" on the website.
 

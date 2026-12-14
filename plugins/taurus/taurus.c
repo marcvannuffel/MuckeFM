@@ -240,6 +240,11 @@ static const KPreset TAU_PRESETS[] = {
     {"Techno Bass", "OCT=-1 INTV=0 BEAT=4 BAL=64 WAVE=Saw DRV=80 GLID=0 LVL=120 CUT=26 EMPH=40 CAMT=85 KTRK=Full FATK=0 FDCY=28 FSUS=0 REL=0 LATK=0 LDCY=40 LSUS=0"},
     {"Trance Bass", "OCT=-1 INTV=12 BEAT=10 BAL=64 WAVE=Saw DRV=50 GLID=0 LVL=115 CUT=34 EMPH=30 CAMT=75 KTRK=Full FATK=0 FDCY=26 FSUS=10 REL=0 LATK=0 LDCY=36 LSUS=0"},
     {"Jungle Sub", "OCT=-1 INTV=0 BEAT=0 BAL=0 WAVE=Sqr DRV=20 GLID=35 LVL=120 CUT=18 EMPH=0 CAMT=10 KTRK=Full FATK=0 FDCY=60 FSUS=60 REL=1 LATK=0 LDCY=80 LSUS=120"},
+    /* fat basses: both oscillators wide apart, driven into the filter, the contour short so the low end stays */
+    {"Fat Saw", "OCT=-1 INTV=0 BEAT=16 BAL=64 WAVE=Saw DRV=110 GLID=0 LVL=120 CUT=36 EMPH=28 CAMT=55 KTRK=Full FATK=0 FDCY=48 FSUS=38 REL=1 LATK=0 LDCY=70 LSUS=120"},
+    {"Fat Octave", "OCT=-1 INTV=-12 BEAT=7 BAL=64 WAVE=S+Q DRV=95 GLID=0 LVL=120 CUT=33 EMPH=22 CAMT=50 KTRK=Full FATK=0 FDCY=50 FSUS=45 REL=1 LATK=0 LDCY=70 LSUS=120"},
+    {"Thick Square", "OCT=-1 INTV=0 BEAT=11 BAL=64 WAVE=Sqr DRV=90 GLID=0 LVL=120 CUT=30 EMPH=42 CAMT=68 KTRK=Full FATK=0 FDCY=40 FSUS=30 REL=1 LATK=0 LDCY=66 LSUS=118"},
+    {"Drive Bass", "OCT=-1 INTV=0 BEAT=9 BAL=64 WAVE=Saw DRV=127 GLID=8 LVL=118 CUT=40 EMPH=58 CAMT=72 KTRK=Full FATK=0 FDCY=34 FSUS=20 REL=0 LATK=0 LDCY=56 LSUS=110"},
 };
 
 /* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
@@ -276,7 +281,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

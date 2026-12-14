@@ -169,17 +169,25 @@ is the exception: switched on in the Companion, it goes through it.
 | Instrument | What | Version |
 | --- | --- | --- |
 | Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 12 |
-| Stier | bass voice after a 1970s bass-pedal synth | 6 |
+| Stier | bass voice after a 1970s bass-pedal synth | 7 |
 | Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
 | Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 5 |
 | Nebel | polyphonic pad: string machine and ensemble (6 voices) | 5 |
 
-Presets (PRESETS on the SYNTH page): Mutter 20, Stier 15, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
+Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
 kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick* (their pitch fixed: a kick on any note); Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
-Bass, Trance Bass, Jungle Sub*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
+Bass, Trance Bass, Jungle Sub*, and four fat basses *Fat Saw, Fat Octave, Thick Square, Drive Bass*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
 Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
 has no presets of its own: its sounds are its eight lanes.
+
+**About the instruments (legal):** MuckeFM's five instruments are our own software. Each is modelled on the sound and the way of
+working of a kind of classic instrument (a semi-modular analog drum synthesizer, a 1970s bass-pedal synthesizer, a three-oscillator
+mono synth with a ladder filter, a string machine with an ensemble, a drum module) and is named after none of them. MuckeFM is an independent project:
+it is not affiliated with, endorsed or sponsored by the makers of those instruments or of the FM-1, and apart from what follows it uses none of their code,
+samples or artwork. Kiesel's drum models are integer ports of the open-source Mutable Instruments Plaits code (Emilie Gillet, MIT
+licence, see `plugins/plaits/LICENSE`). Product names that appear anywhere only describe what a sound is modelled on; they are
+trademarks of their owners.
 
 Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
 Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
@@ -204,7 +212,7 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## The demo songs
 
-- **Beton** (the installer's first song): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as a DFAM in such a
+- **Beton** (the installer's first song): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
   set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
   Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
   kick and rumble, acid, main, break without the kick, build, main, outro; the chain loops.
