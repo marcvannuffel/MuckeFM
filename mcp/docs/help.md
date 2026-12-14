@@ -92,6 +92,10 @@ HOME held and let go before the settings open does nothing: the page stays.
 The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what the FM-1 plays, over the USB cable. Its tab 3
 (Rec) has the same explanation under *How recording works*.
 
+**Opening it:** on a computer, Chrome or Edge shows a notice when the FM-1 is plugged in ("Go to marcvannuffel.github.io/…") that
+opens the Companion (firmware from 14 Dec 2026 on; not while the Companion is already the open tab). Android's Chrome has no such
+notice: add the Companion to the home screen (Chrome menu → Add to home screen) and open it from there.
+
 ### Which way, by device
 
 | Device | FM-1 setting *USB audio* | In the Companion, tab 3 | What you get |

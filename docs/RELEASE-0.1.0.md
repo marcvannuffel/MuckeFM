@@ -14,14 +14,14 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Recording in the Companion: on Android set *USB audio: Companion* and the take comes straight over the cable (stereo, every sample); on a computer the FM-1 is a USB sound card (USB Audio 2.0, 44.1 kHz). The Companion's tab 3 explains it (*How recording works*)
 - 27 genre presets (Techno, Acid, Dub, Goa, Trance, Electro, House, Ambient) on Stier, Mutter, Mops and Nebel
 - Tips: each page opened shows one of its hidden key combinations (Settings → Help to switch off)
-- FX: twice the room for inserts; an insert that finds no room says NO ROOM instead of staying silent
+- FX: twice the room for inserts (a reverb, a delay and KANAL on the tracks beside the two buses); an insert that finds no room says NO ROOM instead of staying silent
 - Live FX switch on and off without clicks
 - The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
 - Plugged into a computer, Chrome offers to open the Companion
 - Demo songs: Beton (the installer's first), Nachtzug, Mucke Acid, Vier Mütter
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `779f3a5a12c56314518a0b3d09ffdb7941efbc6f6d74fa8c387c2063a9f5f3d7`.
+SHA-256 `fa08ca7c6989d69784e4303b7bcc803d725009fc2371238c41a70056c164b849`.
 
 **Sounds:** none – all synthesised.
 
