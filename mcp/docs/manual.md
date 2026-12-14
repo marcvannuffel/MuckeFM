@@ -320,6 +320,8 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
 - **The FM-1 over USB** is also an audio interface: a computer can record it (the device "Felucca"). By default it
   records at full level whatever the MASTER knob says (the knob sets the headphones and the line out only); the settings'
   *USB level* set to Volume makes it follow the knob.
+  (MuckeFM) To record on an Android phone, set *USB audio* (settings, System) to Companion and record in the MuckeFM
+  Companion: stereo, every sample. On a computer keep it on Standard. The Companion's tab 3 explains it under *How recording works*.
 - **On a computer**, Fune shows up as the MIDI source "Fune". To map a controller's knobs, use *Learn* in the Connect tab:
   1. Press OK on *Learn*.
   2. Touch the knob, fader or button on the screen.

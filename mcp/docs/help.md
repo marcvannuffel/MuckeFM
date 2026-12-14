@@ -89,38 +89,49 @@ HOME held and let go before the settings open does nothing: the page stays.
 
 ## Recording (the Companion)
 
-The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what the FM-1 sends over USB: press PLAY on the FM-1
-and it records (auto), or ● Rec. Then ▶ Listen; tap RAW (no mastering) or CLEAR / WARM / CLUB while it plays to compare at the same
-spot; MP3 320, MP3 192 or WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
+The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what the FM-1 plays, over the USB cable. Its tab 3
+(Rec) has the same explanation under *How recording works*.
 
-The FM-1 sends 44.1 kHz, as a USB Audio Class 2.0 device (firmware from 14 Dec on): its rate is a clock source's, which a phone
-or computer converting it to its own rate follows. With 1.0 the FM-1 said a bare 44,100 Hz while its clock runs at 44,117.6 Hz,
-and a phone's converter slipped: crackle. Needs Windows 10 version 1703 or later (macOS, Linux, Android, iOS: any recent one); MIDI
-stays a USB-MIDI 1.0 function of its own. (48 kHz was tried on 13 Dec: its converter in the FM-1 took 15 % of the CPU, and a heavy
-song stopped playing while a phone recorded; back to 44.1 kHz the same night.) The automatic recording (PLAY starts it) runs only
-while the Companion's Rec tab is open.
+### Which way, by device
 
-The Companion takes the recording straight from the FM-1's USB track (MediaRecorder, PCM where the browser has it), on the FM-1's
-own clock: before 13 Dec (night) it went through the phone's audio graph, which runs on the speaker's clock and filled the gap
-between the two clocks with silence every few milliseconds. Its message after a take says which way it took (direct / worklet).
+| Device | FM-1 setting *USB audio* | In the Companion, tab 3 | What you get |
+|---|---|---|---|
+| Android phone | **Companion** | *Straight from the FM-1 over USB* ticked | stereo, every sample, no microphone permission |
+| Computer (Chrome, Edge) | **Standard** | *Allow audio*, then the FM-1 under *Audio input* | the FM-1 as a USB sound card, any program can record it too |
+| iPhone, iPad | **Standard** | the FM-1 under *Audio input* | as the system hands it over |
 
-After a take the Companion says if it has holes or crackle, and the FM-1's own USB audio counters: "underruns" mean the FM-1 could
-not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
-record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
+Set *USB audio* on the FM-1 (hold HOME → System → USB audio) or in the Companion's tab 3 (*Switch to Companion* / *Back to
+Standard*). A switch makes the FM-1 drop off USB for a second: tap Connect (tab 1) again.
 
-**Android: the FM-1's USB audio as the Companion's stream.** Chrome may not take an audio device's sound over WebUSB (a protected
-class), and Android's own way gives the FM-1 in mono with crackle. So the FM-1 can send its sound as a stream only the Companion
-reads: settings (hold HOME) → System → **USB audio: Companion**, or in the Companion tab 3 the button *Switch to Companion* (the
-FM-1 drops off USB for a second; tap Connect again). Then the take is the FM-1's own: stereo, every sample. Other apps no longer
-see the FM-1 as an audio device then; *Back to Standard* (or the setting) makes it USB audio again, for computers and other apps.
-The stream goes as bulk transfers (as the console does): every frame once, as fast as the phone takes it. (Firmware before
-14 Dec 2026 sent it isochronous, and Chrome on Android closed at the first transfer: update the firmware.)
+### A take
 
-**Android: straight from the FM-1 over USB** (tab 3, on by default): the Companion takes the FM-1's audio packets itself over the
-cable (WebUSB), past the phone's audio system, which gave the FM-1 in mono with a few samples of silence every 4 ms (crackle):
-stereo, every sample as the FM-1 sent it. Where the phone will not let go of the FM-1's audio, it says so and records the usual
-way. **Allow audio** asks the browser for the microphone permission: only the usual way needs it (to list the audio inputs and
-record one); straight over USB does not.
+1. Connect (tab 1).
+2. With *Record while the FM-1 plays* ticked, PLAY on the FM-1 starts a take and stop ends it, while tab 3 is open. Or ● Rec and
+   ■ Stop by hand. Up to 20 minutes.
+3. Tab 4: ▶ Listen, tap RAW (no mastering) or CLUB / WARM / CLEAR while it plays to compare at the same spot; MP3 320, MP3 192 or
+   WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
+
+After each take a line says which way it recorded and whether anything was lost (holes, the FM-1's USB counters).
+
+### Why two modes
+
+Android's own USB audio path takes the FM-1's sound in mono and with a few samples missing every few milliseconds: crackle. And
+Chrome may not read a USB sound card directly. So the FM-1 has a second mode, **Companion**: it sends its sound as a plain data
+stream (bulk, like the console) that only the Companion reads, stereo and every sample once. Other apps then do not see the FM-1 as
+a sound card; **Standard** makes it one again (USB Audio Class 2.0, 44.1 kHz), for computers, iPhones and other apps.
+
+**Allow audio** asks the browser for the microphone permission: only the Standard way needs it (to list and record the audio
+inputs); the Companion stream does not.
+
+### Technical notes
+
+- The FM-1's audio clock runs at 44,117.6 Hz. Standard (UAC 2.0, firmware from 14 Dec 2026) names a clock source, so a host
+  follows it; UAC 1.0 named a bare 44,100 Hz and a phone's converter slipped. Windows needs 10 version 1703 or later. MIDI stays a
+  USB-MIDI 1.0 function of its own.
+- 48 kHz was tried: the FM-1's converter took 15 % of the CPU, and heavy songs stopped while a phone recorded. Not built.
+- Companion stream: vendor interface (class 0xFF), EP4 IN bulk, 64-byte packets of 16 frames (16-bit stereo), served from the
+  10 kHz timer. Firmware before 14 Dec 2026 (evening) sent it isochronous, and Chrome on Android closed at the first transfer:
+  the Companion names such a firmware and asks for the update.
 
 ## Songs in the Companion (tab 5)
 
