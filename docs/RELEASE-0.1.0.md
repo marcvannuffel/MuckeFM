@@ -16,6 +16,9 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Tips: each page opened shows one of its hidden key combinations (Settings → Help to switch off)
 - FX: twice the room for inserts (a reverb, a delay and KANAL on the tracks beside the two buses); an insert that finds no room says NO ROOM instead of staying silent
 - Both of the FM-1's cores at work, at the chip's specified 320 MHz: the second renders the buses and the tracks that cost most, so a full song keeps all its voices (if the second core does not start, the first does it all at 360 MHz as before). Inserts past the CPU's time together say NO CPU
+- Steps the same on every page: let go to switch, hold + a later step for the length, twice for a copy; hold a step long for its menu (condition such as 50 % or 1:2, velocity, length, ratchet), on the FM-1 and in the web app
+- GLO + black keys: 1–4 mute, 6–9 solo (the same layout an octave up)
+- New presets: four hard techno kicks on Mutter, Techno Bass, Trance Bass, Jungle Sub on Stier, Acid Squelch, Techno Stab, Rave Stab, Trance Lead on Mops, Techno Chord, Deep Chord, Ambient Wash on Nebel. A modulation an instrument does not read is drawn dim (Kiesel's PIT)
 - Live FX switch on and off without clicks
 - The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
 - Plugged into a computer, Chrome offers to open the Companion

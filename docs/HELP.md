@@ -33,15 +33,19 @@ Not tried by us; follow their instructions.
 ## Quick controls people look for
 
 - **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. On HOME and the mixer SELECT alone.
-- **Solo a track to hear it alone**: hold GLO + black key 5–8 (tracks 1–4); the same again: back as before (solo does not touch the mutes).
+- **Solo a track to hear it alone**: hold GLO + black key 6–9 (tracks 1–4: the mutes' layout, an octave up); the same again: back as before (solo does not touch the mutes).
   **Mute**: GLO + black key 1–4.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Black keys and K1–K4: rate, tracks, depth, colour, mix. Also in the live mode. Never saved.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Track length** (1–16 steps): hold SEQ + white key N.
-- **A note's length**: on STEP hold the step and press a later step – the note lasts up to there (also shorter). The same
-  later step twice quickly: a copy there instead. On ROLL: K3 (LEN), 1–16 steps.
+- **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
+  twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
+  K3 (LEN), 1–16 steps. A step key switches when you let go of it.
+- **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page and in the
+  web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
+  strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
 - **Lock a value on one step**: hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
@@ -49,7 +53,7 @@ Not tried by us; follow their instructions.
 ## Tips on the screen
 
 Each page you open shows one of its hidden key combinations at the top of the screen (under the header) for four seconds (SYNTH: *SEL +
-PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length; HOME: *GLO + black key* mute and solo ...),
+PRESETS* Fune's factory sounds; any page: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
 the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
 drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
 

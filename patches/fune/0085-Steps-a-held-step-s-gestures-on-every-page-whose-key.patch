@@ -1,0 +1,445 @@
+From eb5293916134c68be47f59b0db5c059e65bcdb9d Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:28:47 +0100
+Subject: [PATCH 85/85] Steps: a held step's gestures on every page whose keys
+ are steps; held long, the step menu (condition, velocity, length, ratchet)
+
+- A step key on any page but ROLL (Settings' Keys: Steps; a drum track
+  always) switches when let go untouched, as on STEP; held, a later step
+  sets the length (a drum track: a copy), the same key twice at once
+  copies. The knobs lock values on STEP and DRUM only (k_hold_any).
+- Held long (the Hold setting's tools time) with nothing turned: the step
+  menu, a box on every device and the web app. K1 the condition, K2 the
+  velocity (a drum hit's strength), K3 the length, K4 the ratchet;
+  SELECT moves the row, ALGORITHM turns it; an empty step gets its note
+  first. SAVE, OK, BACK, HOME or a step key closes it (HOME's release
+  then does nothing). k_asks: a dialog, so SAVE and HOME blink.
+- Tests (core_test), a screenshot (step_menu), the manual, two tips.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md       |  10 +++-
+ src/kreisel.c        | 118 +++++++++++++++++++++++++++++++++++++++----
+ src/kreisel.h        |  17 +++++++
+ src/kreisel_step.c   |   7 +--
+ src/ui/draw_header.c |  33 ++++++++++++
+ tests/core_test.c    |  38 +++++++++++++-
+ tools/ui_shots.c     |   9 +++-
+ 7 files changed, 216 insertions(+), 16 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 499b8bb..49926b7 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -108,7 +108,7 @@ turn is DRUM, then the tracker view.
+   - HOME + K1–K4 takes that lock off.
+   - SELECT moves the step earlier or later, in twelfths of a step (5 early to 6 late): its line moves left or right.
+   - ALGORITHM strikes it 1, 2, 3 or 4 times within the step (a ratchet): 2 to 4 lines.
+-  - A later step's key (STEP, a synth track; MuckeFM): the held step's notes last up to that step (an empty step gets a note
++  - A later step's key (a synth track; MuckeFM: on every page whose keys are steps): the held step's notes last up to that step (an empty step gets a note
+     first); shorter works the same way. The same key twice quickly: a copy there instead.
+   - An earlier step's key (and on DRUM any other step's): copies the step there: its notes, locks, timing, strength and condition.
+   - Let go without turning anything: the step switches on or off, as a press always did. Once you turned something it stays
+@@ -120,6 +120,14 @@ turn is DRUM, then the tracker view.
+     whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off.
+   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
+     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
++- **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum
++  track always) a step key works as on STEP: it switches when you let go of it untouched; held, a later step's key sets the length
++  (a drum track: a copy), the same key twice quickly copies, an earlier key copies. Only on STEP and DRUM do the knobs lock values.
++- **(MuckeFM) The step menu.** Hold a step's key a moment without turning anything (as long as SEQ for its tools, the *Hold*
++  setting) and a box opens for that step, on every page and in the web app: K1 its condition (100 %, 75 %, 50 %, 25 %, 1:2, 2:2,
++  1:4 .. 4:4, 1st, !1st, Fill, !Fill), K2 its velocity (a drum hit: its strength), K3 its length (a synth step), K4 its ratchet
++  (1x .. 4x). SELECT moves the row and ALGORITHM turns it too. An empty step held long gets its note (its hit) first. The box stays
++  when you let go of the step; SAVE, HOME or any step key closes it.
+ - **The tracker view** shows the same notes as a table: a row per step, a column per track.
+   - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
+   - The keys write a note into the row.
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 6309977..e45a388 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -53,11 +53,12 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+ static const KTip TIP_HOME[]={
+     {"HOME + SELECT","change track, any page"},{"GLO + black key 1-4","mute a track"},{"GLO + black key 6-9","solo a track"},
+     {"HOME + GLO","live mode"},{"HOME + REC","undo (held: redo)"},{"HOME + PLAY","play on where it stopped"},
+-    {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Help: tips off)"}};
++    {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Help: tips off)"},
++    {"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_STEP[]={
+     {"SEQ + white key","track length 1-16"},{"step + later step","the note lasts to there"},{"step + later step 2x","copy the step there"},
+     {"step + K1-K4","lock a value on the step"},{"step + HOME + K1-K4","the lock off"},{"SEQ + SELECT","tools: Groove, Euclid ..."},
+-    {"SEQ + tap PLAY","tap tempo"}};
++    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_DRUM[]={
+     {"black key","pick the lane"},{"SEQ + black key","mute a lane"},{"step + K1-K4","lock a value on the step"},
+     {"SEQ + SELECT","tools: Groove, Euclid ..."},{"SEQ + white key","track length 1-16"}};
+@@ -65,7 +66,7 @@ static const KTip TIP_ROLL[]={
+     {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"}};
+ static const KTip TIP_SONG[]={
+     {"GLO + white key","launch a scene"},{"GLO + empty white key","keep what plays as a scene"},{"GLO + SELECT","the song's tools"},
+-    {"SEQ + tap PLAY","tap tempo"}};
++    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_SOUND[]={
+     {"SELECT","move row"},{"ALGORITHM","MuckeFM's instruments"},{"SEL + ALGORITHM","Fune's engines, plugins"},
+     {"PRESETS","our presets, then yours"},{"SEL + PRESETS","Fune's factory sounds"},{"SEL + SELECT","Style: a sound at random"},
+@@ -901,7 +902,7 @@ void k_open_page(KApp *a,KPage p) {
+     a->tools_open=0;a->tools_try=-1;a->tools_stage=0;   /* (another page: the tools' list closes, what was tried kept) */
+     if (a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT) {a->lock_page=a->page;a->lock_win=(int8_t)a->win;}   /* (the row a held step's cards show: the
+                                                  * last of SOUND's and EDIT's seen; the mixer's after a knob turned there, below) */
+-    if (p!=a->page) {a->hold_step=-1;a->hold_grab=0;a->hold_to=-1;}   /* (a step held is let go as it is) */
++    if (p!=a->page) {a->hold_step=-1;a->hold_grab=0;a->hold_to=-1;a->smenu_open=0;}   /* (a step held is let go as it is; MuckeFM: its menu closed) */
+     /* Paired ENV pages are one canvas, but choosing ENV2 must focus its
+      * right-hand DCA/ENV2 controls. The old redirect always reset to row 0
+      * (ENV1), making the ENV2 menu choice appear broken on wide screens. */
+@@ -1514,9 +1515,12 @@ uint32_t k_hold_ms(const KApp *a, int which)   /* (MuckeFM) the Hold setting: No
+ }
+ static void held_tools(KApp *a,int g,uint32_t ms);
+ static void rec_flush(KApp *a);
+-static int dialog_up(const KApp *a){return a->menu_open||a->save_open||a->name_open||a->tools_open||a->save_ask||a->set_ask||PLUGS_ASKS(a);}   /* (SAVE yes, HOME no) */
++static int dialog_up(const KApp *a){return a->menu_open||a->save_open||a->name_open||a->tools_open||a->save_ask||a->set_ask||PLUGS_ASKS(a)||a->smenu_open;}   /* (SAVE yes, HOME no) */
++static int hold_ok(const KApp *a);
+ void k_tick(KApp *a,uint32_t time_ms) {
+     a->clock_ms=time_ms;
++    if(a->hold_step>=0&&!a->hold_used&&!a->hold_grab&&!a->smenu_open&&(hold_ok(a)||k_hold_any(a))&&
++       (uint32_t)(time_ms-a->hold_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS))k_smenu_open(a);   /* (MuckeFM) a step held long, untouched: its menu */
+     if(a->page==K_PAGE_SONG&&a->chain_play&&a->playing&&a->chain_pos>=0&&
+        (a->chain_pos<a->song_off||a->chain_pos>=a->song_off+K_SONG_VIS)){   /* SONG playing past its window: the window follows it */
+         const int col=a->focused<a->focus_count&&a->focus[a->focused].kind==K_NODE_SCENE?a->focused:0,len=k_chain_len(a);
+@@ -1749,6 +1753,100 @@ static int hold_ok(const KApp *a) {
+     return (a->page==K_PAGE_STEP?!k_is_drum(a,a->track):a->page==K_PAGE_DRUM&&k_is_drum(a,a->track))&&!a->menu_open&&!a->settings_open&&!a->save_open&&!a->save_ask&&
+            !a->tools_open&&!a->name_open&&!a->rows_view;
+ }
++/* (MuckeFM) a synth step put in from a key: the note in hand, or C4 when there is none yet */
++static void note_ready(KApp *a,int t){if(a->rnote[t]<0||a->rnote[t]>127||a->rlen[t]<1||a->rvel[t]<1){a->rnote[t]=60;a->rlen[t]=1;a->rvel[t]=100;}}
++/* (MuckeFM) the keys are steps here, and not on STEP or DRUM (whose own rules hold a step for the knobs too): the held step's gestures */
++int k_hold_any(const KApp *a){
++    return a->page!=K_PAGE_STEP&&a->page!=K_PAGE_DRUM&&a->page!=K_PAGE_ROLL&&k_keys_are_steps(a)&&!a->stage&&!a->menu_open&&!a->settings_open&&
++           !a->save_open&&!a->save_ask&&!a->tools_open&&!a->name_open&&!a->rows_view;
++}
++void k_step_key_toggle(KApp *a,int t,int s){
++    if(s<0||s>=K_STEPS)return;
++    if(k_is_drum(a,t)){k_lane_step_toggle(a,t,a->cur_lane[t],s);return;}
++    note_ready(a,t);step_toggle(a,t,s);
++}
++/* (MuckeFM) the step menu: the step held long. An empty step gets its note (its hit) first: holding it is wanting it */
++void k_smenu_open(KApp *a){
++    const int t=a->track,s=a->hold_step,p=a->pattern[t]&3,lane=a->cur_lane[t]&(K_LANES-1);
++    if(s<0)return;
++    if(!k_step_sounds(a,t,p<<4|s,k_is_drum(a,t)?lane:0))k_step_key_toggle(a,t,s);
++    a->hold_used=1;a->smenu_open=1;a->smenu_row=0;a->smenu_step=(int8_t)s;a->smenu_lane=(int8_t)lane;a->smenu_eat_home=0;
++}
++void k_smenu_close(KApp *a){a->smenu_open=0;a->smenu_eat_home=0;}
++static int smenu_at(const KApp *a){return (a->pattern[a->track]&3)<<4|(a->smenu_step&15);}
++void k_smenu_row(const KApp *a,int r,const char **label,char *value,int n){
++    static const char *const L[K_SMENU_ROWS]={"PROB","VEL","LEN","RTCH"};
++    static const char *const COND[K_CONDS]={"100%","75%","50%","25%","1:2","2:2","1:4","2:4","3:4","4:4","1st","!1st","Fill","!Fill"};
++    static const char *const STR[3]={"Weak","Normal","Strong"};
++    const int t=a->track,at=smenu_at(a),p=at>>4,s=at&15,lane=a->smenu_lane&(K_LANES-1),drum=k_is_drum(a,t);
++    int i,v=-1;
++    *label=r>=0&&r<K_SMENU_ROWS?L[r]:"";
++    if(!value||n<2)return;
++    snprintf(value,(size_t)n,"-");
++    switch(r){
++        case 0:{const int c=k_chance(a,t,p,s);snprintf(value,(size_t)n,"%s",c>=0&&c<K_CONDS?COND[c]:"-");return;}
++        case 1:
++            if(drum){if(k_step_sounds(a,t,at,lane)){v=k_lane_strength(a,t,p,lane,s);snprintf(value,(size_t)n,"%s",v>=0&&v<3?STR[v]:"-");}return;}
++            for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==at){v=a->roll[t][i].vel;break;}
++            if(v>=0)snprintf(value,(size_t)n,"%d",v);
++            return;
++        case 2:
++            if(drum)return;
++            for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==at){v=a->roll[t][i].len;break;}
++            if(v>=0)snprintf(value,(size_t)n,"%d",v);
++            return;
++        case 3:if(k_step_sounds(a,t,at,drum?lane:0))snprintf(value,(size_t)n,"%dx",K_FX_RATCHET(k_step_fx(a,t,at,drum?lane:0)));return;
++        default:return;
++    }
++}
++int k_smenu_turn(KApp *a,int r,int d){
++    const int t=a->track,at=smenu_at(a),p=at>>4,s=at&15,lane=a->smenu_lane&(K_LANES-1),drum=k_is_drum(a,t),l=drum?lane:0;
++    const int g=(d>0)-(d<0);
++    int i,done=0;
++    if(!a->smenu_open||!d||r<0||r>=K_SMENU_ROWS)return 0;
++    a->smenu_row=(uint8_t)r;
++    if(!k_step_sounds(a,t,at,l))return 0;   /* (taken away meanwhile: nothing to set) */
++    switch(r){
++        case 0:return k_chance_set(a,t,p,s,clamp(k_chance(a,t,p,s)+g,0,K_CONDS-1));
++        case 1:
++            if(drum)return k_lane_strength_set(a,t,p,lane,s,k_lane_strength(a,t,p,lane,s)+g);
++            k_undo_keep_roll(a,t);
++            for(i=0;i<K_ROLL_NOTES;i++){KNote *n=&a->roll[t][i];
++                if(!n->len||n->at!=at)continue;
++                n->vel=(uint8_t)clamp(n->vel+d,1,127);if(a->rsel[t]==i)a->rvel[t]=n->vel;done=1;}
++            return done;
++        case 2:
++            if(drum)return 0;
++            k_undo_keep_roll(a,t);
++            for(i=0;i<K_ROLL_NOTES;i++){KNote *n=&a->roll[t][i];
++                if(!n->len||n->at!=at)continue;
++                n->len=(uint8_t)clamp(n->len+g,1,len_room(a,t,p,s,n->note,i));if(a->rsel[t]==i)a->rlen[t]=n->len;done=1;}
++            return done;
++        case 3:{const int fx=k_step_fx(a,t,at,l);return k_step_fx_set(a,t,at,l,K_FX_MAKE(K_FX_NUDGE(fx),clamp(K_FX_RATCHET(fx)+g,1,4)));}
++        default:return 0;
++    }
++}
++/* the menu up: K1..K4 its rows, SELECT moves the row and ALGORITHM (a value key) turns it; SAVE, OK, BACK, HOME or a step key
++ * closes it (the key's release, and HOME's, then do nothing). The keys' notes, PLAY and the level go on under it */
++static int smenu_dispatch(KApp *a,KAction e){
++    switch(e.type){
++        case K_ACT_PARAM_DELTA:if(e.a>=0&&e.a<K_SMENU_ROWS)k_smenu_turn(a,e.a,a->turn_steps?a->turn_steps:e.b);return 1;
++        case K_ACT_SELECT_DELTA:case K_ACT_UP:case K_ACT_DOWN:{
++            const int d=e.type==K_ACT_SELECT_DELTA?e.a:e.type==K_ACT_DOWN?1:-1;
++            a->smenu_row=(uint8_t)clamp((int)a->smenu_row+((d>0)-(d<0)),0,K_SMENU_ROWS-1);return 1;}
++        case K_ACT_TYPE_DELTA:case K_ACT_VALUE_DELTA:k_smenu_turn(a,a->smenu_row,e.a);return 1;
++        case K_ACT_SAVE:case K_ACT_ACCEPT:case K_ACT_BACK:k_smenu_close(a);return 1;
++        case K_ACT_HOME_DOWN:k_smenu_close(a);a->smenu_eat_home=1;return 1;
++        case K_ACT_KEY:
++            if(e.b&&e.a>=0&&e.a<K_STEPS){k_smenu_close(a);a->hold_copied|=1u<<e.a;return 1;}   /* (its release: nothing) */
++            if(!e.b&&e.a==a->hold_step){k_hold(a,-1);return 1;}   /* the step that opened it let go: it stays up */
++            return 0;
++        case K_ACT_PLAY:case K_ACT_MASTER_DELTA:case K_ACT_HOME_UP:return 0;
++        default:
++            if(e.type==K_ACT_PAGE_GROUP_DOWN||e.type==K_ACT_PAGE_MENU){k_smenu_close(a);return 0;}   /* (a page key: closed, and the page as ever) */
++            return 1;
++    }
++}
+ /* (MuckeFM) STEP, a synth track: the step held, a later step's key: every note starting on the held step lasts up to that step
+  * (an empty step gets a note first). The same key again within K_TAP_MS: the lengths back as they were, and a copy there instead */
+ static void hold_len(KApp *a,int to,uint32_t ms){
+@@ -1758,7 +1856,7 @@ static void hold_len(KApp *a,int to,uint32_t ms){
+         for(i=0;i<a->hold_len_n;i++){a->roll[t][a->hold_len_slot[i]].len=a->hold_len_was[i];if(a->rsel[t]==a->hold_len_slot[i])a->rlen[t]=a->hold_len_was[i];}   /* (ROLL's note in hand too: it is written back after each action) */
+         if(a->hold_len_made)step_toggle(a,t,s);
+         a->hold_len_key=-1;k_hold_copy(a,to);return;}
+-    if(!(a->steps[t][p]>>s&1u)){step_toggle(a,t,s);a->hold_len_made=1;}else a->hold_len_made=0;
++    if(!(a->steps[t][p]>>s&1u)){note_ready(a,t);step_toggle(a,t,s);a->hold_len_made=1;}else a->hold_len_made=0;
+     k_undo_keep_roll(a,t);
+     a->hold_len_n=0;
+     for(i=0;i<K_ROLL_NOTES;i++){KNote *n=&a->roll[t][i];
+@@ -1778,9 +1876,9 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         {int i;const int f=k_is_drum(a,t)?a->cur_lane[t]*K_STEPS+id:id;for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_STEP&&a->focus[i].index==f){a->focused=i;break;}}
+         return;}
+     if(!down&&id<K_STEPS&&(a->hold_copied>>id&1)){a->hold_copied&=~(1u<<id);return;}   /* (a copy's target: its release does nothing) */
+-    if(down&&id<K_STEPS&&hold_ok(a)){   /* STEP and DRUM: a step key held, the knobs on that step alone; another step key: copied there */
++    if(down&&id<K_STEPS&&(hold_ok(a)||k_hold_any(a))&&!a->smenu_open){   /* a step key held (STEP and DRUM: the knobs on that step alone; MuckeFM: every page whose keys are steps); another step key: copied there */
+         if(a->hold_step<0){k_hold(a,id);a->hold_len_key=-1;}
+-        else if(id>a->hold_step&&a->page==K_PAGE_STEP&&!k_is_drum(a,t)){hold_len(a,id,ms);a->hold_copied|=1u<<id;}   /* (MuckeFM: a later step: the length) */
++        else if(id>a->hold_step&&!k_is_drum(a,t)){hold_len(a,id,ms);a->hold_copied|=1u<<id;}   /* (MuckeFM: a later step: the length, on every page) */
+         else if(id!=a->hold_step){k_hold_copy(a,id);a->hold_copied|=1u<<id;}
+         return;}
+     if(!down && !(a->keys_down>>id&1))return;   /* not a sounding key (it switched a step) */
+@@ -1897,7 +1995,7 @@ static void dispatch(KApp *a,KAction e);
+  * under it; anything else does nothing there. */
+ static int tools_page(const KApp *a){return k_tools_page(a);}
+ int k_asks(const KApp *a){
+-    if(a->save_ask||a->tools_open||a->name_open||(a->save_open&&a->save_act)||(a->settings_open&&a->set_ask)||PLUGS_ASKS(a))return K_ASK_DIALOG;
++    if(a->save_ask||a->tools_open||a->name_open||(a->save_open&&a->save_act)||(a->settings_open&&a->set_ask)||PLUGS_ASKS(a)||a->smenu_open)return K_ASK_DIALOG;
+     return K_ASK_NONE;
+ }
+ static uint8_t try_song;   /* (MuckeFM) what was tried is Groove's Song: every track, its own way back (k_song_back) */
+@@ -2125,6 +2223,8 @@ static void dispatch(KApp *a,KAction e) {
+ #if K_WITH_CONNECT
+     if(a->learn&&k_learn_action(a,e))return;   /* MIDI learn: the control pointed at, not turned (kreisel_io.c) */
+ #endif
++    if(a->smenu_eat_home&&e.type==K_ACT_HOME_UP){a->smenu_eat_home=0;return;}   /* (MuckeFM) HOME closed the step menu: its release does nothing */
++    if(a->smenu_open&&smenu_dispatch(a,e))return;   /* (MuckeFM) the step menu up (a step held long) */
+     if(e.type==K_ACT_UNDO||e.type==K_ACT_REDO){   /* the history (D7); a menu, the settings, SAVE, a name or the tools up: nothing */
+         if(!a->menu_open&&!a->settings_open&&!a->save_open&&!a->save_ask&&!a->name_open&&!a->tools_open&&(e.type==K_ACT_UNDO?k_hist_undo(a):k_hist_redo(a)))
+             k_balloon_show(&a->balloon,K_BALLOON_UNDO,e.time_ms);
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 28b9476..b6b7203 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -322,6 +322,11 @@ typedef struct KApp {
+     int8_t hold_len_key, hold_len_made, hold_len_n;
+     uint8_t hold_len_slot[8], hold_len_was[8];
+     uint32_t hold_len_ms;
++    /* (MuckeFM) the step menu: a step held long (the Hold setting's tools time) with nothing turned, on any page whose keys are steps:
++     * that step's condition, velocity (a drum hit: its strength), length, ratchet on K1..K4 (k_smenu_*); SAVE, HOME or a step key closes it */
++    uint32_t hold_since_ms;
++    uint8_t smenu_open, smenu_row, smenu_eat_home;
++    int8_t smenu_step, smenu_lane;
+     KVal lane_p[K_TRACKS][K_LANES][K_LANE_VALS];   /* a drum lane: its piece, tune, tone, decay, level, then attack, pitch depth, pitch
+                                           * time, click (K_LANE_ENV), then its pan (K_LANE_PAN) */
+     /* an outside drum's values for each lane (a synth whose descriptor says drum: k_plugin_lane_params, its first ten at most; the
+@@ -771,6 +776,18 @@ int k_hold_reset(KApp *app, int k);
+ int k_hold_nudge(KApp *app, int d);
+ int k_hold_ratchet(KApp *app, int d);
+ int k_hold_copy(KApp *app, int to);
++/* (MuckeFM) the keys are steps on every page but ROLL (Settings' Keys: Steps; a drum track always), and the held step's gestures are
++ * the same on all of them: let go untouched, it switches; a later step, the length (a drum track: a copy); the same key twice at once,
++ * a copy; held long, the step menu. k_step_key_toggle: a step key let go there (a synth step gets the note in hand, C4 if none) */
++int k_hold_any(const KApp *app);
++void k_step_key_toggle(KApp *app, int track, int step);
++/* the step menu (KApp.smenu_*): its four rows (0 condition, 1 velocity / a hit's strength, 2 length, 3 ratchet), what each says now
++ * (label and value, "-" where the step has none: a drum hit's length), a turn of row r by d */
++#define K_SMENU_ROWS 4
++void k_smenu_open(KApp *app);
++void k_smenu_close(KApp *app);
++void k_smenu_row(const KApp *app, int r, const char **label, char *value, int n);
++int k_smenu_turn(KApp *app, int r, int d);
+ int k_hold_cards(const KApp *app);   /* the cards a held step shows (the page's window) */
+ int k_hold_lock_k(const KApp *app, int card);   /* the lock's k card `card` stands for, -1 none (a drum track's K1: the strength) */
+ int k_step_on(const KApp *app, int track, int step);   /* the track sounds on that step (a note, or any lane) */
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index ff58f4f..e31b321 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -192,7 +192,7 @@ int k_step_copy(KApp *a, int t, int from, int to)
+ /* ---------------------------------------------------------------- the held step --- */
+ /* the DRUM engine's first ten values: the lane in hand's (kreisel_param.c eng_slot's DRUM_LANE) */
+ static const uint8_t DRUM_LANE[10] = {0, 4, K_LANE_PAN, 1, 2, 3, K_LANE_ENV + 3, K_LANE_ENV, K_LANE_ENV + 1, K_LANE_ENV + 2};
+-static int hold_page(const KApp *a) { return a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM; }
++static int hold_page(const KApp *a) { return a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || k_hold_any(a); }   /* (MuckeFM: every page whose keys are steps) */
+ int k_hold_cards(const KApp *a) { return k_params_visible(a); }
+ /* card c's item on the lock row: its page and index; 0 none */
+ static int row_item(const KApp *a, int c, KPage *pg, int *i)
+@@ -260,7 +260,7 @@ void k_hold(KApp *a, int s)
+         if (!hold_page(a) || s >= K_STEPS) return;
+         a->hold_step = (int8_t)s; a->hold_used = 0; a->hold_copied = 0;
+         a->hold_lane = (uint8_t)(a->cur_lane[t] & (K_LANES - 1));
+-        a->hold_to = (int8_t)s; a->hold_row = 0;
++        a->hold_to = (int8_t)s; a->hold_row = 0; a->hold_since_ms = a->clock_ms;   /* (MuckeFM: held long, the step menu: k_tick) */
+         a->cur[t] = (KVal)s;   /* (the step in hand: PROB's card, the tools, after it is let go) */
+         return;
+     }
+@@ -269,7 +269,8 @@ void k_hold(KApp *a, int s)
+     a->hold_step = -1; a->hold_grab = 0; a->hold_to = -1;
+     if (a->hold_used || !hold_page(a)) return;   /* (turned, or copied: it stays as it is) */
+     if (k_is_drum(a, t)) k_lane_step_toggle(a, t, a->cur_lane[t], s);
+-    else k_dispatch(a, (KAction){K_ACT_STEP_TOGGLE, s, 0, a->clock_ms});
++    else if (a->page == K_PAGE_STEP) k_dispatch(a, (KAction){K_ACT_STEP_TOGGLE, s, 0, a->clock_ms});
++    else k_step_key_toggle(a, t, s);   /* (MuckeFM: another page's step key) */
+ }
+ int k_hold_turn(KApp *a, int c, int d)
+ {
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 862bfd1..e7b30e9 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -329,9 +329,42 @@ static void draw_dialog(const char *title, const char *sub, int danger)
+     g_text_box(&cv, kx, ky, keycap_w(ok) - 6, 16, GF_S, ok, th.ink, 0);
+     g_text(&cv, kx + keycap_w(ok) - 6 + 4, ky + (16 - g_text_h(GF_S)) / 2, GF_S, "OK", okc);
+ }
++/* (MuckeFM) the step menu (a step held long, KApp.smenu_*): the step at the top, its four rows (K1..K4: condition, velocity, length,
++ * ratchet; the row SELECT holds lit), and at the foot [SAVE] Done. Drawn on every device: the web's screen too (its keys close it) */
++static void draw_step_menu(const KApp *a)
++{
++    const int lh = g_text_h(GF_M), rh = lh + 6, w = cv.w - 2 * MARGIN - 16 < 236 ? cv.w - 2 * MARGIN - 16 : 236;
++    const int h = 8 + lh + 6 + K_SMENU_ROWS * rh + 6 + 16 + 8, x = (cv.w - w) / 2, y = (cv.h - h) / 2 + 6, ky = y + h - 8 - 16;
++    const char *no, *ok = 0;
++    char t[24], v[16];
++    int r, kx;
++    g_rrect_a(&cv, 0, 0, cv.w, cv.h, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk */
++    g_rrect_frame(&cv, x, y, w, h, 10, th.accent, th.surf);
++    snprintf(t, sizeof t, k_is_drum(a, a->track) ? "Step %d  lane %d" : "Step %d", (a->smenu_step & 15) + 1, (a->smenu_lane & 7) + 1);
++    g_text_box(&cv, x + 6, y + 8, w - 12, lh, GF_M, t, th.text, 0);
++    for (r = 0; r < K_SMENU_ROWS; r++) {
++        const char *label;
++        const int ry = y + 8 + lh + 6 + r * rh, sel = r == a->smenu_row;
++        char kl[4];
++        k_smenu_row(a, r, &label, v, sizeof v);
++        if (sel) g_rrect(&cv, x + 6, ry, w - 12, rh - 2, 5, th.accent);   /* (the row SELECT holds: dark on the accent) */
++        snprintf(kl, sizeof kl, "K%d", r + 1);
++        g_text_box(&cv, x + 12, ry, 24, rh - 2, GF_S, kl, sel ? th.ink : th.mid, -1);
++        g_text_box(&cv, x + 40, ry, w / 2 - 40, rh - 2, GF_M, label, sel ? th.ink : th.text, -1);
++        g_text_box(&cv, x + w / 2, ry, w / 2 - 14, rh - 2, GF_M, v, sel ? th.ink : th.text, 1);
++    }
++    kx = x + w - 10 - g_text_w(GF_S, "Done");   /* Done: at the right, its key's cap lit where the device has keys */
++    g_text(&cv, kx, ky + (16 - g_text_h(GF_S)) / 2, GF_S, "Done", th.accent);
++    if (dialog_keys(&no, &ok) && ok) {
++        kx -= keycap_w(ok) - 6 + 4;
++        g_rrect(&cv, kx, ky, keycap_w(ok) - 6, 16, 7, th.accent);
++        g_text_box(&cv, kx, ky, keycap_w(ok) - 6, 16, GF_S, ok, th.ink, 0);
++    }
++}
+ void draw_dialogs(const KApp *a)
+ {
+     char t[32], sub[32];
++    if (a->smenu_open) { draw_step_menu(a); return; }
+     if (a->save_ask) { snprintf(sub, sizeof sub, "%s", a->preset_name[a->track]); draw_dialog("Overwrite preset?", sub, 0); return; }
+ #if K_WITH_PLUG_LIST
+     if (a->settings_open && a->plugs_open && a->plugs_act == K_PLUGS_SURE) {   /* erase an image: its name, version and size under it */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 0b5e48c..a7f4f3c 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -62,8 +62,8 @@ int main(void){
+         assert(k_key_lit(&h,16+3) && !k_key_lit(&h,16+2));   /* (its black key lit) */
+         act(&h,K_ACT_KEY,16+3,0,1);assert(k_take_note(&h,&n) && n.note==3 && n.vel==0);   /* (the release: a synth that is a drum hears it) */
+         was=h.lane_on[t][3];   /* a white key: a step of the lane in hand, lit; no sound */
+-        act(&h,K_ACT_KEY,5,1,2);assert(!k_take_note(&h,&n) && h.lane_on[t][3]==(uint16_t)(was^(1u<<5)) && k_key_lit(&h,5)==!!(h.lane_on[t][3]>>5&1));
+-        act(&h,K_ACT_KEY,5,0,3);assert(!k_take_note(&h,&n));
++        act(&h,K_ACT_KEY,5,1,2);assert(!k_take_note(&h,&n) && h.lane_on[t][3]==was);   /* (MuckeFM: held, nothing yet: let go untouched, it switches) */
++        act(&h,K_ACT_KEY,5,0,3);assert(!k_take_note(&h,&n) && h.lane_on[t][3]==(uint16_t)(was^(1u<<5)) && k_key_lit(&h,5)==!!(h.lane_on[t][3]>>5&1));
+         act(&h,K_ACT_KEY,5,1,4);act(&h,K_ACT_KEY,5,0,5);assert(h.lane_on[t][3]==was);
+         act(&h,K_ACT_KEY,16+9,1,6);assert(!k_take_note(&h,&n) && h.cur_lane[t]==3);act(&h,K_ACT_KEY,16+9,0,7);   /* (no ninth lane) */
+         k_note_in(&h,38,100);assert(k_take_note(&h,&n) && n.note==1);   /* GM 38: the snare */
+@@ -834,6 +834,40 @@ int main(void){
+         r.rnote[0]=36;k_open_page(&r,K_PAGE_HOME);k_open_page(&r,K_PAGE_ROLL);assert(r.rnote[0]==36);   /* (near them already: kept) */
+         k_set_layout(&r,0);r.rnote[0]=60;k_open_page(&r,K_PAGE_HOME);k_open_page(&r,K_PAGE_ROLL);assert(r.rnote[0]==60);
+     }
++    {   /* (MuckeFM) a held step's gestures, the same on every page whose keys are steps (here HOME, a synth track): let go untouched,
++         * it switches; a later step, the length; that key twice at once, a copy; held long, the step menu (K1..K4 its rows; SAVE,
++         * HOME close it, and HOME's release does nothing) */
++        static KApp s;
++        int i, n0 = -1, len = 0, c2 = 0;
++        k_init(&s); s.track = 0;
++        for (i = 0; i < 40 && k_is_drum(&s, 0); i++) eng(&s, 1, 0);
++        k_open_page(&s, K_PAGE_HOME);
++        assert(!k_is_drum(&s, 0) && k_keys_are_steps(&s) && k_hold_any(&s));
++        for (i = 0; i < K_ROLL_NOTES; i++) s.roll[0][i].len = 0;
++        s.steps[0][0] = 0;
++        act(&s, K_ACT_KEY, 2, 1, 100); assert(!k_step_on(&s, 0, 2));   /* held: nothing yet */
++        act(&s, K_ACT_KEY, 2, 0, 150); assert(k_step_on(&s, 0, 2));    /* let go untouched: on */
++        act(&s, K_ACT_KEY, 2, 1, 200); act(&s, K_ACT_KEY, 5, 1, 250); act(&s, K_ACT_KEY, 5, 0, 260); act(&s, K_ACT_KEY, 2, 0, 300);
++        for (i = 0; i < K_ROLL_NOTES; i++) if (s.roll[0][i].len && s.roll[0][i].at == 2) { n0 = i; len = s.roll[0][i].len; }
++        assert(n0 >= 0 && len == 4 && k_step_on(&s, 0, 2) && !k_step_on(&s, 0, 5));   /* the length: steps 2..5, the step still on */
++        act(&s, K_ACT_KEY, 2, 1, 400); act(&s, K_ACT_KEY, 9, 1, 410); act(&s, K_ACT_KEY, 9, 0, 420);
++        act(&s, K_ACT_KEY, 9, 1, 450); act(&s, K_ACT_KEY, 9, 0, 460); act(&s, K_ACT_KEY, 2, 0, 500);
++        assert(k_step_on(&s, 0, 9) && k_step_on(&s, 0, 2) && s.roll[0][n0].len == 4);   /* twice at once: a copy, the length as it was */
++        act(&s, K_ACT_KEY, 12, 1, 1000); k_tick(&s, 1100); assert(!s.smenu_open);
++        k_tick(&s, 1000 + k_hold_ms(&s, K_HOLD_TOOLS)); assert(s.smenu_open && s.smenu_step == 12 && k_step_on(&s, 0, 12));   /* held long: the menu, the step put in */
++        act(&s, K_ACT_KEY, 12, 0, 2000); assert(s.smenu_open && k_step_on(&s, 0, 12) && s.hold_step < 0);   /* let go: it stays up, the step stays */
++        act(&s, K_ACT_PARAM_DELTA, 0, 1, 2010); c2 = k_chance(&s, 0, s.pattern[0] & 3, 12); assert(c2 == K_COND_75);   /* K1: the condition */
++        act(&s, K_ACT_PARAM_DELTA, 3, 1, 2020); assert(K_FX_RATCHET(k_step_fx(&s, 0, (s.pattern[0] & 3) << 4 | 12, 0)) == 2);   /* K4: the ratchet */
++        { int b = 0; for (i = 0; i < K_ROLL_NOTES; i++) if (s.roll[0][i].len && s.roll[0][i].at == ((s.pattern[0] & 3) << 4 | 12)) b = s.roll[0][i].len;
++          assert(b >= 2); act(&s, K_ACT_PARAM_DELTA, 2, -1, 2030); len = b - 1; }
++        for (i = 0; i < K_ROLL_NOTES; i++) if (s.roll[0][i].len && s.roll[0][i].at == ((s.pattern[0] & 3) << 4 | 12)) assert(s.roll[0][i].len == len);   /* K3: the length */
++        { const char *l; char v[16]; k_smenu_row(&s, 0, &l, v, sizeof v); assert(!strcmp(l, "PROB") && !strcmp(v, "75%")); k_smenu_row(&s, 3, &l, v, sizeof v); assert(!strcmp(v, "2x")); }
++        assert(k_asks(&s) == K_ASK_DIALOG);
++        act(&s, K_ACT_HOME_DOWN, 0, 0, 2100); assert(!s.smenu_open);
++        act(&s, K_ACT_HOME_UP, 0, 0, 2150); assert(s.page == K_PAGE_HOME && !s.home_held);   /* (HOME's release: nothing) */
++        act(&s, K_ACT_KEY, 14, 1, 3000); k_tick(&s, 3000 + k_hold_ms(&s, K_HOLD_TOOLS)); assert(s.smenu_open);
++        act(&s, K_ACT_SAVE, 0, 0, 4000); assert(!s.smenu_open); act(&s, K_ACT_KEY, 14, 0, 4100); assert(k_step_on(&s, 0, 14));   /* SAVE: closed; the step kept */
++    }
+     puts("kreisel core tests: OK");
+     return 0;
+ }
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index a971972..d959c6a 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -108,7 +108,7 @@ static void fill_store(void)
+     for (i = 0; i < 6; i++) { char nm[16]; k_init(&a); a.sound[0] = i % (K_ENGINE_COUNT - 1); snprintf(nm, sizeof nm, "%s %d", i % 2 ? "PAD" : "BASS", i + 1); slen[1][i] = (long)k_preset_save(&a, 0, nm, smem[1][i], K_SAVE_BUF); }
+     k_store_set(&SSTORE);
+ }
+-#define K_SHOTS_LAST 90   /* the last of the shots past the pages (K_PAGE_COUNT + this) */
++#define K_SHOTS_LAST 91   /* the last of the shots past the pages (K_PAGE_COUNT + this) */
+ static void lower(char *d, const char *s) { for (; *s; s++, d++) *d = (char)(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s == ' ' ? '_' : *s); *d = 0; }
+ 
+ static void eng_defaults(KApp *a, uint32_t uid)   /* track 1 on that engine, at its defaults */
+@@ -649,6 +649,13 @@ int main(int argc, char **argv)
+                 a.scene_now = 1; a.scene_next = 2; a.mute = 2; a.pat_next[2] = 3;
+                 snprintf(name, sizeof name, "stage");
+             }
++            else if (pg == K_PAGE_COUNT + 91) {   /* (MuckeFM) the step menu: step 5 of track 1 held long on HOME, its condition 1:2, a ratchet of 2 */
++                k_open_page(&a, K_PAGE_HOME); a.track = 0;
++                k_dispatch(&a, (KAction){K_ACT_KEY, 4, 1, now - 2000}); k_tick(&a, now);
++                k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 0, 4, now}); k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, now});
++                k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, -3, 0, now});
++                snprintf(name, sizeof name, "step_menu");
++            }
+             else { k_open_page(&a, (KPage)pg); lower(name, k_page_name((KPage)pg)); }
+             if (pg == K_PAGE_MIXER || pg == K_PAGE_FX) { a.touched = 1u << 1; a.touch_ms[1] = now - 100; }   /* a card in use */
+             /* The scripted a.win assignments (ORGAN and DRUM LFO rows) must

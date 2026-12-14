@@ -145,9 +145,10 @@ zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Ab
      **Noch offen: TRS-MIDI-Eingang** (braucht ein MIDI-Gerät am TRS-Eingang).
    - Behoben (Companion 18): Steht das FM-1 auf *USB audio: Companion*, zeigt der Companion auch auf dem Computer «Back to
      Standard» (vorher nur auf dem Handy; dann sah Windows keine Soundkarte und es ging nur am FM-1 zurück).
-3. **Wunsch des Benutzers (Steps, überall gleich, auch in der Web-App):** Step halten + späterer Step = Notenlänge auf jeder
-   Seite (heute nur STEP, sonst Kopie); derselbe spätere Step zweimal schnell = Kopie; Step lange halten = Menü für die
-   Bedingung (Prob: 100/75/50/25 %, 1:2, 1:4 …, 1st, !1st; heute nur als vierte Karte auf STEP und DRUM).
+3. **Erledigt 14.12. (fune 0083–0085), am Gerät noch nicht ausprobiert:** Step-Griffe auf jeder Seite gleich (Loslassen schaltet,
+   halten + späterer Step = Länge, zweimal = Kopie), Step lange halten = Step-Menü (K1 Bedingung, K2 Velocity, K3 Länge,
+   K4 Ratchet; SAVE/HOME/Step-Taste schliesst); Solo auf GLO + schwarz 6–9; harte Kicks und Genre-Presets (Mutter 11, Stier 6,
+   Mops 5, Nebel 5); Kiesel 5 mit abgedunkeltem PIT (`K_NOMOD_PITCH`).
    **Wunsch des Benutzers:** im SAVE-Menü eines leeren Song-Slots zusätzlich *New* (leerer Song, gleich in diesen Slot).
    Heute geht das nur über Einstellungen → System → *Clear all* (leert nur den geladenen Song) und dann Save.
    - Die MCP-Bridge über den Companion bricht ab, wenn ein Installer-Tab offen ist (er fordert das FM-1 für sich an).
