@@ -1,0 +1,311 @@
+From 28f6f792c8ce9519a5b8cd4cbd6ce9464ed72622 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 22:09:19 +0100
+Subject: [PATCH 88/88] Scenes keep Live FX: locked ones stored with the scene,
+ played while it sounds, saved (SLFX)
+
+Low and High fade in over the scene's chain entry (a riser). The audio
+merges the app's own Live FX with the scene's at each step, so a
+rendered chain plays them on the bar. Older firmware skips the chunk.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md        |  5 +++++
+ src/kreisel.c         |  1 +
+ src/kreisel.h         |  1 +
+ src/kreisel_audio.c   | 32 +++++++++++++++++++++++++++++---
+ src/kreisel_audio.h   |  2 ++
+ src/kreisel_live.h    |  3 +++
+ src/kreisel_scene.c   | 11 +++++++++++
+ src/kreisel_seqtool.c |  2 +-
+ src/kreisel_song.c    | 35 +++++++++++++++++++++++++++++++++++
+ tests/play_test.c     | 27 +++++++++++++++++++++++++++
+ tests/song_test.c     | 14 ++++++++++++++
+ 11 files changed, 129 insertions(+), 4 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 2b2d475..4895bed 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -142,6 +142,11 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
+   loops until you launch another.
+ - **GLO held + an empty white key** keeps what plays now in that scene (the balloon: *Scene 5*). A used scene is never
+   overwritten from the keys: use SONG's *Store*.
++- (MuckeFM) **A scene keeps Live FX.** Lock one or more Live FX (FX held, a white key tapped twice: Duck, High, Roll …), then keep
++  the scene (an empty key, or *Store*): whenever the scene plays, from a key or the song, those effects play with it, at the
++  depth, rate and tracks they had, and stop when the next scene comes. *Low* and *High* fade in over the scene's bars (a riser
++  before a drop; a launched scene: over 8 bars). Stored with nothing locked, the scene has none. They are saved with the song; an
++  effect you play yourself on top wins.
+ - A track that **rests** in a scene is silent while the scene plays; its mute is not touched. Changing that track's pattern
+   with ALGORITHM brings it back.
+ - While GLO is held the key lights show the scenes (off: empty, dim: used, bright: playing, blinking: waiting for the bar)
+diff --git a/src/kreisel.c b/src/kreisel.c
+index f30b38e..f016590 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -871,6 +871,7 @@ void k_init(KApp *a) {
+     a->group_held=-1;
+     a->set_next=-1;
+     memset(a->scene,K_SCENE_FREE,sizeof a->scene);a->scene_now=a->scene_next=-1;   /* no scene, an empty chain (memset: its end at 0) */
++    memset(a->scene_fx,0,sizeof a->scene_fx);
+     a->undo_t=-1;a->tool_rng=0x2545F491u;k_tools_init(a);
+     a->hold_step=-1;a->hold_to=-1;a->lock_page=K_PAGE_SOUND;   /* (no step held; the held cards: SOUND's first row) */
+     for(t=0;t<K_TRACKS;t++) {
+diff --git a/src/kreisel.h b/src/kreisel.h
+index b6b7203..1dd00a1 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -339,6 +339,7 @@ typedef struct KApp {
+     uint8_t scene[K_SCENES][K_TRACKS];   /* a scene's cells: 0..3 the patterns A..D, K_SCENE_REST; all K_SCENE_FREE: not used */
+     int8_t scene_now;       /* the scene sounding (-1: none, the patterns changed by hand since) */
+     int8_t scene_next;      /* a scene launched while playing: taken at the next bar, all tracks together (-1 none) */
++    KSceneFx scene_fx[K_SCENES];   /* (MuckeFM) each scene's Live FX (kreisel_live.h), locked while it sounds */
+     uint8_t rest;           /* bit t: track t rests (a scene's): its sequence silent, its mute untouched; a pattern changed by hand lifts it */
+     uint8_t scene_seen;     /* the audio's scene count (KAudio.scene_gen) as k_audio_song_follow last took it */
+     KChainEntry chain[K_CHAIN];   /* the chain, ended by an entry of 0 bars */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index d9ebc7a..6ef6201 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -392,6 +392,29 @@ static void chain_cells(KAudio *a)
+     for(t = 0; t < K_TRACKS; ++t) { const int c = e->scene < K_SCENES ? a->scenes[e->scene][t] : 4; a->play_pat[t] = (uint8_t)(c > 3 ? 4 : c); }
+     a->chain_left = e->bars;
+ }
++/* (MuckeFM) Live FX: the app's own (what is held or locked), and the effects of the scene sounding beside them (KSceneFx): an effect
++ * the app plays itself wins. Low and High fade in over the scene's chain entry (a launched scene: 8 bars). At sync and each step */
++static void lfx_merge(KAudio *a, int step)
++{
++    KLiveSound *l = &a->lv;
++    const KSceneFx *f = a->playing && a->scene_on >= 0 && a->scene_on < K_SCENES ? &a->scfx[a->scene_on] : 0;
++    l->on = a->lfx_app_on; l->rate = a->lfx_app_rate; l->tmask = a->lfx_app_tmask; memcpy(l->depth, a->lfx_app_depth, sizeof l->depth);
++    if(f && f->mask) {
++        const uint16_t m = (uint16_t)(f->mask & ~a->lfx_app_on);
++        const int bars = a->chain_on && a->chain[a->chain_pos].bars ? a->chain[a->chain_pos].bars : 8;
++        int k, pos = ((uint16_t)(a->bar_n - a->scene_from)) * K_STEPS + (step < 0 ? 0 : step) + 1;
++        if(pos > bars * K_STEPS) pos = bars * K_STEPS;
++        l->on |= m;
++        for(k = 0; k < LFX_COUNT; k++) if(m >> k & 1u)
++            l->depth[k] = (uint8_t)(k == LFX_LOW || k == LFX_HIGH ? f->depth[k] * pos / (bars * K_STEPS) : f->depth[k]);
++        if(!a->lfx_app_on) {   /* (nothing of the app's own: the scene's rate and tracks) */
++            const int g = f->target;
++            l->rate = f->rate; l->tmask = 0;
++            for(k = 0; k < K_TRACKS; k++)
++                if(g == LFX_T_ALL || (g >= LFX_T1 && g <= LFX_T4 && k == g - LFX_T1) || (g == LFX_T_NODRUM && !(l->drums >> k & 1u))) l->tmask |= (uint16_t)(1u << k);
++        }
++    }
++}
+ void k_audio_sync(KAudio *a, const KApp *p)
+ {
+     int t, s, i, lane, held;
+@@ -408,14 +431,16 @@ void k_audio_sync(KAudio *a, const KApp *p)
+     {   /* Live FX: what plays (the app's; never saved), the tracks acted on, the drums, the bass (the lowest notes: Kick keeps it) */
+         KLiveSound *l = &a->lv;
+         int lo = 128;
+-        l->on = p->live.on; l->rate = p->live.rate; l->spec_req = p->live.page;
+-        memcpy(l->depth, p->live.depth, sizeof l->depth); memcpy(l->color, p->live.color, sizeof l->color); memcpy(l->mix, p->live.mix, sizeof l->mix);
+-        l->tmask = k_live_tracks(p); l->drums = 0; l->bass = -1;
++        a->lfx_app_on = p->live.on; a->lfx_app_rate = p->live.rate; l->spec_req = p->live.page;
++        memcpy(a->lfx_app_depth, p->live.depth, sizeof a->lfx_app_depth); memcpy(a->scfx, p->scene_fx, sizeof a->scfx);
++        memcpy(l->color, p->live.color, sizeof l->color); memcpy(l->mix, p->live.mix, sizeof l->mix);
++        a->lfx_app_tmask = k_live_tracks(p); l->drums = 0; l->bass = -1;
+         for(t = 0; t < K_TRACKS; t++) {
+             int k;
+             if(k_is_drum(p, t)) { l->drums |= (uint16_t)(1u << t); continue; }
+             for(k = 0; k < K_ROLL_NOTES; k++) if(p->roll[t][k].len && (p->roll[t][k].at >> 4) == (p->pattern[t] & 3) && p->roll[t][k].note < lo) { lo = p->roll[t][k].note; l->bass = (int8_t)t; }
+         }
++        lfx_merge(a, a->lfx_step);
+     }
+     scope_t = (uint8_t)(p->track >= 0 && p->track < K_TRACKS ? p->track : 0); /* effect instances and synth voices share the same single-audio-owner rule */
+     for(i = 0; i < 2; i++) {   /* the buses' TONE and RTN (BUS 1 / BUS 2's third and fourth: one pair for the song) */
+@@ -1861,6 +1886,7 @@ static void fire_step(KAudio *a, int gstep)
+         if(w) { a->play_pat[t] = (uint8_t)((w - 1) & 3); a->pat_done[t] = w; a->pat_next[t] = 0; }
+     }
+     if(a->chain_end) return;
++    a->lfx_step = (int8_t)step; lfx_merge(a, step);   /* (MuckeFM) the scene's Live FX, a fade's depth a step on */
+     live_step(a, step, frames);
+     if(a->metro && !(step & 3)) click_on(a, step == 0);   /* MET: the beats, the bar's first accented */
+     for(t = 0; t < K_TRACKS; ++t) {
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 4886cd3..546fe64 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -114,6 +114,8 @@ typedef struct {
+     uint16_t bar_n;                /* the bars begun since PLAY */
+     KChainEntry chain[K_CHAIN];    /* the chain playing (KApp.chain_play), and the scenes it names */
+     uint8_t scenes[K_SCENES][K_TRACKS];
++    KSceneFx scfx[K_SCENES];       /* (MuckeFM) the scenes' Live FX, and the app's own beside them (lfx_merge) */
++    uint16_t lfx_app_on, lfx_app_tmask; int8_t lfx_app_rate, lfx_step; uint8_t lfx_app_depth[LFX_COUNT];
+     uint8_t chain_on, chain_end, chain_first, chain_loop, chain_left;   /* playing; past its end (stopped); its first bar yet to come;
+                                                                          * Loop; the bars left of the entry */
+     int chain_pos;                 /* the entry playing */
+diff --git a/src/kreisel_live.h b/src/kreisel_live.h
+index 44ce3f6..1551b53 100644
+--- a/src/kreisel_live.h
++++ b/src/kreisel_live.h
+@@ -57,6 +57,9 @@ typedef struct {
+     int16_t kacc[4];         /* K2's detents toward the next rate */
+     KLiveScope scope;        /* from the sound (k_audio_take_peaks) */
+ } KLive;
++/* (MuckeFM) the Live FX a scene locks while it sounds (k_scene_store takes the ones locked then; saved, the SLFX chunk). Low and High
++ * fade in over the scene's chain entry (their depth from 0 to the stored one: a riser); the others play at their depth throughout */
++typedef struct { uint16_t mask; int8_t rate, target; uint8_t depth[LFX_COUNT]; } KSceneFx;
+ 
+ struct KApp;
+ void k_live_init(struct KApp *a);   /* (k_init): nothing playing, the defaults */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 3126330..a3d78b3 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -20,6 +20,17 @@ int k_scene_store(KApp *a, int s)
+     int t;
+     if ((unsigned)s >= K_SCENES) return 0;
+     for (t = 0; t < K_TRACKS; t++) a->scene[s][t] = (uint8_t)((a->rest >> t & 1) ? K_SCENE_REST : a->pattern[t] & 3);
++    {   /* (MuckeFM) its Live FX: the ones locked now, and those of the scene sounding (what is heard); none: none */
++        KSceneFx f;
++        int k;
++        memset(&f, 0, sizeof f);
++        if (a->playing && a->scene_now >= 0 && a->scene_now < K_SCENES) f = a->scene_fx[a->scene_now];
++        if (a->live.locked) {
++            f.mask |= a->live.locked; f.rate = a->live.rate; f.target = a->live.target;
++            for (k = 0; k < LFX_COUNT; k++) if (a->live.locked >> k & 1) f.depth[k] = a->live.depth[k];
++        }
++        a->scene_fx[s] = f;
++    }
+     return 1;
+ }
+ void k_scene_apply(KApp *a, int s)
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 708eaf8..55a3aed 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -465,7 +465,7 @@ static int page_tool(KApp *a, KTool tool, int x, int y) {   /* SONG, SOUND, MIXE
+     case K_TOOL_SC_CLEAR:   /* x 0 the chain, 1 the chain and the scenes */
+         keep_kind(a, 2, t);
+         memset(a->chain, 0, sizeof a->chain);
+-        if (x) { memset(a->scene, K_SCENE_FREE, sizeof a->scene); a->scene_now = a->scene_next = -1; }
++        if (x) { memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1; }
+         return 1;
+     case K_TOOL_SN_INIT: case K_TOOL_SN_RANDOM: {
+         const KEngine *e = k_engine_at(a->sound[t]);
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 2c3fd67..906404c 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -322,6 +322,23 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
+             }
+         }
+     }
++    {   /* (MuckeFM) SLFX: the scenes' Live FX, each scene that has some: its number, the effects (u16), rate, target, then a depth
++         * for each effect on (an older firmware skips the chunk: the scenes play without) */
++        int s, k, len = 0;
++        for (s = 0; s < K_SCENES; s++) if (a->scene_fx[s].mask) {
++            len += 5;
++            for (k = 0; k < LFX_COUNT; k++) len += a->scene_fx[s].mask >> k & 1;
++        }
++        if (len) {
++            wtag(&w, TAG('S', 'L', 'F', 'X')); w16(&w, (unsigned)len);
++            for (s = 0; s < K_SCENES; s++) {
++                const KSceneFx *f = &a->scene_fx[s];
++                if (!f->mask) continue;
++                w8(&w, (unsigned)s); w16(&w, f->mask); w8(&w, (unsigned)f->rate); w8(&w, (unsigned)f->target);
++                for (k = 0; k < LFX_COUNT; k++) if (f->mask >> k & 1) w8(&w, f->depth[k]);
++            }
++        }
++    }
+     {   /* CHAN: the chain's entries (scene, bars) and its end (0 Stop, 1 Loop) */
+         const int n = k_chain_len(a);
+         if (n || a->chain_loop) {
+@@ -767,6 +784,24 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+                     a->scene[sc][t] = (uint8_t)(t < tr ? clampi((d[q + 2 + t / 2] >> ((t & 1) * 4)) & 15, 0, 4) : K_SCENE_REST);
+                 q += 2 + nb;
+             }
++        } else if (tag == TAG('S', 'L', 'F', 'X')) {   /* (MuckeFM) the scenes' Live FX (written above) */
++            size_t q = 0;
++            while (q + 5 <= len) {
++                const size_t sc = d[q];
++                const unsigned m = (unsigned)d[q + 1] | (unsigned)d[q + 2] << 8;   /* (w16: low byte first) */
++                size_t k, nd = 0;
++                for (k = 0; k < LFX_COUNT; k++) nd += m >> k & 1;
++                if (q + 5 + nd > len) break;
++                if (sc < K_SCENES) {
++                    KSceneFx *f = &a->scene_fx[sc];
++                    size_t j = 0;
++                    memset(f, 0, sizeof *f);
++                    f->mask = (uint16_t)(m & ((1u << LFX_COUNT) - 1u));
++                    f->rate = (int8_t)clampi(d[q + 3], 0, LFX_RATES - 1); f->target = (int8_t)clampi(d[q + 4], 0, LFX_TARGETS - 1);
++                    for (k = 0; k < LFX_COUNT; k++) if (m >> k & 1) f->depth[k] = (uint8_t)clampi(d[q + 5 + j++], 0, 100);
++                }
++                q += 5 + nd;
++            }
+         } else if (tag == TAG('C', 'H', 'A', 'N') && len >= 1) {   /* the chain: count, (scene, bars) each, its end (an entry of 0 bars ends it) */
+             size_t q, nn = d[0];
+             memset(a->chain, 0, sizeof a->chain);
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 838c01e..3b5d44e 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -465,12 +465,39 @@ static void test_clear_all(void)
+     assert(notes_in(&a, t, 2) == 4 && a.chance[t][2] == 0x5u << 4);
+ }
+ 
++/* (MuckeFM) a scene's Live FX: on while the chain plays it, off past it; High fades in over its entry; the app's own stay */
++static void test_scene_fx(void)
++{
++    static KApp a;
++    static KAudio au;
++    static int32_t buf[2 * 2048];
++    int i, d0, d1;
++    k_init(&a);
++    a.scene[0][0] = 0; a.scene[1][0] = 1;
++    a.scene_fx[0].mask = (uint16_t)(1u << LFX_DUCK | 1u << LFX_HIGH); a.scene_fx[0].depth[LFX_DUCK] = 70; a.scene_fx[0].depth[LFX_HIGH] = 80;
++    a.scene_fx[0].rate = LFX_R4; a.scene_fx[0].target = LFX_T_ALL;
++    a.chain[0].scene = 0; a.chain[0].bars = 2; a.chain[1].scene = 1; a.chain[1].bars = 2; a.chain_loop = 1; a.bpm = 240;
++    k_audio_init(&au, 48000); k_audio_sync(&au, &a);
++    a.playing = 1; a.chain_play = 1; k_audio_sync(&au, &a);
++    k_audio_render_s32(&au, buf, 512);
++    assert(au.lv.on >> LFX_DUCK & 1u && au.lv.on >> LFX_HIGH & 1u && au.lv.depth[LFX_DUCK] == 70);
++    d0 = au.lv.depth[LFX_HIGH];
++    for (i = 0; i < 10; i++) k_audio_render_s32(&au, buf, 2048);   /* (240 BPM: a bar 48000 frames; ~0.45 of the entry) */
++    d1 = au.lv.depth[LFX_HIGH];
++    assert(d1 > d0 && d1 < 80);
++    for (i = 0; i < 45; i++) k_audio_render_s32(&au, buf, 2048);   /* past the entry (~2.4 bars in): scene 2, none */
++    assert(au.scene_on == 1 && !(au.lv.on >> LFX_DUCK & 1u) && !(au.lv.on >> LFX_HIGH & 1u));
++    a.live.locked = a.live.on = (uint16_t)(1u << LFX_WIDE); k_audio_sync(&au, &a);   /* the app's own: kept */
++    k_audio_render_s32(&au, buf, 512);
++    assert(au.lv.on >> LFX_WIDE & 1u);
++}
+ int main(void)
+ {
+     test_clear_all();
+     test_continue();
+     test_lane_mute();
+     test_arp_hold();
++    test_scene_fx();
+     test_tap();
+     test_velocity();
+     test_reset();
+diff --git a/tests/song_test.c b/tests/song_test.c
+index fdc9e80..76906ab 100644
+--- a/tests/song_test.c
++++ b/tests/song_test.c
+@@ -121,6 +121,20 @@ int main(void)
+         assert(e.pattern[1] == 2 && e.lane_on[1][0] == 0x8001 && k_lanes(&e, 1, 0)[1] == 0x2222 && k_lanes(&e, 1, 1)[0] == 0);
+         assert(k_pattern_set(&e, 1, 0) && e.lane_on[1][1] == 0x2222 && k_lanes(&e, 1, 2)[0] == 0x8001);
+     }
++    {   /* (MuckeFM) a scene keeps the Live FX locked when it was stored (SLFX), saved and loaded; stored again with none: none */
++        KApp d, e;
++        k_init(&d);
++        d.live.locked = (uint16_t)(1u << LFX_DUCK | 1u << LFX_HIGH); d.live.depth[LFX_DUCK] = 70; d.live.depth[LFX_HIGH] = 55;
++        d.live.rate = LFX_R4; d.live.target = LFX_T_NODRUM;
++        assert(k_scene_store(&d, 5) && d.scene_fx[5].mask == d.live.locked && d.scene_fx[5].depth[LFX_DUCK] == 70);
++        d.live.locked = 0; assert(k_scene_store(&d, 6) && !d.scene_fx[6].mask);
++        n = k_song_save(&d, buf, sizeof buf); assert(n > 0 && n <= max);
++        k_init(&e); assert(k_song_load(&e, buf, n) == K_SONG_OK);
++        assert(e.scene_fx[5].mask == (1u << LFX_DUCK | 1u << LFX_HIGH) && e.scene_fx[5].depth[LFX_DUCK] == 70 && e.scene_fx[5].depth[LFX_HIGH] == 55);
++        assert(e.scene_fx[5].rate == LFX_R4 && e.scene_fx[5].target == LFX_T_NODRUM && !e.scene_fx[6].mask && !e.scene_fx[0].mask);
++        assert(find_chunk(buf, n, "SLFX", -1));
++        k_init(&d); n = k_song_save(&d, buf, sizeof buf); assert(!find_chunk(buf, n, "SLFX", -1));   /* (none: no chunk) */
++    }
+     {   /* the FM-1 (four tracks, no samples): its largest song still fits a slot's 3584 bytes, the scenes and the chain at their fullest */
+         size_t fm1 = max;
+ #if K_WITH_SAMPLES
