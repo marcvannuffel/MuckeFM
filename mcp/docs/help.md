@@ -108,6 +108,12 @@ After a take the Companion says if it has holes or crackle, and the FM-1's own U
 not keep up (a heavy song); none mean the phone cut it. Android may mix the FM-1 down to mono and process the input; to compare,
 record the same on a computer (Chrome, or any recording program: the FM-1 is a USB audio device there).
 
+**Android: the FM-1's USB audio as the Companion's stream.** Chrome may not take an audio device's sound over WebUSB (a protected
+class), and Android's own way gives the FM-1 in mono with crackle. So the FM-1 can send its sound as a stream only the Companion
+reads: settings (hold HOME) → System → **USB audio: Companion**, or in the Companion tab 3 the button *Switch to Companion* (the
+FM-1 drops off USB for a second; tap Connect again). Then the take is the FM-1's own: stereo, every sample. Other apps no longer
+see the FM-1 as an audio device then; *Back to Standard* (or the setting) makes it USB audio again, for computers and other apps.
+
 **Android: straight from the FM-1 over USB** (tab 3, on by default): the Companion takes the FM-1's audio packets itself over the
 cable (WebUSB), past the phone's audio system, which gave the FM-1 in mono with a few samples of silence every 4 ms (crackle):
 stereo, every sample as the FM-1 sent it. Where the phone will not let go of the FM-1's audio, it says so and records the usual

@@ -1,5 +1,5 @@
 diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
-index 37c1447..6cd40f5 100644
+index 37c1447..d13d1b8 100644
 --- a/crates/fm1-soc/src/usb.rs
 +++ b/crates/fm1-soc/src/usb.rs
 @@ -177,6 +177,9 @@ enum AudioStep {
@@ -12,7 +12,7 @@ index 37c1447..6cd40f5 100644
      Streaming,
  }
  
-@@ -196,6 +199,11 @@ pub struct AudioStream {
+@@ -196,6 +199,13 @@ pub struct AudioStream {
      pub rate_range: Option<(u32, u32)>,
      /// Its class-specific endpoint descriptor has the sampling frequency control (SET_CUR).
      pub rate_control: bool,
@@ -21,10 +21,12 @@ index 37c1447..6cd40f5 100644
 +    pub uac2: bool,
 +    pub ac_if: u8,
 +    pub clock: u8,
++    /// A vendor interface (no class descriptors): its endpoint taken without a class-specific one after it.
++    pub vendor: bool,
  }
  
  impl AudioStream {
-@@ -892,6 +900,10 @@ impl Usb {
+@@ -892,6 +902,10 @@ impl Usb {
              }
              Step::SetConfig => {
                  self.find_midi();
@@ -35,7 +37,7 @@ index 37c1447..6cd40f5 100644
                  self.audio_stream = find_audio(&self.conf);
                  self.audio_step = AudioStep::Off;
                  let vid = u16::from_le_bytes([self.dev_desc[8], self.dev_desc[9]]);
-@@ -974,6 +986,12 @@ impl Usb {
+@@ -974,6 +988,12 @@ impl Usb {
              AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
              // SET_CUR (class, to the endpoint) of SAMPLING_FREQ_CONTROL: 3 bytes, little endian
              AudioStep::SetRate => ([0x22, 0x01, 0x00, 0x01, a.ep, 0, 3, 0], rate.to_le_bytes()[..3].to_vec()),
@@ -48,7 +50,7 @@ index 37c1447..6cd40f5 100644
              _ => return,
          };
          self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
-@@ -984,10 +1002,36 @@ impl Usb {
+@@ -984,10 +1004,36 @@ impl Usb {
      fn audio_frame(&mut self, dma: &mut dyn Dma) {
          match self.audio_step {
              AudioStep::Off => {}
@@ -85,7 +87,7 @@ index 37c1447..6cd40f5 100644
                      Ok(Some(_)) => {
                          let rate = self.audio_want.unwrap_or(44_100);
                          let Some(a) = self.audio_stream.clone() else { return };
-@@ -1047,6 +1091,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1047,6 +1093,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
      // the setting being read, its endpoint waiting for its class-specific descriptor, an iso OUT
      let (mut cur, mut pending, mut out): (Option<AudioStream>, Option<(u8, u16)>, bool) = (None, None, false);
      let done = |a: &Option<AudioStream>, out: bool| a.as_ref().is_some_and(|a| a.ep != 0 && !out);
@@ -94,7 +96,7 @@ index 37c1447..6cd40f5 100644
      while i + 2 <= conf.len() {
          let (len, ty) = (conf[i] as usize, conf[i + 1]);
          if len < 2 || i + len > conf.len() {
-@@ -1058,9 +1104,25 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1058,9 +1106,28 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
                  if done(&cur, out) {
                      break; // the setting before had it all
                  }
@@ -104,7 +106,10 @@ index 37c1447..6cd40f5 100644
 +                    ac_if = d[2];
 +                }
 +                cur = (d[5] == 1 && d[6] == 2).then(|| AudioStream { interface: d[2], alt: d[3], uac2: d[7] == 0x20, ac_if, clock,
-+                                                                    ..Default::default() });
++                                                                    ..Default::default() })
++                    // (a vendor interface with an isochronous IN endpoint: taken as 16-bit stereo 44.1 kHz, MuckeFM's Companion stream)
++                    .or_else(|| (d[5] == 0xff && d[4] > 0).then(|| AudioStream { interface: d[2], alt: d[3], channels: 2, sample_bytes: 2,
++                                                                                rates: vec![44_100], vendor: true, ..Default::default() }));
                  (pending, out) = (None, false);
              }
 +            0x24 if in_ac && len >= 8 && d[2] == 0x0a => clock = d[3], // (UAC 2.0) a clock source
@@ -121,7 +126,16 @@ index 37c1447..6cd40f5 100644
              0x24 if len >= 8 && d[2] == 2 && d[3] == 1 => {
                  if let Some(a) = cur.as_mut() {
                      a.channels = d[4];
-@@ -1085,7 +1147,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1078,6 +1145,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+                 pending = None;
+                 if d[2] & 0x80 == 0 {
+                     out = true;
++                } else if cur.as_ref().is_some_and(|a| a.ep == 0 && a.vendor) {
++                    if let Some(a) = cur.as_mut() { (a.ep, a.max_packet) = (d[2], u16::from_le_bytes([d[4], d[5]])); }
+                 } else if cur.as_ref().is_some_and(|a| a.ep == 0) {
+                     pending = Some((d[2], u16::from_le_bytes([d[4], d[5]])));
+                 }
+@@ -1085,7 +1154,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
              0x25 if len >= 4 && d[2] == 1 => {
                  // EP_GENERAL right after the endpoint: a data endpoint; bit 0, the rate's control
                  if let (Some(a), Some((ep, maxp))) = (cur.as_mut(), pending.take()) {
@@ -130,12 +144,12 @@ index 37c1447..6cd40f5 100644
                  }
              }
              _ => pending = None,
-@@ -1407,7 +1469,7 @@ mod tests {
+@@ -1407,7 +1476,7 @@ mod tests {
      fn a_usb_audio_device_is_recorded() {
          assert_eq!(find_audio(&audio_conf()), Some(AudioStream { interface: 2, alt: 1, ep: 0x84, max_packet: 196,
                                                                  channels: 2, sample_bytes: 2, rates: vec![44_100, 48_000],
 -                                                                rate_range: None, rate_control: true }));
-+                                                                rate_range: None, rate_control: true, uac2: false, ac_if: 0, clock: 0 }));
++                                                                rate_range: None, rate_control: true, uac2: false, ac_if: 0, clock: 0, vendor: false }));
          assert_eq!(find_audio(&midi_conf(45)), None);
          // a continuous range offers what lies in it
          let a = find_audio(&audio_conf_with(true, &[0, 0x40, 0x1f, 0x00, 0x80, 0xbb, 0x00])).unwrap();
