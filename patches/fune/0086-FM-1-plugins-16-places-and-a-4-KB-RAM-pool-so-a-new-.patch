@@ -1,0 +1,84 @@
+From 1a65a91d28426e4bd934acfe2b2a171ce637a328 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:51:30 +0100
+Subject: [PATCH 86/86] FM-1 plugins: 16 places and a 4 KB RAM pool, so a new
+ version goes in beside the one still live
+
+With 8 places and 2 KB, five instruments and three extras filled the
+FM-1: a new version found no room until the live one was switched off and
+the FM-1 restarted, once per instrument. Now the new one is written beside
+it, replaces it at the next start, and the older one stays until the
+installer erases it. The registry still takes 8 synths and 8 effects live.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_plugins.c | 6 ++++--
+ platforms/web/fm1_plugins.js  | 2 +-
+ tests/fm1_plugins_test.mjs    | 8 ++++----
+ 3 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_plugins.c b/platforms/fm1hw/fm1_plugins.c
+index 35e15ff..4edbaf2 100644
+--- a/platforms/fm1hw/fm1_plugins.c
++++ b/platforms/fm1hw/fm1_plugins.c
+@@ -26,9 +26,11 @@
+ #define PL_HI 0x000E0000u
+ #endif
+ #define PL_LEN (PL_HI - PL_LO)
+-#define PL_MAX 8                         /* images listed (the registry holds 8 synths and 8 effects beside the built-in ones) */
++#define PL_MAX 16                        /* images listed (MuckeFM: 16, was 8: a new version beside the one still live, which it replaces at the next
++                                          * start; the older one stays until the installer erases it;
++                                          * the registry still holds 8 synths and 8 effects live beside the built-in ones) */
+ #ifndef K_FM1_PLUG_RAM
+-#define K_FM1_PLUG_RAM 2048u
++#define K_FM1_PLUG_RAM 4096u   /* (MuckeFM: 4 KB, was 2: room for a new version's RAM beside the live one's, Kiesel's alone is 1 KB) */
+ #endif
+ #define PL_RAM_AT 0x01C08000u            /* app.ld: .plug_ram */
+ #define PL_OK(off, n) FL_IN(off, n, PL_LO, PL_HI)
+diff --git a/platforms/web/fm1_plugins.js b/platforms/web/fm1_plugins.js
+index 0a862c1..df1f3a5 100644
+--- a/platforms/web/fm1_plugins.js
++++ b/platforms/web/fm1_plugins.js
+@@ -13,7 +13,7 @@ import { Console, crc32 } from "./transfer/transfer.js";
+ 
+ export const HDR = 64, MAGIC = 0x4D49504B, FORMAT = 1, SECTOR = 4096, RELOC_RAM = 0x80000000, RELOC_OFF = 0x3FFFFFFF;
+ export const LINE = 27;        // bytes a plugdata line (a console line holds 63 characters)
+-export const MAX_IMAGES = 8;   // fm1_plugins.c PL_MAX
++export const MAX_IMAGES = 16;   // fm1_plugins.c PL_MAX (MuckeFM: 16; an older firmware says "full" past 8)
+ export const KINDS = ["synth", "drum", "effect"];
+ export const STATES = ["new", "live", "off", "skipped", "bad", "older", "refused"];   // con_plugs' words (K_IMG_*)
+ 
+diff --git a/tests/fm1_plugins_test.mjs b/tests/fm1_plugins_test.mjs
+index e5e5b31..18b4930 100644
+--- a/tests/fm1_plugins_test.mjs
++++ b/tests/fm1_plugins_test.mjs
+@@ -5,7 +5,7 @@
+ // - linked for a base and a RAM address: the same bytes as fm1_plugin.py's link() (python3), RAM relocations too (FLAT's .bss);
+ // - over a pretend console (fm1_console.c's plugs, plugput, plugdata, plugend, plugoff, plugon, plugerase, stat): the list,
+ //   what fits, an install that arrives as fm1_plugin.py would send it, a second version of a live id, a refusal while playing,
+-//   no room, the eight images, off, on, an erase refused while live.
++//   no room, the sixteen images (MuckeFM; Fune: eight), off, on, an erase refused while live.
+ //   node tests/fm1_plugins_test.mjs [FILE.kpl ...]   (more .kpl files to compare with fm1_plugin.py, e.g. build/fm1/plugins/*.kpl)
+ import { readFileSync, existsSync } from "node:fs";
+ import { spawnSync } from "node:child_process";
+@@ -76,7 +76,7 @@ function fakeFm1() {
+     if (w[0] === "plugput") {
+       const a = +w[1], b = +w[2];
+       if (dev.playing) return "err plugput playing (stop first)";
+-      if (dev.images.length >= 8) return "err plugput full (plugerase one)";
++      if (dev.images.length >= P.MAX_IMAGES) return "err plugput full (plugerase one)";   // (fm1_plugins.c PL_MAX)
+       if (Math.ceil(a / 4096) * 4096 > dev.free - used()) return "err plugput no room";
+       if (b && ramUsed() + b > dev.pool) return "err plugput no RAM";
+       const off = used();
+@@ -174,9 +174,9 @@ dev.free = 73 * 4096; dev.pool = 4;   // FLAT's 4 bytes taken already
+ check(!P.fits(kf, await P.listPlugs(io)).ram.ok, "the RAM pool full: the check says so");
+ await throwsCode(() => P.install(io, flat), "noram", "and the FM-1 says no RAM");
+ dev.pool = 2048;
+-for (let i = (await P.listPlugs(io)).n; i < 8; i++) await P.install(io, beep);
++for (let i = (await P.listPlugs(io)).n; i < P.MAX_IMAGES; i++) await P.install(io, beep);
+ s = await P.listPlugs(io);
+-check(s.n === 8 && !P.fits(kb, s).slots.ok, "eight images: the list is full");
++check(s.n === P.MAX_IMAGES && P.MAX_IMAGES === 16 && !P.fits(kb, s).slots.ok, "sixteen images: the list is full");
+ await throwsCode(() => P.install(io, beep), "full", "and the FM-1 says full");
+ await io.close();
+ 

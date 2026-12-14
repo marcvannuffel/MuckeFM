@@ -18,15 +18,17 @@ const say = (t, c = "") => { $("status2").textContent = t; $("status2").classNam
 const say3 = (t, c = "") => { $("status3").textContent = t; $("status3").className = c; };
 const light = (id) => { ["s3", "s4", "s5"].forEach((x) => $(x).classList.toggle("now", x === id)); $(id).scrollIntoView({ behavior: "smooth", block: "center" }); };
 const WHY = { playing: "The FM-1 is playing: press STOP, then again.", noroom: "No room left on the FM-1 for this one.",
-  full: "The FM-1 holds eight plugins at most.", garbled: "The line was garbled: try again.", noreply: "No answer from the FM-1: unplug, plug in, try again.",
+  full: "The FM-1 holds no more plugins (an older firmware: eight; install the firmware first, step 1).", garbled: "The line was garbled: try again.", noreply: "No answer from the FM-1: unplug, plug in, try again.",
   fetch: "Could not download it: are you online?" };
 let busy = false;
 
 // (MuckeFM) what step 2 does, in this order:
 //  1. tidy up: older versions of ours, and anything broken or left over (older, bad, refused, skipped), erased (none live is touched);
-//  2. ours, each at its latest version; where there is no room, room is made from what is not ours (not live: erased; live: switched
-//     off, gone after a restart). Our own older version still live: it goes at the next restart, then "Install again" finishes;
-//  3. the extras (EXTRAS), only where there is room left: none is pushed out for them.
+//  2. ours, each at its latest version, beside the one still live (it replaces it at the next start); where there is no room, room is
+//     made from what is not ours (not live: erased; live: switched
+//     off, a restart first);
+//  3. the extras (EXTRAS), only where there is room left: none is pushed out for them;
+//  4. one restart at the end when a new version waits for it (no picking the FM-1 again: the page is done).
 const EXTRAS = [{ name: "Acid (303)", url: "../plugins/extra/acid.kpl" }, { name: "Macro", url: "../plugins/extra/macro.kpl" },
                 { name: "Vector", url: "../plugins/extra/vector.kpl" }];
 const LEFTOVER = new Set(["older", "bad", "refused", "skipped"]);
@@ -46,14 +48,6 @@ async function pass(io, ours) {
     const p = dev.plugs.find((q) => q.state !== "live" && (LEFTOVER.has(q.state) || (ourUid.has(q.uid) && q.v < latest[q.uid])));
     if (!p) break;
     await erase(p);
-  }
-  // 1b. ours whose older version is live: all switched off at once (gone after a restart, the new one live then), so one restart
-  //     frees them all; before, each waited for a restart of its own (5 updated instruments: 5 restarts, more than a pass allows)
-  for (const o of ours) {
-    const old = dev.plugs.find((p) => p.uid === o.k.uidText && p.state === "live" && p.on && p.v < o.k.version);
-    if (!old) continue;
-    say(`${old.name || old.uid} v${old.v} off: v${o.k.version} replaces it after a restart…`);
-    await P.plugCmd(io, "off", old.n); dev = await P.listPlugs(io); r.restart = true;
   }
   // 2. ours
   for (let i = 0; i < ours.length; i++) {
@@ -83,20 +77,29 @@ async function pass(io, ours) {
       r.extra.push(x.m.name); dev = await P.listPlugs(io);
     } catch (e) { if (e.code !== "noroom" && e.code !== "full" && e.code !== "noram") throw e; }
   }
-  r.restart = r.restart || dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]) ||
-              dev.plugs.some((p) => p.state === "older");
+  r.restart = dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]);
   return r;
 }
-// the FM-1 restarted from here (its console's `reboot`, MuckeFM 0.1.0 on): the port closed, the FM-1 found again. 0: it does not know it
-async function restart(io) {
+// `reboot`, asked again while the FM-1 still writes a file (busy, right after the firmware's first start). 1 it restarts
+async function askReboot(io) {
   let r = "";
-  for (let t = 0; t < 10; t++) {   // (a file still being written, right after the firmware's first start: it says busy; asked again a moment later)
+  for (let t = 0; t < 10; t++) {
     try { r = await io.ask("reboot", 3000); } catch (_) { r = ""; }
     if (!/busy/.test(r)) break;
     say("The FM-1 is still writing a file: restarting it in a moment…");
     await new Promise((res) => setTimeout(res, 1000));
   }
-  if (!/^ok/.test(r)) return 0;
+  return /^ok/.test(r);
+}
+// the last restart: asked, the port let go, nothing to find again (the plugins go live as it starts)
+async function rebootOnly(io) {
+  const ok = await askReboot(io);
+  try { await io.close(); } catch (_) {}
+  return ok;
+}
+// the FM-1 restarted from here (its console's `reboot`, MuckeFM 0.1.0 on): the port closed, the FM-1 found again. 0: it does not know it
+async function restart(io) {
+  if (!(await askReboot(io))) return 0;
   try { await io.close(); } catch (_) {}
   say("Restarting the FM-1… (it comes back by itself, ~10 s)");
   await new Promise((res) => setTimeout(res, 4000));
@@ -142,11 +145,14 @@ async function go() {
     const ours = [];
     for (const m of list) ours.push(await fetchKpl(m));
     const tot = { fresh: 0, had: 0, erased: 0, extra: [] };
+    // check everything, install what is missing or older, and restart once at the end when something waits for it: the new versions
+    // went in beside the live ones (firmware from 14 Dec on: 16 places, 4 KB), so nothing has to go first. Only when the FM-1 is
+    // truly full does a restart come first (a live plugin that is not ours switched off), then the pass goes on once more
     let r, restarts = 0, manual = false;
     for (;;) {
       r = await pass(io, ours);
       tot.fresh += r.fresh; tot.erased += r.erased; tot.extra.push(...r.extra); tot.had = r.had;
-      if (!r.restart || restarts >= 3) break;
+      if (!r.blocked || !r.restart || restarts >= 2) break;
       const nio = await restart(io);
       if (nio === 0) { manual = true; break; }        // (an older firmware: no `reboot`)
       if (!nio) { io = null; throw Object.assign(new Error("gone"), { code: "gone" }); }
@@ -156,8 +162,13 @@ async function go() {
     if (r.blocked && !r.restart) throw Object.assign(new Error(r.blocked), { code: "noroom" });
     const done = `${tot.fresh} of ours installed${tot.had && !tot.fresh ? " (all there already)" : ""}${tot.erased ? `, ${tot.erased} old ones out` : ""}` +
                  (tot.extra.length ? `; extras: ${tot.extra.join(", ")}` : "");
-    if (manual || r.restart)
+    if (r.blocked || manual)
       say(`${done}. Restart the FM-1 once (off, on)${r.blocked ? ", then Install again: the rest goes on then" : ": then they are live"}.`, r.blocked ? "bad" : "ok");
+    else if (r.restart) {   // the last step: one restart, nothing to pick again afterwards
+      const ok = await rebootOnly(io); io = null;
+      say(ok ? `Done: ${done}. The FM-1 restarts now (~10 s); then they are live – pick them with ALGORITHM on the SYNTH page.`
+             : `Done: ${done}. Restart the FM-1 once (off, on): then they are live.`, "ok");
+    }
     else say(`Done: ${done}. Pick them with ALGORITHM on the SYNTH page.`, "ok");
     $("ins").textContent = "Install again";
     if (!r.blocked) light("s4");
