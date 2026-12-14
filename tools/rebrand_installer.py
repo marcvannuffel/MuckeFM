@@ -13,7 +13,9 @@ for a, b in [
     ('<meta property="og:title" content="Fune Installer">', '<meta property="og:title" content="MuckeFM Installer">'),
     ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
     ('<span class="tag">FM-1 and SMK-37</span>', '<span class="tag">M-VAVE FM-1</span>'),
-    ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'),
+    ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'
+     '<p class="topnav"><a href="../">Website</a> · <a href="../companion/">Companion</a> · <a href="../archiv/">Archiv</a> · '
+     '<a href="../cheatsheet.html">Cheatsheet</a> · <a href="https://github.com/marcvannuffel/MuckeFM">GitHub</a></p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
      '<p><a href="../companion/#songs">Songs</a> (the Companion) · <a href="../archiv/">presets</a>'),
     ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',

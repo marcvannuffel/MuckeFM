@@ -81,10 +81,20 @@ index ce8bdfa..1e02079 100644
              uart,
              sr_shift: old.sr_shift,
 diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
-index 37c1447..543d942 100644
+index 37c1447..533df4e 100644
 --- a/crates/fm1-soc/src/usb.rs
 +++ b/crates/fm1-soc/src/usb.rs
-@@ -177,6 +177,9 @@ enum AudioStep {
+@@ -151,6 +151,9 @@ enum Step {
+     Conf,
+     Lang,
+     Product,
++    /// (bcdUSB 2.1) the BOS, then WebUSB's GET_URL where it names a landing page
++    Bos,
++    Url,
+     SetConfig,
+ }
+ 
+@@ -177,6 +180,9 @@ enum AudioStep {
      Off,
      SetInterface,
      SetRate,
@@ -94,7 +104,7 @@ index 37c1447..543d942 100644
      Streaming,
  }
  
-@@ -196,6 +199,15 @@ pub struct AudioStream {
+@@ -196,6 +202,15 @@ pub struct AudioStream {
      pub rate_range: Option<(u32, u32)>,
      /// Its class-specific endpoint descriptor has the sampling frequency control (SET_CUR).
      pub rate_control: bool,
@@ -110,7 +120,51 @@ index 37c1447..543d942 100644
  }
  
  impl AudioStream {
-@@ -892,6 +904,10 @@ impl Usb {
+@@ -249,6 +264,9 @@ pub struct Usb {
+     addr: u8,
+     ctl: Option<Ctl>,
+     dev_desc: Vec<u8>,
++    /// WebUSB (the BOS): the vendor request's code and the landing page's index; the landing page
++    webusb: (u8, u8),
++    pub landing: String,
+     conf: Vec<u8>,
+     lang: u16,
+     product: String,
+@@ -772,6 +790,8 @@ impl Usb {
+             Step::Conf => (0x8006, 0x0200, 0, u16::from_le_bytes([self.conf[2], self.conf[3]])),
+             Step::Lang => (0x8006, 0x0300, 0, 255),
+             Step::Product => (0x8006, 0x0300 | self.dev_desc[15] as u16, self.lang, 255),
++            Step::Bos => (0x8006, 0x0f00, 0, 255),
++            Step::Url => (0xc000 | self.webusb.0 as u16, self.webusb.1 as u16, 2, 255),
+             Step::SetConfig => (0x0009, self.conf[5] as u16, 0, 0),
+         };
+         let s = [(req >> 8) as u8, req as u8, wv as u8, (wv >> 8) as u8, wi as u8, (wi >> 8) as u8, len as u8, (len >> 8) as u8];
+@@ -888,10 +908,35 @@ impl Usb {
+             }
+             Step::Product => {
+                 self.product = got.get(2..).unwrap_or(&[]).chunks(2).map(|c| c[0] as char).collect();
++                if u16::from_le_bytes([self.dev_desc[2], self.dev_desc[3]]) >= 0x0210 { Step::Bos } else { Step::SetConfig }
++            }
++            Step::Bos => {
++                // a platform capability (type 16, kind 5) with WebUSB's UUID: its vendor code and landing page index
++                const WEBUSB: [u8; 16] = [0x38, 0xb6, 0x08, 0x34, 0xa9, 0x09, 0xa0, 0x47, 0x8b, 0xfd, 0xa0, 0x76, 0x88, 0x15, 0xb6, 0x65];
++                let mut i = if got.len() >= 5 && got[1] == 15 { got[0] as usize } else { got.len() };
++                self.webusb = (0, 0);
++                while i + 3 <= got.len() && got[i] >= 3 {
++                    let d = &got[i..(i + got[i] as usize).min(got.len())];
++                    if d.len() >= 24 && d[1] == 16 && d[2] == 5 && d[4..20] == WEBUSB {
++                        self.webusb = (d[22], d[23]);
++                    }
++                    i += got[i] as usize;
++                }
++                self.log(|| format!("BOS: {} bytes, WebUSB vendor code {:#x}, landing page {}", got.len(), self.webusb.0, self.webusb.1));
++                if self.webusb.1 != 0 { Step::Url } else { Step::SetConfig }
++            }
++            Step::Url => {
++                let scheme = match got.get(2) { Some(0) => "http://", Some(1) => "https://", _ => "" };
++                self.landing = format!("{scheme}{}", String::from_utf8_lossy(got.get(3..).unwrap_or(&[])));
++                self.log(|| format!("WebUSB landing page: {}", self.landing));
+                 Step::SetConfig
              }
              Step::SetConfig => {
                  self.find_midi();
@@ -121,7 +175,7 @@ index 37c1447..543d942 100644
                  self.audio_stream = find_audio(&self.conf);
                  self.audio_step = AudioStep::Off;
                  let vid = u16::from_le_bytes([self.dev_desc[8], self.dev_desc[9]]);
-@@ -974,6 +990,12 @@ impl Usb {
+@@ -974,6 +1019,12 @@ impl Usb {
              AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
              // SET_CUR (class, to the endpoint) of SAMPLING_FREQ_CONTROL: 3 bytes, little endian
              AudioStep::SetRate => ([0x22, 0x01, 0x00, 0x01, a.ep, 0, 3, 0], rate.to_le_bytes()[..3].to_vec()),
@@ -134,7 +188,7 @@ index 37c1447..543d942 100644
              _ => return,
          };
          self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
-@@ -984,10 +1006,36 @@ impl Usb {
+@@ -984,10 +1035,36 @@ impl Usb {
      fn audio_frame(&mut self, dma: &mut dyn Dma) {
          match self.audio_step {
              AudioStep::Off => {}
@@ -171,7 +225,7 @@ index 37c1447..543d942 100644
                      Ok(Some(_)) => {
                          let rate = self.audio_want.unwrap_or(44_100);
                          let Some(a) = self.audio_stream.clone() else { return };
-@@ -1018,6 +1066,9 @@ impl Usb {
+@@ -1018,6 +1095,9 @@ impl Usb {
              }
              AudioStep::Streaming => {
                  let Some(a) = self.audio_stream.clone() else { return };
@@ -181,7 +235,7 @@ index 37c1447..543d942 100644
                  let addr = self.addr;
                  if let Reply::Data(d) = self.dev_in(dma, addr, (a.ep & 0xf) as usize, false) {
                      self.audio_packets += 1;
-@@ -1038,6 +1089,28 @@ impl Usb {
+@@ -1038,6 +1118,28 @@ impl Usb {
      }
  }
  
@@ -210,7 +264,7 @@ index 37c1447..543d942 100644
  /// The audio streaming interface (class 1, subclass 2) of a configuration: the first
  /// alternate setting with an isochronous IN data endpoint (one its class-specific endpoint
  /// descriptor follows: a synch endpoint has none) and no isochronous OUT one (a playback
-@@ -1047,6 +1120,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1047,6 +1149,8 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
      // the setting being read, its endpoint waiting for its class-specific descriptor, an iso OUT
      let (mut cur, mut pending, mut out): (Option<AudioStream>, Option<(u8, u16)>, bool) = (None, None, false);
      let done = |a: &Option<AudioStream>, out: bool| a.as_ref().is_some_and(|a| a.ep != 0 && !out);
@@ -219,7 +273,7 @@ index 37c1447..543d942 100644
      while i + 2 <= conf.len() {
          let (len, ty) = (conf[i] as usize, conf[i + 1]);
          if len < 2 || i + len > conf.len() {
-@@ -1058,9 +1133,28 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1058,9 +1162,28 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
                  if done(&cur, out) {
                      break; // the setting before had it all
                  }
@@ -249,7 +303,7 @@ index 37c1447..543d942 100644
              0x24 if len >= 8 && d[2] == 2 && d[3] == 1 => {
                  if let Some(a) = cur.as_mut() {
                      a.channels = d[4];
-@@ -1074,10 +1168,12 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1074,10 +1197,12 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
                      }
                  }
              }
@@ -263,7 +317,7 @@ index 37c1447..543d942 100644
                  } else if cur.as_ref().is_some_and(|a| a.ep == 0) {
                      pending = Some((d[2], u16::from_le_bytes([d[4], d[5]])));
                  }
-@@ -1085,7 +1181,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1085,7 +1210,7 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
              0x25 if len >= 4 && d[2] == 1 => {
                  // EP_GENERAL right after the endpoint: a data endpoint; bit 0, the rate's control
                  if let (Some(a), Some((ep, maxp))) = (cur.as_mut(), pending.take()) {
@@ -272,7 +326,7 @@ index 37c1447..543d942 100644
                  }
              }
              _ => pending = None,
-@@ -1407,7 +1503,7 @@ mod tests {
+@@ -1407,7 +1532,7 @@ mod tests {
      fn a_usb_audio_device_is_recorded() {
          assert_eq!(find_audio(&audio_conf()), Some(AudioStream { interface: 2, alt: 1, ep: 0x84, max_packet: 196,
                                                                  channels: 2, sample_bytes: 2, rates: vec![44_100, 48_000],

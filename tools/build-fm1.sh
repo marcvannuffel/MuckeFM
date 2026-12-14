@@ -18,7 +18,7 @@ docker build -q $BUILD_ARGS -t fm1-live/build -f "$ROOT/docker/fm1-build.Dockerf
 # format the first). The build's name carries it: 0.1.0-2026.12.13-abc1234
 MUCKEFM_VERSION="$(tr -d ' \n' < "$ROOT/VERSION")"
 MUCKEFM_BUILD="${MUCKEFM_BUILD:-$MUCKEFM_VERSION-$(git -C "$ROOT" log -1 --format=%cd-%h --date=format:%Y.%m.%d 2>/dev/null || date +%Y.%m.%d)}"
-MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-}"   # (off until tried on a real FM-1; MUCKEFM_WEBUSB_URL=marcvannuffel.github.io/MuckeFM/archiv/ turns it on)
+MUCKEFM_WEBUSB_URL="${MUCKEFM_WEBUSB_URL-marcvannuffel.github.io/MuckeFM/companion/}"   # (desktop Chrome offers the Companion when the FM-1 is plugged in; MUCKEFM_WEBUSB_URL= turns it off)
 MUCKEFM_PRODUCT="${MUCKEFM_PRODUCT:-FM-1_6633$(echo "$MUCKEFM_VERSION" | awk -F. '{printf "%02d%02d%02d", $1, $2, $3}')}"   # the package's identity: FM-1_6633 + the version (0.1.0 = 000100), no other firmware's (Firmware Hub catalog, 2026-12-13)
 MUCKEFM_USB_NAME="${MUCKEFM_USB_NAME:-MuckeFM}"   # the name phones and computers show for the FM-1 on USB (one word: no spaces)
 mkdir -p "$ROOT/build"; printf '%s\n' "$MUCKEFM_BUILD" > "$ROOT/build/fm1-build.txt"
