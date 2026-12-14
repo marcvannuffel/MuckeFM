@@ -13,7 +13,7 @@ import { Console, crc32 } from "./transfer/transfer.js";
 
 export const HDR = 64, MAGIC = 0x4D49504B, FORMAT = 1, SECTOR = 4096, RELOC_RAM = 0x80000000, RELOC_OFF = 0x3FFFFFFF;
 export const LINE = 27;        // bytes a plugdata line (a console line holds 63 characters)
-export const MAX_IMAGES = 8;   // fm1_plugins.c PL_MAX
+export const MAX_IMAGES = 16;   // fm1_plugins.c PL_MAX (MuckeFM: 16; an older firmware says "full" past 8)
 export const KINDS = ["synth", "drum", "effect"];
 export const STATES = ["new", "live", "off", "skipped", "bad", "older", "refused"];   // con_plugs' words (K_IMG_*)
 
