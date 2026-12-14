@@ -20,7 +20,7 @@ written for the FM-1 first. The computer, the Cardputer Zero and handhelds with 
 | PRESETS (encoder) | the next or previous preset of the track in hand |
 | Page buttons | SEQ, GLO, HOME, SEL (sound), EDIT, ENV, LFO, FX, ARP: a press opens the family's first page, the next press its next page |
 | PLAY, REC | play (from the bar's first step) / stop; HOME held + PLAY plays on from where it stopped; arm recording |
-| OCT+ / OCT- | the octave of the keys, everywhere |
+| OCT+ / OCT- | the octave of the keys, everywhere; (MuckeFM) where the keys are steps, the note a new step gets (C4 at first) moves too |
 | SAVE | save, load, name and erase songs; on a synth page, overwrite the preset in hand; when something asks, OK |
 | 27 keys | MuckeFM: the 16 lower keys are the steps of the track in hand on every page but ROLL (a drum track: of the lane in hand, the upper keys pick and play the lanes); on ROLL the keys play. Settings' *Keys: Play* plays them everywhere, as Fune did. In the live mode: scenes, mutes, tracks |
 
