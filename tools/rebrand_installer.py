@@ -7,36 +7,36 @@ p = os.path.join(d, "index.html")
 s = open(p, encoding="utf-8").read()
 for a, b in [
     ("<title>Fune Installer</title>", "<title>MuckeFM Installer</title>"),
-    ("</head>", "<style>:root { --go: #c8ff00; --bg: #000; } .bar b { letter-spacing: .12em; text-transform: uppercase; } #steps { display: none; } .topnav a[aria-current=page] { color: var(--go); font-weight: 600; text-decoration: none; } .demoaudio { width: 100%; margin-bottom: 12px; } .nowfw { display: block; margin-top: 4px; }</style>\n</head>"),
+    ("</head>", '<link rel="stylesheet" href="mucke.css">\n</head>'),   # (MuckeFM's look: web/install/mucke.css, after Fune's own styles)
     ('content="Install Fune, a small music studio for multiple platforms, on an M-VAVE FM-1 or SMK-37 over USB."',
      'content="Install MuckeFM, a live firmware based on Fune, on an M-VAVE FM-1 over USB."'),
     ('<meta property="og:title" content="Fune Installer">', '<meta property="og:title" content="MuckeFM Installer">'),
-    ('<img src="icon-192.png" alt=""><b>Fune</b>', '<b>MuckeFM</b>'),
-    ('<span class="tag">FM-1 and SMK-37</span>', '<span class="tag">M-VAVE FM-1</span>'),
-    ('<p class="lead">Install Fune</p>', '<p class="lead">Install MuckeFM</p><p><b>For the old and the new M-VAVE FM-1</b> – both hardware versions.</p>'
+    ('<img src="icon-192.png" alt=""><b>Fune</b>', '<a href="../"><b>MUCKE FM / FM-1</b></a>'),
+    ('<span class="tag">FM-1 and SMK-37</span>', '<span class="tag">Einlass</span>'),
+    ('<p class="lead">Install Fune</p>', '<img class="mlogo" src="logo.svg" alt="MUCKE FM" width="470" height="90"><h1 class="lead">Install.<span>Four steps.</span>One cable.</h1><p class="hw"><b>For the old and the new M-VAVE FM-1</b> – both hardware versions. Chrome or Edge, a USB data cable, about five minutes.</p>'
      '<p class="topnav"><a href="../">Website</a> · <a href="./" aria-current="page">Installer</a> · <a href="../companion/">Companion</a> · <a href="../archiv/">Archiv</a> · '
      '<a href="../cheatsheet.html">Cheatsheet</a> · <a href="https://github.com/marcvannuffel/MuckeFM">GitHub</a></p>'),
     ('<p><a href="transfer/">Songs and presets</a>',
      '<p><a href="../companion/#songs">Songs</a> (the Companion) · <a href="../archiv/">presets</a>'),
     ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',
      '<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>\n\n'
-     '  <section class="panel" id="s3">\n    <h2>Step 2 · The instruments</h2>\n'
+     '  <section class="panel" id="s3">\n    <h2><i>02</i>The instruments</h2>\n'
      '    <p id="s3hint">Mutter, Stier, Kiesel, Mops, Nebel: all at once, about a minute. Older versions go out; ours come first. Where there is room left, three from Fune: Acid (a 303), Macro (eight models after Plaits), Vector (wavetable pads). After step 1 the FM-1 restarts: leave it plugged in, not playing.</p>\n'
      '    <p><button class="primary" id="ins">Install the instruments</button></p>\n'
      '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>\n\n'
-     '  <section class="panel" id="s4">\n    <h2>Step 3 · A first song</h2>\n'
+     '  <section class="panel" id="s4">\n    <h2><i>03</i>A first song</h2>\n'
      '    <p><b>Licht</b> – melodic techno, 124 BPM: Kiesel the drums, Stier the bass, Mops the lead and an acid line, Nebel the chords; a rumble, a roller, a build with a fade, the drop. It goes into a free song slot (nothing is overwritten) and is loaded: press PLAY on the FM-1.</p>\n'
      '    <audio controls preload="none" src="../demo-set/licht.mp3" class="demoaudio"></audio>\n'
      '    <p><button class="primary" id="song">Put the song on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'
-     '  <section class="panel" id="s5">\n    <h2>Step 4 · The Companion</h2>\n'
+     '  <section class="panel" id="s5">\n    <h2><i>04</i>The Companion</h2>\n'
      '    <p>On this phone or computer: help that follows the page you are on, and a recorder with mastering. It connects to the FM-1 by itself.</p>\n'
      '    <p><a class="primary golink" href="../companion/">Open the Companion →</a></p>\n  </section>'),
-    ('<section class="panel" id="s1">\n    <p><button', '<section class="panel" id="s1">\n    <h2>Step 1 · The firmware</h2>\n    <p><button'),
+    ('<section class="panel" id="s1">\n    <p><button', '<section class="panel" id="s1">\n    <h2><i>01</i>The firmware</h2>\n    <p><button'),
     ("</body>", '<script src="next.js"></script>\n<script src="../app/mfm_plugins.js"></script>\n<script type="module" src="instruments.js"></script>\n</body>'),
+    ("<p>© 2026 HÜGELTON INSTRUMENTS</p>", "<p>The installer is Fune's, © 2026 Hügelton Instruments, MPL-2.0. MuckeFM is not made or endorsed by Hügelton Instruments or M-VAVE.</p>"),
     ("#status { margin-top: 10px;", "#status, #status2, #status3 { margin-top: 10px;"),
     ("#status.ok { color: var(--go); } #status.bad { color: var(--stop); }", "#status.ok, #status2.ok, #status3.ok { color: var(--go); } #status.bad, #status2.bad, #status3.bad { color: var(--stop); } .golink { display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; } #s3.now, #s4.now, #s5.now { border-color: var(--go); box-shadow: 0 0 0 2px var(--go); }"),
-    (".bar b { letter-spacing: .12em; text-transform: uppercase; }", ".bar b { letter-spacing: .12em; text-transform: uppercase; }"),
     ("<p>Fune is custom firmware (CFW).", "<p>MuckeFM is custom firmware (CFW), based on Fune by Hügelton Instruments; it is not made or endorsed by them."),
 ]:
     if a not in s:
