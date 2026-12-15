@@ -35,6 +35,9 @@ Not tried by us; follow their instructions.
 - **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. On HOME and the mixer SELECT alone.
 - **Solo a track to hear it alone**: hold GLO + black key 6–9 (tracks 1–4: the mutes' layout, an octave up); the same again: back as before (solo does not touch the mutes).
   **Mute**: GLO + black key 1–4.
+- **Buses (GLO twice: BUS 1 reverb, three times: BUS 2 delay)**: a bus only sounds for a track that sends to it. SELECT goes to the
+  page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
+  the page says so.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.

@@ -79,6 +79,7 @@ await run(() => G.track(-3));
 // GLO: BUS 1, BUS 2
 await run(() => G.press(1)); await wait(300); await run(() => G.press(1)); await wait(TIP); await shot('bus1');
 await run(() => G.press(1)); await wait(TIP); await shot('bus2');
+await run(() => G.select(1)); await wait(600); await shot('bus-sends'); await run(() => G.select(-1)); await wait(300);
 // a page's tools: SEQ held + SELECT
 await run(() => G.press(0)); await wait(400);
 await run(() => { G.down(0); G.select(1); }); await wait(TIP); await shot('tools'); await run(() => { G.up(0); G.home(); });

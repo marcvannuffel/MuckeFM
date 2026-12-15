@@ -17,7 +17,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - LFO: Rate, wave, phase, fade; lower row: where it goes.
 - FX: Insert 1 + 2. ALGORITHM picks the effect. K4 = mix. Insert 2: Kanalzug.
 - ARP: Arp → Scale (root, scale, quantise, transpose, LEN).
-- GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay).
+- GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
 - SAVE: Songs: save, load, name. On a sound page: store the preset.
 ## Encoders & keys
