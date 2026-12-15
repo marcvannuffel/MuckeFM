@@ -27,7 +27,7 @@ MUCKE FM 0.1.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Scenes keep Live FX: lock one (FX held, its key tapped twice), store the scene, and it plays whenever the scene does; Low and High fade in over the scene (a riser)
 
 **Package:** identity `FM-1_6633000100`, Felucca's update loader, size 612223 B,
-SHA-256 `3aaa047361dc33140fe28276a45f950fb722b4d912359625822db920aa9f81e0`.
+SHA-256 `a88a424bad71ecfb6e87db0696698a63b0373c7d205c1d8077815876b36f6b55`.
 
 **Sounds:** none – all synthesised.
 
