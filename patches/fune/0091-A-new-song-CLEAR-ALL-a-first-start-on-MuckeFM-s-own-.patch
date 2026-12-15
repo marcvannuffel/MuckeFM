@@ -1,0 +1,94 @@
+From 12e50b7995268b1e696d3755c2b83cfe0299a8c0 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 00:52:21 +0100
+Subject: [PATCH 91/91] A new song (CLEAR ALL, a first start) on MuckeFM's own
+ instruments: the first track Mutter or Kiesel, the others one each not on a
+ track yet, at random, each on a random factory preset; none installed: as
+ before
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 28 +++++++++++++++++++++++++++-
+ tests/core_test.c | 29 +++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 4a4460e..f182399 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -498,8 +498,34 @@ int k_key_pitch(const KApp *a, int id) { return clamp(53 + key_chroma(clamp(id,
+ int k_key_playing(const KApp *a, int i) {
+     return a->playing && k_is_drum(a, a->track) && i >= 0 && i < K_STEPS && a->step >= 0 && a->step % K_STEPS == i;
+ }
+-void k_strip_defaults(KApp *a) {   /* (MuckeFM) a new song's tracks: the channel strip KANAL in the second insert, all wet, as it is */
++/* (MuckeFM) a new song's tracks on MuckeFM's own instruments, not on Fune's first engine: the first track a drum (Mutter or Kiesel),
++ * the others one each not on a track yet, picked at random, each on one of its factory presets, at random too. Only a song as k_init
++ * left it (every track on engine 0, no preset); none of ours installed: as it was */
++static void own_tracks(KApp *a) {
++    static const uint32_t OWN[5] = {K_UID('m','u','t','r'), K_UID('k','i','e','s'), K_UID('s','t','i','r'), K_UID('m','o','p','s'), K_UID('n','e','b','l')};
++    static uint32_t calls;   /* (each new song another pick, even at the same clock) */
++    uint32_t x = a->tool_rng ^ (a->clock_ms * 2654435761u) ^ (++calls * 0x85EBCA6Bu);
++    unsigned used = 0;
++    int t, i;
++    for (t = 0; t < K_TRACKS; t++) if (a->sound[t] != 0 || a->factory[t] >= 0 || a->preset_slot[t] >= 0) return;
++    for (t = 0; t < K_TRACKS; t++) {
++        int pick[5], np = 0, again;
++        for (again = 0; again < 2 && !np; again++)   /* (fewer installed than tracks: one twice) */
++            for (i = 0; i < 5; i++)
++                if ((t || i < 2) && (again || !(used >> i & 1u)) && k_engine_find(OWN[i]) >= 0) pick[np++] = i;
++        if (!np) continue;
++        x ^= x << 13; x ^= x >> 17; x ^= x << 5; if (!x) x = 0x2545F491u;
++        i = pick[x % (unsigned)np]; used |= 1u << i;
++        k_track_engine(a, t, k_engine_find(OWN[i]));
++        {   const int n = k_factory_count(OWN[i]);
++            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
++            if (n > 0) k_factory_apply(a, t, (int)(x % (unsigned)n)); }
++    }
++}
++void k_strip_defaults(KApp *a) {   /* (MuckeFM) a new song's tracks: our own instruments (own_tracks), then the channel strip KANAL in the
++                                    * second insert, all wet, as it is (after the presets: a factory one empties the inserts) */
+     int t;
++    own_tracks(a);
+     for (t = 0; t < K_TRACKS; t++) if (!a->params[t][K_PAGE_FX][4]) { a->params[t][K_PAGE_FX][4] = (KVal)(K_FX_TYPES - 1); a->params[t][K_PAGE_FX][7] = 100; }
+ }
+ int k_keys_are_steps(const KApp *a) {
+diff --git a/tests/core_test.c b/tests/core_test.c
+index b84ed54..ff6935b 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -886,6 +886,35 @@ int main(void){
+             act(&s, K_ACT_OCTAVE_DELTA, 1, 0, 5200); assert(s.rnote[0] == r0);
+         }
+     }
++    {   /* (MuckeFM) a new song (CLEAR ALL, a first start): the tracks on our own instruments, the first a drum, no two the same;
++         * none installed: Fune's first engine, as before */
++        static KEngine own[5];
++        static const int dummy_dsp = 0;
++        static const uint32_t U[5] = {K_UID('m','u','t','r'), K_UID('k','i','e','s'), K_UID('s','t','i','r'), K_UID('m','o','p','s'), K_UID('n','e','b','l')};
++        static KApp n;
++        int i, t, k, round, seen_first[2] = {0, 0};
++        k_plugin_reset();
++        k_init(&n); k_strip_defaults(&n);
++        for (t = 0; t < K_TRACKS; t++) assert(n.sound[t] == 0);
++        for (i = 0; i < 5; i++) {
++            const int dr = i < 2;
++            KPlugin p = {sizeof(KPlugin), K_PLUGIN_ABI, 3, dr ? K_PLUG_DRUM : K_PLUG_SYNTH, &own[i], &dummy_dsp};
++            own[i] = K_ENGINE[dr ? k_engine_find(K_UID('D','R','U','M')) : 0]; own[i].uid = U[i];
++            assert(k_plugin_register(&p) >= 0);
++        }
++        for (round = 0; round < 12; round++) {
++            k_init(&n); n.clock_ms = 1000u * (uint32_t)round; k_strip_defaults(&n);
++            for (t = 0; t < K_TRACKS; t++) {
++                assert(k_engine_source(n.sound[t]) == K_SRC_MUCKEFM);
++                for (k = 0; k < t; k++) assert(n.sound[k] != n.sound[t]);
++                assert(n.params[t][K_PAGE_FX][4] == K_FX_TYPES - 1);   /* (the channel strip still in) */
++            }
++            assert(k_engine_uid(n.sound[0]) == U[0] || k_engine_uid(n.sound[0]) == U[1]);
++            seen_first[k_engine_uid(n.sound[0]) == U[1]] = 1;
++        }
++        assert(seen_first[0] && seen_first[1]);   /* (at random: both drums come first some time) */
++        k_plugin_reset();
++    }
+     puts("kreisel core tests: OK");
+     return 0;
+ }
