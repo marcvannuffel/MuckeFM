@@ -5,7 +5,7 @@ Drafts for the portals, 2026-12-15. Release: https://github.com/marcvannuffel/Mu
 
 | Where | How | Status |
 | --- | --- | --- |
-| The Firmware Hub (thefirmwarehub.com) | form, then e-mail; see HUB-SUBMISSION.md | ready: back to stock tried 2026-12-15; the form needs your e-mail |
+| The Firmware Hub (thefirmwarehub.com) | form, then e-mail; see HUB-SUBMISSION.md | live 2026-12-15 |
 | FM-1 resource hub (github.com/aroum/fm1-custom-fw) | an issue, template "Add New Entry" (text below) | opened 2026-12-15: issues/59 |
 | awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line under Custom firmware / Open source | opened 2026-12-15: pull/56 |
 | r/MVaveFM1 (Reddit) | a post with a short video or GIF | ready; a video helps most |

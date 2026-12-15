@@ -6,7 +6,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 
 | Hub | How | Status |
 | --- | --- | --- |
-| The Firmware Hub (thefirmwarehub.com) | the form at thefirmwarehub.com/submit/, then a confirmation e-mail; reviewed by hand | submitted 2026-12-15; waits for the confirmation link in the mail, then the hub's check and Sven's review |
+| The Firmware Hub (thefirmwarehub.com) | the form at thefirmwarehub.com/submit/, then a confirmation e-mail; reviewed by hand | live 2026-12-15 (every line of the check green; new releases follow by themselves) |
 | fm1-emu web demo | follows the Firmware Hub's catalog: listed there, in the demo too | follows the Hub |
 | awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line: `- [Name](url) - Description.` with the licence | pull request opened 2026-12-15: github.com/cicloid/awesome-fm-1/pull/56 |
 | fm1-editor.com/firmware | no submission channel found | — |
