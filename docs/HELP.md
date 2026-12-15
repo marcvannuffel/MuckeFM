@@ -37,7 +37,14 @@ Not tried by us; follow their instructions.
   **Mute**: GLO + black key 1–4.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
-  Black keys and K1–K4: rate, tracks, depth, colour, mix. Also in the live mode. Never saved.
+  Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
+  The white keys: 1 Low, 2 High, 3 Sweep, 4 Repeat, 5 Roll, 6 Stop, 7 Gate, 8 Crush, 9 Throw, 10 Echo, 11 Drop, 12 Kick,
+  13 Half, 14 Fill, 15 Wide, 16 Duck.
+  FX held + black keys 1–5: the rate (1/4, 1/8, 1/16, 1/32, triplet); black keys 6–11: the tracks it acts on (all, track 1,
+  2, 3, 4, all but the drums). The pump: Duck at 1/4 on all but the drums. FX held + K1–K4: the newest effect's depth, rate,
+  colour and mix. While FX is held, a strip at the bottom of the screen shows the keys as they lie.
+  **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
+  for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Track length** (1–16 steps): hold SEQ + white key N.
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step

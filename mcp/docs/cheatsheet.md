@@ -41,7 +41,10 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - GLO+white: Launch scene.
 - GLO+black 1–4 / 6–9: Mute / solo track.
 - FX+white 1–16: Live FX while held, tap twice = lock: Low · High · Swp · Rpt · Roll · Stop · Gate · Crsh · Thrw · Echo · Drop · Kick · Half · Fill · Wide · Duck (the pump). Also in live mode.
-- FX+black / K1–4: Rate, which tracks / depth, rate, colour, mix. Never saved.
+- FX+black 1–5: Rate: 1/4 · 1/8 · 1/16 · 1/32 · triplet (Duck on the kick: 1/4).
+- FX+black 6–11: Which tracks: all · track 1 · 2 · 3 · 4 · all but the drums (Duck: all but the drums).
+- FX+K1–4: The newest effect's depth · rate · colour · mix.
+- locked FX+GLO+empty white: Keep them in a scene (used scene: SONG's Store): they play whenever the scene does. REC does not record Live FX.
 - hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
 - hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy.
 - hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. SAVE closes.
