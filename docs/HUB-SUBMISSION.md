@@ -6,7 +6,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 
 | Hub | How | Status |
 | --- | --- | --- |
-| The Firmware Hub (thefirmwarehub.com) | the form at thefirmwarehub.com/submit/, then a confirmation e-mail; reviewed by hand | ready: every requirement met (2026-12-15); the form is yours (your contact e-mail) |
+| The Firmware Hub (thefirmwarehub.com) | the form at thefirmwarehub.com/submit/, then a confirmation e-mail; reviewed by hand | submitted 2026-12-15; waits for the confirmation link in the mail, then the hub's check and Sven's review |
 | fm1-emu web demo | follows the Firmware Hub's catalog: listed there, in the demo too | follows the Hub |
 | awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line: `- [Name](url) - Description.` with the licence | pull request opened 2026-12-15: github.com/cicloid/awesome-fm-1/pull/56 |
 | fm1-editor.com/firmware | no submission channel found | — |
@@ -18,7 +18,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 3. **Its own identity: done.** `FM-1_6633000100` (FM-1_6633 + the version, from the file VERSION), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. It follows VERSION by itself (0.1.0 = 000100, 0.1.1 = 000101; `tools/build-fm1.sh`).
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
 5. **Tested on a real FM-1: done.** Installed from an Android phone on 2026-12-13: firmware, instruments and the demo song work. Back to the stock firmware: tried on 2026-12-15, works.
-6. **fmhub.json: done.** In the repository's root, with `docs/hub/screen.png` (240×240, a screen of the demo song). The Hub's `verify` code comes from the submission's status page, after the form: add it then.
+6. **fmhub.json: done.** In the repository's root, with `docs/hub/screen.png` (240×240, a screen of the demo song). Its `verify` code (hub-564c5dd0, from the submission's status page) is in it.
 
 ## The form's answers (draft)
 
