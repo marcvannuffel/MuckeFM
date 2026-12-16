@@ -1,0 +1,285 @@
+From e7513895bed01005641adf5b7df84e0dcf0166e3 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 17:05:12 +0100
+Subject: [PATCH 112/114] The load guard thins the music before it stops it:
+ voices, then the buses, then the inserts; nothing under 95 % of the time; a
+ step back that did not hold is tried later and later
+
+---
+ CMakeLists.txt                |  3 +++
+ platforms/fm1hw/fm1_console.c |  3 ++-
+ platforms/fm1hw/fm1_main.c    | 38 +++++++++++-------------------
+ src/kreisel_audio.c           |  4 +++-
+ src/kreisel_audio.h           |  1 +
+ src/kreisel_fx.c              |  7 ++++--
+ src/kreisel_fx.h              |  1 +
+ src/kreisel_guard.h           | 44 +++++++++++++++++++++++++++++++++++
+ tests/guard_test.c            | 34 +++++++++++++++++++++++++++
+ 9 files changed, 106 insertions(+), 29 deletions(-)
+ create mode 100644 src/kreisel_guard.h
+ create mode 100644 tests/guard_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7493993..a517f54 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -194,6 +194,9 @@ add_test(NAME kreisel_par_test COMMAND kreisel_par_test)
+ add_executable(kreisel_speed_test tests/speed_test.c)   # (MuckeFM) a track's speed (SPD): the notes, the playhead, recording, the file
+ target_link_libraries(kreisel_speed_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_speed_test COMMAND kreisel_speed_test)
++add_executable(kreisel_guard_test tests/guard_test.c)   # (MuckeFM) the load guard: thinned, not stopped
++target_include_directories(kreisel_guard_test PRIVATE src)
++add_test(NAME kreisel_guard_test COMMAND kreisel_guard_test)
+ add_executable(kreisel_step_test tests/step_test.c)   # the step data: locks, conditions, nudge, ratchet, strength, the held step
+ target_link_libraries(kreisel_step_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_step_test COMMAND kreisel_step_test)
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index b5d3fc9..95c6377 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -428,7 +428,8 @@ static void con_stat(void)
+     con_kv("sync_max_us", (int32_t)sync_max_us);
+     con_kv("audio_same_half", (int32_t)audio_same_half);
+     con_kv("vcap", k_audio_voice_cap_now());                /* the voices a track may take now (the load guard thins them) */
+-    con_kv("audio_offs", (int32_t)audio_offs);             /* the times the sound had to pause */
++    con_kv("lean", k_guard_lean(&guard));   /* 1 without the buses, 2 the second inserts, 3 the inserts */
++    con_kv("audio_offs", (int32_t)guard.offs);             /* the times the sound had to pause */
+ #endif
+     con_kv("audio_halves", (int32_t)diag_audio(1));
+     con_kv("audio_over", (int32_t)diag_audio(2));
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index b278a73..9195b09 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -142,6 +142,7 @@ static RAMFN void fm1_clock_320_ram(void)   /* (fm1_clock_set_stock_ram's steps:
+ #include "kreisel.h"
+ #include "kreisel_plugin.h"
+ #include "kreisel_audio.h"
++#include "kreisel_guard.h"
+ #include "kreisel_clock.h"
+ #include "kreisel_io.h"
+ #include "kreisel_song.h"
+@@ -475,9 +476,9 @@ static volatile uint32_t audio_gap_max_us, audio_last_t, audio_same_half;   /* t
+ static uint32_t sync_max_us;                  /* the longest core -> audio sync (the audio interrupt held off meanwhile) */
+ static uint32_t audio_prev_half = 2u;
+ static uint32_t audio_fade;                   /* Q16: 0 at power-on, to 1 over the first 4400 frames */
+-#define AUDIO_BUDGET_TICKS (HALF_FRAMES * 1000000u / AUDIO_RATE * 90u / 100u * FM1_TICKS_PER_US)
++#define AUDIO_FULL_TICKS (HALF_FRAMES * 1000000u / AUDIO_RATE * FM1_TICKS_PER_US)   /* (the time a half has) */
+ #define AUDIO_HALVES_2S (2u * AUDIO_RATE / HALF_FRAMES)
+-static volatile uint32_t audio_quiet, audio_off_halves, audio_offs, audio_step_wait;   /* the load guard's: halves with room, halves off, times it went off */
++static KGuard guard;                       /* the load guard (kreisel_guard.h) */
+ static volatile uint8_t audio_enabled_guard;   /* the guard may turn the sound back on (not while the flash is written: audio_silence) */
+ 
+ void fm1_alnk0_irq(void)                   /* via isr_alnk0 (bsp/chip/fm1_isr.S) */
+@@ -557,31 +558,17 @@ void fm1_alnk0_irq(void)                   /* via isr_alnk0 (bsp/chip/fm1_isr.S)
+         audio_halves++;
+         if (us > audio_max_us)
+             audio_max_us = us;
+-        /* The load guard. A half over 90 % of its time: one voice a track fewer (k_audio_voice_cap), at most one step every
+-         * 8 halves (46 ms), so the released voices have time to end and one burst does not take the cap to the floor; two
+-         * seconds with no half over: one more again. Still over at one voice, six halves in a row: the sound off (the screen
+-         * and the keys kept alive), and on again two seconds later at one voice. */
++        /* The load guard (kreisel_guard.h): late or nearly, a step leaner; room, a step back; the sound stopped only as the last resort */
+         if (audio_on) {
+-            if (audio_step_wait) audio_step_wait--;
+-            if (dt > AUDIO_BUDGET_TICKS) {
+-                const int cap = k_audio_voice_cap_now();
+-                audio_quiet = 0;
+-                if (cap > 1) {
+-                    audio_over = 0;   /* (counted at one voice only) */
+-                    if (!audio_step_wait) { k_audio_voice_cap(cap - 1); audio_step_wait = 8u; }
+-                } else if (++audio_over >= 6u) { audio_on = 0; audio_off_halves = 0; audio_offs++; }
+-            } else {
+-                audio_over = 0;
+-                if (++audio_quiet >= AUDIO_HALVES_2S) {
+-                    audio_quiet = 0;
+-                    if (k_audio_voice_cap_now() < 6) k_audio_voice_cap(k_audio_voice_cap_now() + 1);
+-                }
+-            }
+-        } else if (audio_offs && ++audio_off_halves >= AUDIO_HALVES_2S && audio_enabled_guard) {
+-            k_audio_voice_cap(1);
+-            audio_over = 0;
++            if (dt > AUDIO_FULL_TICKS) audio_over++;
++            if (!k_guard_half(&guard, dt, AUDIO_FULL_TICKS, AUDIO_HALVES_2S)) audio_on = 0;
++            k_audio_voice_cap(k_guard_voices(&guard));
++            k_audio_lean(k_guard_lean(&guard));
++        } else if (audio_enabled_guard && k_guard_rest(&guard, AUDIO_HALVES_2S)) {
++            k_audio_voice_cap(k_guard_voices(&guard));
++            k_audio_lean(k_guard_lean(&guard));
+             audio_fade = 0;   /* (faded in again: no step) */
+-            audio_on = 1;   /* (back after the pause, thinned; the voices come back as there is room) */
++            audio_on = 1;
+         }
+     }
+ }
+@@ -1153,6 +1140,7 @@ static void diag_audio_reset(void)
+     audio_gap_max_us = 0;
+     sync_max_us = 0;
+     audio_same_half = 0;
++    audio_over = 0;
+ #endif
+ }
+ #include "fm1_console.c"                        /* the USB serial console (cdc_task), ported from Felucca */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index ae9368a..c7f32c7 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -776,6 +776,8 @@ void k_audio_sys_voices(int n) { g_syscap = n < 1 ? 1u : n > (int)(NVOICE * NPAR
+ int k_audio_voices_on(void) { uint32_t q, j; int on = 0; for(q = 0; q < NPART; q++) for(j = 0; j < NVOICE; j++) on += trk[q].v[j].active && trk[q].v[j].stage != 4; return on; }
+ void k_audio_voice_cap(int n) { g_vcap = n < 1 ? 1u : n > (int)NVOICE ? NVOICE : (uint32_t)n; }
+ int k_audio_voice_cap_now(void) { return (int)g_vcap; }
++static volatile uint8_t g_lean;   /* (MuckeFM) the load guard's, past the voices: 1 without the buses, 2 without the second inserts, 3 without the inserts */
++void k_audio_lean(int level) { g_lean = (uint8_t)(level < 0 ? 0 : level > 3 ? 3 : level); k_fx_lean(g_lean > 2 ? 0 : g_lean > 1 ? 1 : 2); }
+ static uint32_t trk_nvoice(void) { return NVOICE; }
+ 
+ /* the voices a part plays now: the device's (g_vcap, the load guard's), an engine's own cap (poly; 1 is a mono engine), and what
+@@ -1402,7 +1404,7 @@ static void bus_block(KAudio *a)
+     uint32_t i;
+     int k;
+     for(i = 0; i < CTL; i++) bus_rl[i] = bus_rr[i] = 0;
+-    for(k = 0; k < 2; k++) if(par_bus_on[k]) {
++    for(k = 0; k < 2 && !g_lean; k++) if(par_bus_on[k]) {
+         int32_t lp = a->bus_lp[k], rb[CTL], *bus = bus_in[k];
+         uint32_t in_any = 0;
+         const int32_t kt = a->bus_tone_q15[k], rt = a->bus_ret_q12[k];
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 62e99de..716495d 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -256,6 +256,7 @@ void k_audio_take_peaks(KAudio *audio, KApp *app, uint32_t ms, int out);   /* th
+  * guard: thinned before it has to stop), and raises it again once there is room */
+ void k_audio_voice_cap(int n);
+ int k_audio_voice_cap_now(void);
++void k_audio_lean(int level);   /* (MuckeFM) 0 all of it, 1 without the buses, 2 and without the second inserts, 3 and without the inserts (kreisel_guard.h) */
+ /* the arp's last note on track t (its pitch, -1: no arp) and how many notes it has played: the platform hands them to the screen
+  * (k_arp_note) */
+ int k_audio_arp_last(const KAudio *a, int t, uint32_t *count);
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index e41fc54..ff82d1a 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -342,17 +342,20 @@ int k_fx_track_active(unsigned t)
+     for (s = 0; s < FX_SLOTS; s++) if (slots[t][s].dsp && slots[t][s].mix) return 1;
+     return 0;
+ }
++static volatile uint8_t fx_run_slots = FX_SLOTS;
++void k_fx_lean(int inserts) { fx_run_slots = (uint8_t)(inserts < 0 ? 0 : inserts > FX_SLOTS ? FX_SLOTS : inserts); }
+ void k_fx_process_track(unsigned t, int32_t *samples, unsigned frames)
+ {
++    const unsigned run = fx_run_slots;
+     unsigned s, i, any = 0;
+     if (t >= FX_TRACKS || !samples || frames > FX_BLOCK || !fx_owner) return;
+-    for (s = 0; s < FX_SLOTS; s++) any |= slots[t][s].dsp && slots[t][s].mix;
++    for (s = 0; s < run; s++) any |= slots[t][s].dsp && slots[t][s].mix;
+     if (!any) return;
+     /* The inserts work at +/-65535 (their delay lines 16 bits), the track runs louder (a six-note chord ~200 000): the chain
+      * runs 12 dB down and comes back up after, so a unity insert is unity; only what an effect makes past its rail clips.
+      * The dry signal is never clamped. */
+     for (i = 0; i < frames; i++) samples[i] >>= FX_HEADROOM;
+-    for (s = 0; s < FX_SLOTS; s++) {
++    for (s = 0; s < run; s++) {
+         FxSlot *node = &slots[t][s];
+         if (!node->dsp || !node->mix) continue;
+         int32_t dry[FX_BLOCK];
+diff --git a/src/kreisel_fx.h b/src/kreisel_fx.h
+index ce564af..070116e 100644
+--- a/src/kreisel_fx.h
++++ b/src/kreisel_fx.h
+@@ -16,6 +16,7 @@ const KPlugin *k_fx_builtin_at(unsigned index);
+ void k_fx_forget(void);
+ void k_fx_bind(const void *owner);
+ void k_fx_sync(const KApp *app);
++void k_fx_lean(int inserts);   /* (MuckeFM) how many of a track's inserts are worked out: 2 both, 1 the first, 0 none (the load guard's) */
+ void k_fx_process_track(unsigned track, int32_t *samples, unsigned n);
+ int k_fx_track_active(unsigned track);
+ int k_fx_slot_runs(unsigned track, unsigned slot, int type);   /* (MuckeFM) 0: the insert of that type found no room (pool, budget) and is
+diff --git a/src/kreisel_guard.h b/src/kreisel_guard.h
+new file mode 100644
+index 0000000..9bf6ad2
+--- /dev/null
++++ b/src/kreisel_guard.h
+@@ -0,0 +1,44 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* The load guard of a device whose sound can come late (the FM-1): after each half buffer, how long it took. Too long: one step
++ * leaner, the music never stopped for it. The steps: one voice a track fewer (6 .. 1), then without the buses (reverb, delay), then
++ * without each track's second insert, then without the inserts. Room again: a step back, and where that did not hold, the next try
++ * waits longer. Only when the leanest is still late, again and again, does the sound stop for two seconds, so the keys stay alive.
++ *
++ * Why (2026-12-16): it stopped the sound at 90 % of the time, at one voice, though nothing was late yet, and one voice is no relief for
++ * mono instruments. The song's time is the sound's, so it stood still and began again at the same place, over and over (BETON). */
++#ifndef KREISEL_GUARD_H
++#define KREISEL_GUARD_H
++#include <stdint.h>
++enum { K_GUARD_VOICES = 6, K_GUARD_STEPS = K_GUARD_VOICES - 1 + 3, K_GUARD_LATE = 6 };
++typedef struct {
++    uint32_t level, settle, quiet, wait, tried, late, off, offs;   /* wait: halves of quiet before a step back; tried: since the last one */
++} KGuard;
++static inline int k_guard_voices(const KGuard *g) { return g->level < K_GUARD_VOICES ? (int)(K_GUARD_VOICES - g->level) : 1; }
++static inline int k_guard_lean(const KGuard *g) { return g->level < K_GUARD_VOICES ? 0 : (int)(g->level - (K_GUARD_VOICES - 1)); }
++/* one half rendered in dt of `full` ticks; two_s: the halves of two seconds. 0: the sound is to stop now */
++static inline int k_guard_half(KGuard *g, uint32_t dt, uint32_t full, uint32_t two_s)
++{
++    if (!g->wait) g->wait = two_s;
++    if (g->settle) g->settle--;
++    if (g->tried) g->tried++;
++    if (dt > full / 100u * 95u) {
++        g->quiet = 0;
++        if (g->tried && g->tried < two_s) { g->wait = g->wait < two_s * 16u ? g->wait * 2u : g->wait; }   /* (the step back did not hold) */
++        g->tried = 0;
++        if (g->level < K_GUARD_STEPS) {
++            g->late = 0;
++            if (!g->settle) { g->level++; g->settle = 8u; }   /* (46 ms: the voices let go have ended, so one burst does not take it all) */
++        } else if (dt <= full) g->late = 0;
++        else if (++g->late >= K_GUARD_LATE) { g->late = 0; g->off = 1; g->offs++; return 0; }
++        return 1;
++    }
++    g->late = 0;
++    if (g->tried >= two_s * 2u) { g->tried = 0; g->wait = two_s; }   /* (it held) */
++    if (dt > full / 100u * 88u) g->quiet = 0;   /* (it fits, but there is no room for more) */
++    else if (++g->quiet >= g->wait) { g->quiet = 0; if (g->level) { g->level--; g->tried = 1; } }
++    return 1;
++}
++/* one half of silence: 1 when the sound is to come back */
++static inline int k_guard_rest(KGuard *g, uint32_t two_s) { if (!g->off || ++g->off <= two_s) return 0; g->off = 0; g->level = K_GUARD_STEPS; g->quiet = 0; return 1; }
++#endif
+diff --git a/tests/guard_test.c b/tests/guard_test.c
+new file mode 100644
+index 0000000..c9c5e0d
+--- /dev/null
++++ b/tests/guard_test.c
+@@ -0,0 +1,34 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* The load guard (kreisel_guard.h): a song too heavy for the device is thinned, not stopped. */
++#include "kreisel_guard.h"
++#undef NDEBUG
++#include <assert.h>
++#include <stdio.h>
++#define FULL 5800u
++#define TWO 344u
++int main(void)
++{
++    KGuard g = {0};
++    uint32_t i, ups = 0, was;
++    assert(k_guard_voices(&g) == 6 && k_guard_lean(&g) == 0);
++    for (i = 0; i < 5000; i++) assert(k_guard_half(&g, 5400, FULL, TWO) && !g.level);   /* 93 %: in time, left alone (BETON's scenes) */
++    /* mono instruments: voices are no relief, the buses are: it settles there and the sound goes on */
++    for (i = 0; i < 20000; i++) { was = g.level; assert(k_guard_half(&g, k_guard_lean(&g) ? 5300 : 5700, FULL, TWO)); if (g.level < was) ups++; }
++    assert(g.level == 6 && k_guard_voices(&g) == 1 && k_guard_lean(&g) == 1 && !ups && !g.offs);
++    /* room below 88 %: back step by step to all of it */
++    for (i = 0; i < TWO * 7u; i++) assert(k_guard_half(&g, 3000, FULL, TWO));
++    assert(!g.level);
++    /* a step back that does not hold is tried less and less often: not up and down every two seconds */
++    for (i = 0, ups = 0; i < TWO * 60u; i++) { was = g.level; assert(k_guard_half(&g, g.level < 3 ? 5700 : 4900, FULL, TWO)); if (g.level < was) ups++; }
++    assert(ups >= 3 && ups <= 6 && g.level == 3);
++    /* one late half: a step, no more */
++    g = (KGuard){0}; assert(k_guard_half(&g, 9000, FULL, TWO)); for (i = 0; i < 20; i++) assert(k_guard_half(&g, 4000, FULL, TWO)); assert(g.level == 1);
++    /* the leanest still late: off after six in a row, two seconds, on again at the leanest */
++    for (i = 0; k_guard_half(&g, 7000, FULL, TWO); i++) assert(i < 200);
++    assert(g.level == K_GUARD_STEPS && g.offs == 1);
++    for (i = 0; !k_guard_rest(&g, TWO); i++) assert(i < TWO + 2); assert(i >= TWO - 1 && g.level == K_GUARD_STEPS && k_guard_lean(&g) == 3);
++    for (i = 0; i < 5000; i++) assert(k_guard_half(&g, 5700, FULL, TWO)); assert(g.offs == 1);   /* (hot but not late: it plays) */
++    puts("guard ok");
++    return 0;
++}

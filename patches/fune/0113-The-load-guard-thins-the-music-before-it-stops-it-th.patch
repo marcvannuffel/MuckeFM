@@ -1,0 +1,58 @@
+From 24d008b5ef93e54a59f13ca5320201f1de712926 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 17:05:42 +0100
+Subject: [PATCH 113/114] The load guard thins the music before it stops it:
+ the FM-1's own name for it
+
+---
+ platforms/fm1hw/fm1_console.c |  4 ++--
+ platforms/fm1hw/fm1_main.c    | 14 +++++++-------
+ 2 files changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 95c6377..3666ade 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -428,8 +428,8 @@ static void con_stat(void)
+     con_kv("sync_max_us", (int32_t)sync_max_us);
+     con_kv("audio_same_half", (int32_t)audio_same_half);
+     con_kv("vcap", k_audio_voice_cap_now());                /* the voices a track may take now (the load guard thins them) */
+-    con_kv("lean", k_guard_lean(&guard));   /* 1 without the buses, 2 the second inserts, 3 the inserts */
+-    con_kv("audio_offs", (int32_t)guard.offs);             /* the times the sound had to pause */
++    con_kv("lean", k_guard_lean(&lguard));   /* 1 without the buses, 2 the second inserts, 3 the inserts */
++    con_kv("audio_offs", (int32_t)lguard.offs);             /* the times the sound had to pause */
+ #endif
+     con_kv("audio_halves", (int32_t)diag_audio(1));
+     con_kv("audio_over", (int32_t)diag_audio(2));
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 9195b09..5ae6163 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -478,7 +478,7 @@ static uint32_t audio_prev_half = 2u;
+ static uint32_t audio_fade;                   /* Q16: 0 at power-on, to 1 over the first 4400 frames */
+ #define AUDIO_FULL_TICKS (HALF_FRAMES * 1000000u / AUDIO_RATE * FM1_TICKS_PER_US)   /* (the time a half has) */
+ #define AUDIO_HALVES_2S (2u * AUDIO_RATE / HALF_FRAMES)
+-static KGuard guard;                       /* the load guard (kreisel_guard.h) */
++static KGuard lguard;                      /* the load guard (kreisel_guard.h) */
+ static volatile uint8_t audio_enabled_guard;   /* the guard may turn the sound back on (not while the flash is written: audio_silence) */
+ 
+ void fm1_alnk0_irq(void)                   /* via isr_alnk0 (bsp/chip/fm1_isr.S) */
+@@ -561,12 +561,12 @@ void fm1_alnk0_irq(void)                   /* via isr_alnk0 (bsp/chip/fm1_isr.S)
+         /* The load guard (kreisel_guard.h): late or nearly, a step leaner; room, a step back; the sound stopped only as the last resort */
+         if (audio_on) {
+             if (dt > AUDIO_FULL_TICKS) audio_over++;
+-            if (!k_guard_half(&guard, dt, AUDIO_FULL_TICKS, AUDIO_HALVES_2S)) audio_on = 0;
+-            k_audio_voice_cap(k_guard_voices(&guard));
+-            k_audio_lean(k_guard_lean(&guard));
+-        } else if (audio_enabled_guard && k_guard_rest(&guard, AUDIO_HALVES_2S)) {
+-            k_audio_voice_cap(k_guard_voices(&guard));
+-            k_audio_lean(k_guard_lean(&guard));
++            if (!k_guard_half(&lguard, dt, AUDIO_FULL_TICKS, AUDIO_HALVES_2S)) audio_on = 0;
++            k_audio_voice_cap(k_guard_voices(&lguard));
++            k_audio_lean(k_guard_lean(&lguard));
++        } else if (audio_enabled_guard && k_guard_rest(&lguard, AUDIO_HALVES_2S)) {
++            k_audio_voice_cap(k_guard_voices(&lguard));
++            k_audio_lean(k_guard_lean(&lguard));
+             audio_fade = 0;   /* (faded in again: no step) */
+             audio_on = 1;
+         }

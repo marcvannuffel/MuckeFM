@@ -1,4 +1,4 @@
-# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.5.3)
+# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.5.4)
 
 Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
 liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 | `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
 | `tools/demo/*.c` | die Demo-Songs (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
 | `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
-| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.5.3.md` Release-Text, `docs/VERSIONS.md` |
+| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.5.4.md` Release-Text, `docs/VERSIONS.md` |
 | `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
 
 ## 3. Bauen, prüfen, veröffentlichen
@@ -62,14 +62,14 @@ EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – 
 tools/build-web.sh                 # baut Firmware + Website nach site/
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
-OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.5.3.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
-sed -i "s/$OLD/$NEW/" docs/RELEASE-0.5.3.md
+OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.5.4.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
+sed -i "s/$OLD/$NEW/" docs/RELEASE-0.5.4.md
 git add -A && git commit && git push origin HEAD:main
 ```
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-26`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-27`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -122,6 +122,16 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 
 ## 6. Offen / nächste Schritte
 
+0. **Last am echten FM-1, Stand 16.12.2026 (Testimage `MUCKEFM_AUDIO_PROF=1`, `tools/device/scenes.sh`).** Der Emulator zeigt Überlast nicht:
+   jeder neue Song muss ans Gerät.
+   - BETON blieb in Szene 7/8 hängen: über 90 % der Zeit, eine Stimme half nicht (Mono-Instrumente), der alte Lastwächter stellte den Ton 2 s
+     ab, und weil der Takt am Ton hängt, begann dieselbe Stelle neu. Jetzt `kreisel_guard.h`: ab 95 % stufenweise sparen (Stimmen bis 3,
+     Busse, zweite Inserts, dann erst 2, 1 Stimme und alle Inserts), Ton aus nur als letzte Stufe. `stat`: `vcap`, `lean`, `audio_offs`.
+   - Kosten pro Block (725 µs) in BETON: Kiesel 250 (volles Kit), Mops 220, Mutter 180, Stier 165, Hall 106, Mix 67. Das ist das Zwei- bis
+     Vierfache der Instruktionen: der Code läuft aus dem Flash und wartet. Weniger Wellen oder ein Insert weniger bringen kaum etwas.
+   - Ausweg: Code ins RAM-Fenster (`build.sh` HOT, `app.ld` .hot_text, 20 KB frei). Der Hall läuft dort: Spitze 238 → 185 µs, Mittel
+     106 → 99. Flash ↔ RAM ist für einen direkten Aufruf zu weit (23 Bit), jeder Übergang braucht einen Zeiger; für `fill`,
+     `render_tracks` und Live FX wären es rund 50. Die Instrumente selbst (je 9–21 KB) laufen weiter aus dem Flash.
 1. **Am echten FM-1 geprüft (14.12., Firmware 414e3df, Song BETON, `fm1_diag`, je 15 s Spitze pro Halbblock 5,8 ms, Lastwächter ab 5,22 ms):**
    - Track-Inserts Reverb, Delay und KANAL bekommen Platz (2 Reverb + Delay + 4× KANAL liefen alle).
    - **Die CPU ist das Problem, nicht der Platz.** BETON ohne Inserts 5,09 ms (98 %); 4× KANAL 5,36 (Stimmen auf 3); 1 Delay
@@ -171,7 +181,7 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
    - Live FX ohne Knackser, die neuen Demo-Songs anhören.
 2. Wenn ein Delay pro Spur zu wenig ist: Insert-Delay kürzer machen (`PD_DLY_MAX_SAMPLES` in `fm1.toml`, zurzeit 12000 = 0,54 s
    bei halber Rate). 6000 halbiert den Platz auf 12 KB, dann passen zwei. RAM: .data+.bss 410 von 442 KB.
-3. Am echten FM-1 zu testen: 0.4.0 bis 0.5.3 (Step halten, Länge im Menü, SPD, die neuen Demo-Songs).
+3. Am echten FM-1 zu testen: 0.4.0 bis 0.5.4 (Step halten, Länge im Menü, SPD, die neuen Demo-Songs).
 4. Vorgemerkt: Nachfrage vor dem Überschreiben eines belegten Platzes; Transponieren pro Szene;
    Attack/Release und LFO auf den Lichtern; mehr Step-Extras; Live-FX aufnehmen; Tape.
 
