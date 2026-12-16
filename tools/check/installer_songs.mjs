@@ -35,7 +35,7 @@ async function run(slots, unpick = [], yes = true) {
 }
 const N = null, size = (f) => readFileSync(join(root, 'demo-set', f + '.krs')).length;
 let o = await run([N, N, N, N, N, N]);
-check('five songs to pick, each into a free slot, the first loaded', o.picks === 5 && o.log.length === 6 && o.log[0] === `song 1 ${size('licht')}` && o.log[4] === `song 5 ${size('mucke-hard')}` && o.log[5] === 'load 1' && !o.asked.length, JSON.stringify(o));
+check('six songs to pick, five of them ticked, each into a free slot, the first loaded', o.picks === 6 && o.log.length === 6 && o.log[0] === `song 1 ${size('licht')}` && o.log[4] === `song 5 ${size('mucke-hard')}` && o.log[5] === 'load 1' && !o.asked.length, JSON.stringify(o));
 o = await run(['MINE', N, 'OTHER', N, N, N], ['licht', 'mucke-hard', 'brecher']);
 check('only those picked, the used slots left alone', o.log.join() === `song 2 ${size('rost')},song 4 ${size('spirale')},load 2` && !o.asked.length, JSON.stringify(o));
 o = await run(['A', 'B', 'C', 'D', N, 'F']);

@@ -1,4 +1,4 @@
-# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.5.1)
+# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.5.2)
 
 Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
 liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 | `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
 | `tools/demo/*.c` | die Demo-Songs (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
 | `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
-| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.5.1.md` Release-Text, `docs/VERSIONS.md` |
+| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.5.2.md` Release-Text, `docs/VERSIONS.md` |
 | `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
 
 ## 3. Bauen, prüfen, veröffentlichen
@@ -62,14 +62,14 @@ EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – 
 tools/build-web.sh                 # baut Firmware + Website nach site/
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
-OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.5.1.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
-sed -i "s/$OLD/$NEW/" docs/RELEASE-0.5.1.md
+OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.5.2.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
+sed -i "s/$OLD/$NEW/" docs/RELEASE-0.5.2.md
 git add -A && git commit && git push origin HEAD:main
 ```
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-23`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-24`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -117,7 +117,7 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 - 27 Genre-Presets (Stier, Mutter, Mops, Nebel).
 - Tipps pro Seite (Einstellungen → Help).
 - Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
-- Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter.
+- Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite).
 - Navigation oben in Companion, Archiv und Installer (Website, Installer, Companion, Archiv, Cheatsheet, GitHub).
 
 ## 6. Offen / nächste Schritte
@@ -171,8 +171,8 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
    - Live FX ohne Knackser, die neuen Demo-Songs anhören.
 2. Wenn ein Delay pro Spur zu wenig ist: Insert-Delay kürzer machen (`PD_DLY_MAX_SAMPLES` in `fm1.toml`, zurzeit 12000 = 0,54 s
    bei halber Rate). 6000 halbiert den Platz auf 12 KB, dann passen zwei. RAM: .data+.bss 410 von 442 KB.
-3. Am echten FM-1 zu testen: 0.4.0 bis 0.5.1 (Step halten, Länge im Menü, SPD, die neuen Demo-Songs).
-4. Vorgemerkt: nur die Klänge aus einem Song laden; Nachfrage vor dem Überschreiben eines belegten Platzes; Transponieren pro Szene;
+3. Am echten FM-1 zu testen: 0.4.0 bis 0.5.2 (Step halten, Länge im Menü, SPD, die neuen Demo-Songs).
+4. Vorgemerkt: Nachfrage vor dem Überschreiben eines belegten Platzes; Transponieren pro Szene;
    Attack/Release und LFO auf den Lichtern; mehr Step-Extras; Live-FX aufnehmen; Tape.
 
 ## 7. Mit dem Gerät arbeiten (Konsole)

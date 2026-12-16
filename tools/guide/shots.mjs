@@ -95,6 +95,9 @@ await run(() => G.stage(1)); await wait(TIP); await shot('live');
 await run(() => G.stage(0)); await wait(400);
 // SAVE: the slots
 await run(() => G.save()); await wait(TIP); await shot('save');
+// ... a song's sounds: Rost, its menu, Sounds, the third of its tracks
+await run(() => { G.select(1); G.save(); G.select(1); G.select(1); G.save(); G.select(1); G.select(1); G.select(1); }); await wait(400); await shot('sounds');
+await run(() => { G.home(); G.home(); G.home(); });
 await run(() => G.home());
 // HOME held: the strip
 await run(() => G.homeDown()); await wait(1000); await shot('home-held'); await run(() => G.homeUp());

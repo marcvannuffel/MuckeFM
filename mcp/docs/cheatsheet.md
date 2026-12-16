@@ -19,7 +19,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - ARP: Arp → Scale (root, scale, quantise, transpose; SELECT: K1 LEN, K2 SPD = the track at 1x, 1/2, 1/4, 1/8).
 - GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
-- SAVE: Songs: save, load, name. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
+- SAVE: Songs: save, load, name; Sounds: a song's sounds alone, all or one onto your track. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
 ## Encoders & keys
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.

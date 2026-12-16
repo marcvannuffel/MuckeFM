@@ -10,7 +10,7 @@ cable (not a charging-only one). Four steps on one page:
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
-3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
+3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
    the first is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 
@@ -107,6 +107,15 @@ A sound you like goes into one of 24 slots of the FM-1 itself, so every song can
 - **Name it**: SAVE, the slot, SAVE, *Name*; K1 moves the cursor, K2 the letter, SAVE.
 - **Change it**: with your preset on the track, SAVE on its page asks; SAVE again overwrites it. Into another slot instead: HOME, then
   SAVE on a SEQ page, ALGORITHM to *Sound*, the slot, SAVE, *Save*, SAVE.
+
+**The sounds of a song, without the song**: SAVE (on a SEQ page it opens on *Song*), SELECT the song, SAVE, SELECT to *Sounds*, SAVE. Then:
+
+- *All tracks*: each of your four tracks takes the sound of the song's track of the same number. Where your song has changes not saved,
+  it asks first.
+- one of the song's tracks by name: its sound goes onto the track you are on. HOME + REC brings the old sound back.
+
+A sound is the instrument, its values and its effects. Your notes, scenes, tempo, key and mixer stay as they are. To keep one for good,
+save it as a preset (above).
 
 SEL and EDIT are two pages of the same sound: it does not matter on which one you press SAVE. A song keeps its own copy of its sounds:
 changing a preset later does not change songs saved before. The Archiv backs your presets up.
@@ -287,7 +296,9 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 - **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
   break (no kick, by design), a build with a snare roll, back to main; it loops.
 - **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.
-- **Vier Mütter**: four times Mutter at 8, 7, 6 and 5 steps.
+- **Vier Mütter** (written anew, 16 Dec; 4 MUETTER on the FM-1): four friends with their djembes at the lake, 112 BPM, swung. Four times Mutter:
+  the deep drum, its strokes left to ring or damped, two djembes that answer each other (one in twelve steps against the sixteen), and a solo
+  that leaves strokes out by chance, so it is never the same twice.
 
 ## MIDI
 
@@ -297,7 +308,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.5.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.1-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.2 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.2-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

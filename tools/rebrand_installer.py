@@ -27,12 +27,13 @@ for a, b in [
      '  <section class="panel" id="s4">\n    <h2><i>03</i>First songs</h2>\n'
      '    <p>Listen, and pick the ones you want. Each goes into a free song slot (the FM-1 has six; nothing is overwritten); the first one is loaded: press PLAY on the FM-1. All played by the instruments of step 2.</p>\n'
      '    <div class="songs">\n'
-     + "".join(f'      <div class="songpick"><label><input type="checkbox" class="pick" value="{f}" data-name="{n}" checked> <b>{n}</b> – {w}</label><audio controls preload="none" src="../demo-set/{f}.mp3"></audio></div>\n' for f, n, w in [
-         ("licht", "Licht", "melodic techno, 124 BPM: a rumble, a roller, a build, the drop"),
-         ("rost", "Rost", "slow, dark and dusty, 74 BPM: a warm dub bass, a thin voice, a record’s crackle"),
-         ("brecher", "Brecher", "drum and bass, 174 BPM: a bass that talks, two drops"),
-         ("spirale", "Spirale", "modular, progressive goa, 142 BPM: a rolling bass, twelve steps against sixteen"),
-         ("mucke-hard", "Beton", "hard industrial techno, 146 BPM: a driven kick, the rumble running through")]) +
+     + "".join(f'      <div class="songpick"><label><input type="checkbox" class="pick" value="{f}" data-name="{n}" data-slot="{s}"{" checked" if on else ""}> <b>{n}</b> – {w}</label><audio controls preload="none" src="../demo-set/{f}.mp3"></audio></div>\n' for f, n, s, on, w in [
+         ("licht", "Licht", "LICHT", 1, "melodic techno, 124 BPM: a rumble, a roller, a build, the drop"),
+         ("rost", "Rost", "ROST", 1, "slow, dark and dusty, 74 BPM: a warm dub bass, a thin voice, a record’s crackle"),
+         ("brecher", "Brecher", "BRECHER", 1, "drum and bass, 174 BPM: a bass that talks, two drops"),
+         ("spirale", "Spirale", "SPIRALE", 1, "modular, progressive goa, 142 BPM: a rolling bass, twelve steps against sixteen"),
+         ("mucke-hard", "Beton", "BETON", 1, "hard industrial techno, 146 BPM: a driven kick, the rumble running through"),
+         ("vier-muetter", "Vier Mütter", "4 MUETTER", 0, "four djembes at the lake, 112 BPM: a solo that is never the same twice")]) +
      '    </div>\n'
      '    <p><button class="primary" id="song">Put the songs on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'

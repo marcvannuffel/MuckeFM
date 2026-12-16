@@ -61,7 +61,13 @@ Werten (Kick ~55 Hz kurz und gedrückt, Clap statt Snare, helle kurze Hats mit A
 Linie neben dem aufgenommenen Sweep, die Linie im Raum und im Echo, die Kick vorn.
 
 
-# VIER MUETTER – das zweite Demo-Set
+# VIER MUETTER – zweite Fassung, neu geschrieben (16.12.2026)
+
+Vier Freunde mit Djemben am See, 112 BPM, Swing 26, eigene Komposition, ohne Zitat. Viermal Mutter: DUNDUN (tief, offen ausklingend oder
+abgedämpft, über ADCY-Locks), DJEMBE 1 und 2 (Bass, Tone, Slap; Nummer 2 mit 12 Steps gegen 16) und SOLO (Steps mit Zufall, Wirbel).
+Erzeugt mit `tools/make-demo.sh` (`tools/demo/mutter_demo.c`), `vier-muetter.mp3`: der ganze Song (76 Takte).
+
+# VIER MUETTER – das zweite Demo-Set (erste Fassung, nicht mehr in den Dateien)
 
 Viermal dieselbe Engine (Mutter) als Perkussions-Stück in D-Moll, 118 BPM: KICK, SNARE, METALL, BASS. Jede Spur ist anders lang
 (8, 7, 6, 5 Steps), die vier laufen gegeneinander und treffen sich erst nach 840 Steps wieder. Zeigt: jede Engine mehrfach,

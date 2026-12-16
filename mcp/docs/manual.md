@@ -299,6 +299,11 @@ the pictures of the tools SELECT would open. GLO held shows the scenes and mutes
 SAVE opens the song slots (six on the FM-1). Choose a slot with SELECT, then press SAVE for its menu (it opens on *Save*);
 SELECT picks the row, SAVE does it, HOME backs out a step. ALGORITHM switches between Song and Sound.
 
+(MuckeFM) *Sounds* on a song loads its sounds without the song: then *All tracks* (each track takes the sound of the song's track of the
+same number; asked first where the song in hand has changes not saved), or one of the song's tracks, onto the track in hand (undo brings the
+old one back). A sound is what a preset holds: the notes, scenes, tempo, key and mixer stay. An instrument that is not installed: that
+track stays as it was.
+
 | Action | Keys |
 | --- | --- |
 | Save where the song came from | SAVE, SAVE, SAVE |

@@ -1,8 +1,10 @@
-MUCKE FM 0.5.1 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
+MUCKE FM 0.5.2 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
 
 **Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, five songs to pick, the Companion (computer or Android).
 
-**New in 0.5.1** (a fix)
+**New in 0.5.2**
+- **The sounds of a song, without the song**: SAVE, pick the song, SAVE, *Sounds*: all four tracks, or one of its tracks onto the track you are on (HOME + REC brings the old sound back). Your notes, scenes, tempo and mixer stay
+- **Vier Mütter** written anew: four djembes at the lake, 112 BPM
 - SCALE's second row (ARP twice, SELECT) showed two meaningless cards beside *LEN* and *SPD*; they are blank now
 - The guide, the cheatsheet and the help checked against the firmware, line by line, and put right
 - The MCP server sets a track's speed and keeps it when it changes a song
@@ -73,8 +75,8 @@ MUCKE FM 0.5.1 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - User guide on the website (guide/): every page, key and combination, with the FM-1 drawn and real screens
 - BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
 
-**Package:** identity `FM-1_6633000501`, Felucca's update loader, size 612223 B,
-SHA-256 `fed432dba12119a6093ed3311ff4ab5aaf831f2fa827c36875a5e49c7ffa79ef`.
+**Package:** identity `FM-1_6633000502`, Felucca's update loader, size 612223 B,
+SHA-256 `2bf80f6769d06fd517b50fa6e3271080b627191bcbdff2c5da54179e29af31b0`.
 
 **Sounds:** none – all synthesised.
 
