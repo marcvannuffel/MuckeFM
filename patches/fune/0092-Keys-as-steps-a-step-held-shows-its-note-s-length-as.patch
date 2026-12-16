@@ -1,0 +1,77 @@
+From b5a91dbbcf85a036f58a0a643055c7235811a345 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:00:37 +0100
+Subject: [PATCH 92/92] Keys as steps: a step held shows its note's length as a
+ lit row; the arp on (or its page) and QNT on no longer hide the steps behind
+ the arp's note or the scale's dim keys
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c      | 11 +++++++++--
+ src/kreisel_play.c |  1 +
+ tests/core_test.c  | 18 ++++++++++++++++++
+ 3 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index f182399..ff86621 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -541,8 +541,15 @@ int k_key_lit(const KApp *a, int i) {
+         if (i == 26) return a->set_next >= 0 && (a->clock_ms / 250u) & 1u;   /* (a song waiting for the stop: LOAD blinks) */
+         return 0;
+     }
+-    if (!k_is_drum(a, t) && (a->page == K_PAGE_ARP || a->params[t][K_PAGE_ARP][0])) {   /* the arp on (or its page): the key of the note it is
+-                                                 * playing, on every page (outside the bed: folded in by octaves), lit until the next one */
++    if (!k_is_drum(a, t) && i < K_STEPS && a->hold_step >= 0 && k_keys_are_steps(a)) {   /* (MuckeFM) a step held:
++                                                 * its note's length a lit row, the held step to the last step the longest note there sounds on */
++        int k, len = 1;
++        for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len > len && a->roll[t][k].at == (uint8_t)((a->pattern[t] & 3) << 4 | (a->hold_step & 15))) len = a->roll[t][k].len;
++        if (i >= a->hold_step && i < a->hold_step + len) return 1;
++    }
++    if (!k_is_drum(a, t) && !k_keys_are_steps(a) && (a->page == K_PAGE_ARP || a->params[t][K_PAGE_ARP][0])) {   /* the arp on (or its page): the
++                                                 * key of the note it is playing, on every page (outside the bed: folded in by octaves), lit until
++                                                 * the next one. (MuckeFM) Not where the keys are steps: there they show the steps, the arp or not */
+         int n, lo = k_key_pitch(a, 0);
+         if (!a->arp_n[t] || a->clock_ms - a->arp_ms[t] >= 400u) return 0;
+         n = a->arp_hist[t][(a->arp_n[t] - 1) & 7];
+diff --git a/src/kreisel_play.c b/src/kreisel_play.c
+index 38b19c5..338ac8b 100644
+--- a/src/kreisel_play.c
++++ b/src/kreisel_play.c
+@@ -58,6 +58,7 @@ int k_key_scale(const KApp *a, int id)
+     const KVal *s;
+     int n;
+     if (id < 0 || id > 26 || k_is_drum(a, t) || a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM) return 0;
++    if (id < K_STEPS && k_keys_are_steps(a)) return 0;   /* (MuckeFM) the lower keys are steps: they show the steps, not the scale */
+     s = a->params[t][K_PAGE_SCL];
+     if (s[2] == K_QNT_OFF) return 0;
+     n = k_key_pitch(a, id) - 12 * a->octave;   /* (the key's own note: the scale's place does not move with the octave) */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index ff6935b..ce26af9 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -886,6 +886,24 @@ int main(void){
+             act(&s, K_ACT_OCTAVE_DELTA, 1, 0, 5200); assert(s.rnote[0] == r0);
+         }
+     }
++    {   /* (MuckeFM) the keys being steps (Keys: Steps): the arp on, on its page, QNT on, they still show the steps; a step held, its
++         * note's length a lit row */
++        static KApp k;
++        int i, s;
++        k_init(&k); k.set_v[K_SET_KEYS] = 0;
++        s = k.track; assert(!k_is_drum(&k, s));
++        k_roll_fill(&k, s, 0, 0x0101, 60);   /* steps 1 and 9 */
++        k.params[s][K_PAGE_ARP][0] = 1; k_open_page(&k, K_PAGE_ARP);
++        assert(k_keys_are_steps(&k));
++        for (i = 0; i < K_STEPS; i++) assert(k_key_lit(&k, i) == (i == 0 || i == 8));
++        k.params[s][K_PAGE_SCL][2] = K_QNT_WHITE; k_open_page(&k, K_PAGE_SCL);
++        for (i = 0; i < K_STEPS; i++) assert(k_key_scale(&k, i) == 0 && k_key_lit(&k, i) == (i == 0 || i == 8));
++        for (i = 0; i < K_ROLL_NOTES; i++) if (k.roll[s][i].len && k.roll[s][i].at == 0) k.roll[s][i].len = 4;
++        k.hold_step = 0;
++        for (i = 0; i < K_STEPS; i++) assert(k_key_lit(&k, i) == (i < 4 || i == 8));
++        k.hold_step = -1;
++        for (i = 0; i < K_STEPS; i++) assert(k_key_lit(&k, i) == (i == 0 || i == 8));
++    }
+     {   /* (MuckeFM) a new song (CLEAR ALL, a first start): the tracks on our own instruments, the first a drum, no two the same;
+          * none installed: Fune's first engine, as before */
+         static KEngine own[5];
