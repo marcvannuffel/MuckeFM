@@ -291,7 +291,7 @@ EMSCRIPTEN_KEEPALIVE int st_note(int t, int p, int step, int note, int len, int 
 {
     if (!track_ok(t) || p < 0 || p > 3 || step < 1 || step > 16 || note < 0 || note > 127) return -1;
     if (len < 1) len = 1;
-    if (step - 1 + len > 16) len = 17 - step;
+    if (len > 16) len = 16;   /* (over the pattern's end: on from its start) */
     return k_roll_add(&app, t, p, step - 1, note, len, vel < 1 ? 100 : vel > 127 ? 127 : vel);
 }
 /* a drum lane of pattern p as 16 characters: '.' none, 'x' a hit, 'X' a strong one, 'o' a weak one */
