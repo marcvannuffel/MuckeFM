@@ -33,7 +33,8 @@ for a, b in [
          ("brecher", "Brecher", "BRECHER", 1, "drum and bass, 174 BPM: a bass that talks, two drops"),
          ("spirale", "Spirale", "SPIRALE", 1, "modular, progressive goa, 142 BPM: a rolling bass, twelve steps against sixteen"),
          ("mucke-hard", "Beton", "BETON", 1, "hard industrial techno, 146 BPM: a driven kick, the rumble running through"),
-         ("vier-muetter", "Vier Mütter", "4 MUETTER", 0, "four djembes at the lake, 112 BPM: a solo that is never the same twice")]) +
+         ("vier-muetter", "Vier Mütter", "4 MUETTER", 0, "four djembes at the lake, 112 BPM: a solo that is never the same twice"),
+         ("mucke-techno", "Nachtzug", "NACHTZUG", 0, "techno, 130 BPM: a fat kick, a full rolling bass, a pad, the pump")]) +
      '    </div>\n'
      '    <p><button class="primary" id="song">Put the songs on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'

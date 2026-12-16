@@ -10,7 +10,7 @@ cable (not a charging-only one). Four steps on one page:
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
-3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
+3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, Nachtzug, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
    the first is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 

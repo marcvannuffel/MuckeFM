@@ -69,7 +69,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-25`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-26`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
