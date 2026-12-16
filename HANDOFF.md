@@ -1,4 +1,4 @@
-# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.3.0)
+# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.3.1)
 
 Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
 liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
@@ -29,6 +29,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
   landen in `build/check/run`. Von Hand: `tools/check/serve.sh start fresh` (mit unseren Instrumenten im Flash), das Display
   unter http://localhost:8137, Befehle über `tools/check/serve.sh cli press:SEQ shot:x …`.
   Dazu: `tools/check.sh tools/check/qr.py build/check/qr` (QR-Code beim Start und in den Einstellungen, mit zbarimg gelesen) und
+  `tools/check.sh tools/check/hold.py build/check/hold` (ein gehaltener Step auf jeder Seite, gestoppt und laufend) und
   `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`).
 
 ## 2. Wo was liegt
@@ -44,7 +45,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 | `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
 | `tools/demo/*.c` | die Demo-Songs (Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
 | `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
-| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.3.0.md` Release-Text, `docs/VERSIONS.md` |
+| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.3.1.md` Release-Text, `docs/VERSIONS.md` |
 | `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
 
 ## 3. Bauen, prüfen, veröffentlichen
@@ -61,8 +62,8 @@ EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – 
 tools/build-web.sh                 # baut Firmware + Website nach site/
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
-OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.3.0.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
-sed -i "s/$OLD/$NEW/" docs/RELEASE-0.3.0.md
+OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.3.1.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
+sed -i "s/$OLD/$NEW/" docs/RELEASE-0.3.1.md
 git add -A && git commit && git push origin HEAD:main
 ```
 

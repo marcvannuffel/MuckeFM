@@ -1,0 +1,80 @@
+From 2a97b661b5b5c9658bc55500d40378530fea1d05 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 10:41:02 +0100
+Subject: [PATCH 100/100] The tracker left by a page key: every page's steps
+ can be held again (length, menu), on the tracker too; SEQ opens the piano
+ roll; the last black key leaves the tracker
+
+KApp.rows_view stayed on when another page was opened, and k_hold_any refused a held step while it was.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c     |  9 ++++++---
+ tests/core_test.c | 20 ++++++++++++++++++++
+ 2 files changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5188e58..9f32845 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -939,6 +939,8 @@ void k_open_page(KApp *a,KPage p) {
+     a->tools_open=0;a->tools_try=-1;a->tools_stage=0;   /* (another page: the tools' list closes, what was tried kept) */
+     if (a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT) {a->lock_page=a->page;a->lock_win=(int8_t)a->win;}   /* (the row a held step's cards show: the
+                                                  * last of SOUND's and EDIT's seen; the mixer's after a knob turned there, below) */
++    if (p!=K_PAGE_STEP&&p!=K_PAGE_DRUM&&p!=K_PAGE_ROLL) a->rows_view=0;   /* (MuckeFM: the tracker left: SEQ opens the piano roll again; left on, it
++                                                 * also kept every page's steps from being held) */
+     if (p!=a->page) {a->hold_step=-1;a->hold_grab=0;a->hold_to=-1;a->smenu_open=0;}   /* (a step held is let go as it is; MuckeFM: its menu closed) */
+     /* Paired ENV pages are one canvas, but choosing ENV2 must focus its
+      * right-hand DCA/ENV2 controls. The old redirect always reset to row 0
+@@ -1808,9 +1810,9 @@ static int hold_ok(const KApp *a) {
+ /* (MuckeFM) a synth step put in from a key: the note in hand, or C4 when there is none yet */
+ static void note_ready(KApp *a,int t){if(a->rnote[t]<0||a->rnote[t]>127||a->rlen[t]<1||a->rvel[t]<1){a->rnote[t]=60;a->rlen[t]=1;a->rvel[t]=100;}}
+ /* (MuckeFM) the keys are steps here, and not on STEP or DRUM (whose own rules hold a step for the knobs too): the held step's gestures */
+-int k_hold_any(const KApp *a){
+-    return a->page!=K_PAGE_STEP&&a->page!=K_PAGE_DRUM&&a->page!=K_PAGE_ROLL&&k_keys_are_steps(a)&&!a->stage&&!a->menu_open&&!a->settings_open&&
+-           !a->save_open&&!a->save_ask&&!a->tools_open&&!a->name_open&&!a->rows_view;
++int k_hold_any(const KApp *a){   /* (the tracker, which is STEP's or DRUM's page: the same gestures, no knobs on the step) */
++    return ((a->page!=K_PAGE_STEP&&a->page!=K_PAGE_DRUM)||a->rows_view)&&a->page!=K_PAGE_ROLL&&k_keys_are_steps(a)&&!a->stage&&!a->menu_open&&!a->settings_open&&
++           !a->save_open&&!a->save_ask&&!a->tools_open&&!a->name_open;
+ }
+ void k_step_key_toggle(KApp *a,int t,int s){
+     if(s<0||s>=K_STEPS)return;
+@@ -1921,6 +1923,7 @@ static void hold_len(KApp *a,int to,uint32_t ms){
+ /* (MuckeFM) the last black key, a synth track's: ROLL and STEP swap; on any other page the white keys steps or notes (as HOME + SEQ).
+  * Its light: lit while the white keys play notes */
+ static void keys_flip(KApp *a,uint32_t ms) {
++    if(a->rows_view&&(a->page==K_PAGE_STEP||a->page==K_PAGE_ROLL)){a->rows_view=0;k_open_page(a,K_PAGE_ROLL);return;}   /* (the tracker: to the piano roll) */
+     if(a->page==K_PAGE_ROLL){k_open_page(a,K_PAGE_STEP);return;}
+     if(a->page==K_PAGE_STEP){k_open_page(a,K_PAGE_ROLL);return;}
+     a->set_v[K_SET_KEYS]=(uint8_t)!a->set_v[K_SET_KEYS];a->set_pending=1;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 932e86b..a7d5bb2 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -930,6 +930,26 @@ int main(void){
+         k.sound[s] = k_engine_find(K_UID('D','R','U','M')); k_open_page(&k, K_PAGE_ARP);
+         act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1100); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1150); assert(k.set_v[K_SET_KEYS] == 0);
+     }
++    {   /* (MuckeFM 0.3.1) the tracker seen once, then left by another page key: every page's steps can be held still (their length, a later
++         * step, the menu), on the tracker too; SEQ opens the piano roll again; the last black key leaves the tracker for the roll */
++        static const KPage P[] = {K_PAGE_STEP, K_PAGE_MIXER, K_PAGE_HOME, K_PAGE_SOUND, K_PAGE_EDIT, K_PAGE_ENV1, K_PAGE_LFO, K_PAGE_FX, K_PAGE_ARP, K_PAGE_SCL, K_PAGE_SONG};
++        static KApp w;
++        unsigned i, ms = 1000;
++        for (i = 0; i < 2 * sizeof P / sizeof P[0]; i++) {
++            const int tracker = i >= sizeof P / sizeof P[0];
++            k_init(&w); k_open_tracker(&w); assert(w.rows_view);
++            if (!tracker) { k_open_page(&w, K_PAGE_FX); k_open_page(&w, K_PAGE_ARP); k_open_page(&w, P[i]); assert(!w.rows_view); } else if (i & 1) w.playing = 0;
++            if (!k_step_on(&w, 0, 0)) { act(&w, K_ACT_KEY, 0, 1, ms); act(&w, K_ACT_KEY, 0, 0, ms + 20); }
++            ms += 1000; w.clock_ms = ms;
++            act(&w, K_ACT_KEY, 0, 1, ms); assert(w.hold_step == 0);
++            act(&w, K_ACT_KEY, 3, 1, ms + 100); act(&w, K_ACT_KEY, 3, 0, ms + 150);
++            assert(k_key_lit(&w, 0) && k_key_lit(&w, 1) && k_key_lit(&w, 2) && k_key_lit(&w, 3) && !k_step_on(&w, 0, 3));
++            act(&w, K_ACT_KEY, 0, 0, ms + 200); assert(k_step_on(&w, 0, 0) && w.hold_step < 0);
++            ms += 1000; w.clock_ms = ms; act(&w, K_ACT_KEY, 0, 1, ms); k_tick(&w, ms + k_hold_ms(&w, K_HOLD_TOOLS) + 10); assert(w.smenu_open);
++            act(&w, K_ACT_KEY, 0, 0, ms + 2000); act(&w, K_ACT_SAVE, 0, 0, ms + 2100); assert(!w.smenu_open && k_step_on(&w, 0, 0)); ms += 3000;
++            if (tracker) { act(&w, K_ACT_KEY, K_KEY_FLIP, 1, ms); act(&w, K_ACT_KEY, K_KEY_FLIP, 0, ms + 50); assert(w.page == K_PAGE_ROLL && !w.rows_view); }
++        }
++    }
+     {   /* (MuckeFM 0.3.0) the Companion's QR code: after the boot logo it goes by itself, or with a control, which does its own; from the
+          * settings it stays until one is touched, which does nothing else (not the same turn); its rows only on the FM-1 */
+         static KApp q;
