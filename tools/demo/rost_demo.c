@@ -5,7 +5,8 @@
  * in it, Mops a thin sliding voice out of an old radio and a muted twang, Nebel a tired string machine. The chords: Fm9 and Db in pattern A,
  * Bbm6 and a C7 with its flat ninth in B, a cluster in C.
  * The record's crackle is the NOISE insert on Mops' track, after its sound: it goes on while the track rests, far back at the track's own
- * level; pattern D has no note, only the level locked up on its sixteen steps: the dust alone, loud (a lock holds for its step).
+ * level. Its four patterns lock the level up on their sixteen steps (a lock holds for its step): the voice in A, B and C, and D, which has
+ * no note: the dust alone, loud.
  * Built and saved as the other demos are (tools/make-demo.sh).
  *   rost_demo OUT.krs OUT.wav PLUGIN_DIR */
 #include "kreisel.h"
@@ -63,13 +64,13 @@ int main(int argc, char **argv)
     fx(KIES, 0, FX_CRUSH, 46, 44, 42);
     mixer(KIES, 94, 50, 14, 4);
     /* the bass: an octave pair driven into the filter, its low end kept whole, warm above it */
-    sound(STIR, "OCT=-1 INTV=12 BEAT=6 BAL=78 WAVE=S+Q DRV=118 GLID=26 LVL=127 CUT=68 EMPH=12 CAMT=24 KTRK=Full FATK=4 FDCY=58 FSUS=50 REL=1 LATK=6 LDCY=52 LSUS=118 VEL=30");
+    sound(STIR, "OCT=-1 INTV=12 BEAT=6 BAL=70 WAVE=S+Q DRV=124 GLID=26 LVL=127 CUT=74 EMPH=12 CAMT=24 KTRK=Full FATK=4 FDCY=58 FSUS=50 REL=1 LATK=6 LDCY=52 LSUS=118 VEL=30");
     fx(STIR, 0, FX_DIST, 58, 46, 48);
-    mixer(STIR, 71, 50, 0, 10);
-    sound(MOPS, "OCT1=8' WAV1=Tri OCT2=8' WAV2=Sqr DET2=14 OCT3=Lo WAV3=Tri DET3=24 LV2=60 LV3=0 NOIS=-6 MOD=-13 CUT=52 EMPH=62 CONT=28 KTRK=2/3 FATK=34 FDCY=70 FSUS=62 GLID=62");
+    mixer(STIR, 77, 50, 0, 10);
+    sound(MOPS, "OCT1=8' WAV1=Tri OCT2=8' WAV2=Sqr DET2=14 OCT3=Lo WAV3=Tri DET3=24 LV2=84 LV3=0 NOIS=-6 MOD=-13 CUT=58 EMPH=56 CONT=28 KTRK=2/3 FATK=34 FDCY=70 FSUS=62 GLID=62");
     fx(MOPS, 0, FX_FILTER, 50, 62, 60);
-    fx(MOPS, 1, FX_NOISE, 16, 94, 26);
-    mixer(MOPS, 74, 54, 46, 46);
+    fx(MOPS, 1, FX_NOISE, 8, 80, 11);
+    mixer(MOPS, 66, 54, 46, 46);
     sound(NEBL, "OCT=8' WAV2=Saw INTV=-12 DTUN=22 LV2=92 SUB=62 DRFT=70 ENS=84 RATE=34 MODE=II VEL=40 BRIT=48 KTRK=50 FENV=26 LOW=28 ATK=26 DCY=84 SUS=96 REL=84");
     fx(NEBL, 0, FX_TREM, 34, 44, 60);
     fx(NEBL, 1, FX_CRUSH, 58, 40, 34);
@@ -94,7 +95,7 @@ int main(int argc, char **argv)
         static const Nt B[] = {{2, 65, 2, 86}, {4, 70, 4, 96}, {9, 73, 3, 104}, {12, 72, 1, 90}, {13, 64, 4, 96}, {0, 0, 0, 0}};
         static const Nt C[] = {{1, 53, 1, 110}, {4, 54, 1, 96}, {7, 53, 1, 104}, {8, 59, 2, 116}, {11, 53, 1, 96}, {13, 52, 2, 108}, {0, 0, 0, 0}};
         notes(MOPS, 0, A); notes(MOPS, 1, B); notes(MOPS, 2, C);
-        for (i = 0; i < 16; i++) if (!k_lock_set(&g, MOPS, 3 << 4 | i, 0, K_LOCK_LEVEL, 100)) { fprintf(stderr, "no room for a lock\n"); return 1; }
+        for (i = 0; i < 64; i++) if (!k_lock_set(&g, MOPS, i, 0, K_LOCK_LEVEL, i < 32 ? 94 : i < 48 ? 84 : 100)) { fprintf(stderr, "no room for a lock\n"); return 1; }
     }
     {
         static const Nt A[] = {{1, 53, 8, 92}, {1, 56, 8, 92}, {1, 60, 8, 92}, {1, 67, 8, 92}, {9, 49, 8, 86}, {9, 53, 8, 86}, {9, 56, 8, 86}, {9, 60, 8, 86}, {0, 0, 0, 0}};
