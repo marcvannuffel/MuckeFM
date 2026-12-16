@@ -19,7 +19,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - ARP: Arp → Scale (root, scale, quantise, transpose, LEN).
 - GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
-- SAVE: Songs: save, load, name. On a sound page: store the preset.
+- SAVE: Songs: save, load, name. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
 ## Encoders & keys
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.
@@ -172,7 +172,13 @@ MIX 100 %
 - FILT: 50 off · left LP 18 kHz → 50 Hz · right HP 25 Hz → 9 kHz.
 All at 50 = off, bit for bit, no CPU. New songs: on every track, neutral.
 Stereo image: Settings › Stereo (Normal, Breit, Mono).
-### Fune built-in · ALGORITHM on SEL
+### Your own presets 24 · for every song
+- Keep: on SEL or EDIT: SAVE · SELECT an empty slot (–) · SAVE · SAVE
+- Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS past MuckeFM's.
+- Name: SAVE · the slot · SAVE · Name · K1 cursor, K2 letter · SAVE
+- Change: your preset on the track: SAVE asks, SAVE overwrites. Another slot: HOME, a SEQ page, SAVE, ALGORITHM to Sound.
+* after the name = changed. Holds SEL, EDIT, ENV, LFO and FX, not the steps. Songs keep their own copy. A used slot is overwritten without a question.
+### Fune built-in · hold SEL + ALGORITHM
 - Retro: 2 OSC, sub, noise into a filter.
 - Phase: phase distortion: two lines, each DCO, DCW, DCA env.
 - Trio: three chip-style OSCs and a filter.
@@ -181,5 +187,5 @@ Stereo image: Settings › Stereo (Normal, Breit, Mono).
 - Digital: two FM operators.
 - Formant: a sung vowel: three formants, glide vowel → vowel.
 - Drum: eight lanes of synthesised pieces (+ three samples).
-77 factory presets, 24 user slots. SAVE on a sound page = store. * after the name = changed.
+77 factory sounds: hold SEL + PRESETS.
 Every engine keeps its own values per track: turn ALGORITHM back, the sound comes back. · MUCKE FM / Instruments.

@@ -84,8 +84,24 @@ INIT is no fault: the new engine starts from its plain default sound (no preset 
 - turn **PRESETS**: the presets of MuckeFM's five instruments (Mutter, Stier, Mops, Nebel have their own sounds; Kiesel's are its
   lanes), then your own saved ones, round. **SEL held + PRESETS**: Fune's factory sounds (the bin, as SEL + ALGORITHM), or
 - shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
-To keep a sound: on the synth page SAVE, then SAVE again (a new user preset: from the SAVE page). A changed sound shows a `*` after its name.
+A changed sound shows a `*` after its name. To keep it: *Your own presets*, below.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
+
+## Your own presets: a sound for every song
+
+A sound you like goes into one of 24 slots of the FM-1 itself, so every song can use it. It holds the instrument with all its values
+(SEL, EDIT, ENV, LFO, FX; Kiesel: the whole kit), not the steps and not the mixer.
+
+- **Keep it**: on SEL, EDIT, ENV, LFO or FX press SAVE (the slots open on *Sound*), SELECT an empty slot, SAVE, SAVE. It gets the
+  instrument's name and the slot's number. A used slot is overwritten without a question and keeps its old name: take an empty one (–).
+- **Use it in another song, on any track**: on SEL press SAVE, SELECT the slot, SAVE, SELECT up to *Load*, SAVE. The track takes the
+  preset's instrument too. (SAVE asks to overwrite: one of your presets is on this track; see *Change it*.) Or turn PRESETS: yours come after MuckeFM's own.
+- **Name it**: SAVE, the slot, SAVE, *Name*; K1 moves the cursor, K2 the letter, SAVE.
+- **Change it**: with your preset on the track, SAVE on its page asks; SAVE again overwrites it. Into another slot instead: HOME, then
+  SAVE on a SEQ page, ALGORITHM to *Sound*, the slot, SAVE, *Save*, SAVE.
+
+SEL and EDIT are two pages of the same sound: it does not matter on which one you press SAVE. A song keeps its own copy of its sounds:
+changing a preset later does not change songs saved before. The Archiv backs your presets up.
 
 ## Effects: NO ROOM
 
