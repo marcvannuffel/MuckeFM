@@ -31,3 +31,10 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh
   cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk -Itools/demo tools/demo/melodic_demo.c -o build/demo/melodic_demo \
      build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
   build/demo/melodic_demo web/demo/licht.krs build/demo/licht.wav build/plugins/plugins'
+docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh -c '
+  set -e
+  for d in rost:rost dnb:brecher; do n=${d%%:*}; o=${d#*:}
+    cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk -Itools/demo tools/demo/${n}_demo.c -o build/demo/${n}_demo \
+       build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
+    build/demo/${n}_demo build/demo/$o.krs build/demo/$o.wav build/plugins/plugins
+  done'   # (not among the demo sets in web/demo yet)
