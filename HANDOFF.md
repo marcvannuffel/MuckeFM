@@ -1,4 +1,4 @@
-# MuckeFM – Übergabe (Stand 14.12.2026, abends)
+# MuckeFM – Übergabe (Stand 16.12.2026, Release 0.3.0)
 
 Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
 liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
@@ -9,12 +9,12 @@ committet und gepusht. Die Website (gh-pages) entspricht diesem Stand.
 ```sh
 git clone --recurse-submodules https://github.com/marcvannuffel/MuckeFM.git
 cd MuckeFM
-tools/fune-src.sh            # baut build/fune-src neu: extern/Fune + patches/fune/*.patch (75 Patches)
+tools/fune-src.sh            # baut build/fune-src neu: extern/Fune + patches/fune/*.patch
 tools/check-plugins.sh       # baut den Container muckefm/dev und die Plugins (die Skripte bauen ihre Container selbst)
 docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -B build/native   # einmalig, für die Tests
 ```
 
-- **JieLi-Toolchain** für den FM-1-Build nach `~/.jieli/toolchain` legen (README.md, Abschnitt «Einrichten»).
+- **JieLi-Toolchain** für den FM-1-Build nach `~/.jieli/toolchain` legen (README.md, «Build it yourself»).
 - **Windows:** geht auch ohne WSL, in Git Bash mit Docker Desktop (`tools/docker-env.sh` gibt Docker die Pfade passend,
   `tools/fune-src.sh` checkt Fune mit LF aus). Die Toolchain mit aufgelösten Links entpacken (Windows legt keine Symlinks an):
   im Container entpacken und mit `cp -rL` nach `~/.jieli/toolchain`. Die drei SDK-Dateien fürs `.fwsc` (`uboot.boot`,
@@ -68,7 +68,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-19`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-20`).
 
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
@@ -100,7 +100,7 @@ Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` 
 - Erklärung im Companion (Tab 3, «How recording works»), in `docs/HELP.md` und im Handbuch.
 
 **WebUSB-Landing-Page:** Die Firmware meldet `https://marcvannuffel.github.io/MuckeFM/companion/` (BOS + GET_URL). Desktop-Chrome
-zeigt beim Einstecken einen Hinweis. Android-Chrome hat diese Funktion nicht. Abschalten: `MUCKEFM_WEBUSB_URL= tools/build-fm1.sh`.
+soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-Chrome hat diese Funktion nicht. Abschalten: `MUCKEFM_WEBUSB_URL= tools/build-fm1.sh`.
 **Noch nicht am echten Gerät bestätigt.**
 
 **Effekte**

@@ -1,6 +1,6 @@
 MUCKE FM 0.3.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
 
-**Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, the demo song Beton, the Companion (computer or Android).
+**Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, the demo song Licht, the Companion (computer or Android).
 
 **New in 0.3.0**
 - The Companion's QR code for two seconds after the boot logo: scan it with an Android phone; on a computer the address stands under it. Any key or knob skips it; settings (hold HOME) → Display → *Boot QR: Off* for a faster start
@@ -44,7 +44,6 @@ MUCKE FM 0.3.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - New presets: four hard techno kicks on Mutter (a kick on any note), Techno Bass, Trance Bass, Jungle Sub and four fat basses on Stier, Acid Squelch, Techno Stab, Rave Stab, Trance Lead on Mops, Techno Chord, Deep Chord, Ambient Wash on Nebel. A modulation an instrument does not read is drawn dim (Kiesel's PIT)
 - Live FX switch on and off without clicks
 - The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
-- Plugged into a computer, Chrome offers to open the Companion
 - Demo songs: Licht (the installer's first: melodic techno with a rumble, a roller, a fade and a drop), Beton and Nachtzug (new versions: the hard kicks, the fat basses, the pump, a fade and a stutter), Mucke Acid, Vier Mütter
 - Scenes keep Live FX: lock one (FX held, its key tapped twice), store the scene, and it plays whenever the scene does; Low and High fade in over the scene (a riser)
 - The firmware build name follows the last firmware change, so a new website alone no longer offers an update
