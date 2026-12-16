@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.2.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000200`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.2.1 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000201`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,11 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.2.1** (2026-12-16): fixes from an operation check on the emulator (the real firmware played by a script, Licht rebuilt
+  with the controls alone): a step that plays, held a moment to see its length, stays on when let go (a tap still switches); a
+  page's tip gives way to a balloon (Keys: notes, Scene 5 ...) and shows over no window (SAVE, the settings, a menu); a muted
+  track rests in a scene kept (the device's way to a rest); the step entry on ROLL (REC, stopped) in the guide, the help and a tip.
 
 - **0.2.0** (2026-12-16): a new song (CLEAR ALL, a first start) on our own instruments with random presets; HOME + SEQ switches
   the white keys between steps and notes, the last black key too (ROLL / STEP swapped); the other black keys play notes where the white ones are steps; a held step shows its

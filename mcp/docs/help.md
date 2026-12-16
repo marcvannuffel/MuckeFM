@@ -58,7 +58,12 @@ Not tried by us; follow their instructions.
 - **Track length** (1–16 steps): hold SEQ + white key N.
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
-  K3 (LEN), 1–16 steps. A step key switches when you let go of it.
+  K3 (LEN), 1–16 steps. A step key switches when you let go of it (a tap); a step that plays, held a moment to see its
+  length, stays on when let go.
+- **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the
+  step in the box and the box moves on. SELECT moves the box (a rest), OCT- / OCT+ the octave. REC again ends it.
+- **A rest in a scene**: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's *Store*):
+  the muted track rests in it, and its mute becomes that rest.
 - **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
   web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
   strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
@@ -249,7 +254,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.2.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.2.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.2.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.2.1-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

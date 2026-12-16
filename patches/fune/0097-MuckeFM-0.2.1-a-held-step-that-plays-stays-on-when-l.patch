@@ -1,0 +1,121 @@
+From 651d419400152b050f8ad6bd1d7acb0ad28a4069 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 08:15:07 +0100
+Subject: [PATCH 97/97] MuckeFM 0.2.1: a held step that plays stays on when let
+ go; tips give way to balloons and windows; a muted track rests in a scene
+ kept; step entry tip on ROLL
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        |  3 ++-
+ src/kreisel.h        |  1 +
+ src/kreisel_scene.c  |  5 ++++-
+ src/kreisel_step.c   |  7 ++++++-
+ src/ui/draw_header.c |  4 ++++
+ tests/core_test.c    | 18 ++++++++++++++++++
+ 6 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1145abe..a94bcd5 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -63,7 +63,8 @@ static const KTip TIP_DRUM[]={
+     {"black key","pick the lane"},{"SEQ + black key","mute a lane"},{"step + K1-K4","lock a value on the step"},
+     {"SEQ + SELECT","tools: Groove, Euclid ..."},{"SEQ + white key","track length 1-16"}};
+ static const KTip TIP_ROLL[]={
+-    {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"},{"last black key","to the steps"}};
++    {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"},{"last black key","to the steps"},
++    {"REC, stopped + keys","a note a step: SELECT moves"}};
+ static const KTip TIP_SONG[]={
+     {"GLO + white key","launch a scene"},{"GLO + empty white key","keep what plays as a scene"},{"GLO + SELECT","the song's tools"},
+     {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
+diff --git a/src/kreisel.h b/src/kreisel.h
+index a730cf1..aa41b43 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -643,6 +643,7 @@ int k_bar_left(const KApp *app, int *beats);
+ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (none) .. 256 (all) */
+ #define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS); (MuckeFM) Short's, k_hold_ms */
+ #define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold given up, not a press (no HOME page behind) */
++#define K_HOLD_LOOK_MS 400u        /* (MuckeFM) a step that plays held this long and let go untouched: it stays on (it was looked at) */
+ enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
+ uint32_t k_hold_ms(const KApp *app, int which);
+ enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index a3d78b3..ac844ab 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -19,7 +19,10 @@ int k_scene_store(KApp *a, int s)
+ {
+     int t;
+     if ((unsigned)s >= K_SCENES) return 0;
+-    for (t = 0; t < K_TRACKS; t++) a->scene[s][t] = (uint8_t)((a->rest >> t & 1) ? K_SCENE_REST : a->pattern[t] & 3);
++    for (t = 0; t < K_TRACKS; t++)   /* (MuckeFM: a muted track rests in it: the device's way to a rest) */
++        a->scene[s][t] = (uint8_t)(((a->rest | a->mute) >> t & 1) ? K_SCENE_REST : a->pattern[t] & 3);
++    a->rest |= a->mute; a->mute = 0;   /* (MuckeFM: and the mute becomes that rest, so the scene is what sounds: the next scene or a pattern
++                                        * picked for the track brings it back) */
+     {   /* (MuckeFM) its Live FX: the ones locked now, and those of the scene sounding (what is heard); none: none */
+         KSceneFx f;
+         int k;
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index e31b321..ae78fa5 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -266,7 +266,12 @@ void k_hold(KApp *a, int s)
+     }
+     if (a->hold_step < 0) return;
+     s = a->hold_step;
+-    a->hold_step = -1; a->hold_grab = 0; a->hold_to = -1;
++    {   /* (MuckeFM) a step that plays, held a while to look at it (its length lit): let go, it stays on; a tap still switches */
++        const int looked = (uint32_t)(a->clock_ms - a->hold_since_ms) >= K_HOLD_LOOK_MS &&
++                           k_step_sounds(a, t, hold_at(a), a->cur_lane[t] & (K_LANES - 1));
++        a->hold_step = -1; a->hold_grab = 0; a->hold_to = -1;
++        if (looked) return;
++    }
+     if (a->hold_used || !hold_page(a)) return;   /* (turned, or copied: it stays as it is) */
+     if (k_is_drum(a, t)) k_lane_step_toggle(a, t, a->cur_lane[t], s);
+     else if (a->page == K_PAGE_STEP) k_dispatch(a, (KAction){K_ACT_STEP_TOGGLE, s, 0, a->clock_ms});
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index e7e97fe..b0189d7 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -260,6 +260,10 @@ void draw_tip(const KApp *a)
+     int cw, ww, w2, h, x0, rest, y, travel;
+     uint32_t k;   /* (Q16) */
+     if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS)) || !k_tip_active(a, now)) return;   /* (the keys it names: a device that has them) */
++    if (a->settings_open || a->save_open || a->save_ask || a->menu_open || a->smenu_open || a->tools_open || a->name_open) return;   /* (MuckeFM: not over a
++                                                 * window: SAVE, the settings, a menu, the step menu, the tools) */
++    if (a->balloon.kind && a->balloon.kind != K_BALLOON_HINT && k_balloon_active(&a->balloon, now)) return;   /* (a balloon in its place: it says what
++                                                 * was just done, the tip gives way) */
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_TIP_MS + K_BALLOON_OUT_MS)) return;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index faba242..f826ff7 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -930,6 +930,24 @@ int main(void){
+         k.sound[s] = k_engine_find(K_UID('D','R','U','M')); k_open_page(&k, K_PAGE_ARP);
+         act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1100); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1150); assert(k.set_v[K_SET_KEYS] == 0);
+     }
++    {   /* (MuckeFM 0.2.1) a step that plays, held to look at its length and let go: it stays on; a tap switches; an empty step held
++         * long and let go: on. A muted track rests in a scene kept, its mute become that rest */
++        static KApp h;
++        k_init(&h); k_open_page(&h, K_PAGE_STEP);
++        if (!k_step_on(&h, 0, 0)) { h.clock_ms = 50; act(&h, K_ACT_KEY, 0, 1, 50); act(&h, K_ACT_KEY, 0, 0, 60); }
++        assert(k_step_on(&h, 0, 0));
++        h.clock_ms = 100; act(&h, K_ACT_KEY, 0, 1, 100); h.clock_ms = 150; act(&h, K_ACT_KEY, 0, 0, 150); assert(!k_step_on(&h, 0, 0));   /* a tap: off */
++        h.clock_ms = 200; act(&h, K_ACT_KEY, 0, 1, 200); h.clock_ms = 250; act(&h, K_ACT_KEY, 0, 0, 250); assert(k_step_on(&h, 0, 0));    /* and on */
++        h.clock_ms = 1000; act(&h, K_ACT_KEY, 0, 1, 1000); h.clock_ms = 1000 + K_HOLD_LOOK_MS + 100; act(&h, K_ACT_KEY, 0, 0, 1000 + K_HOLD_LOOK_MS + 100);
++        assert(k_step_on(&h, 0, 0) && h.hold_step < 0 && !h.smenu_open);   /* held a while, untouched: still on */
++        assert(!k_step_on(&h, 0, 2));
++        h.clock_ms = 3000; act(&h, K_ACT_KEY, 2, 1, 3000); h.clock_ms = 3000 + K_HOLD_LOOK_MS + 100; act(&h, K_ACT_KEY, 2, 0, 3000 + K_HOLD_LOOK_MS + 100);
++        assert(k_step_on(&h, 0, 2));   /* an empty one held as long: on, as a tap */
++        k_init(&h); h.pattern[1] = 1; h.mute = 1u << 2;
++        assert(k_scene_store(&h, 0) && h.scene[0][2] == K_SCENE_REST && h.scene[0][1] == 1 && h.scene[0][0] == 0);
++        assert(!h.mute && (h.rest >> 2 & 1u));
++        h.rest = 0; k_scene_apply(&h, 0); assert(h.rest == 1u << 2);   /* launched again: track 3 rests */
++    }
+     {   /* (MuckeFM, the review of 0.2.0) STEP: a synth track's black keys play; the live mode: HOME + SEQ and HOME + the last black key
+          * change nothing and leave nothing held, no playhead over the scene keys */
+         static KApp v;
