@@ -18,7 +18,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 3. **Its own identity: done.** `FM-1_6633000100` at the submission, `FM-1_6633000504` now (FM-1_6633 + the version, from the file VERSION), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. It follows VERSION by itself (0.1.0 = 000100, 0.1.1 = 000101; `tools/build-fm1.sh`).
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
 5. **Tested on a real FM-1: done.** Installed from an Android phone on 2026-12-13: firmware, instruments and the demo song work. Back to the stock firmware: tried on 2026-12-15, works.
-6. **fmhub.json: done.** In the repository's root, with `docs/hub/card.png` (768×768: the logo, three screens of Licht playing, the features) and `docs/hub/tour.mp4` (60 s of Licht through the pages; both from `tools/hub/`). Its `verify` code (hub-564c5dd0, from the submission's status page) is in it.
+6. **fmhub.json: done.** In the repository's root, with `docs/hub/card.png` (768 x 768: the logo, three screens, the instruments and features) and `docs/hub/tour.mp4` (59 s: an excerpt of all eight demo songs, then the installer, the Companion and the MCP server; `tools/hub/film.sh`, what plays: `tools/hub/songs.txt`). `editor` is the Companion. The Hub reads the file every three hours; it has no field for audio. Its `verify` code (hub-564c5dd0, from the submission's status page) is in it.
 
 ## The form's answers (draft)
 

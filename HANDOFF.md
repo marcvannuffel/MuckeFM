@@ -118,6 +118,7 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 - Tipps pro Seite (Einstellungen → Help).
 - Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
 - Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite).
+- Die App im Browser (`app/`, die Play-Taste auf dem Firmware Hub) hat oben alle acht Demo-Songs als Knöpfe, unten die Links zu Installer, Companion und MCP; Prüfung `tools/check/webapp_songs.sh`.
 - Navigation oben in Companion, Archiv und Installer (Website, Installer, Companion, Archiv, Cheatsheet, GitHub).
 
 ## 6. Offen / nächste Schritte

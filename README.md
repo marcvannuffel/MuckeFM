@@ -52,7 +52,7 @@ Companion.
 | **Mucke Acid** | acid, 128 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-acid.mp3) |
 
 All of them on one page: [listen on the website](https://marcvannuffel.github.io/MuckeFM/#sets). Or
-[play them yourself in the browser](https://marcvannuffel.github.io/MuckeFM/app/): SAVE, then pick one.
+[play them yourself in the browser](https://marcvannuffel.github.io/MuckeFM/app/): one click each.
 
 ## What it does
 
