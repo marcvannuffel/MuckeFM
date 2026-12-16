@@ -185,7 +185,7 @@ async function go() {
 // first is loaded
 async function song() {
   if (busy) return;
-  const picks = [...document.querySelectorAll(".pick:checked")].map((x) => ({ file: x.value, name: x.dataset.name }));
+  const picks = [...document.querySelectorAll(".pick:checked")].map((x) => ({ file: x.value, name: x.dataset.name, slot: x.dataset.slot }));
   if (!picks.length) { say3("Pick a song first.", "bad"); return; }
   let port = await knownPort(), con = null;
   if (!port) { say3(preferUsb() ? "In the list at the top: tap MuckeFM, then Verbinden / Connect." : "Pick the FM-1 in the list, then Connect.");
@@ -196,7 +196,7 @@ async function song() {
     con = new Console(port); await con.open();
     const slots = (await listSlots(con)).song, put = [], left = [];
     for (const p of picks) {
-      const had = slots.indexOf(p.name.toUpperCase()) + 1;
+      const had = slots.indexOf(p.slot) + 1;
       if (had && !confirm(`Song slot ${had} already holds ${p.name}. Put this one over it? (Changes of yours in it are lost.)`)) { put.push({ ...p, n: had, kept: true }); continue; }
       let n = had || slots.findIndex((x) => x === null) + 1;
       if (!n && !put.length && !left.length && confirm(`All six song slots are used. Replace slot 6 (“${slots[5] || "unnamed"}”) with ${p.name}?`)) n = 6;
@@ -205,7 +205,7 @@ async function song() {
       const r = await fetch(`../demo-set/${p.file}.krs`);
       if (!r.ok) throw new Error(`${p.name} could not be fetched`);
       const f = await push(con, "song", n, new Uint8Array(await r.arrayBuffer()));
-      slots[n - 1] = p.name.toUpperCase(); put.push({ ...p, n });
+      slots[n - 1] = p.slot; put.push({ ...p, n });
       if (f.queued) { say3(`${p.name} waits for slot ${n}: press STOP on the FM-1, it is written then. Then put the rest on.`, "ok"); light("s5"); return; }
     }
     const no = left.length ? ` No free slot for ${left.join(", ")}: free one in the Companion (tab 5, Songs), then again.` : "";

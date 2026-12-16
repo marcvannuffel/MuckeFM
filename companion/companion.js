@@ -35,12 +35,12 @@ const HELP = {
   EDIT: ["The engine's other values.", `${K("HOME")} + ${K("K")} = back to default.`],
   "ENV 1": ["Envelope 1: attack, decay, sustain, release; lower row: where it goes.", `${K("ENV")} again = envelope 2.`],
   "ENV 2": ["Envelope 2.", `${K("ENV")} again = envelope 1.`],
-  FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix.`, `Another track's effects: hold ${K("HOME")} + turn ${K("SELECT")} – the page stays.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + white keys = live FX (tap twice: locked). 16 = Duck, the pump. Black keys: rate, tracks.`],
+  FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix (KANL: High).`, `Another track's effects: hold ${K("HOME")} + turn ${K("SELECT")} – the page stays.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + white keys = live FX (tap twice: locked). 16 = Duck, the pump. Black keys: rate, tracks.`],
   MIXER: ["Level, pan, sends to bus 1 / 2.", `Hold ${K("GLO")} + black 1–4 = mute, 6–9 = solo.`],
-  "BUS 1": ["Shared effect 1: every track sends to it from the mixer."], "BUS 2": ["Shared effect 2."],
+  "BUS 1": ["Shared effect 1 (the room). SELECT: the sends of tracks 1–4 on K1–K4."], "BUS 2": ["Shared effect 2 (the echo). SELECT: the sends of tracks 1–4 on K1–K4."],
   LFO: ["Rate, wave, phase, fade; lower row: where it goes."],
-  ARP: ["Arp: mode, rate, octaves, gate, hold.", `${K("ARP")} again = scale (root, scale, quantise, LEN).`],
-  SCL: ["Scale: root, scale, quantise, transpose, LEN (track length)."],
+  ARP: ["Arp: mode, rate, octaves, gate, hold.", `${K("ARP")} again = scale (root, scale, quantise, transpose; SELECT: LEN, SPD).`],
+  SCL: ["Scale: root, scale, quantise, transpose. SELECT: K1 LEN (the track's steps), K2 SPD (its speed: 1x, 1/2, 1/4, 1/8; at 1/4 sixteen steps last four bars)."],
   TRACKS: ["The tracks one above the other."], CLOCK: ["Tempo, swing, clock."], "ENV DEST": ["Where the envelopes go."],
 };
 const ENGINES = {
@@ -200,8 +200,8 @@ async function usbMode(want) {
   el.hidden = !phone && fm1Usb === "standard";   // (a computer: the row only to come back from Companion, which hides the FM-1's audio from it)
   el.innerHTML = fm1Usb === "companion"
     ? (phone ? 'FM-1 USB audio: <b>Companion</b> – recorded here straight and whole; other apps do not see the FM-1 as audio. <button id="usbstd">Back to Standard</button>'
-      : 'FM-1 USB audio: <b>Companion</b> – this computer does not see the FM-1 as audio, so it is missing from the inputs. <button id="usbstd" class="hot">Back to Standard</button> (the FM-1 reconnects: then tap Connect, tab 1)')
-    : 'FM-1 USB audio: <b>Standard</b> – the phone takes it (mono, crackle on Android). <button id="usbcmp" class="hot">Switch to Companion</button> (the FM-1 reconnects: then tap Connect, tab 1)';
+      : 'FM-1 USB audio: <b>Companion</b> – this computer does not see the FM-1 as audio, so it is missing from the inputs. <button id="usbstd" class="hot">Back to Standard</button> (it drops off for a moment and connects again by itself)')
+    : 'FM-1 USB audio: <b>Standard</b> – the phone takes it (mono, crackle on Android). <button id="usbcmp" class="hot">Switch to Companion</button> (it drops off for a moment and connects again by itself)';
   const b = $("usbstd") || $("usbcmp");
   b.onclick = async () => {
     const to = fm1Usb === "companion" ? "standard" : "companion";
