@@ -1,0 +1,117 @@
+From ee5337ab6634321767a2d8444503f7cde967fe27 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:06:27 +0100
+Subject: [PATCH 93/93] HOME + SEQ: the white keys steps or notes (Settings'
+ Keys), a balloon says which; the black keys play notes where the white ones
+ are steps (the arp follows them); tips
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        | 18 ++++++++++++++----
+ src/kreisel.h        |  2 +-
+ src/ui/draw_header.c |  1 +
+ tests/core_test.c    | 12 ++++++++++++
+ 4 files changed, 28 insertions(+), 5 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index ff86621..6a19f95 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -52,7 +52,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+  * rise from the bottom of a 240-wide screen (ui_test: each fits) */
+ static const KTip TIP_HOME[]={
+     {"HOME + SELECT","change track, any page"},{"GLO + black key 1-4","mute a track"},{"GLO + black key 6-9","solo a track"},
+-    {"HOME + GLO","live mode"},{"HOME + REC","undo (held: redo)"},{"HOME + PLAY","play on where it stopped"},
++    {"HOME + GLO","live mode"},{"HOME + SEQ","white keys: steps or notes"},{"HOME + REC","undo (held: redo)"},{"HOME + PLAY","play on where it stopped"},
+     {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Help: tips off)"},
+     {"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_STEP[]={
+@@ -79,7 +79,7 @@ static const KTip TIP_FX[]={
+     {"FX + white key 16","Duck: the pump"}};
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+-static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"ARP again","the scale page"}};
++static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"HOME + SEQ","white keys play the arp"},{"ARP again","the scale page"}};
+ static const KTip TIP_SCL[]={{"QNT: White","white keys walk the scale"},{"HOME held: Key","one key, or each track"}};
+ #define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
+ int k_tips(KPage page,const KTip **out) {
+@@ -1948,12 +1948,13 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         return;
+     }
+     if(down && a->page!=K_PAGE_STEP && a->page!=K_PAGE_DRUM && k_keys_are_steps(a)){   /* (MuckeFM) a synth track's lower keys: its steps on
+-                                                 * every page but ROLL (Settings' Keys: Steps), as a drum track's; the upper keys play nothing */
++                                                 * every page but ROLL (Settings' Keys: Steps), as a drum track's; the black keys play notes,
++                                                 * below (the arp follows them) */
+         if(id<K_STEPS){
+             if(a->rnote[t]<0||a->rnote[t]>127||a->rlen[t]<1||a->rvel[t]<1){a->rnote[t]=60;a->rlen[t]=1;a->rvel[t]=100;}   /* (no note in hand yet: C4) */
+             step_toggle(a,t,id);
++            return;
+         }
+-        return;
+     }
+     if(down && (a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM)){   /* the step pages: the keys are the steps */
+         if(id<K_STEPS)k_dispatch(a,(KAction){K_ACT_STEP_TOGGLE,id,0,ms});
+@@ -2304,6 +2305,15 @@ static void dispatch(KApp *a,KAction e) {
+         k_stage(a,!a->stage);
+         return;
+     }
++    if(a->home_held && !a->stage && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_PATTERN){   /* (MuckeFM) HOME held + SEQ: the white keys
++                                                 * steps or notes (Settings' Keys), on every page; STEP and a drum track's keep their steps */
++        if(a->home_fired==2)a->settings_open=0;
++        a->home_fired=1;
++        a->set_v[K_SET_KEYS]=(uint8_t)!a->set_v[K_SET_KEYS];a->set_pending=1;
++        k_balloon_show(&a->balloon,K_BALLOON_KEYS,e.time_ms);
++        layout(a);
++        return;
++    }
+     if(a->stage && e.type==K_ACT_PAGE_GROUP_UP && !(e.a==K_GROUP_FX&&a->group_held==K_GROUP_FX))return;   /* (GLO let go after the toggle: no page; FX held in the live mode: its own, below) */
+     if(a->stage && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->home_held && stage_dispatch(a,e))return;
+     if(a->home_held && (e.type==K_ACT_REC||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)){   /* HOME held: REC undoes the last tool
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 1dd00a1..878e586 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -116,7 +116,7 @@ typedef enum {
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED } KBalloonKind;   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS } KBalloonKind;   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index e7b30e9..e7e97fe 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -127,6 +127,7 @@ void draw_balloon(const KApp *a)
+ #endif
+     case K_BALLOON_LINKED: snprintf(b, sizeof b, "Linked"); break;     /* (the mark before it; the song's name is the web's to say) */
+     case K_BALLOON_UNLINKED: snprintf(b, sizeof b, "Unlinked"); break; /* (the mark crossed) */
++    case K_BALLOON_KEYS: snprintf(b, sizeof b, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); break;   /* (MuckeFM: HOME + SEQ) */
+     default: snprintf(b, sizeof b, "%s", track_page_name(a, a->page)); break;
+     }
+     {   /* waiting for the bar (a pattern, a scene): the ring, then "from -> to" with a drawn arrow, in the balloon as it is */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index ce26af9..4eabac0 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -903,6 +903,18 @@ int main(void){
+         for (i = 0; i < K_STEPS; i++) assert(k_key_lit(&k, i) == (i < 4 || i == 8));
+         k.hold_step = -1;
+         for (i = 0; i < K_STEPS; i++) assert(k_key_lit(&k, i) == (i == 0 || i == 8));
++        /* a black key plays a note there (keys being steps); HOME + SEQ: the keys notes, again: steps */
++        k.params[s][K_PAGE_SCL][2] = K_QNT_OFF;   /* (White: a black key silent) */
++        k_open_page(&k, K_PAGE_ARP);
++        act(&k, K_ACT_KEY, 17, 1, 100); assert(k.keys_down >> 17 & 1u); act(&k, K_ACT_KEY, 17, 0, 150); assert(!(k.keys_down >> 17 & 1u));
++        act(&k, K_ACT_HOME_DOWN, 0, 0, 200); act(&k, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 250);
++        assert(k.set_v[K_SET_KEYS] == 1 && k.page == K_PAGE_ARP && k.balloon.kind == K_BALLOON_KEYS && !k_keys_are_steps(&k));
++        act(&k, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 300); act(&k, K_ACT_HOME_UP, 0, 0, 350);
++        assert(k.page == K_PAGE_ARP && !k.settings_open);
++        act(&k, K_ACT_KEY, 3, 1, 400); assert(k.keys_down >> 3 & 1u && !k_step_on(&k, s, 3)); act(&k, K_ACT_KEY, 3, 0, 450);   /* (a note, no step) */
++        act(&k, K_ACT_HOME_DOWN, 0, 0, 500); act(&k, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 550);
++        act(&k, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 600); act(&k, K_ACT_HOME_UP, 0, 0, 650);
++        assert(k.set_v[K_SET_KEYS] == 0 && k_keys_are_steps(&k));
+     }
+     {   /* (MuckeFM) a new song (CLEAR ALL, a first start): the tracks on our own instruments, the first a drum, no two the same;
+          * none installed: Fune's first engine, as before */
