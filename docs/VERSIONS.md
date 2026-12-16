@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.3.1 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000301`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.4.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000400`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,9 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.4.0** (2026-12-16): a step held shows alone on the keys (its length; the others, the beats and the playhead dark) until it is let
+  go or its menu shut; three new demo songs: Rost, Brecher, Spirale; the installer puts Rost into a second free slot.
 
 - **0.3.1** (2026-12-16): a fix: once the tracker had been opened and left by another page key, no page let a step be held any more (its
   length, a later step, its menu), until the tracker was left with SEQ. Held steps work on the tracker too; SEQ opens the piano roll

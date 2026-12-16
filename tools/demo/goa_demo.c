@@ -69,9 +69,9 @@ int main(int argc, char **argv)
     lane(KIES, LT, "TONE=54 DCAY=50 CHAR=70 TUNE=4 LVL=80");
     lane(KIES, RS, "TONE=72 DCAY=22 CHAR=84 TUNE=4 LVL=56");
     mixer(KIES, 98, 50, 6, 0);
-    sound(STIR, "OCT=-1 INTV=0 BEAT=5 BAL=58 WAVE=S+Q DRV=116 GLID=0 LVL=127 CUT=46 EMPH=34 CAMT=70 KTRK=Full FATK=0 FDCY=36 FSUS=0 REL=0 LATK=0 LDCY=62 LSUS=0");
+    sound(STIR, "OCT=-1 INTV=0 BEAT=5 BAL=58 WAVE=S+Q DRV=116 GLID=0 LVL=127 CUT=58 EMPH=30 CAMT=62 KTRK=Full FATK=0 FDCY=44 FSUS=20 REL=0 LATK=0 LDCY=72 LSUS=70");
     fx(STIR, 0, FX_DIST, 50, 48, 40);
-    mixer(STIR, 78, 50, 0, 0);
+    mixer(STIR, 84, 50, 0, 0);
     sound(MOPS, "OCT1=8' WAV1=Saw OCT2=8' WAV2=Saw DET2=9 OCT3=4' WAV3=Sqr DET3=-6 LV2=90 LV3=30 NOIS=0 MOD=0 CUT=44 EMPH=92 CONT=72 KTRK=2/3 FATK=0 FDCY=34 FSUS=10 GLID=18");
     fx(MOPS, 0, FX_DIST, 40, 56, 34);
     fx(MOPS, 1, FX_PHASER, 12, 46, 34);
@@ -96,7 +96,7 @@ int main(int argc, char **argv)
         int p;
         for (p = 0; p < 4; p++) for (i = 0; p != 2 && i < 12; i++) k_roll_add(&g, STIR, p, i / 3 * 4 + 1 + i % 3, 40 + P[p][i], 1, i % 3 == 2 ? 122 : i % 3 ? 112 : 100);
         notes(STIR, 2, C);
-        for (i = 0; i < 16; i++) k_lock_set(&g, STIR, 2 << 4 | i, 0, param_index(STIR, "LSUS"), 110);   /* (the long note sounds on) */
+        for (i = 0; i < 16; i++) { k_lock_set(&g, STIR, 2 << 4 | i, 0, param_index(STIR, "LSUS"), 110); k_lock_set(&g, STIR, 2 << 4 | i, 0, K_LOCK_LEVEL, 78); }   /* (the long note sounds on, the track's level down for it) */
     }
     {   /* the line: A circles the root, B comes down from above, C the voice over it, D the spiral up in threes */
         static const uint8_t A[16] = {64, 64, 76, 64, 65, 64, 68, 64, 71, 64, 72, 71, 68, 65, 64, 62}, B[16] = {76, 64, 77, 64, 76, 74, 72, 71, 72, 64, 71, 64, 68, 65, 68, 71},

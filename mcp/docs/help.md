@@ -65,6 +65,7 @@ Not tried by us; follow their instructions.
   step in the box and the box moves on. SELECT moves the box (a rest), OCT- / OCT+ the octave. REC again ends it.
 - **A rest in a scene**: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's *Store*):
   the muted track rests in it, and its mute becomes that rest.
+- **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
 - **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
   web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
   strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
@@ -194,7 +195,7 @@ inputs); the Companion stream does not.
 
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
 go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
-"Add the demo sets" brings Licht, Rost, Brecher, Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
+"Add the demo sets" brings Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
 and the five instruments are current (with the way to the installer when not).
 
 ## Claude in the Companion (tab 6)
@@ -207,7 +208,7 @@ page may reach this computer (the server listens on 127.0.0.1:7466 only, and let
 ## Archiv (presets, and everything at once)
 
 https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
-written at the stop), back up all as a zip, the demo sets (Licht, Rost, Brecher, Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
+written at the stop), back up all as a zip, the demo sets (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
 Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
 
 Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another. Claude
@@ -270,6 +271,9 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
   by step where the voice sings or the dust is alone, so it stays far back under the beat.
 - **Brecher**: drum and bass, E minor, 174 BPM. Kiesel a two-step break with ghost snares, Stier the bass whose filter is locked step by
   step (it talks), Mops the growl and a siren, Nebel stabs and pads. Two builds (a high-pass, the last bar a roll), two drops.
+- **Spirale**: modular, progressive goa, E (Phrygian with the major third), 142 BPM. Kiesel the drums, Stier the bass rolling between the
+  kicks, Mops the line (its filter locked step by step, a slow LFO over it), Mutter a sequence of twelve steps against the sixteen of the
+  others: they meet again every three bars. A break, a build, the drop.
 - **Beton** (third version, 14 Dec: the Hard Kick, Fat Saw as the rumble, the pump, a fade and a stutter): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
   set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
   Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
@@ -287,7 +291,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.3.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.3.1-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.4.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.4.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
