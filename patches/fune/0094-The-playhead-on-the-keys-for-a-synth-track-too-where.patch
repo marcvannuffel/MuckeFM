@@ -1,0 +1,69 @@
+From 63b2341c7b14bad99860135ece7682ab20d4ebfa Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:12:30 +0100
+Subject: [PATCH 94/94] The playhead on the keys for a synth track too where
+ its white keys are steps (Keys: Steps), at the track's own length; on the
+ FM-1 its steps lit as a drum track's
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c | 2 +-
+ src/kreisel.c              | 3 ++-
+ src/kreisel.h              | 2 +-
+ tests/core_test.c          | 3 +++
+ 4 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index d3e361a..eb69f40 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1091,7 +1091,7 @@ static void leds_update(uint32_t now)
+     const int arp_on = !k_is_drum(&app, app.track) && app.params[app.track][K_PAGE_ARP][0] != 0;
+     /* a drum track, on every page: its white keys are the lane's sixteen steps, in quarters of the light: a step on
+      * 75 %, a step off dark but the beats' (1, 5, 9, 13) at 25 %; the step playing turns it over (on: dark, off: full) */
+-    const int drum = k_is_drum(&app, app.track);
++    const int drum = k_is_drum(&app, app.track) || k_keys_are_steps(&app);   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+         if (glo >= 0) { aim[14u + i] = (uint8_t)glo; continue; }   /* GLO held: the scenes, the mutes and solos (k_glo_key_level; the keys held too) */
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 6a19f95..203c873 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -496,7 +496,8 @@ void k_mute_toggle(KApp *a, int t) { if ((unsigned)t < K_TRACKS) a->mute ^= (uin
+ void k_solo_toggle(KApp *a, int t) { if ((unsigned)t < K_TRACKS) a->solo ^= (uint8_t)(1u << t); }
+ int k_key_pitch(const KApp *a, int id) { return clamp(53 + key_chroma(clamp(id, 0, 26)) + 12 * a->octave, 0, 127); }
+ int k_key_playing(const KApp *a, int i) {
+-    return a->playing && k_is_drum(a, a->track) && i >= 0 && i < K_STEPS && a->step >= 0 && a->step % K_STEPS == i;
++    const int s = k_track_step(a, a->track);   /* (MuckeFM: the track's own length; a synth track too where its white keys are steps) */
++    return (k_is_drum(a, a->track) || (k_keys_are_steps(a) && a->page != K_PAGE_ROLL)) && i >= 0 && i < K_STEPS && s >= 0 && s % K_STEPS == i;
+ }
+ /* (MuckeFM) a new song's tracks on MuckeFM's own instruments, not on Fune's first engine: the first track a drum (Mutter or Kiesel),
+  * the others one each not on a track yet, picked at random, each on one of its factory presets, at random too. Only a song as k_init
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 878e586..384010f 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -852,7 +852,7 @@ void k_track_engine(KApp *app, int t, int engine);     /* track t onto that engi
+ int k_factory_apply(KApp *app, int t, int n);          /* track t's engine's n-th factory preset onto it; 0 done */
+ int k_factory_check(char *bad, int len);               /* (tests) the words of the factory presets that set nothing; 0 all right */
+ int k_key_lit(const KApp *app, int id);     /* key i of the bed is lit: step i of the page in hand (STEP, or the lane in hand on DRUM) */
+-int k_key_playing(const KApp *app, int id);   /* key i is the step playing on a drum track (its steps are the white keys, on every page) */
++int k_key_playing(const KApp *app, int id);   /* key i is the step playing where the white keys are steps (a drum track, Keys: Steps), at the track's own length */
+ int k_page_rowed(KPage page);              /* SELECT steps the page a row of cards at a time (the mixer, the synth, the inserts) */
+ KVal *k_param(KApp *app, KPage page, int i);          /* where parameter i of a page lives: the mixer's run across the tracks */
+ int k_param_get(const KApp *app, KPage page, int i);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 4eabac0..be9acd8 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -781,6 +781,9 @@ int main(void){
+         static KApp r;int i,n=0;k_init(&r); r.set_v[K_SET_KEYS] = 1;r.sound[0]=k_engine_find(K_UID('D','R','U','M'));
+         r.playing=1;r.step=21;for(i=0;i<27;i++)n+=k_key_playing(&r,i);assert(n==1 && k_key_playing(&r,5));
+         r.playing=0;assert(!k_key_playing(&r,5));r.playing=1;r.track=1;assert(!k_key_playing(&r,5));
++        r.set_v[K_SET_KEYS]=0;assert(k_key_playing(&r,5));   /* (MuckeFM) Keys: Steps, a synth track: its playhead too */
++        r.params[1][K_PAGE_SCL][4]=7;r.last_idx=21;assert(k_key_playing(&r,5));r.last_idx=13;assert(k_key_playing(&r,5)&&!k_key_playing(&r,13));   /* (8 steps long: 13 is its step 5) */
++        k_open_page(&r,K_PAGE_ROLL);assert(!k_key_playing(&r,5));   /* (ROLL: the keys play) */
+     }
+     {   /* the page menu as tiles (menu_cols): up / down a row, not past the ends; left / right one */
+         static KApp r;k_init(&r); r.set_v[K_SET_KEYS] = 1;r.menu_open=1;r.menu_group=K_GROUP_ALL;r.menu_selected=5;r.menu_cols=4;
