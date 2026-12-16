@@ -1,6 +1,6 @@
 # MuckeFM: questions people ask
 
-## Install MuckeFM (firmware, instruments, a first song)
+## Install MuckeFM (firmware, instruments, first songs)
 
 Open https://marcvannuffel.github.io/MuckeFM/install/ in Chrome or Edge, on a computer or an Android phone, with a USB data
 cable (not a charging-only one). Four steps on one page:
@@ -45,7 +45,7 @@ Not tried by us; follow their instructions.
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
   Holding a step shows its note's length as a lit row (step + a later step sets it).
 - **OCT+ / OCT-**: the keys an octave up or down, everywhere (HOME + PRESETS too); where the white keys are steps also the note a
-  new step gets (the steps already there stay). On STEP or DRUM a step held + OCT: that step a little earlier or later.
+  new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
   The white keys: 1 Low, 2 High, 3 Sweep, 4 Repeat, 5 Roll, 6 Stop, 7 Gate, 8 Crush, 9 Throw, 10 Echo, 11 Drop, 12 Kick,
@@ -73,7 +73,8 @@ Not tried by us; follow their instructions.
 - **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
   web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
   strength), K3 its length (the longest of a chord; *max*: none of its notes can be longer), K4 its ratchet (2x–4x). Another step's key sets the
-  length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it.
+  length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it. (Synth tracks: on a
+  drum track there is no length, and any step key closes it.)
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
@@ -81,7 +82,7 @@ Not tried by us; follow their instructions.
 ## Tips on the screen
 
 Each page you open shows one of its hidden key combinations at the top of the screen (under the header) for four seconds (SYNTH: *SEL +
-PRESETS* Fune's factory sounds; any page: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
+PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
 the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
 drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
 
@@ -115,7 +116,8 @@ changing a preset later does not change songs saved before. The Archiv backs you
 The effects share one store in the FM-1 (80 KB since 14 Dec; it was 44 KB). The two buses take about 35 KB of it while a track
 sends to them (BUS 1's room 10.5 KB, BUS 2's delay 24 KB); an insert DLY takes 24 KB, a REV 10.5, a PITCH 8, the others little.
 An insert that finds no room, or would take a track past its share of the FM-1's time, is left out: its FX page says so,
-NO ROOM in red under its name (before, it was left out silently). Take another effect, or one out elsewhere.
+NO ROOM in red under its name (before, it was left out silently). Take another effect, or one out elsewhere. **NO CPU** there: the inserts
+of all four tracks together take too much of the FM-1's time; take one out.
 
 ## ALGORITHM and PRESETS
 
@@ -164,7 +166,7 @@ then on: add the Companion to the home screen (Chrome menu → Add to home scree
 | iPhone, iPad | **Standard** | the FM-1 under *Audio input* | as the system hands it over |
 
 Set *USB audio* on the FM-1 (hold HOME → System → USB audio) or in the Companion's tab 3 (*Switch to Companion* / *Back to
-Standard*). A switch makes the FM-1 drop off USB for a second: tap Connect (tab 1) again.
+Standard*). A switch makes the FM-1 drop off USB for a second; the Companion connects again by itself (if not: Connect, tab 1).
 
 ### A take
 
@@ -223,7 +225,7 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 8 or 16 steps | 12 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 1 to 16 steps (8 as the original) | 12 |
 | Stier | bass voice after a 1970s bass-pedal synth | 7 |
 | Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
 | Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 6 |
@@ -295,7 +297,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.5.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.1-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

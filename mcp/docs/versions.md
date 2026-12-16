@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.5.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000500`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.5.1 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000501`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,9 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.5.1** (2026-12-16): a fix: SCALE's second row showed two cards that are none beside LEN and SPD (their knobs set nothing that sounds); they are
+  blank now. The guide, the cheatsheet, the help and the manual checked against the firmware and put right; the MCP server knows SPD.
 
 - **0.5.0** (2026-12-16): a track's speed (SCALE's SPD: 1x, 1/2, 1/4, 1/8); notes up to 16 steps from any step, over the pattern's end; in
   the step menu another step sets the length and the menu stays, a chord's notes go together; live recording on a track shorter than 16 steps

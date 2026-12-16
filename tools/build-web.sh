@@ -41,6 +41,8 @@ mkdir -p "$ROOT/site/companion" "$ROOT/site/lib"
 cp "$ROOT"/web/lib/* "$ROOT/site/lib/"   # (the store and the audio the Archiv and the Companion share; LAME for MP3, LGPL)
 cp "$FUNE"/platforms/web/transfer/transfer.js "$FUNE"/platforms/web/transfer/usbserial.js "$ROOT"/web/companion/* "$ROOT/site/companion/"
 sed -i "s|src=\"companion.js\"|src=\"companion.js?v=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || date +%s)\"|" "$ROOT/site/companion/index.html"   # (a new build: a new script address, no stale copy)
+# the guide says the firmware's version
+sed -i -E "s/firmware [0-9.]+ alpha/firmware $(cat "$ROOT/VERSION") alpha/g" "$ROOT/site/guide/index.html"
 # the plugins and the demo set
 "$ROOT/tools/build-kpl.sh" >/dev/null
 cp "$ROOT"/build/kpl/*.kpl "$ROOT/site/plugins/"

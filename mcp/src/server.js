@@ -30,7 +30,7 @@ const slot = z.number().int().min(1).max(6).describe("song slot 1..6");
 const source = z.union([z.literal("current"), slot]).default("current").describe('"current" (what the FM-1 has in memory now, unsaved changes too) or a song slot 1..6');
 
 const CHANGE = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("tempo"), bpm: z.number().int().min(40).max(300).optional(), swing: z.number().int().min(0).max(100).optional() }),
+  z.object({ op: z.literal("tempo"), bpm: z.number().int().min(40).max(240).optional(), swing: z.number().int().min(0).max(100).optional() }),
   z.object({ op: z.literal("name"), name: z.string().describe("the song's name: A-Z 0-9 space - . , 10 at most") }),
   z.object({ op: z.literal("engine"), track, engine: z.string().describe("an engine's name from fm1_instruments (Kiesel, Stier, Mutter, Mops, Nebel, or one of Fune's)") }),
   z.object({ op: z.literal("set"), track, page: z.enum(S.PAGES), label: z.string().describe("the value's card name as fm1_get_sound lists it (CUT, EMPH, LEVEL, FX1 ...)"),
@@ -39,7 +39,7 @@ const CHANGE = z.discriminatedUnion("op", [
   z.object({ op: z.literal("track_name"), track, name: z.string() }),
   z.object({ op: z.literal("notes"), track, pattern, replace: z.boolean().default(true),
     notes: z.array(z.object({ step: z.number().int().min(1).max(16), note: z.union([z.string(), z.number()]).describe('"C3", "F#2", or MIDI (C4 = 60)'),
-      len: z.number().int().min(1).max(16).default(1).describe("steps"), vel: z.number().int().min(1).max(127).default(100) })) }),
+      len: z.number().int().min(1).max(16).default(1).describe("steps; over the pattern's end it goes on from its start"), vel: z.number().int().min(1).max(127).default(100) })) }),
   z.object({ op: z.literal("drums"), track, pattern, replace: z.boolean().default(true),
     lanes: z.record(z.string()).describe('lane name (or 1..8) to 16 characters, one a step: "x" a hit, "X" accented, "o" soft, "." none. E.g. {"BD":"X...x...X...x..."}') }),
   z.object({ op: z.literal("clear"), track, pattern }),
@@ -82,7 +82,7 @@ const tool = (fn) => async (a) => { try { return await fn(a); } catch (e) { retu
 export function makeServer(fm1 = new FM1()) {
   const server = new McpServer({ name: "muckefm", version: "0.1.0" }, {
     instructions: "Controls an M-VAVE FM-1 running the MuckeFM firmware over USB. A song has 4 tracks, each plays one engine (instrument) " +
-      "with 4 patterns A-D of 16 steps (or fewer: length). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
+      "with 4 patterns A-D of 16 steps (or fewer: length), at its own speed (set page scale, label SPD: 1x, 1/2, 1/4, 1/8; at 1/4 a pattern lasts four bars). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
       "Scenes say which pattern each track plays; the chain plays scenes for some bars. Read before you change: fm1_read_song, fm1_get_sound. " +
       "fm1_edit_song changes what the FM-1 plays now; it is kept only when saved to a slot (save_to). Never overwrite a used slot unless the user said so. " +
       "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads). " +

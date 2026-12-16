@@ -15,8 +15,8 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - EDIT: The engine's other values.
 - ENV: Env 1 → Env 2 (where they go: lower row).
 - LFO: Rate, wave, phase, fade; lower row: where it goes.
-- FX: Insert 1 + 2. ALGORITHM picks the effect. K4 = mix. Insert 2: Kanalzug.
-- ARP: Arp → Scale (root, scale, quantise, transpose, LEN, SPD = the track at 1x, 1/2, 1/4, 1/8).
+- FX: Insert 1 + 2. ALGORITHM picks the effect. K4 = mix (KANL: High). Insert 2: Kanalzug.
+- ARP: Arp → Scale (root, scale, quantise, transpose; SELECT: K1 LEN, K2 SPD = the track at 1x, 1/2, 1/4, 1/8).
 - GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
 - SAVE: Songs: save, load, name. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
@@ -27,8 +27,9 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–D (SEQ).
 - SEL+ALGORITHM: The bin: Fune's engines and other plugins. ALGORITHM alone: back to ours.
 - OCT−OCT+: Octave, everywhere.
-- 16 white: The steps of the track. On ROLL: they play notes.
-- 11 black: Drums: pick / play a lane.
+- 16 white: The steps of the track. Held, a step shows alone, its length lit. On ROLL: they play notes.
+- 11 black: Synth tracks: notes; the last one: white keys steps / notes (ROLL, STEP: swaps the two). Drums: 1–8 pick / play a lane.
+- HOME+SEQ: White keys: steps or notes, every page.
 - PLAY: Start / stop. HOME+ = continue.
 - REC: Arm recording. Live mode: snapshot (see below).
 ## Hold + press
@@ -46,8 +47,8 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - FX+K1–4: The newest effect's depth · rate · colour · mix.
 - locked FX+GLO+empty white: Keep them in a scene (used scene: SONG's Store): they play whenever the scene does. REC does not record Live FX.
 - hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
-- hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy.
-- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. Another step = length up to it, an earlier one round the end. SAVE closes.
+- hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy. Drums: any other step = copy.
+- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. Another step = length up to it, an earlier one round the end (synth tracks). SAVE closes.
 ## Live mode
 - white 1–16: Scenes (playing: at the next bar).
 - black 1–4: Mute track 1–4.
@@ -60,11 +61,12 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 ## Würfel & Vorlagen
 - SEL+SELECT → Style: A sound in a style. K1 how far, K2 style.
 - ALGORITHM: Roll again – heard at once, as often as you like. SAVE keep it · HOME back to before.
-- SEQ → Groove: K1 style, K2 what: A-D = this track as Intro / Main / Break / Build · This = pattern in hand · Song = all tracks, scenes 1–4, chain, tempo.
+- SEQ+SELECT → Groove: K1 style, K2 what: A-D = this track as Intro / Main / Break / Build · This = pattern in hand · Song = all tracks, scenes 1–4, chain, tempo.
 - styles: Techno · DnB · Prog · Goa · Dub · Jungle · Ambient · Balearic
 - song: Intro 8 → Main 16 → Break 8 → Build 4 → Main 16 → Intro 8. Build = the transition: roll, kick out, bass running up.
 - HOME+REC: Takes any of it back – the whole song too.
 ## Record & chance
+- step by step: ROLL, stopped: REC, then a key (or chord) a step. SELECT = rest. REC = done.
 - notes: ROLL page · REC + PLAY · play.
 - knob moves: REC on, playing, turn: kept on the steps.
 - chance: STEP page, K4 (Prob): 100/75/50/25 %, 1:2, 1:4, 1st, !1st, Fill.
@@ -145,7 +147,7 @@ ENSEMBLEI II III
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
 MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.
 No resonance on purpose: soft 12 dB. LOW cuts the mud.
-### Acid mono bass line · built in
+### Acid mono bass line · Fune's plugin, SEL + ALGORITHM
 OSCSAW/SQRSLID
 HP
 LADDERdiode · RES
@@ -164,14 +166,14 @@ Presets: Squelch, Round Bass, Square Pluck, Long Sweep, Rubber, Hot Line, Dark S
 ### Kanalzug insert 2 · every track
 IN
 LOWMIDHIGH250 Hz2.5 kHzΣ
-FILTLP ← 50 → HP
+FILTLP ← 0 → HP
 RES
 MIX 100 %
 - FX: insert 2: K1 FILT · K2 LOW · K3 MID · K4 HIGH · then RES
-- EQ: 0 = kill · 50 = 0 dB · 100 = +6 dB. LR 24 dB isolator, like a DJ mixer.
-- FILT: 50 off · left LP 18 kHz → 50 Hz · right HP 25 Hz → 9 kHz.
-All at 50 = off, bit for bit, no CPU. New songs: on every track, neutral.
-Stereo image: Settings › Stereo (Normal, Breit, Mono).
+- EQ: −50 = kill · 0 = 0 dB · +50 = +6 dB. LR 24 dB isolator, like a DJ mixer.
+- FILT: 0 off · left LP 18 kHz → 50 Hz · right HP 25 Hz → 9 kHz.
+All at 0 = off, bit for bit, no CPU. New songs: on every track, neutral.
+Stereo image: Settings › Stereo (Normal, Wide, Mono).
 ### Your own presets 24 · for every song
 - Keep: on SEL or EDIT: SAVE · SELECT an empty slot (–) · SAVE · SAVE
 - Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS past MuckeFM's.

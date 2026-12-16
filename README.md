@@ -18,7 +18,7 @@ Four tracks, five instruments of its own, scenes and a song chain, and effects y
 ## What it does
 
 - **Four tracks, any instrument on any track.** Fune's engines are there too.
-- **Up to 16 steps a track**, each track its own length. Every step can have its own length, chance, ratchet and sound values.
+- **Up to 16 steps a track**, each track its own length and speed (1x to 1/8). Every step can have its own length, chance, ratchet and sound values.
 - **16 scenes and a song chain.** Launch scenes by hand, or let the chain play the whole song.
 - **16 live FX** under the white keys: stutter, filter sweeps, gate, throw, the pump. Hold to punch in, tap twice to lock, keep
   them in a scene.
@@ -46,7 +46,7 @@ Everything is synthesised. There are no samples.
 ## Install
 
 Open the [installer](https://marcvannuffel.github.io/MuckeFM/install/) in Chrome or Edge, on a computer or an Android phone, with
-a USB data cable. It puts on the firmware, the instruments and a first song.
+a USB data cable. It puts on the firmware, the instruments and first songs to pick.
 
 The firmware file alone (`muckefm-fm1.fwsc`) is in the [releases](https://github.com/marcvannuffel/MuckeFM/releases); it works with
 other FM-1 installers too. Both hardware versions of the FM-1 are supported.

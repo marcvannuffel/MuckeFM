@@ -71,6 +71,9 @@ await run(() => G.press(6)); await wait(TIP); await shot('lfo');
 await run(() => G.press(4)); await wait(TIP); await shot('fx');
 await run(() => G.press(7)); await wait(TIP); await shot('arp');
 await run(() => G.press(7)); await wait(TIP); await shot('scl');
+// its second row: LEN, SPD (at 1/4 for the picture, then back)
+await run(() => G.select(1)); await run(() => G.knob(1, 1)); await run(() => G.knob(1, 1)); await wait(TIP); await shot('scl-spd');
+await run(() => G.knob(1, -1)); await run(() => G.knob(1, -1)); await run(() => G.select(-1));
 // track 1 (Kiesel): its sound page
 await run(() => G.track(-1)); await run(() => G.press(2)); await wait(TIP); await shot('sound-kiesel');
 // track 4 (Nebel)

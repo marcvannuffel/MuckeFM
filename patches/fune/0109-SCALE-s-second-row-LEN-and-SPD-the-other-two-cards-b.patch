@@ -1,0 +1,71 @@
+From f0cf0bd4559a38dc19926e941bd92295ecb302f0 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 14:42:25 +0100
+Subject: [PATCH 109/109] SCALE's second row: LEN and SPD, the other two cards
+ blank, their knobs nothing
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_param.c  | 1 +
+ src/ui/draw_labels.c | 2 ++
+ tests/core_test.c    | 2 +-
+ tests/ui_test.c      | 1 +
+ 4 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index fde14fe..ad6c6c8 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -155,6 +155,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_SCL && i < 4) return ID(K_P_SCL + i);
+     if (page == K_PAGE_SCL && i == 4) return ID(K_P_SEQLEN);   /* (MuckeFM) */
+     if (page == K_PAGE_SCL && i == 5) return ID(K_P_SEQSPD);
++    if (page == K_PAGE_SCL && i > 5) r.view |= K_V_DEAD;   /* (its second row past them: blank) */
+     if (page == K_PAGE_BUS1 || page == K_PAGE_BUS2) r.track = 0;
+     r.idx = (uint8_t)(i >= K_MAX_PARAMS ? K_MAX_PARAMS - 1 : i);   /* (never past the page's slots) */
+     return ID(K_P_RAW);
+diff --git a/src/ui/draw_labels.c b/src/ui/draw_labels.c
+index 7c9907c..ea8bd7a 100644
+--- a/src/ui/draw_labels.c
++++ b/src/ui/draw_labels.c
+@@ -146,6 +146,7 @@ const char *ui_item_name(const KApp *a, KPage page, int i)
+     }
+     if (a && drum_track(a) && page == K_PAGE_LFO && i >= 4 && i < 8) { static const char *const N[4] = {"PIT", "TONE", "DCAY", "LVL"}; return N[i & 3]; }
+     if (a && page == K_PAGE_LFO) i = k_lfo_slot(a, i);   /* (an engine's own targets: the Formant's) */
++    if (page == K_PAGE_SCL && (i < 0 || i >= k_param_count(page))) return "";   /* (MuckeFM: its second row is LEN and SPD, the rest blank) */
+     if (k_page_desc(page)) return (page == K_PAGE_CLOCK || page == K_PAGE_SONG) && (i < 0 || i >= 3) ? "" : k_page_desc(page)[i].label;   /* LFO, ARP, SCL, CLOCK: the descriptor's
+                                                  * (the clock's three: the fourth is STEP's and DRUM's chance) */
+     if (page == K_PAGE_SOUND && i >= k_engine_at(a->sound[a->track])->page2) return "";   /* past its SOUND half */
+@@ -186,6 +187,7 @@ int ui_item_icon(const KApp *a, KPage page, int i)
+     if (a) page = k_item_page(a, page, &i);
+     if (phase_env_track(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) return i >= 0 && i < 12 ? ui_param_icon(K_PAGE_ENV1, i & 3) : -1;
+     if (a && page == K_PAGE_LFO) i = k_lfo_slot(a, i);
++    if (page == K_PAGE_SCL && (i < 0 || i >= k_param_count(page))) return -1;
+     if (k_page_desc(page)) return k_page_desc(page)[i].label[0] ? label_icon(k_page_desc(page)[i].label) : -1;
+     if (K_IS_HOME(page) && i < 4) return ui_item_name(a, page, i)[0] ? label_icon(ui_item_name(a, page, i)) : -1;
+     if (page == K_PAGE_SOUND) return i >= k_engine_at(a->sound[a->track])->nparams ? -1 : label_icon(k_engine_at(a->sound[a->track])->edit[i].label);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 7327f2f..49112d4 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -933,7 +933,7 @@ int main(void){
+     {   /* (MuckeFM 0.5.0) SCALE: SELECT to its second row, K1 LEN, K2 SPD, K3 and K4 nothing; back to the first */
+         static KApp s;
+         k_init(&s); k_set_shown(&s, 4); k_open_page(&s, K_PAGE_SCL); s.track = 1;   /* (four knobs, as the FM-1) */
+-        act(&s, K_ACT_SELECT_DELTA, 1, 0, 10); act(&s, K_ACT_PARAM_DELTA, 1, 2, 20); act(&s, K_ACT_PARAM_DELTA, 0, -4, 30); act(&s, K_ACT_PARAM_DELTA, 2, 1, 40); act(&s, K_ACT_PARAM_DELTA, 3, 1, 50);
++        act(&s, K_ACT_SELECT_DELTA, 1, 0, 10); act(&s, K_ACT_PARAM_DELTA, 1, 2, 20); act(&s, K_ACT_PARAM_DELTA, 0, -4, 30); { static KVal was[K_PAGE_COUNT][K_MAX_PARAMS]; memcpy(was, s.params[1], sizeof was); act(&s, K_ACT_PARAM_DELTA, 2, 1, 40); act(&s, K_ACT_PARAM_DELTA, 3, 1, 50); assert(!memcmp(was, s.params[1], sizeof was)); }
+         assert(s.params[1][K_PAGE_SCL][5] == 1 && k_track_len(&s, 1) == 15 && !s.params[1][K_PAGE_SCL][1] && !s.params[1][K_PAGE_SCL][3]);
+         act(&s, K_ACT_SELECT_DELTA, -1, 0, 60); act(&s, K_ACT_PARAM_DELTA, 1, 1, 70); assert(s.params[1][K_PAGE_SCL][1] == 1 && s.params[1][K_PAGE_SCL][5] == 1);
+     }
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 501051e..5a8fa9c 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -113,6 +113,7 @@ int main(void)
+         for (e = 0; e < K_ENGINE_COUNT; e++) {
+             b.sound[0] = e;
+             for (i = 0; i < 4; i++) {
++                assert(!ui_item_name(&b, K_PAGE_SCL, 6)[0] && !ui_item_name(&b, K_PAGE_SCL, 7)[0] && !strcmp(ui_item_name(&b, K_PAGE_SCL, 5), "SPD"));   /* (SCALE's second row: two cards, two blank) */
+                 int tw = g_text_w(GF_S, ui_item_name(&b, K_PAGE_HOME, i)) + (ui_item_icon(&b, K_PAGE_HOME, i) >= 0 ? 15 : 0);
+                 if (tw > fit) printf("macro label too wide: %s %s %d\n", K_ENGINE[e].name, ui_item_name(&b, K_PAGE_HOME, i), tw);
+                 assert(tw <= fit);

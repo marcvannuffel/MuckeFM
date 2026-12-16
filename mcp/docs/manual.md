@@ -22,7 +22,7 @@ written for the FM-1 first. The computer, the Cardputer Zero and handhelds with 
 | PLAY, REC | play (from the bar's first step) / stop; HOME held + PLAY plays on from where it stopped; arm recording |
 | OCT+ / OCT- | the octave of the keys, everywhere; (MuckeFM) where the keys are steps, the note a new step gets (C4 at first) moves too |
 | SAVE | save, load, name and erase songs; on a synth page, overwrite the preset in hand; when something asks, OK |
-| 27 keys | MuckeFM: the 16 lower keys are the steps of the track in hand on every page but ROLL (a drum track: of the lane in hand, the upper keys pick and play the lanes); on ROLL the keys play. Settings' *Keys: Play* plays them everywhere, as Fune did. In the live mode: scenes, mutes, tracks |
+| 27 keys | MuckeFM: the 16 lower keys are the steps of the track in hand on every page but ROLL (a drum track: of the lane in hand, the upper keys pick and play the lanes); on ROLL the keys play. Settings' *Keys: Notes* (or HOME + SEQ) plays them everywhere, as Fune did. In the live mode: scenes, mutes, tracks |
 
 Rules that hold everywhere:
 - **SAVE is OK, HOME is cancel.** Every question is a box in the middle of the screen with two keycaps at its foot: [HOME]
@@ -43,8 +43,8 @@ Off: no tips.
 
 ## First start
 
-On the first start Fune opens an empty song: every track on the same engine and sound (ANALOG at its defaults, as *Clear
-all* leaves it), 120 BPM, nothing playing. Play the keys to hear the track in hand. After that Fune opens the song you saved
+On the first start Fune opens an empty song: (MuckeFM) track 1 on Mutter or Kiesel, the others each on another of our
+instruments, each on a random preset (without our instruments: Fune's first engine), as *Clear all* leaves it, 120 BPM, nothing playing. Play the keys to hear the track in hand. After that Fune opens the song you saved
 last, unless *Restore last* is off in the settings.
 
 The top line of the screen shows:
@@ -112,7 +112,7 @@ turn is DRUM, then the tracker view.
   - A later step's key (a synth track; MuckeFM: on every page whose keys are steps): the held step's notes last up to that step (an empty step gets a note
     first); shorter works the same way. The same key twice quickly: a copy there instead.
   - An earlier step's key (and on DRUM any other step's): copies the step there: its notes, locks, timing, strength and condition.
-  - Let go without turning anything: the step switches on or off, as a press always did. Once you turned something it stays
+  - Let go without turning anything: the step switches on or off, as a press always did (MuckeFM: one that plays, held 0.4 s to look at it, stays on). Once you turned something it stays
     as it is.
   - On a drum track K1 is the hit's strength (Soft, Mid, Hard; drawn darker or brighter), K2–K4 lock the lane's values.
     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
@@ -126,9 +126,10 @@ turn is DRUM, then the tracker view.
   (a drum track: a copy), the same key twice quickly copies, an earlier key copies. Only on STEP and DRUM do the knobs lock values.
 - **(MuckeFM) The step menu.** Hold a step's key a moment without turning anything (as long as SEQ for its tools, the *Hold*
   setting) and a box opens for that step, on every page and in the web app: K1 its condition (100 %, 75 %, 50 %, 25 %, 1:2, 2:2,
-  1:4 .. 4:4, 1st, !1st, Fill, !Fill), K2 its velocity (a drum hit: its strength), K3 its length (a synth step), K4 its ratchet
+  1:4 .. 4:4, 1st, !1st, Fill, !Fill), K2 its velocity (a drum hit: its strength), K3 its length (a synth step: 1 .. 16, *max* where the same note comes again), K4 its ratchet
   (1x .. 4x). SELECT moves the row and ALGORITHM turns it too. An empty step held long gets its note (its hit) first. The box stays
-  when you let go of the step; SAVE, HOME or any step key closes it.
+  when you let go of the step; SAVE, HOME or the step's own key closes it. On a synth track another step's key sets the
+  length up to it (an earlier one: over the pattern's end and on from its start) and the box stays; on a drum track any step key closes it.
 - **The tracker view** shows the same notes as a table: a row per step, a column per track.
   - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
   - The keys write a note into the row.
@@ -331,7 +332,7 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
   profile maps); on the FM-1 only CC 100 (opens page N) and CC 102 (play / stop), the others are not heard.
 - **Out**: the keys and the sequencer's notes, one channel per track. Drum lanes go out as General MIDI notes: BD 36, SD 38,
   CH 42, OH 46, CP 39, LT 45, HT 50, RS 37. When Fune runs on its own tempo, the clock goes out too, with Start and Stop (Continue after HOME held + PLAY).
-- **The FM-1 over USB** is also an audio interface: a computer can record it (the device "Felucca"). By default it
+- **The FM-1 over USB** is also an audio interface: a computer can record it (the device "MuckeFM"; Fune's own builds: "Felucca"). By default it
   records at full level whatever the MASTER knob says (the knob sets the headphones and the line out only); the settings'
   *USB level* set to Volume makes it follow the knob.
   (MuckeFM) To record on an Android phone, set *USB audio* (settings, System) to Companion and record in the MuckeFM

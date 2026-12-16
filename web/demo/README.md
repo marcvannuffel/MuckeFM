@@ -43,7 +43,7 @@ Mutter: Metall in Sechzehnteln, an- und abschwellend. Die älteren Fassungen ste
 
 Eigene Komposition für MuckeFM (keine Linie, kein Riff und kein Sample von einer Platte), A-Moll, 128 BPM, leichter Swing.
 Erzeugt mit `tools/make-demo.sh` über Funes eigene Funktionen und mit `k_song_save` gespeichert – die Datei ist genau das, was
-das FM-1 liest (942 Bytes, ein Song-Slot fasst 3584).
+das FM-1 liest (rund 1,1 KB, ein Song-Slot fasst 3584 Bytes).
 
 | Spur | Engine | Rolle |
 |---|---|---|
@@ -68,15 +68,14 @@ Viermal dieselbe Engine (Mutter) als Perkussions-Stück in D-Moll, 118 BPM: KICK
 Spurlängen, Kanalzug auf jeder Spur. `vier-muetter.krs` (683 Bytes), Hörprobe `vier-muetter.mp3`.
 
 
-# BETON (MUCKE HARD) – bis 14.12.2026 der erste Song des Installers
+# BETON (MUCKE HARD) – frühere Fassungen, nicht mehr in den Dateien (bis 14.12.2026 der erste Song des Installers)
 
 Dunkler Rumble-Techno, G-Moll, 143 BPM, nur unsere Instrumente. Mutter ist die ganze Drum-Maschine wie ein DFAM in so einem Set:
 Kick auf den Vierteln, dazwischen gestimmte Percussion, Tonhöhe und Velocity pro Step (leiser = kürzere Hüllkurven). Stier rollt
 das Rumble in den Sechzehnteln nach jeder Kick, Mops spielt eine Acid-Linie (ein Sägezahn, viel Resonanz, kurze Kontur, Slides),
 deren Filter ein langsamer LFO über die Takte öffnet, Nebel eine dunkle Fläche in Intro und Breaks. Eigene Komposition nach der
 Dynamik des Genres (dunkel, der Sub immer da, kaum Höhen, Breaks ohne Kick), ohne Zitat. Szenen: Intro, Kick + Rumble, Acid, Main,
-Break, Build, Main 2, Outro; die Kette läuft im Kreis. Erzeugt mit `tools/make-demo.sh` (`tools/demo/hard_demo.c`).
-`mucke-hard.mp3`: 76 Takte, durch Funes Mix gerendert (MASTER ganz auf).
+Break, Build, Main 2, Outro; die Kette läuft im Kreis (76 Takte).
 Die Kick (zweite Fassung, 13.12.2026) tief und lang: Mutter fällt von 160 auf ~45 Hz (FRQ1 −5, die Percussion dafür eine Quinte
 höher geschrieben), klingt etwa ein Drittel eines Schlags aus und liegt im Mix ~8 dB über dem Rumble (Mutter und Stier auf 100).
 
@@ -92,8 +91,7 @@ draufgespielt hat. (Bis Dezember 2026 der erste Song des Installers.) Erzeugt mi
 | 3 | Mutter | METALL: 7 Steps gegen die 16 |
 | 4 | Nebel | Pad: Fm – Db, im Break offen |
 
-Szenen und Kette (Schleife): Intro 4 → Groove 8 → Main 8 → Main 2 8 → Break 4 → Build 2 → Main 2 8 → Main 8 → Groove 4.
-`mucke-techno.mp3`: die ersten 36 Takte, durch Funes Mix gerendert.
+Ablauf: Intro, Groove, Main, Break, Build, Main, Groove; die Längen der dritten Fassung stehen unten.
 Zweite Fassung (14.12.2026): Stier *Goa Roll*, Mutter *Metal*, Nebel *Weite*; jede Drum-Lane mit eigenen Werten (Kick ~52 Hz
 gedrückt, Clap auf 2 und 4, Hats mit Akzenten auf den Offbeats und ab und zu einem ausgelassenen Schlag); langsame LFOs auf der
 Fläche und dem Metall, Metall und Fläche im Raum und im Echo, die Kick vorn, der Bass ~8 dB darunter.
@@ -105,4 +103,4 @@ Fläche und dem Metall, Metall und Fläche im Raum und im Echo, die Kick vorn, d
   mit Hochpass-Fade, danach ein Takt Stottern (Roll + High). 57 Takte, `mucke-techno.mp3` der ganze Song.
 - **Beton:** Mutter *Hard Kick* (FRQ1 0, die Percussion wie geschrieben), Stier *Fat Saw* als Rumble, Intro 2 Takte, der Mix neu
   (die Drums vorn bei −12,5 dB statt −9, das Rumble ~6 dB darunter, Acid und Fläche hörbar). Szenen-FX: Duck auf Kick + Rumble,
-  Main und Main 2, Fade im Build, ein Takt Stottern vor Main 2. 79 Takte, `mucke-hard.mp3` der ganze Song.
+  Main und Main 2, Fade im Build, ein Takt Stottern vor Main 2. 79 Takte (ersetzt durch die vierte Fassung, oben).
