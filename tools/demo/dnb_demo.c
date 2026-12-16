@@ -57,7 +57,7 @@ int main(int argc, char **argv)
         snprintf(g.preset_name[t], sizeof g.preset_name[t], "%s", NAME[t]);
     }
     snprintf(g.song_name, sizeof g.song_name, "BRECHER");
-    g.bpm = 174; g.swing = 4;
+    g.bpm = 174; g.swing = 0;
 
     sound(KIES, "");
     lane(KIES, BD, "TONE=50 DCAY=40 CHAR=60 TUNE=3 LVL=84");
@@ -87,18 +87,18 @@ int main(int argc, char **argv)
     hits(3, B2, "X...X...X.X.X.X.");  hits(3, SD, "x...x...x.x.xxXX");  hits(3, CH, "x.x.x.x.xxxxxxxx");
     k_pattern_set(&g, DRUM, 0);
 
-    {   /* the bass: A the call (short, a hole for the snare), B its turn downwards, C held and talking, D sixteenths that climb */
+    {   /* the bass: A the call (short, a hole for the snare), B its turn downwards, C held and talking, D straight eighths that climb */
         static const Nt A[] = {{1, 40, 3, 120, 40}, {4, 40, 1, 110, 84}, {6, 43, 2, 116, 72}, {9, 40, 2, 120, 36}, {11, 40, 1, 110, 92}, {12, 46, 1, 118, 78}, {14, 45, 2, 112, 56}, {0, 0, 0, 0, 0}};
         static const Nt B[] = {{1, 40, 3, 120, 44}, {4, 40, 1, 110, 92}, {6, 47, 1, 116, 80}, {7, 46, 2, 116, 66}, {9, 43, 2, 120, 52}, {11, 41, 2, 118, 88}, {15, 40, 2, 124, 34}, {0, 0, 0, 0, 0}};
         static const Nt C[] = {{1, 40, 12, 120, 0}, {13, 39, 4, 120, 0}, {0, 0, 0, 0, 0}};
-        static const Nt D[] = {{1, 40, 2, 120, 0}, {3, 40, 1, 100, 0}, {4, 40, 2, 112, 0}, {7, 43, 2, 116, 0}, {9, 40, 1, 120, 0}, {10, 40, 1, 100, 0}, {11, 46, 2, 118, 0}, {14, 45, 1, 110, 0}, {15, 43, 2, 116, 0}, {0, 0, 0, 0, 0}};
+        static const Nt D[] = {{1, 40, 2, 124, 0}, {3, 40, 2, 104, 0}, {5, 43, 2, 116, 0}, {7, 40, 2, 104, 0}, {9, 40, 2, 124, 0}, {11, 40, 2, 108, 0}, {13, 46, 2, 118, 0}, {15, 45, 2, 112, 0}, {0, 0, 0, 0, 0}};
         notes(STIR, 0, A); notes(STIR, 1, B); notes(STIR, 2, C); notes(STIR, 3, D);
-        talk(STIR, 2, "1731573117531975");
+        talk(STIR, 2, "1551377315513973");
     }
-    {   /* Mops: A the growl's answer, B a siren, C the growl busy */
+    {   /* Mops: A the growl's answer, B a siren, C the growl on the off-beats */
         static const Nt A[] = {{7, 52, 2, 118, 0}, {13, 55, 1, 112, 0}, {15, 51, 2, 120, 0}, {0, 0, 0, 0, 0}};
         static const Nt B[] = {{1, 76, 4, 100, 0}, {5, 77, 4, 100, 0}, {9, 76, 4, 104, 0}, {13, 82, 4, 108, 0}, {0, 0, 0, 0, 0}};
-        static const Nt C[] = {{3, 52, 1, 112, 0}, {5, 52, 2, 120, 0}, {8, 58, 1, 112, 0}, {11, 52, 1, 112, 0}, {13, 57, 2, 120, 0}, {16, 64, 1, 124, 0}, {0, 0, 0, 0, 0}};
+        static const Nt C[] = {{3, 52, 1, 112, 0}, {7, 52, 2, 120, 0}, {11, 52, 1, 112, 0}, {15, 58, 2, 120, 0}, {0, 0, 0, 0, 0}};
         notes(MOPS, 0, A); notes(MOPS, 1, B); notes(MOPS, 2, C);
     }
     {   /* Nebel: A the stab, B and C the pad of the breaks (Em9, then F over E) */
