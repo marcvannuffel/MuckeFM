@@ -112,14 +112,25 @@ is now. The oscilloscope on an instrument's page (SEL) shows about 12 ms of the 
 How long a hold takes: *Normal* (HOME 2 s to the settings, SEQ 0.8 s to its tools), *Long* (3 s, 1.2 s), *Short* (1.2 s, 0.5 s).
 HOME held and let go before the settings open does nothing: the page stays.
 
+## Finding and opening the Companion
+
+The FM-1 shows the Companion's QR code for two seconds after the boot logo: scan it with an Android phone; on a computer open
+the address under it in Chrome or Edge. Any key or knob skips it. **To switch it off** (a faster start): settings (hold HOME) →
+Display → **Boot QR: Off**. **To see it again at any time**: Display → **Companion**; a key closes it.
+
+**Connecting**: the first time tap Connect and pick MuckeFM (the browser asks once). From then on the open Companion connects by
+itself when the cable is plugged in, and says so when it is pulled (firmware 0.3.0 on: the FM-1 has a USB serial number of its
+own; before, Android and Mac forgot the permission at each unplug). After the update from an older firmware pick MuckeFM once
+more. Not on an iPhone: its browsers have no USB.
+
 ## Recording (the Companion)
 
 The Companion (https://marcvannuffel.github.io/MuckeFM/companion/) records what the FM-1 plays, over the USB cable. Its tab 3
 (Rec) has the same explanation under *How recording works*.
 
-**Opening it:** on a computer, Chrome or Edge shows a notice when the FM-1 is plugged in ("Go to marcvannuffel.github.io/…") that
-opens the Companion (firmware from 14 Dec 2026 on; not while the Companion is already the open tab). Android's Chrome has no such
-notice: add the Companion to the home screen (Chrome menu → Add to home screen) and open it from there.
+**Opening it:** the QR code on the FM-1 (see *Finding and opening the Companion*). A computer's Chrome may also show a notice when
+the FM-1 is plugged in ("Go to marcvannuffel.github.io/…"); do not count on it, on Windows it has not been seen. Quickest from
+then on: add the Companion to the home screen (Chrome menu → Add to home screen, or Install) and open it from there.
 
 ### Which way, by device
 
@@ -254,7 +265,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.2.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.2.1-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.3.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.3.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

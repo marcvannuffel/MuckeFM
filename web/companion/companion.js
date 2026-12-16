@@ -2,7 +2,7 @@
 // MUCKE FM Companion: help that follows the FM-1 (the console's stat: page, track, engine, live mode, REC, tools), recording
 // over the FM-1's USB audio (or any input), a master in the browser (OfflineAudioContext), share or download. Nothing uploaded.
 import { PlugConsole, instrumentStatus, instrumentLine } from "../lib/instruments.js";
-import { UsbSerialPort, pickPort, preferUsb, knownPort } from "./usbserial.js";
+import { UsbSerialPort, pickPort, preferUsb, knownPort, onPlug } from "./usbserial.js";
 import { UsbRec, crumb, lastCrumb } from "./usbrec.js";
 import { takes, files, migrateCompanion } from "../lib/store.js";
 import { onWant, onFree } from "../lib/handoff.js";
@@ -120,7 +120,8 @@ async function firmwareCheck(v) {
 async function attach(port, quiet) {
   try {
     con = new PlugConsole(port); await con.open(); conPort = port; const v = await con.ask("ver"); led(true, "FM-1 " + verName((/muckefm=(\S+)/.exec(v) || ["", ""])[1]).replace(/^MuckeFM /, ""));
-    await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); if (!asked || asked === "connect") tab("now");
+    await firmwareCheck(v); $("connect").textContent = "Disconnect"; status(""); if ((!asked || asked === "connect") && document.querySelector('.panel[data-tab="connect"]').classList.contains("sel")) tab("now");   // (plugged in again on another tab: it stays)
+   
     try { info.ins = await instrumentStatus(con); drawInfo(); } catch (_) {}
     usbMode().catch(() => {});
     refreshSlots(); poll(); return true;
@@ -135,6 +136,21 @@ $("connect").onclick = async () => {
 };
 // (an FM-1 allowed before, e.g. by the installer: connected at once, no list)
 knownPort().then((p) => p && !con && attach(p, true)).then((ok) => { if (ok && !info.insBad) status("FM-1 connected by itself. Play something – the help follows.", "ok"); });
+// (plugged in with the page open: the same; a few tries, as the FM-1 answers only once it has started. Not while the installer has it)
+let installerHas = false, plugN = 0;
+onPlug(async () => {
+  const me = ++plugN;
+  for (let n = 0; n < 8 && me === plugN && !con && !installerHas; n++) {
+    await new Promise((r) => setTimeout(r, n ? 1200 : 700));
+    if (me !== plugN || con || installerHas) return;
+    const p = await knownPort();
+    if (p && await attach(p, true)) { if (!info.insBad) status("FM-1 plugged in: connected by itself.", "ok"); return; }
+  }
+}, async (is) => {
+  if (!con || !is(conPort)) return;
+  const c = con; gone(); status("FM-1 unplugged. Plug it in again: it connects by itself.");
+  try { await c.close(); } catch (_) {}
+});
 if (!preferUsb() && $("usbrecl")) $("usbrecl").hidden = true;
 lastCrumb().then((c) => { if (c) { crumb(""); setTimeout(() => status("Last time the browser closed while recording straight over USB, at: " + c + ". Tell MuckeFM's maker (this line). Untick Straight from the FM-1 over USB to record the usual way meanwhile.", "bad"), 1500); } });   // (a computer: its own driver holds the FM-1's audio; Chrome there records it well)
 if (preferUsb()) {   // (Android: the chooser lists the FM-1 small at the top; its Connect stays grey until it is tapped)
@@ -190,7 +206,7 @@ async function usbMode(want) {
   b.onclick = async () => {
     const to = fm1Usb === "companion" ? "standard" : "companion";
     await usbMode(to);
-    status("The FM-1 drops off USB for a moment and comes back as " + (to === "companion" ? "the Companion's stream" : "USB audio") + ". Tap Connect (tab 1) and pick MuckeFM again.", "ok");
+    status("The FM-1 drops off USB for a moment and comes back as " + (to === "companion" ? "the Companion's stream" : "USB audio") + ". It connects again by itself; if not, tap Connect (tab 1) and pick MuckeFM.", "ok");
     setTimeout(() => { try { con && con.close(); } catch (_) {} gone(); }, 600);
   };
 }
@@ -546,12 +562,14 @@ document.querySelectorAll("code.cp").forEach((c) => { c.title = "Copy"; c.onclic
 /* ---------- the installer in another tab wants the FM-1 (lib/handoff.js): let it go, take it back when it is done ---------- */
 let yielded = false;
 onWant(async () => {
+  installerHas = true;
   if (!con) return;
   yielded = true;
   try { await con.close(); } catch (_) {}
   gone(); status("The installer has the FM-1 now. Come back here afterwards: it connects again by itself.", "ok");
 });
 onFree(() => {
+  installerHas = false;
   if (!yielded) return;
   let n = 0;
   const again = async () => {   // (after a firmware the FM-1 restarts: a few tries)

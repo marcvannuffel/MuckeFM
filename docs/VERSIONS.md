@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.2.1 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000201`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.3.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000300`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,10 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.3.0** (2026-12-16): the Companion easier to find: its QR code for 2 s after the boot logo (a key skips it; settings > Display >
+  Boot QR: Off) and at any time (Display > Companion); the FM-1 has a USB serial number of its own (a hash of its flash part's id), so
+  browsers keep the permission over an unplug, and the open Companion connects by itself when the cable is plugged in.
 
 - **0.2.1** (2026-12-16): fixes from an operation check on the emulator (the real firmware played by a script, Licht rebuilt
   with the controls alone): a step that plays, held a moment to see its length, stays on when let go (a tap still switches); a

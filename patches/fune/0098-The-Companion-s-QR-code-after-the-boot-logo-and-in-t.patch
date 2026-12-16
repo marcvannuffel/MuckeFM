@@ -1,0 +1,309 @@
+From 1197a9a62e3b5baa6616c9edfb9179c4f057d6bc Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 09:18:36 +0100
+Subject: [PATCH 98/98] The Companion's QR code after the boot logo and in the
+ settings; a USB serial number; usbserial: the FM-1 by its id, onPlug
+
+Boot QR (Display, default On): the code for 2 s under the running main loop, a control skips it; Companion (Display): the code until a
+key. The serial number is a hash of the flash part's own id: browsers keep the permission over an unplug only with one.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c          | 14 ++++++++++++++
+ platforms/web/transfer/usbserial.js | 20 ++++++++++++++++----
+ src/kreisel.c                       | 16 ++++++++++++++++
+ src/kreisel.h                       |  9 ++++++++-
+ src/ui/draw.c                       | 24 ++++++++++++++++++++++++
+ tests/core_test.c                   | 17 +++++++++++++++++
+ third_party/felucca-bsp/chip/usb.c  | 18 ++++++++++++++++++
+ 7 files changed, 113 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index b1ccfd3..e6df2ab 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -101,6 +101,8 @@ static volatile uint8_t key_an_n[27];
+ #include "fm1_audio.h"
+ #include "kreisel_mul.h"   /* (the fade-in's products out of line: the CPU erratum) */
+ #include "fm1_lcd_hw.h"
++#define FL_UID 1                            /* (MuckeFM) the flash part's own id: the USB serial number */
++#define FELUCCA_USB_SERIAL 1
+ #include "fm1_flash.h"
+ #if MUCKEFM_CLOCK_320
+ #include "fm1_clock.h"
+@@ -1291,6 +1293,16 @@ static void app_main(void)
+         flash_ok = FM1_JEDEC_OK(id);   /* the FM-1's 1 MiB parts: Puya P25Q80H, and UCUN UC25HQ80 on newer units (the same
+                                                          * commands: 0x20 erase, 0x02 program, 0x0B read, WEL and WIP in the status) */
+         flash_id = id;
++        if (flash_ok) {   /* (MuckeFM) the USB serial number: "MFM-" and a hash of the flash part's own id (its first 8 bytes: every part has them) */
++            uint8_t uid[16];
++            uint32_t h = 2166136261u, i;
++            if (!FL_FAR(fl_uid_ram)(uid)) {
++                for (i = 0; i < 8u; i++) h = (h ^ uid[i]) * 16777619u;
++                for (i = 0; i < 4u; i++) usb_serial[i] = "MFM-"[i];
++                for (i = 0; i < 8u; i++) usb_serial[4u + i] = "0123456789ABCDEF"[h >> (28u - 4u * i) & 15u];
++                usb_serial[12] = 0;
++            }
++        }
+         irq_restore(f);
+         if (flash_ok)
+             ota_boot_cleanup();                 /* what an interrupted update left behind */
+@@ -1419,6 +1431,8 @@ static void app_main(void)
+          * that never got healthy (guard.failed). Before the audio starts, which then reads the song (k_audio_sync). */
+         int clean = !guard.failed && !(kdiag.reset & 4u) && kdiag.prev_why != 1u;
+         ks_boot(clean, home_held);
++        if (clean && !home_held && !app.set_v[K_SET_BOOT_QR]) k_qr_show(&app, K_QR_BOOT);   /* (MuckeFM) the logo, then the Companion's QR code: the
++                                                 * main loop runs under it, a key ends it */
+     }
+ #if KREISEL_FM1_AUDIO
+     KSTAGE(KS_AUDIO);
+diff --git a/platforms/web/transfer/usbserial.js b/platforms/web/transfer/usbserial.js
+index ba7c960..fca8c94 100644
+--- a/platforms/web/transfer/usbserial.js
++++ b/platforms/web/transfer/usbserial.js
+@@ -9,18 +9,30 @@
+ // devices but not a USB cable (seen 2026-12-13: "no compatible devices"), and wherever there is no Web Serial at all.
+ export const preferUsb = () => !!navigator.usb && (!navigator.serial || /Android/i.test(navigator.userAgent));
+ export async function pickPort() { return preferUsb() ? UsbSerialPort.request() : navigator.serial.requestPort(); }
+-// the FM-1 this page was allowed to use before (no chooser): one port, else null
++const FM1 = { vid: 0x1209, pid: 0x0001 };   // (chip/usb.c)
++const fm1Of = (list, id) => { const own = list.filter((x) => { const i = id(x); return i.v === FM1.vid && i.p === FM1.pid; }); return own.length ? own[own.length - 1] : list.length === 1 ? list[0] : null; };
++// the FM-1 this page was allowed to use before (no chooser), told by its USB id among other devices (listed twice: the newest); else
++// the only port allowed; else null. A browser forgets the leave at the unplug when the FM-1 has no serial number (firmware before 0.3.0)
+ export async function knownPort() {
+   try {
+     if (preferUsb()) {
+       const ds = (await navigator.usb.getDevices()).filter((d) => !d.configuration || d.configuration.interfaces.some((i) => i.alternates[0].interfaceClass === CDC_DATA));
+-      return ds.length === 1 ? new UsbSerialPort(ds[0]) : null;
++      const d = fm1Of(ds, (x) => ({ v: x.vendorId, p: x.productId }));
++      return d ? new UsbSerialPort(d) : null;
+     }
+-    const ps = navigator.serial ? await navigator.serial.getPorts() : [];
+-    return ps.length === 1 ? ps[0] : null;
++    const ps = (navigator.serial ? await navigator.serial.getPorts() : []).filter((p) => p.connected !== false);
++    return fm1Of(ps, (x) => { const i = x.getInfo ? x.getInfo() : {}; return { v: i.usbVendorId, p: i.usbProductId }; });
+   } catch (_) { return null; }
+ }
+ 
++// a device this page may use plugged in: plugged(); unplugged: unplugged(is), is(port) true for the port that went
++export function onPlug(plugged, unplugged) {
++  const on = preferUsb() ? navigator.usb : navigator.serial;
++  if (!on) return;
++  on.addEventListener("connect", () => plugged());
++  on.addEventListener("disconnect", (e) => unplugged((port) => !!port && (port === e.target || port === e.port || (!!port.device && port.device === e.device))));
++}
++
+ const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
+ 
+ export class UsbSerialPort {
+diff --git a/src/kreisel.c b/src/kreisel.c
+index a94bcd5..5188e58 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -987,6 +987,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Hold",0,3,SV_HOLD},   /* (MuckeFM: how long a hold takes) */
+     {"Scope",0,3,SV_SCOPE},   /* (MuckeFM: the oscilloscope's window) */
+     {"USB audio",1,2,SV_USBA},   /* (MuckeFM: Standard, or the Companion's stream) */
++    {"Boot QR",0,2,SV_ONOFF},{"Companion",0,0,0},   /* (MuckeFM: the Companion's QR code after the boot logo; now) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+@@ -1057,6 +1058,7 @@ int k_setting_visible(const KApp *a,int i) {
+     if(i==K_SET_ANIM)return 0;
+     if(i==K_SET_SCREEN_OFF)return (a->lay&K_LAY_NO_SLEEP)==0;
+     if(i==K_SET_USB_LEVEL)return (a->lay&K_LAY_USB_AUDIO)!=0;
++    if(i==K_SET_BOOT_QR||i==K_SET_COMPANION)return (a->lay&K_LAY_USB_AUDIO)!=0;   /* (the FM-1) */
+     if(i==K_SET_VELOCITY)return (a->lay&K_LAY_VEL_KEYS)!=0;   /* (the animations stay; the row, which nothing read, is gone; its value kept in the files) */
+ #if K_WITH_CONNECT
+     if(i==K_SET_MIDI_LEARN&&(a->lay&K_LAY_NO_LEARN))return 0;
+@@ -1078,6 +1080,7 @@ static int setting_next(const KApp *a,int i,int d) {   /* the next row shown, ro
+ }
+ const char *k_setting_value(const KApp *a,int i) {
+     if(i==K_SET_CLEAR)return a->set_ask?"Again: clear":"Turn";
++    if(i==K_SET_COMPANION)return "Show QR";
+ #ifdef MUCKEFM_VERSION
+     if(i==K_SET_ABOUT)return "MuckeFM " MUCKEFM_VERSION;   /* (MuckeFM's own number; Fune's on the console's ver) */
+ #else
+@@ -1102,8 +1105,19 @@ const char *k_setting_value(const KApp *a,int i) {
+ static void song_clear(KApp *a);
+ static void setting_turn_at(KApp *a,int i,int d,int wrap);
+ static void setting_turn(KApp *a,int i,int d) { setting_turn_at(a,i,d,0); }   /* a knob: it stops at the ends */
++/* (MuckeFM) the Companion's QR code: from the settings until a control is touched (which does nothing else), after the boot logo for
++ * K_QR_BOOT_MS at most (a control: gone, and it does its own) */
++void k_qr_show(KApp *a,int how) { a->qr=(uint8_t)how;a->qr_ms=0; }
++static int qr_takes(KApp *a,const KAction *e) {   /* 1: the action was the one that shuts it */
++    const int boot=a->qr==K_QR_BOOT;
++    if(e->type==K_ACT_MASTER_DELTA||e->type==K_ACT_HOME_UP||e->type==K_ACT_PAGE_GROUP_UP||((e->type==K_ACT_KEY||e->type==K_ACT_STEP_HOLD)&&!e->b))return 0;   /* (the pot, a release) */
++    if(!boot&&(!a->qr_ms||(int32_t)(e->time_ms-a->qr_ms)<(int32_t)K_QR_EAT_MS))return 1;
++    a->qr=0;
++    return !boot;
++}
+ static void setting_turn_at(KApp *a,int i,int d,int wrap) {   /* wrap: a tap or ACCEPT steps on, round the end (OFF back to ON) */
+     if(!d||i<0||i>=K_SETTINGS)return;
++    if(i==K_SET_COMPANION){k_qr_show(a,K_QR_SHOW);return;}   /* (MuckeFM) */
+     if(i==K_SET_CLEAR){   /* asked twice: the first turn arms it, the second makes a new song (the device's own state kept) */
+         if(!a->set_ask){a->set_ask=1;return;}
+         a->set_ask=0;song_clear(a);a->settings_open=0;return;
+@@ -1555,6 +1569,7 @@ static void rec_flush(KApp *a);
+ static int dialog_up(const KApp *a){return a->menu_open||a->save_open||a->name_open||a->tools_open||a->save_ask||a->set_ask||PLUGS_ASKS(a)||a->smenu_open;}   /* (SAVE yes, HOME no) */
+ static int hold_ok(const KApp *a);
+ void k_tick(KApp *a,uint32_t time_ms) {
++    if(a->qr){if(!a->qr_ms)a->qr_ms=time_ms|1u;else if(a->qr==K_QR_BOOT&&(int32_t)(time_ms-a->qr_ms)>=(int32_t)K_QR_BOOT_MS)a->qr=0;}   /* (MuckeFM) */
+     a->clock_ms=time_ms;
+     if(a->hold_step>=0&&!a->hold_used&&!a->hold_grab&&!a->smenu_open&&(hold_ok(a)||k_hold_any(a))&&
+        (uint32_t)(time_ms-a->hold_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS))k_smenu_open(a);   /* (MuckeFM) a step held long, untouched: its menu */
+@@ -2185,6 +2200,7 @@ int (*k_action_hook)(KApp *a,const KAction *e);
+ #endif
+ void k_dispatch_local(KApp *a,KAction e) {   /* (k_dispatch, kreisel_link.c, is this and, with the link on, a copy of it to the other screen) */
+     const int t0=a->track,d0=k_is_drum(a,t0),c0=a->cur[t0],p0=a->pattern[t0];
++    if(a->qr&&qr_takes(a,&e))return;   /* (MuckeFM) the QR code up */
+     a->turn_steps=0;
+     if(e.type==K_ACT_KNOB_TURN){a->turn_steps=(int16_t)k_knob_accel(a,e.a,e.b,e.time_ms);e.type=K_ACT_PARAM_DELTA;e.b*=2;}   /* (kreisel_play.c) */
+     if(e.type==K_ACT_PARAM_DELTA&&k_tip_active(a,e.time_ms)&&e.time_ms-a->tip.held_ms<K_TIP_MS)a->tip.held_ms=e.time_ms-K_TIP_MS;   /* (MuckeFM: a knob turned:
+diff --git a/src/kreisel.h b/src/kreisel.h
+index aa41b43..6341b66 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -150,7 +150,9 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_HOLD,       /* (MuckeFM) how long a hold takes: Normal, Long, Short (k_hold_ms) */
+        K_SET_SCOPE,      /* (MuckeFM) the oscilloscope's window: Normal (~12 ms), Long (~23 ms), Short (~6 ms, as before) */
+        K_SET_USBAUDIO,   /* (MuckeFM) the USB audio: Standard (USB audio 2.0, any computer or phone), Companion (a vendor stream the Companion
+-                          * reads over WebUSB: Android's audio left out); last, as the rows are kept by place */
++                          * reads over WebUSB: Android's audio left out) */
++       K_SET_BOOT_QR,    /* (MuckeFM) the Companion's QR code after the boot logo, K_QR_BOOT_MS: On, Off (a faster start) */
++       K_SET_COMPANION,  /* (MuckeFM) an action: the QR code now; last, as the rows are kept by place */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+@@ -326,6 +328,7 @@ typedef struct KApp {
+     /* (MuckeFM) the step menu: a step held long (the Hold setting's tools time) with nothing turned, on any page whose keys are steps:
+      * that step's condition, velocity (a drum hit: its strength), length, ratchet on K1..K4 (k_smenu_*); SAVE, HOME or a step key closes it */
+     uint32_t hold_since_ms;
++    uint8_t qr; uint32_t qr_ms;   /* (MuckeFM) the Companion's QR code over the whole screen (k_qr_show): 0 no, K_QR_SHOW, K_QR_BOOT; since when (0: from the next tick) */
+     uint8_t smenu_open, smenu_row, smenu_eat_home;
+     int8_t smenu_step, smenu_lane;
+     KVal lane_p[K_TRACKS][K_LANES][K_LANE_VALS];   /* a drum lane: its piece, tune, tone, decay, level, then attack, pitch depth, pitch
+@@ -644,6 +647,10 @@ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (no
+ #define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS); (MuckeFM) Short's, k_hold_ms */
+ #define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold given up, not a press (no HOME page behind) */
+ #define K_HOLD_LOOK_MS 400u        /* (MuckeFM) a step that plays held this long and let go untouched: it stays on (it was looked at) */
++#define K_QR_BOOT_MS 2000u         /* (MuckeFM) the QR code after the boot logo stands this long (a key or a knob: gone at once, and it does its own) */
++#define K_QR_EAT_MS 500u           /* (opened from the settings: the same turn of the knob does not shut it again) */
++enum { K_QR_SHOW = 1, K_QR_BOOT };
++void k_qr_show(KApp *app, int how);
+ enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
+ uint32_t k_hold_ms(const KApp *app, int which);
+ enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 063bb51..c5204ab 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -244,6 +244,29 @@ static void mf_word(int x, int y, int cell, const int *g, int n, uint32_t col)
+             for (c = 0; c < 5; c++)
+                 if (MF_GLYPH[g[i]][r] >> (4 - c) & 1) g_fill(&cv, x + i * 6 * cell + c * cell, y + r * cell, cell - 1, cell - 1, col);
+ }
++/* (MuckeFM) the Companion's QR code, whole screen (KApp.qr): https://marcvannuffel.github.io/MuckeFM/companion/ as version 3, level L, a row a
++ * word, bit 28 the left module (qrencode -8 -l L -m 0). Black on white with its quiet zone of 4; the address under it, for a computer.
++ * tools/check/qr.py reads it back off the emulator's screen */
++static const uint32_t QR_ROW[29] = {
++    0x1FC7CC7F, 0x104C5841, 0x1742435D, 0x17533B5D, 0x175B1E5D, 0x1041D441, 0x1FD5557F, 0x00062100,
++    0x18EB6A18, 0x09BAE2B6, 0x02E47120, 0x120A5558, 0x1CD96361, 0x07BABF73, 0x1C58F48C, 0x0B3D06D5,
++    0x04EFC82C, 0x16AE1377, 0x1D6B6B19, 0x13B67350, 0x156FC9F7, 0x0016F518, 0x1FD0FF5C, 0x10517711,
++    0x174717FB, 0x1742BE8F, 0x17457AFE, 0x105916BD, 0x1FD8CAE4, };
++static void draw_qr(void)
++{
++    enum { N = 29, QUIET = 4 };
++    const int room = cv.w < cv.h - 50 ? cv.w : cv.h - 50, cell = room / (N + 2 * QUIET) > 0 ? room / (N + 2 * QUIET) : 1;   /* (50: the title and the address) */
++    const int side = cell * (N + 2 * QUIET), x0 = (cv.w - side) / 2, y0 = 18, q = cell * QUIET;
++    int r, c;
++    g_fill(&cv, 0, 0, cv.w, cv.h, 0x0B0B0B);
++    g_text_box(&cv, 0, 1, cv.w, 16, GF_M, "MUCKE FM Companion", 0xC8FF00, 0);
++    g_fill(&cv, x0, y0, side, side, 0xFFFFFF);
++    for (r = 0; r < N; r++)
++        for (c = 0; c < N; c++)
++            if (QR_ROW[r] >> (N - 1 - c) & 1u) g_fill(&cv, x0 + q + c * cell, y0 + q + r * cell, cell, cell, 0x000000);
++    g_text_box(&cv, 0, y0 + side + 3, cv.w, 14, GF_S, "marcvannuffel.github.io", 0xE8E6E1, 0);
++    g_text_box(&cv, 0, y0 + side + 17, cv.w, 14, GF_S, "/MuckeFM/companion", 0xE8E6E1, 0);
++}
+ void ui_draw_splash(uint32_t t_ms)
+ {
+     /* (MuckeFM) as the website: a club flyer off a copier. Black concrete, MUCKE with a red misprint behind it, FM in acid, the
+@@ -389,6 +412,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     sk_row_pulsing = 0;
+     plug_scope_on = 0;
+     now = now_ms;
++    if (a->qr) { draw_qr(); return 2; }   /* (MuckeFM) over everything; looked at again every 100 ms (the boot's goes by itself) */
+     hue_app = a;
+     tint_theme(a);
+     busy = cards_step(a) | (a->playing != 0);   /* the beat dots move while playing */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index f826ff7..932e86b 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -930,6 +930,23 @@ int main(void){
+         k.sound[s] = k_engine_find(K_UID('D','R','U','M')); k_open_page(&k, K_PAGE_ARP);
+         act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1100); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1150); assert(k.set_v[K_SET_KEYS] == 0);
+     }
++    {   /* (MuckeFM 0.3.0) the Companion's QR code: after the boot logo it goes by itself, or with a control, which does its own; from the
++         * settings it stays until one is touched, which does nothing else (not the same turn); its rows only on the FM-1 */
++        static KApp q;
++        k_init(&q); q.lay |= K_LAY_USB_AUDIO;
++        assert(k_setting_visible(&q, K_SET_BOOT_QR) && k_setting_visible(&q, K_SET_COMPANION) && !q.qr && !strcmp(k_setting_value(&q, K_SET_BOOT_QR), "On"));
++        k_qr_show(&q, K_QR_BOOT); k_tick(&q, 100); k_tick(&q, 100 + K_QR_BOOT_MS - 10); assert(q.qr == K_QR_BOOT);
++        k_tick(&q, 101 + K_QR_BOOT_MS); assert(!q.qr);
++        k_qr_show(&q, K_QR_BOOT); k_tick(&q, 5000); act(&q, K_ACT_MASTER_DELTA, 1, 0, 5010); assert(q.qr);   /* (the pot's noise: not a touch) */
++        act(&q, K_ACT_PLAY, 0, 0, 5020); assert(!q.qr && q.playing); act(&q, K_ACT_PLAY, 0, 0, 5100);
++        q.settings_open = 1; q.settings_sel = K_SET_COMPANION;
++        act(&q, K_ACT_PARAM_DELTA, 0, 1, 6000); assert(q.qr == K_QR_SHOW && q.settings_open);
++        k_tick(&q, 6010); act(&q, K_ACT_PARAM_DELTA, 0, 1, 6050); assert(q.qr);
++        k_tick(&q, 60000); assert(q.qr);
++        act(&q, K_ACT_HOME_DOWN, 0, 0, 60010); assert(!q.qr && q.settings_open && !q.home_held); act(&q, K_ACT_HOME_UP, 0, 0, 60050); assert(q.settings_open);
++        q.settings_sel = K_SET_BOOT_QR; act(&q, K_ACT_PARAM_DELTA, 0, 1, 61000); assert(q.set_v[K_SET_BOOT_QR] == 1 && q.set_pending);
++        q.lay &= ~K_LAY_USB_AUDIO; assert(!k_setting_visible(&q, K_SET_BOOT_QR) && !k_setting_visible(&q, K_SET_COMPANION));
++    }
+     {   /* (MuckeFM 0.2.1) a step that plays, held to look at its length and let go: it stays on; a tap switches; an empty step held
+          * long and let go: on. A muted track rests in a scene kept, its mute become that rest */
+         static KApp h;
+diff --git a/third_party/felucca-bsp/chip/usb.c b/third_party/felucca-bsp/chip/usb.c
+index 0fea44c..559d906 100644
+--- a/third_party/felucca-bsp/chip/usb.c
++++ b/third_party/felucca-bsp/chip/usb.c
+@@ -591,6 +591,12 @@ static uint16_t webusb_url_desc(void)
+     return (uint16_t)(3 + n);
+ }
+ #endif
++/* (MuckeFM) the serial number (string 3), a unit's own, set before usb_start; empty: none, as before. A browser keeps the leave to use a
++ * device over an unplug only when it has one (Chrome on Android, macOS and Linux), so the Companion connects by itself */
++#ifdef FELUCCA_USB_SERIAL
++static char usb_serial[16];
++static uint8_t DEV_DESC_S[18];
++#endif
+ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
+ {
+     switch (wvalue >> 8) {
+@@ -611,6 +617,14 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
+             DEV_DESC_V[12] = (uint8_t)(DEV_DESC[12] + 0x20u);
+             *d = DEV_DESC_V;
+         }
++#endif
++#ifdef FELUCCA_USB_SERIAL
++        if (usb_serial[0]) {
++            uint32_t i;
++            for (i = 0; i < 18u; i++) DEV_DESC_S[i] = (*d)[i];
++            DEV_DESC_S[16] = 3;
++            *d = DEV_DESC_S;
++        }
+ #endif
+         *l = 18;
+         return 1;
+@@ -642,6 +656,10 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
+             *d = STR2;
+             *l = sizeof STR2;
+             return 1;
++#endif
++#if defined(FELUCCA_USB_SERIAL) && (defined(FELUCCA_USB_MANUFACTURER) || defined(FELUCCA_USB_PRODUCT))
++        case 3:
++            return usb_serial[0] ? usb_str_desc(usb_serial, d, l) : 0;
+ #endif
+         default:
+             return 0;
