@@ -9,16 +9,28 @@
 // devices but not a USB cable (seen 2026-12-13: "no compatible devices"), and wherever there is no Web Serial at all.
 export const preferUsb = () => !!navigator.usb && (!navigator.serial || /Android/i.test(navigator.userAgent));
 export async function pickPort() { return preferUsb() ? UsbSerialPort.request() : navigator.serial.requestPort(); }
-// the FM-1 this page was allowed to use before (no chooser): one port, else null
+const FM1 = { vid: 0x1209, pid: 0x0001 };   // (chip/usb.c)
+const fm1Of = (list, id) => { const own = list.filter((x) => { const i = id(x); return i.v === FM1.vid && i.p === FM1.pid; }); return own.length ? own[own.length - 1] : list.length === 1 ? list[0] : null; };
+// the FM-1 this page was allowed to use before (no chooser), told by its USB id among other devices (listed twice: the newest); else
+// the only port allowed; else null. A browser forgets the leave at the unplug when the FM-1 has no serial number (firmware before 0.3.0)
 export async function knownPort() {
   try {
     if (preferUsb()) {
       const ds = (await navigator.usb.getDevices()).filter((d) => !d.configuration || d.configuration.interfaces.some((i) => i.alternates[0].interfaceClass === CDC_DATA));
-      return ds.length === 1 ? new UsbSerialPort(ds[0]) : null;
+      const d = fm1Of(ds, (x) => ({ v: x.vendorId, p: x.productId }));
+      return d ? new UsbSerialPort(d) : null;
     }
-    const ps = navigator.serial ? await navigator.serial.getPorts() : [];
-    return ps.length === 1 ? ps[0] : null;
+    const ps = (navigator.serial ? await navigator.serial.getPorts() : []).filter((p) => p.connected !== false);
+    return fm1Of(ps, (x) => { const i = x.getInfo ? x.getInfo() : {}; return { v: i.usbVendorId, p: i.usbProductId }; });
   } catch (_) { return null; }
+}
+
+// a device this page may use plugged in: plugged(); unplugged: unplugged(is), is(port) true for the port that went
+export function onPlug(plugged, unplugged) {
+  const on = preferUsb() ? navigator.usb : navigator.serial;
+  if (!on) return;
+  on.addEventListener("connect", () => plugged());
+  on.addEventListener("disconnect", (e) => unplugged((port) => !!port && (port === e.target || port === e.port || (!!port.device && port.device === e.device))));
 }
 
 const CDC_COMM = 0x02, CDC_DATA = 0x0A, SET_LINE_CODING = 0x20, SET_CONTROL_LINE_STATE = 0x22;
