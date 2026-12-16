@@ -7,6 +7,7 @@ MUCKE FM 0.3.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - Display → *Companion* shows the QR code at any time
 - The Companion connects by itself when you plug the cable in (it used to look only when the page opened), and tells the FM-1 from other devices
 - The FM-1 has a USB serial number of its own (a hash of its flash chip's id): without one, Chrome on Android and Mac forgot the permission at every unplug. **After this update pick MuckeFM once more**; your computer may also see it as a new device once (choose it again as MIDI and audio device in your DAW)
+- The FM-1 in the browser: https://marcvannuffel.github.io/MuckeFM/app/ shows the FM-1 now (it opened the computer's view unless the address ended in #demo); the computer's view: ?desk=1
 
 **New in 0.2.1** (fixes from an operation check: the real firmware played by a script in the emulator, the demo song Licht rebuilt with the controls alone)
 - Hold a step to look at its length: let go, it stays on (before, letting go switched it off). A tap still switches it

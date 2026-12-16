@@ -1,0 +1,90 @@
+From d755bb830069b837d6d811205e6e143b6dad72b8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 09:45:43 +0100
+Subject: [PATCH 99/99] Web app: the plain address opens the FM-1 view with the
+ demo (as #demo); ?desk=1 the computer's view
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/web/app.html         | 13 ++++++++-----
+ platforms/web/e2e_test.mjs     |  2 +-
+ platforms/web/library_test.mjs |  2 +-
+ 3 files changed, 10 insertions(+), 7 deletions(-)
+
+diff --git a/platforms/web/app.html b/platforms/web/app.html
+index 5946122..5ce0a44 100644
+--- a/platforms/web/app.html
++++ b/platforms/web/app.html
+@@ -130,7 +130,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+     r.setProperty('--top', Math.max(0, st.top + (st.height - m.cssH) / 2) + 'px');   // so the rail rides the screen's header, not the window's top)
+   }
+   // (MuckeFM) the FM-1 view: #fm1 or #demo (or ?fm1=1): the device drawn round its own 240 x 240 screen, its controls as on the FM-1
+-  const FM1 = location.hash === '#fm1' || location.hash === '#demo' || new URLSearchParams(location.search).get('fm1') === '1';
++  // The plain address is #demo (what people type or shorten it to); ?desk=1 the computer's view
++  const DEMO = location.hash === '#demo' || (!location.hash && !location.search);
++  const FM1 = location.hash === '#fm1' || DEMO || new URLSearchParams(location.search).get('fm1') === '1';
+   if (FM1) f.splash(1);   // (MuckeFM) the boot logo first, as on the device
+   function fit(first) {
+     if (FM1) {
+@@ -437,7 +439,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+       #fm1help h2 { margin: 0 0 8px; font-size: 17px; color: #e8e9eb; }
+       #fm1help dt { margin-top: 10px; color: #f2a33a; font-weight: 700; }
+       #fm1help dd { margin: 2px 0 0; }
+-      #fm1help b { color: #e8e9eb; }
++      #fm1help b, #fm1help a { color: #e8e9eb; }
+       #fm1help button { float: right; border: 0; border-radius: 6px; padding: 4px 10px; background: #3b3d42; color: #e8e9eb; font: inherit; cursor: pointer; }`;
+     document.head.appendChild(css);
+     const wrap = document.createElement('div'); wrap.id = 'fm1wrap';
+@@ -468,7 +470,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+         <dt>Another track</dt><dd><b>HOME</b> held + turn <b>SELECT</b>; the page stays.</dd>
+         <dt>Live mode</dt><dd><b>HOME</b> held + <b>GLO</b>. White keys: scenes. Black 1–4 mute, 5–8 pick the track, 9 / 10 the song slot
+           before / after, 11 loads it. KNOB1–4: the track's macros, ALGORITHM its pattern. HOME alone leaves.</dd>
+-        <dt>The demo songs</dt><dd>Licht, Beton, Nachtzug, Mucke Acid and Vier Mütter go into this browser's empty song slots 1–5.</dd></dl>`;
++        <dt>The demo songs</dt><dd>Licht, Beton, Nachtzug, Mucke Acid and Vier Mütter go into this browser's empty song slots 1–5.</dd>
++        <dt>On a big screen</dt><dd><a href="?desk=1">The computer's view</a>: the same songs, every page with the mouse and the keyboard.</dd></dl>`;
+       document.body.appendChild(hp);
+       hp.querySelector('button').addEventListener('click', () => hp.classList.remove('open'));
+       addEventListener('keydown', e => { if (e.key === 'Escape') hp.classList.remove('open'); });
+@@ -756,14 +759,14 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
+       // chain); #demo: the demo sets also go into the empty song slots 1-5 (the live mode's set: black keys 9 10 pick, 11 loads),
+       // the first opened, on SONG.
+       // window.MFM_DEMOS (a page that cannot fetch: path -> base64) stands in for the files
+-    const q = new URLSearchParams(location.hash === '#demo' ? 'song=demo/licht.krs&page=song' : location.search);
++    const q = new URLSearchParams(DEMO ? 'song=demo/licht.krs&page=song' : location.search);
+     const DEMOS = ['demo/licht.krs', 'demo/mucke-hard.krs', 'demo/mucke-techno.krs', 'demo/mucke-acid.krs', 'demo/vier-muetter.krs'];
+     fn('action', null, ['number', 'number', 'number', 'number']); fn('action_id', 'number', ['number']); fn('group_id', 'number', ['number']);
+     const songPage = () => { const g = f.group_id(1); f.action(f.action_id(12), g, 0, now()); f.action(f.action_id(13), g, 0, now()); dirty = true; };   // (GLO pressed once)
+     const bytes = path => window.MFM_DEMOS && window.MFM_DEMOS[path] ? Promise.resolve(unb64(window.MFM_DEMOS[path]).buffer)
+       : fetch(path).then(r => r.ok ? r.arrayBuffer() : Promise.reject());
+     fn('stage', null, ['number']);
+-    const slots = location.hash === '#demo' ? Promise.all(DEMOS.map(d => bytes(d).catch(() => null))).then(list => {
++    const slots = DEMO ? Promise.all(DEMOS.map(d => bytes(d).catch(() => null))).then(list => {
+       let put = 0;
+       list.forEach((b, i) => { if (!b || b.byteLength > f.store_cap() || store.get('slot.0.' + i, null)) return;
+         M.HEAPU8.set(new Uint8Array(b), f.store_slot(0, i)); f.store_put(0, i, b.byteLength); put++; });
+diff --git a/platforms/web/e2e_test.mjs b/platforms/web/e2e_test.mjs
+index 2d27f85..397981f 100644
+--- a/platforms/web/e2e_test.mjs
++++ b/platforms/web/e2e_test.mjs
+@@ -32,7 +32,7 @@ const srv = createServer((q, r) => {
+   r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(readFileSync(f));
+ });
+ await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+-const base = 'http://127.0.0.1:' + srv.address().port + '/app.html';
++const base = 'http://127.0.0.1:' + srv.address().port + '/app.html?desk=1';
+ // the browser: CHROME_PATH, else Playwright's own, else any Chromium in its cache (a version of Playwright and of the cache may differ)
+ function findChrome() {
+   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+diff --git a/platforms/web/library_test.mjs b/platforms/web/library_test.mjs
+index 98a7498..4b84e98 100644
+--- a/platforms/web/library_test.mjs
++++ b/platforms/web/library_test.mjs
+@@ -47,7 +47,7 @@ const srv = createServer((q, r) => {
+   r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(readFileSync(f));
+ });
+ await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+-const base = 'http://127.0.0.1:' + srv.address().port + '/app.html';
++const base = 'http://127.0.0.1:' + srv.address().port + '/app.html?desk=1';
+ function findChrome() {
+   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+   try { if (existsSync(pw.chromium.executablePath())) return undefined; } catch (e) { /* look */ }
