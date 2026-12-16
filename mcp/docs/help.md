@@ -39,6 +39,10 @@ Not tried by us; follow their instructions.
   page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
   the page says so.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
+- **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
+  again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
+  swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes.
+  Holding a step shows its note's length as a lit row (step + a later step sets it).
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
   The white keys: 1 Low, 2 High, 3 Sweep, 4 Repeat, 5 Roll, 6 Stop, 7 Gate, 8 Crush, 9 Throw, 10 Echo, 11 Drop, 12 Kick,
@@ -243,7 +247,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.1.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.1.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.2.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.2.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

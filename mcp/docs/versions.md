@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.1.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000100`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.2.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000200`) | semver: a fix → 0.1.**1**, new things → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,11 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.2.0** (2026-12-16): a new song (CLEAR ALL, a first start) on our own instruments with random presets; HOME + SEQ switches
+  the white keys between steps and notes, the last black key too (ROLL / STEP swapped); the other black keys play notes where the white ones are steps; a held step shows its
+  length; the playhead runs over the keys on synth tracks too, at the track's length; the steps stay visible with the arp or QNT on.
+  From here every release counts the version up (`VERSION`), never a second build under the same number.
 
 - Presets for the genres, Mutter 10, Stier 5, Mops 4, Nebel 4 (the sound unchanged): techno and rumble, acid, dub, DnB and
   jungle, goa, electro, house and balearic, ambient. Mutter 16 presets, Stier 12, Mops 14, Nebel 14; each played and measured

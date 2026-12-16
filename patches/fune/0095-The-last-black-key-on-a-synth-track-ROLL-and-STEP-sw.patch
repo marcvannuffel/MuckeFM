@@ -1,0 +1,133 @@
+From 4c7687caf86b7b8442bb0620cfc3975dfbe10bbf Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:33:25 +0100
+Subject: [PATCH 95/95] The last black key on a synth track: ROLL and STEP
+ swap, on other pages the white keys steps / notes; lit while they play notes
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c      | 13 ++++++++++++-
+ src/kreisel.h      |  1 +
+ src/kreisel_play.c |  1 +
+ tests/core_test.c  | 17 ++++++++++++++---
+ tests/play_test.c  |  2 +-
+ 5 files changed, 29 insertions(+), 5 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 203c873..af86a4a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -79,7 +79,7 @@ static const KTip TIP_FX[]={
+     {"FX + white key 16","Duck: the pump"}};
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+-static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"HOME + SEQ","white keys play the arp"},{"ARP again","the scale page"}};
++static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+ static const KTip TIP_SCL[]={{"QNT: White","white keys walk the scale"},{"HOME held: Key","one key, or each track"}};
+ #define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
+ int k_tips(KPage page,const KTip **out) {
+@@ -542,6 +542,7 @@ int k_key_lit(const KApp *a, int i) {
+         if (i == 26) return a->set_next >= 0 && (a->clock_ms / 250u) & 1u;   /* (a song waiting for the stop: LOAD blinks) */
+         return 0;
+     }
++    if (i == K_KEY_FLIP && !k_is_drum(a, t)) return !k_keys_are_steps(a);   /* (MuckeFM) the last black key: lit while the white keys play notes */
+     if (!k_is_drum(a, t) && i < K_STEPS && a->hold_step >= 0 && k_keys_are_steps(a)) {   /* (MuckeFM) a step held:
+                                                  * its note's length a lit row, the held step to the last step the longest note there sounds on */
+         int k, len = 1;
+@@ -1901,6 +1902,15 @@ static void hold_len(KApp *a,int to,uint32_t ms){
+         if(a->rsel[t]==i)a->rlen[t]=n->len;}
+     a->hold_used=1;a->hold_len_key=(int8_t)to;a->hold_len_ms=ms;
+ }
++/* (MuckeFM) the last black key, a synth track's: ROLL and STEP swap; on any other page the white keys steps or notes (as HOME + SEQ).
++ * Its light: lit while the white keys play notes */
++static void keys_flip(KApp *a,uint32_t ms) {
++    if(a->page==K_PAGE_ROLL){k_open_page(a,K_PAGE_STEP);return;}
++    if(a->page==K_PAGE_STEP){k_open_page(a,K_PAGE_ROLL);return;}
++    a->set_v[K_SET_KEYS]=(uint8_t)!a->set_v[K_SET_KEYS];a->set_pending=1;
++    k_balloon_show(&a->balloon,K_BALLOON_KEYS,ms);
++    layout(a);
++}
+ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+     int t=a->track;
+     const int vel=(down>>8)&127?(down>>8)&127:100;   /* (b's bits 8..14: the key's strength, A1; 0: 100) */
+@@ -1916,6 +1926,7 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         else if(id>a->hold_step&&!k_is_drum(a,t)){hold_len(a,id,ms);a->hold_copied|=1u<<id;}   /* (MuckeFM: a later step: the length, on every page) */
+         else if(id!=a->hold_step){k_hold_copy(a,id);a->hold_copied|=1u<<id;}
+         return;}
++    if(id==K_KEY_FLIP&&!k_is_drum(a,t)&&!(a->keys_down>>id&1)){if(down)keys_flip(a,ms);return;}   /* (MuckeFM) the last black key: steps / notes */
+     if(!down && !(a->keys_down>>id&1))return;   /* not a sounding key (it switched a step) */
+     if(!down){   /* a release: to the track the key played, whatever track is in hand now (a synth key let go on a drum track rang on) */
+         const int t0=a->key_track[id];
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 384010f..a730cf1 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -14,6 +14,7 @@
+ #error "K_TRACKS is 1..8"
+ #endif
+ #define K_STEPS 16
++#define K_KEY_FLIP 26    /* (MuckeFM) the last black key: on a synth track ROLL / STEP, or the white keys steps / notes */
+ /* HOME's items: the track in hand's four macros, then LEVEL of every track, PAN of every track, the colour of every track */
+ #define K_NOTE_Q 64          /* the live notes' queue (a power of two): a note-off is never dropped from it (63 held: the 27 keys and MIDI) */
+ #define K_ROLL_NOTES 64      /* the notes a synth track holds, its four patterns together (a song slot on the FM-1 is one 4 KB sector) */
+diff --git a/src/kreisel_play.c b/src/kreisel_play.c
+index 338ac8b..0a65696 100644
+--- a/src/kreisel_play.c
++++ b/src/kreisel_play.c
+@@ -59,6 +59,7 @@ int k_key_scale(const KApp *a, int id)
+     int n;
+     if (id < 0 || id > 26 || k_is_drum(a, t) || a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM) return 0;
+     if (id < K_STEPS && k_keys_are_steps(a)) return 0;   /* (MuckeFM) the lower keys are steps: they show the steps, not the scale */
++    if (id == K_KEY_FLIP) return 0;   /* (MuckeFM: the last black key switches steps / notes, no note) */
+     s = a->params[t][K_PAGE_SCL];
+     if (s[2] == K_QNT_OFF) return 0;
+     n = k_key_pitch(a, id) - 12 * a->octave;   /* (the key's own note: the scale's place does not move with the octave) */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index be9acd8..4d98cf8 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -736,10 +736,10 @@ int main(void){
+     {   /* ARP: its notes kept for the page, the key of the one just played lit (folded onto the bed) */
+         KApp r;int i,lit=-1;k_init(&r); r.set_v[K_SET_KEYS] = 1;k_open_page(&r,K_PAGE_ARP);r.clock_ms=1000;
+         k_arp_note(&r,0,60,1000);assert(r.arp_n[0]==1 && r.arp_hist[0][0]==60);
+-        for(i=0;i<27;i++)if(k_key_lit(&r,i)){assert(lit<0);lit=i;}
++        for(i=0;i<27;i++)if(i!=K_KEY_FLIP&&k_key_lit(&r,i)){assert(lit<0);lit=i;}   /* (MuckeFM: the last black key lit, the keys being notes) */
+         assert(lit==4);   /* C4: the bed's fifth white key (F G A B C) */
+-        k_arp_note(&r,0,96,1000);lit=-1;for(i=0;i<27;i++)if(k_key_lit(&r,i))lit=i;assert(lit>=0 && k_key_pitch(&r,lit)%12==0);   /* C7: folded in */
+-        r.clock_ms=1500;for(i=0;i<27;i++)assert(!k_key_lit(&r,i) || k_is_drum(&r,0));   /* 500 ms on, no next note: out */
++        k_arp_note(&r,0,96,1000);lit=-1;for(i=0;i<27;i++)if(i!=K_KEY_FLIP&&k_key_lit(&r,i))lit=i;assert(lit>=0 && k_key_pitch(&r,lit)%12==0);   /* C7: folded in */
++        r.clock_ms=1500;for(i=0;i<K_KEY_FLIP;i++)assert(!k_key_lit(&r,i) || k_is_drum(&r,0));   /* 500 ms on, no next note: out */
+     }
+     {   /* LOFI's WAVE ends with OFF (the noise alone): in the generator's table, not only in a hand edit of engines_data.c */
+         const KEngine *e=k_engine_at(k_engine_find(K_UID('K','L','O','F')));
+@@ -918,6 +918,17 @@ int main(void){
+         act(&k, K_ACT_HOME_DOWN, 0, 0, 500); act(&k, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 550);
+         act(&k, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 600); act(&k, K_ACT_HOME_UP, 0, 0, 650);
+         assert(k.set_v[K_SET_KEYS] == 0 && k_keys_are_steps(&k));
++        /* the last black key: there the same switch, its light on while the keys are notes; ROLL and STEP swap; a drum track: nothing */
++        assert(!k_key_lit(&k, K_KEY_FLIP));
++        act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 700); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 750);
++        assert(k.set_v[K_SET_KEYS] == 1 && k.page == K_PAGE_ARP && k_key_lit(&k, K_KEY_FLIP) && !(k.keys_down >> K_KEY_FLIP & 1u));
++        act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 800); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 850);
++        assert(k.set_v[K_SET_KEYS] == 0 && !k_key_lit(&k, K_KEY_FLIP));
++        k_open_page(&k, K_PAGE_ROLL); assert(k_key_lit(&k, K_KEY_FLIP));
++        act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 900); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 950); assert(k.page == K_PAGE_STEP && !k_key_lit(&k, K_KEY_FLIP));
++        act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1000); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1050); assert(k.page == K_PAGE_ROLL && k.set_v[K_SET_KEYS] == 0);
++        k.sound[s] = k_engine_find(K_UID('D','R','U','M')); k_open_page(&k, K_PAGE_ARP);
++        act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1100); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1150); assert(k.set_v[K_SET_KEYS] == 0);
+     }
+     {   /* (MuckeFM) a new song (CLEAR ALL, a first start): the tracks on our own instruments, the first a drum, no two the same;
+          * none installed: Fune's first engine, as before */
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 3b5d44e..10ed332 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -47,7 +47,7 @@ static void test_scale(void)
+     assert(k_scale_map(K_QNT_WHITE, 0, 5, 0, 72, 0) == 76);   /* Pen: C5 is the 7th white from C4, the 3rd degree an octave up */
+     assert(k_scale_map(K_QNT_WHITE, 0, 5, 0, 59, 0) == 57);   /* below C4: B3 is the scale's last degree, A3 */
+     /* the keys: Off plays as before */
+-    for (i = 0; i < 27; i++) assert(key_note(&a, i, 10u * (unsigned)i + 1) == k_key_pitch(&a, i));
++    for (i = 0; i < 27; i++) if (i != K_KEY_FLIP) assert(key_note(&a, i, 10u * (unsigned)i + 1) == k_key_pitch(&a, i));   /* (MuckeFM: the last black key switches) */
+     assert(!k_key_scale(&a, 0));
+     /* Snap, C major: key 1 (G3, 55) on the scale, F#3 (54: the first black key) to F3 */
+     a.params[t][K_PAGE_SCL][1] = 1; a.params[t][K_PAGE_SCL][2] = K_QNT_SNAP;
