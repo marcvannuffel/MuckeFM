@@ -304,6 +304,9 @@ same number; asked first where the song in hand has changes not saved), or one o
 old one back). A sound is what a preset holds: the notes, scenes, tempo, key and mixer stay. An instrument that is not installed: that
 track stays as it was.
 
+(MuckeFM) *Save* onto a slot that holds another song (or another preset) asks first: SAVE overwrites it, HOME keeps it. The song goes in under
+its own name. Back into the slot it came from it goes without a question.
+
 | Action | Keys |
 | --- | --- |
 | Save where the song came from | SAVE, SAVE, SAVE |

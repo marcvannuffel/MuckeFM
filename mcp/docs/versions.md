@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.5.2 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000502`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.5.3 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000503`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.5.3** (2026-12-16): SAVE onto a slot that holds another song or preset asks before it overwrites it; a song saved there keeps its own
+  name. The website, the README and the hub's card show what the five instruments are modelled on, their schemes and the demo songs.
 - **0.5.2** (2026-12-16): the sounds of a song without the song (SAVE, the song, *Sounds*: all tracks, or one onto the track in hand); Vier Mütter
   written anew. A fix: SCALE's second row showed two cards that are none beside LEN and SPD (their knobs set nothing that sounds); they are
   blank now. The guide, the cheatsheet, the help and the manual checked against the firmware and put right; the MCP server knows SPD.

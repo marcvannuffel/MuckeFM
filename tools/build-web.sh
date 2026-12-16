@@ -28,6 +28,7 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
 inbox python3 tools/rebrand_installer.py site/install
 cp "$ROOT/web/install/instruments.js" "$ROOT/web/install/mucke.css" "$ROOT/web/install/logo.svg" "$ROOT/site/install/"   # (step 2 on the installer page: the instruments)
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/site/"
+mkdir -p "$ROOT/site/schemes" && cp "$ROOT"/web/schemes/*.svg "$ROOT/site/schemes/"   # (tools/schemes.sh)
 mkdir -p "$ROOT/site/guide" && cp -r "$ROOT"/web/guide/. "$ROOT/site/guide/"   # (the user guide; its screens: tools/guide-shots.sh)
 # the firmware's build, for the Archiv's update check (the console's ver says the FM-1's)
 printf '{"build": "%s"}\n' "$(cat "$ROOT/build/fm1-build.txt")" > "$ROOT/site/version.json"

@@ -1,0 +1,172 @@
+From b9e7b8729b36fede53c153624f224d496ae15642 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 15:45:07 +0100
+Subject: [PATCH 111/111] SAVE onto a slot that holds another song or preset
+ asks before it overwrites it
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md       |  3 +++
+ src/kreisel_save.c   | 17 +++++++++++------
+ src/kreisel_save.h   |  3 ++-
+ src/ui/draw_header.c |  5 +++--
+ tests/save_test.c    | 30 ++++++++++++++++++++++++++++++
+ 5 files changed, 49 insertions(+), 9 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index d581420..783e711 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -304,6 +304,9 @@ same number; asked first where the song in hand has changes not saved), or one o
+ old one back). A sound is what a preset holds: the notes, scenes, tempo, key and mixer stay. An instrument that is not installed: that
+ track stays as it was.
+ 
++(MuckeFM) *Save* onto a slot that holds another song (or another preset) asks first: SAVE overwrites it, HOME keeps it. The song goes in under
++its own name. Back into the slot it came from it goes without a question.
++
+ | Action | Keys |
+ | --- | --- |
+ | Save where the song came from | SAVE, SAVE, SAVE |
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 362315a..f5e44fd 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -52,7 +52,7 @@ int k_store_set(const KStore *s)
+ int k_save_used(int kind, int slot) { return kind >= 0 && kind < 2 && slot >= 0 && slot < slots(kind) && used[kind][slot]; }
+ const char *k_save_name(int kind, int slot) { return k_save_used(kind, slot) ? names[kind][slot] : ""; }
+ uint32_t k_save_engine(int slot) { return k_save_used(K_STORE_PRESET, slot) ? engines[slot] : 0; }
+-const char *k_save_act_name(int act) { static const char *const N[10] = {"", "Load", "Save", "Name", "Erase", "Erase", "Load", "Sounds", "Sounds", "Sounds"}; return act >= 0 && act < 10 ? N[act] : ""; }
++const char *k_save_act_name(int act) { static const char *const N[11] = {"", "Load", "Save", "Name", "Erase", "Erase", "Load", "Sounds", "Sounds", "Sounds", "Save"}; return act >= 0 && act < 11 ? N[act] : ""; }
+ const char *k_save_charset(void) { return CHARSET; }
+ 
+ static int load_song(KApp *a, int slot)
+@@ -366,9 +366,11 @@ void k_save_open(KApp *a)
+ }
+ 
+ /* the name a SAVE starts from: the slot's own, the song's, or "SONG 3" / "ANALOG 3" */
+-static void default_name(const KApp *a, int kind, int slot, char *out)
++/* (MuckeFM) the slot holds what is in hand (the song came from it or was kept there; the track plays that preset): SAVE writes it without a question */
++static int slot_own(const KApp *a, int kind, int slot) { return kind == K_STORE_SONG ? a->song_from == slot + 1 : a->preset_slot[a->track] == slot; }
++static void default_name(const KApp *a, int kind, int slot, int what, char *out)   /* what 2: a rename */
+ {
+-    if (used[kind][slot] && names[kind][slot][0]) { snprintf(out, K_NAME_LEN + 1, "%s", names[kind][slot]); return; }
++    if ((what == 2 || slot_own(a, kind, slot)) && used[kind][slot] && names[kind][slot][0]) { snprintf(out, K_NAME_LEN + 1, "%s", names[kind][slot]); return; }
+     if (kind == K_STORE_SONG && a->song_name[0]) { snprintf(out, K_NAME_LEN + 1, "%s", a->song_name); return; }
+     if (kind == K_STORE_SONG) snprintf(out, K_NAME_LEN + 1, "SONG %d", slot + 1);
+     else {
+@@ -383,7 +385,7 @@ static void default_name(const KApp *a, int kind, int slot, char *out)
+ static void name_fill(KApp *a, int kind, int slot, int what)   /* the NAME field from the slot's default name, the cursor after it */
+ {
+     int n;
+-    default_name(a, kind, slot, a->name_buf);
++    default_name(a, kind, slot, what, a->name_buf);
+     for (n = (int)strlen(a->name_buf); n < K_NAME_LEN; n++) a->name_buf[n] = ' ';   /* the whole field, padded */
+     a->name_buf[K_NAME_LEN] = 0;
+     for (n = K_NAME_LEN; n > 0 && a->name_buf[n - 1] == ' '; n--) ;
+@@ -471,7 +473,8 @@ static void sounds_load(KApp *a, int slot, int pick)   /* pick 0: each track its
+ }
+ static void run(KApp *a)   /* the armed action, SAVE */
+ {
+-    const int kind = a->save_open - 1, slot = a->save_sel[kind], act = a->save_act;
++    const int kind = a->save_open - 1, slot = a->save_sel[kind];
++    int act = a->save_act;
+     a->save_act = K_SAVE_NONE;
+     if (act == K_SAVE_LOAD || act == K_SAVE_LOAD_SURE) {
+         if (!used[kind][slot]) return;
+@@ -498,6 +501,8 @@ static void run(KApp *a)   /* the armed action, SAVE */
+         sounds_load(a, slot, a->save_pick);
+         return;
+     }
++    if (act == K_SAVE_SAVE && used[kind][slot] && !slot_own(a, kind, slot)) { a->save_act = K_SAVE_OVER; return; }   /* (another song or preset there: asked) */
++    if (act == K_SAVE_OVER) act = K_SAVE_SAVE;
+     if (a->playing && act == K_SAVE_SAVE) { wait_save(a, kind, slot, a->track); a->save_open = 0; return; }   /* (K2: at the stop) */
+     if (a->playing) { say(a, K_BALLOON_STOP); return; }
+     if (act == K_SAVE_SAVE) {   /* saved at once, under the slot's name, the song's, or "SONG 3" (no NAME screen on the way) */
+@@ -551,7 +556,7 @@ static void menu_move(KApp *a, int d)
+     const int rows = kind == K_STORE_PRESET ? 4 : 5;
+     int i;
+     if (a->save_act == K_SAVE_PICK) { a->save_pick = (uint8_t)wrapi(a->save_pick + d, K_TRACKS + 1); return; }
+-    if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE) return;   /* (a dialog: SAVE or HOME answers it) */
++    if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER) return;   /* (a dialog: SAVE or HOME answers it) */
+     if (!used[kind][a->save_sel[kind]]) { a->save_act = K_SAVE_SAVE; return; }
+     for (i = 0; i < rows && MENU[kind == K_STORE_PRESET][i] != cur; i++) ;
+     a->save_act = MENU[kind == K_STORE_PRESET][wrapi((i < rows ? i : 0) + d, rows)];
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index 7e355fc..ce26cc6 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -26,7 +26,8 @@
+ #endif
+ enum { K_STORE_SONG, K_STORE_PRESET };
+ enum { K_SAVE_NONE, K_SAVE_LOAD, K_SAVE_SAVE, K_SAVE_NAME, K_SAVE_ERASE, K_SAVE_SURE, K_SAVE_LOAD_SURE,
+-       K_SAVE_SOUNDS, K_SAVE_PICK, K_SAVE_SOUNDS_SURE };   /* (MuckeFM) a song's sounds without the song: the menu's row, then which (KApp.save_pick: 0 all
++       K_SAVE_SOUNDS, K_SAVE_PICK, K_SAVE_SOUNDS_SURE,
++       K_SAVE_OVER };   /* (MuckeFM) SAVE onto a slot that holds something else: asked (a dialog), SAVE overwrites */   /* (MuckeFM) a song's sounds without the song: the menu's row, then which (KApp.save_pick: 0 all
+                                                  * the tracks, 1.. one of its tracks, onto the track in hand), all of them over a changed song asked */   /* SURE: ERASE asked once (a dialog), SAVE erases;
+                                                  * LOAD_SURE: the song changed since kept, Load asked once more (a dialog) */
+ 
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 04a1476..c888d38 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -384,9 +384,10 @@ void draw_dialogs(const KApp *a)
+     }
+ #endif
+     if (a->settings_open && a->set_ask) { draw_dialog("Clear all?", a->song_name[0] ? a->song_name : 0, 1); return; }   /* (a new song: the slots kept) */
+-    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE)) {
+-        const int kind = a->save_open - 1, sel = a->save_sel[kind], er = a->save_act == K_SAVE_SURE;
++    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER)) {
++        const int kind = a->save_open - 1, sel = a->save_sel[kind], er = a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_OVER;
+         if (a->save_act == K_SAVE_SOUNDS_SURE) snprintf(t, sizeof t, "Sounds of song %d?", sel + 1);
++        else if (a->save_act == K_SAVE_OVER) snprintf(t, sizeof t, "Overwrite %s %d?", kind ? "preset" : "song", sel + 1);
+         else snprintf(t, sizeof t, "%s %s %d?", er ? "Erase" : "Load", kind ? "preset" : "song", sel + 1);
+         snprintf(sub, sizeof sub, "%s", k_save_name(kind, sel));
+         draw_dialog(t, sub[0] ? sub : 0, er);
+diff --git a/tests/save_test.c b/tests/save_test.c
+index 08827f9..d428cd8 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -199,6 +199,35 @@ static void sounds(void)
+     for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
+     last = -1; writes = 0;
+ }
++/* (MuckeFM) SAVE onto a slot that holds another song or preset: asked; HOME keeps it, SAVE overwrites, under the song's own name. Its own slot: no question */
++static void over(void)
++{
++    static KApp a; int w, t;
++    for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
++    for (t = 0; t < K_USER_PRESETS; t++) len[K_STORE_PRESET][t] = 0;
++    assert(k_store_set(&STORE) == 0);
++    k_init(&a); a.bpm = 90; strcpy(a.song_name, "OLD"); assert(k_save_song(&a, 1) == 0);
++    k_init(&a); a.bpm = 150; strcpy(a.song_name, "NEW"); assert(k_save_song(&a, 0) == 0 && a.song_from == 1);
++    act(&a, K_ACT_SAVE, 0, 0); assert(a.save_sel[0] == 0);
++    w = writes; arm_and_do(&a, K_SAVE_SAVE); assert(writes == w + 1 && !a.save_open);   /* its own: at once */
++    act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_FOCUS_NEXT, 0, 0); assert(a.save_sel[0] == 1);
++    w = writes; arm_and_do(&a, K_SAVE_SAVE); assert(a.save_act == K_SAVE_OVER && writes == w && k_asks(&a) == K_ASK_DIALOG);
++    act(&a, K_ACT_FOCUS_NEXT, 0, 0); assert(a.save_act == K_SAVE_OVER && a.save_sel[0] == 1);   /* (SELECT: nothing) */
++    act(&a, K_ACT_BACK, 0, 0); assert(a.save_open && !a.save_act && writes == w && !strcmp(k_save_name(K_STORE_SONG, 1), "OLD") && a.song_from == 1);
++    arm_and_do(&a, K_SAVE_SAVE); act(&a, K_ACT_SAVE, 0, 0);
++    assert(writes == w + 1 && !a.save_open && a.song_from == 2 && !strcmp(k_save_name(K_STORE_SONG, 1), "NEW") && !strcmp(a.song_name, "NEW"));
++    /* playing: asked first, then it waits for the stop */
++    act(&a, K_ACT_SAVE, 0, 0); a.save_sel[0] = 0; a.playing = 1; w = writes; arm_and_do(&a, K_SAVE_SAVE); assert(a.save_act == K_SAVE_OVER && !a.save_wait);
++    act(&a, K_ACT_SAVE, 0, 0); assert(a.save_wait && writes == w && !a.save_open); a.playing = 0; a.save_wait = 0;
++    /* a preset: another track's sound onto a used slot is asked; its name the instrument's and the slot's */
++    a.track = 0; a.preset_slot[0] = -1; act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_TYPE_DELTA, 1, 0); assert(a.save_open == 2); arm_and_do(&a, K_SAVE_SAVE); assert(a.preset_slot[0] == 0);
++    a.track = 1; a.preset_slot[1] = -1; act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_TYPE_DELTA, 1, 0); a.save_sel[1] = 0;
++    w = writes; arm_and_do(&a, K_SAVE_SAVE); assert(a.save_act == K_SAVE_OVER && writes == w); act(&a, K_ACT_SAVE, 0, 0); assert(writes == w + 1 && a.preset_slot[1] == 0);
++    for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
++    for (t = 0; t < K_USER_PRESETS; t++) len[K_STORE_PRESET][t] = 0;
++    last = -1; writes = 0;
++}
++
+ 
+ int main(void)
+ {
+@@ -207,6 +236,7 @@ int main(void)
+     assert(k_song_max_size() <= K_SAVE_BUF && k_preset_max_size() <= K_SAVE_BUF);
+     printf("song max %zu, preset max %zu bytes\n", k_song_max_size(), k_preset_max_size());
+     sounds();
++    over();
+     assert(k_store_set(&STORE) == 0);
+     k_init(&a);
+     for (i = 0; i < K_SONG_SLOTS; i++) assert(!k_save_used(K_STORE_SONG, i));

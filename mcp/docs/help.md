@@ -101,7 +101,7 @@ A sound you like goes into one of 24 slots of the FM-1 itself, so every song can
 (SEL, EDIT, ENV, LFO, FX; Kiesel: the whole kit), not the steps and not the mixer.
 
 - **Keep it**: on SEL, EDIT, ENV, LFO or FX press SAVE (the slots open on *Sound*), SELECT an empty slot, SAVE, SAVE. It gets the
-  instrument's name and the slot's number. A used slot is overwritten without a question and keeps its old name: take an empty one (–).
+  instrument's name and the slot's number. On a used slot it asks first: SAVE overwrites, HOME keeps what is there.
 - **Use it in another song, on any track**: on SEL press SAVE, SELECT the slot, SAVE, SELECT up to *Load*, SAVE. The track takes the
   preset's instrument too. (SAVE asks to overwrite: one of your presets is on this track; see *Change it*.) Or turn PRESETS: yours come after MuckeFM's own.
 - **Name it**: SAVE, the slot, SAVE, *Name*; K1 moves the cursor, K2 the letter, SAVE.
@@ -308,7 +308,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.5.2 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.2-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.3 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.3-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

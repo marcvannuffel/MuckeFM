@@ -2,8 +2,28 @@
 
 # MuckeFM
 
-A free, open-source live groovebox firmware for the M-VAVE FM-1, built on [Fune](https://github.com/hugelton/Fune).
-Four tracks, five instruments of its own, scenes and a song chain, and effects you punch in while it plays.
+**Five absolute classics, rebuilt for a pocket groovebox.** A free, open-source live firmware for the M-VAVE FM-1:
+
+| Our instrument | Modelled on | What it does |
+| --- | --- | --- |
+| **Mutter** | the **Moog DFAM** | percussion in the analogue manner: two oscillators, FM, noise, the ladder filter; from a hard kick to ringing metal |
+| **Stier** | the **Moog Taurus**, the bass pedals of 1975 | bass you feel in your stomach: rumble, dub, sub |
+| **Kiesel** | the drum models of **Mutable Instruments Plaits** | a whole drum kit on eight lanes, tight or dirty |
+| **Mops** | the **Minimoog Model D** of 1970 | three oscillators into the ladder filter: basses, leads, stabs, a screaming acid line |
+| **Nebel** | the **string machines** of the late 1970s | wide, slow chords with ensemble, six voices |
+
+<p align="center">
+<a href="https://marcvannuffel.github.io/MuckeFM/#klassiker"><img src="web/schemes/stier.svg" width="420" alt="Stier: two oscillators, drive, ladder filter, two contours"></a>
+<a href="https://marcvannuffel.github.io/MuckeFM/#klassiker"><img src="web/schemes/mops.svg" width="420" alt="Mops: three oscillators, mixer, drive, ladder filter"></a>
+<a href="https://marcvannuffel.github.io/MuckeFM/#klassiker"><img src="web/schemes/mutter.svg" width="420" alt="Mutter: two oscillators with FM, noise, ladder filter, three envelopes"></a>
+<a href="https://marcvannuffel.github.io/MuckeFM/#klassiker"><img src="web/schemes/kiesel.svg" width="420" alt="Kiesel: eight drum lanes"></a>
+<a href="https://marcvannuffel.github.io/MuckeFM/#klassiker"><img src="web/schemes/nebel.svg" width="420" alt="Nebel: six voices into a string ensemble"></a>
+</p>
+
+**[How each classic is built inside](https://marcvannuffel.github.io/MuckeFM/#klassiker)** · **[Hear them: the demo songs](#hear-it-the-demo-songs)**
+
+No samples: every sound is computed live on the FM-1, four tracks at once, any instrument on any track. Around them: 16 scenes, a song
+chain, and effects you punch in while it plays. Built on [Fune](https://github.com/hugelton/Fune).
 
 **[Try it in the browser](https://marcvannuffel.github.io/MuckeFM/app/)** (no FM-1 needed) ·
 **[Install](https://marcvannuffel.github.io/MuckeFM/install/)** ·
@@ -14,6 +34,25 @@ Four tracks, five instruments of its own, scenes and a song chain, and effects y
 
 > **Alpha.** It is played on real FM-1s, but things still change. Back up your songs before an update. You install it at your own
 > risk; [M-VAVE's own firmware](https://www.m-vave.com/download.html) can be put back at any time.
+
+## Hear it: the demo songs
+
+Eight songs of our own, played by these five instruments alone. They come with the firmware: pick them in the installer, or add them in the
+Companion.
+
+| Song | Style | Listen |
+| --- | --- | --- |
+| **Licht** | melodic techno, 124 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/licht.mp3) |
+| **Rost** | slow, dark and dusty, 74 BPM: a warm dub bass, a thin voice, a record's crackle | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/rost.mp3) |
+| **Brecher** | drum and bass, 174 BPM: a bass that talks, two drops | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/brecher.mp3) |
+| **Spirale** | modular, progressive goa, 142 BPM: twelve steps against sixteen | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/spirale.mp3) |
+| **Beton** | hard industrial techno, 146 BPM: a driven kick, the rumble running through | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-hard.mp3) |
+| **Vier Mütter** | four djembes at the lake, 112 BPM: four times Mutter | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/vier-muetter.mp3) |
+| **Nachtzug** | techno, 130 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-techno.mp3) |
+| **Mucke Acid** | acid, 128 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-acid.mp3) |
+
+All of them on one page: [listen on the website](https://marcvannuffel.github.io/MuckeFM/#sets). Or
+[play them yourself in the browser](https://marcvannuffel.github.io/MuckeFM/app/): SAVE, then pick one.
 
 ## What it does
 
@@ -26,15 +65,7 @@ Four tracks, five instruments of its own, scenes and a song chain, and effects y
 - **Dice**: a new sound or a whole groove in the style of techno, dub, jungle, goa, ambient and more.
 - **USB sound card**: the FM-1 records into any program on your computer.
 
-| Instrument | What it is |
-| --- | --- |
-| **Mutter** | a drum voice: two oscillators, noise, ladder filter, three envelopes |
-| **Stier** | a bass: thick, with a drive and a glide |
-| **Kiesel** | a drum kit with eight lanes |
-| **Mops** | a mono synth: three oscillators, ladder filter |
-| **Nebel** | string-machine pads for chords |
-
-Everything is synthesised. There are no samples.
+- **Borrow a sound**: take only the sounds out of a song, all four or one, and keep your own notes.
 
 <p align="center">
 <img src="web/guide/img/song.png" width="180" alt="SONG: a chain of scenes">
@@ -110,6 +141,8 @@ It is under the [Mozilla Public License 2.0](LICENSE), as Fune is: each source f
 - fm1-emu: MIT
 - lamejs on the website: LGPL-3.0 (`web/lib/LICENSE-LAME.txt`)
 
-MuckeFM is an independent project. It is not affiliated with or endorsed by M-VAVE or the makers of the instruments that inspired it.
+MuckeFM is an independent project. It is not affiliated with or endorsed by M-VAVE, Moog Music, Mutable
+Instruments or the makers of any other instrument named here. The names say which sound ours are modelled on; they are trademarks of their
+owners. Mutter, Stier, Mops and Nebel are our own code; Kiesel is a port of the open-source Plaits drum models.
 
 Made in Zürich for Berlin.

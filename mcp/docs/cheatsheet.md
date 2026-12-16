@@ -179,7 +179,7 @@ Stereo image: Settings › Stereo (Normal, Wide, Mono).
 - Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS past MuckeFM's.
 - Name: SAVE · the slot · SAVE · Name · K1 cursor, K2 letter · SAVE
 - Change: your preset on the track: SAVE asks, SAVE overwrites. Another slot: HOME, a SEQ page, SAVE, ALGORITHM to Sound.
-* after the name = changed. Holds SEL, EDIT, ENV, LFO and FX, not the steps. Songs keep their own copy. A used slot is overwritten without a question.
+* after the name = changed. Holds SEL, EDIT, ENV, LFO and FX, not the steps. Songs keep their own copy. A used slot asks first: SAVE overwrites, HOME keeps it.
 ### Fune built-in · hold SEL + ALGORITHM
 - Retro: 2 OSC, sub, noise into a filter.
 - Phase: phase distortion: two lines, each DCO, DCW, DCA env.
