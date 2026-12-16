@@ -13,6 +13,19 @@ Erzeugt mit `tools/make-demo.sh` (`tools/demo/melodic_demo.c`). `licht.mp3`: der
 Ablauf: Start, Groove, Melodie, Rumble, Roller, Acid, Break, Build mit Hochpass-Fade, ein Takt Stottern, Drop, Peak, Outro.
 Die Szenen tragen Live-FX (Firmware ab 14.12.2026): Duck auf Rumble, Roller, Acid und Drop, High als Fade im Build, Roll + High im Takt vor dem Drop.
 
+# ROST – der zweite Song (16.12.2026)
+
+Langsam, düster, staubig: F-Moll, 74 BPM, Swing 22, eigene Komposition in der Stimmung des Genres, ohne Zitat; nur unsere Instrumente.
+Erzeugt mit `tools/make-demo.sh` (`tools/demo/rost_demo.c`). `rost.mp3`: der ganze Song (47 Takte), durch Funes Mix gerendert.
+Das Knistern ist der NOISE-Insert auf der Spur von Mops. Level-Locks auf allen 64 Steps heben die Spur nur an, wo die Stimme singt
+oder das Knistern allein steht; im Beat liegt sie weit hinten.
+
+# BRECHER – Drum and Bass (16.12.2026)
+
+E-Moll, 174 BPM, ohne Swing, eigene Komposition nach der Art des Genres, ohne Zitat; nur unsere Instrumente.
+Erzeugt mit `tools/make-demo.sh` (`tools/demo/dnb_demo.c`). `brecher.mp3`: der ganze Song (80 Takte), durch Funes Mix gerendert.
+Der Bass (Stier) spricht über Filter-Locks pro Step; zwei Aufbauten mit Hochpass, der letzte Takt ein Roll, zwei Drops.
+
 # MUCKE ACID – das Demo-Set
 
 Eigene Komposition für MuckeFM (keine Linie, kein Riff und kein Sample von einer Platte), A-Moll, 128 BPM, leichter Swing.

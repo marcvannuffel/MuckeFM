@@ -33,8 +33,8 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh
   build/demo/melodic_demo web/demo/licht.krs build/demo/licht.wav build/plugins/plugins'
 docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work muckefm/dev sh -c '
   set -e
-  for d in rost:rost dnb:brecher; do n=${d%%:*}; o=${d#*:}
+  for d in rost:web/demo/rost dnb:web/demo/brecher goa:build/demo/spirale; do n=${d%%:*}; o=${d#*:}
     cc -O2 -std=gnu11 -Ibuild/fune-src/src -Ibuild/fune-src/sdk -Itools/demo tools/demo/${n}_demo.c -o build/demo/${n}_demo \
        build/fune-test/libkreisel_plugin_load.a build/fune-test/libkreisel_core.a build/fune-test/libkreisel_sample.a -ldl -lm
-    build/demo/${n}_demo build/demo/$o.krs build/demo/$o.wav build/plugins/plugins
-  done'   # (not among the demo sets in web/demo yet)
+    build/demo/${n}_demo $o.krs build/demo/${o##*/}.wav build/plugins/plugins
+  done'   # (SPIRALE: not among the demo sets in web/demo yet)

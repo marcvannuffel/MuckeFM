@@ -54,7 +54,7 @@ int main(int argc, char **argv)
 
     sound(KIES, "");
     lane(KIES, BD, "TONE=40 DCAY=56 CHAR=40 TUNE=-6 LVL=84");
-    lane(KIES, B2, "TONE=52 DCAY=74 CHAR=92 TUNE=-4 LVL=127");
+    lane(KIES, B2, "TONE=60 DCAY=96 CHAR=106 TUNE=-5 LVL=127");   /* long and full: the kick carries the weight with the bass */
     lane(KIES, SD, "TONE=44 DCAY=58 CHAR=104 TUNE=-5 LVL=112");
     lane(KIES, S2, "TONE=38 DCAY=50 CHAR=112 TUNE=-7 LVL=70");
     lane(KIES, CH, "TONE=36 DCAY=16 CHAR=70 TUNE=-5 LVL=46");
@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     lane(KIES, LT, "TONE=44 DCAY=70 CHAR=60 TUNE=-6 LVL=84");
     lane(KIES, RS, "TONE=40 DCAY=26 CHAR=84 TUNE=-9 LVL=56");
     fx(KIES, 0, FX_CRUSH, 46, 44, 42);
-    mixer(KIES, 94, 50, 14, 4);
+    mixer(KIES, 97, 50, 14, 4);
     /* the bass: an octave pair driven into the filter, its low end kept whole, warm above it */
     sound(STIR, "OCT=-1 INTV=12 BEAT=6 BAL=70 WAVE=S+Q DRV=124 GLID=26 LVL=127 CUT=74 EMPH=12 CAMT=24 KTRK=Full FATK=4 FDCY=58 FSUS=50 REL=1 LATK=6 LDCY=52 LSUS=118 VEL=30");
     fx(STIR, 0, FX_DIST, 58, 46, 48);

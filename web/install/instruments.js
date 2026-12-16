@@ -202,11 +202,16 @@ async function song() {
     }
     say3(`Writing Licht into song slot ${n}…`);
     const f = await push(con, "song", n, data);
+    let second = "";
+    if (!f.queued) try {   // (the second demo song, ROST: only into a free slot, or the one it has; never over another)
+      const had2 = slots.song.findIndex((x) => x === "ROST") + 1, n2 = had2 || slots.song.findIndex((x, i) => x === null && i !== n - 1) + 1;
+      if (n2) { say3(`Writing Rost into song slot ${n2}…`); await push(con, "song", n2, new Uint8Array(await (await fetch("../demo-set/rost.krs")).arrayBuffer())); second = ` Rost is in slot ${n2}.`; }
+    } catch (_) { /* (Licht is on: enough) */ }
     if (f.queued) { say3(`Licht waits for slot ${n}: press STOP on the FM-1, it is written then. Load it on the SAVE page.`, "ok"); }
     else {
       const r = await con.ask(`load ${n}`, 4000);
-      say3(r.startsWith("ok") ? `Licht is in slot ${n} and loaded: press PLAY on the FM-1. Scenes: HOME + GLO, then the white keys.`
-                              : `Licht is in slot ${n}. Load it on the FM-1's SAVE page (it said: ${r.slice(0, 40)}).`, "ok");
+      say3(r.startsWith("ok") ? `Licht is in slot ${n} and loaded: press PLAY on the FM-1. Scenes: HOME + GLO, then the white keys.${second}`
+                              : `Licht is in slot ${n}. Load it on the FM-1's SAVE page (it said: ${r.slice(0, 40)}).${second}`, "ok");
     }
     $("song").textContent = "Put it on again";
     light("s5");
