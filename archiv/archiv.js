@@ -128,7 +128,7 @@ $("import").onclick = () => { $("files").value = ""; $("files").click(); };
 $("files").onchange = () => addFiles([...$("files").files]);
 $("demos").onclick = async () => {
   let n = 0;
-  for (const f of ["licht.krs", "mucke-hard.krs", "mucke-techno.krs", "mucke-acid.krs", "vier-muetter.krs"]) {
+  for (const f of ["licht.krs", "rost.krs", "brecher.krs", "spirale.krs", "mucke-hard.krs", "mucke-techno.krs", "mucke-acid.krs", "vier-muetter.krs"]) {
     try { const r = await fetch(`../demo-set/${f}`); if (r.ok) { await keep(new Uint8Array(await r.arrayBuffer()), "demo set"); n++; } } catch (_) {}
   }
   status(n ? `${n} demo set${n === 1 ? "" : "s"} kept on this device.` : "No demo sets found.", n ? "ok" : "bad"); migrateCompanion().catch(() => {}).then(drawLib);
