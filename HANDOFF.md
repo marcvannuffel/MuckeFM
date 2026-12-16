@@ -122,16 +122,21 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 
 ## 6. Offen / nächste Schritte
 
-0. **Last am echten FM-1, Stand 16.12.2026 (Testimage `MUCKEFM_AUDIO_PROF=1`, `tools/device/scenes.sh`).** Der Emulator zeigt Überlast nicht:
-   jeder neue Song muss ans Gerät.
+0. **Last am echten FM-1, Stand 16.12.2026 (Testimage `MUCKEFM_AUDIO_PROF=1`, `tools/device/scenes.sh`).** Der Emulator zeigt im normalen Lauf keine
+   Überlast: jeder neue Song muss ans Gerät.
    - BETON blieb in Szene 7/8 hängen: über 90 % der Zeit, eine Stimme half nicht (Mono-Instrumente), der alte Lastwächter stellte den Ton 2 s
      ab, und weil der Takt am Ton hängt, begann dieselbe Stelle neu. Jetzt `kreisel_guard.h`: ab 95 % stufenweise sparen (Stimmen bis 3,
      Busse, zweite Inserts, dann erst 2, 1 Stimme und alle Inserts), Ton aus nur als letzte Stufe. `stat`: `vcap`, `lean`, `audio_offs`.
-   - Kosten pro Block (725 µs) in BETON: Kiesel 250 (volles Kit), Mops 220, Mutter 180, Stier 165, Hall 106, Mix 67. Das ist das Zwei- bis
-     Vierfache der Instruktionen: der Code läuft aus dem Flash und wartet. Weniger Wellen oder ein Insert weniger bringen kaum etwas.
-   - Ausweg: Code ins RAM-Fenster (`build.sh` HOT, `app.ld` .hot_text, 20 KB frei). Der Hall läuft dort: Spitze 238 → 185 µs, Mittel
-     106 → 99. Flash ↔ RAM ist für einen direkten Aufruf zu weit (23 Bit), jeder Übergang braucht einen Zeiger; für `fill`,
-     `render_tracks` und Live FX wären es rund 50. Die Instrumente selbst (je 9–21 KB) laufen weiter aus dem Flash.
+   - **Gelöst: der meistbenutzte Klang-Code läuft aus dem RAM** (36 Funktionen, 14 KB, Liste `platforms/fm1hw/hot.txt`). Aus dem Flash kostet jede
+     64-Byte-Zeile, die nicht im Cache (32 KB für beide Kerne) liegt, rund 1,2 µs. Fehlgriffe pro Block in BETON: 194 → 70, auch die Instrumente
+     treffen öfter, obwohl ihr Code im Flash bleibt. Am FM-1, dichteste Szene: BETON 5,47 ms ausgedünnt → 5,01 ms voll (Halbblock 5,8 ms,
+     Wächter ab 95 %); ROST 5,03, SPIRALE 4,85, LICHT 4,66, BRECHER 4,57, MUCKE ACID 4,40, NACHTZUG 4,23, VIER MÜTTER 3,63 ms. Alle mit 6 Stimmen,
+     Hall und allen Inserts (`vcap=6 lean=0`), vorher nur Nachtzug.
+   - `tools/fm1_hot.py` setzt an jeden Aufruf über die Grenze Flash ↔ RAM (zu weit für 23 Bit) ein Sprungstück, direkt in den Objektdateien; die
+     Befehle bleiben die des Compilers. Nicht über Assembler-Text gehen: clang übersetzt seine eigene Ausgabe anders. `MUCKEFM_HOT=0` schaltet es ab.
+   - `tools/profile/profile.sh SONG SZENE` zeigt im Emulator (gemessene Takte, Cache-Modell) Zeit und Fehlgriffe pro Funktion.
+   - Reserve, falls es wieder eng wird: die Rechenkerne der Instrumente (zusammen rund 21 KB) ebenfalls ins RAM; dafür müssten die Plugins ihren
+     heissen Teil kennzeichnen. Frei sind im Codefenster noch 6 KB, am RAM-Ende 18 KB.
 1. **Am echten FM-1 geprüft (14.12., Firmware 414e3df, Song BETON, `fm1_diag`, je 15 s Spitze pro Halbblock 5,8 ms, Lastwächter ab 5,22 ms):**
    - Track-Inserts Reverb, Delay und KANAL bekommen Platz (2 Reverb + Delay + 4× KANAL liefen alle).
    - **Die CPU ist das Problem, nicht der Platz.** BETON ohne Inserts 5,09 ms (98 %); 4× KANAL 5,36 (Stimmen auf 3); 1 Delay

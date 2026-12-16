@@ -18,8 +18,9 @@ FM-1 says when it connects and offer the update.
 ## History
 
 - **0.5.4** (2026-12-16): a fix, found on a real FM-1: in a song too heavy for it (Beton) the sound stopped for two seconds and began again at
-  the same place, over and over. Now the music is thinned instead and goes on: fewer voices, then no reverb and delay, then no second
-  inserts; the sound stops only as the very last resort. The reverb's code runs from RAM. Nachtzug among the installer's songs.
+  the same place, over and over. The sound's busiest code (14 KB) now runs from RAM: every demo song plays in full. A song that is still too
+  heavy is thinned and goes on: fewer voices, then no reverb and delay, then no second inserts; the sound stops only as the very last
+  resort. Nachtzug among the installer's songs.
 - **0.5.3** (2026-12-16): SAVE onto a slot that holds another song or preset asks before it overwrites it; a song saved there keeps its own
   name. The website, the README and the hub's card show what the five instruments are modelled on, their schemes and the demo songs.
 - **0.5.2** (2026-12-16): the sounds of a song without the song (SAVE, the song, *Sounds*: all tracks, or one onto the track in hand); Vier Mütter

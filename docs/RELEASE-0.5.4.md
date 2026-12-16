@@ -5,7 +5,8 @@ MUCKE FM 0.5.4 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 **Five classics, rebuilt:** Stier after the Moog Taurus, Mops after the Minimoog Model D, Mutter after the Moog DFAM, Kiesel after the Mutable Instruments Plaits drums, Nebel after the string machines of the late 1970s. [How each is built, and the demo songs to hear](https://marcvannuffel.github.io/MuckeFM/#klassiker)
 
 **New in 0.5.4** (a fix, found on a real FM-1)
-- **A heavy song plays on.** In the densest parts of Beton the sound stopped for two seconds and began again at the same place, over and over. Now the FM-1 thins the music where it runs out of time, and goes on: fewer voices a track, then no reverb and delay, then no second inserts. Where there is room again it all comes back
+- **The FM-1 has a quarter more room.** The busiest code of the sound now runs from the fast RAM instead of the flash. All eight demo songs play with every voice, their reverb and all inserts, measured scene by scene on a real FM-1; the sound is the same
+- **A heavy song plays on.** In the densest parts of Beton the sound stopped for two seconds and began again at the same place, over and over. Should a song of yours still run out of time, the FM-1 thins the music and goes on: fewer voices a track, then no reverb and delay, then no second inserts. Where there is room again it all comes back
 - The installer offers Nachtzug too
 
 **New in 0.5.3**
@@ -85,7 +86,7 @@ MUCKE FM 0.5.4 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
 
 **Package:** identity `FM-1_6633000504`, Felucca's update loader, size 612223 B,
-SHA-256 `8754da6dd41266e63e290137fe4485259bce78f4c3c12b5ab6677f6792550bcb`.
+SHA-256 `69a4792b615b922c134cc00e01ab427da5f66d1ac9d8d107b187eeab030863a9`.
 
 **Sounds:** none – all synthesised.
 

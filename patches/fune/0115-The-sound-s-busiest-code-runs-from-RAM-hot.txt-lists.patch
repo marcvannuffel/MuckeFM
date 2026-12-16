@@ -1,0 +1,269 @@
+From 9ab04be803c3c417b50e5364503d73d47681babe Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 22:22:18 +0100
+Subject: [PATCH 115/115] The sound's busiest code runs from RAM: hot.txt lists
+ it, fm1_hot.py leads each call across the border over a stub; a third of the
+ cache misses, every demo song plays in full
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/app.ld     |   2 +-
+ platforms/fm1hw/build.sh   |  17 ++--
+ platforms/fm1hw/fm1_main.c |   2 +-
+ platforms/fm1hw/hot.txt    |  13 +++
+ tools/fm1_hot.py           | 157 ++++++++++++++++++++++++++++++-------
+ 5 files changed, 154 insertions(+), 37 deletions(-)
+ create mode 100644 platforms/fm1hw/hot.txt
+
+diff --git a/platforms/fm1hw/app.ld b/platforms/fm1hw/app.ld
+index 8f34906..bd6d763 100644
+--- a/platforms/fm1hw/app.ld
++++ b/platforms/fm1hw/app.ld
+@@ -20,7 +20,7 @@ SECTIONS
+                   . = ALIGN(4); _c1_start = .; KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .;   /* the second core's loop */
+                   } > RAMTEXT AT > XIP
+     _rt_load = LOADADDR(.ram_text);
+-    /* (MuckeFM) the sound's busiest code, run from RAM (build.sh's HOT): out of the flash it waits for the cache, both cores at once */
++    /* (MuckeFM) the sound's busiest code, run from RAM (hot.txt): out of the flash it waits for the cache, both cores at once */
+     .hot_text : { . = ALIGN(4); _hot_start = .; *(.hotx*) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
+     _hot_load = LOADADDR(.hot_text);
+     ASSERT(_hot_load - _rt_load == _hot_start - _rt_start, "app.ld: .hot_text must follow .ram_text in the image too (fm1_cstart copies both as one)")
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 1ea7ff5..bdec08b 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -107,15 +107,16 @@ C1OBJ=""   # (MuckeFM) MUCKEFM_CPU1_TEST=1: the second core's entry and stacks
+ C1DEF="-DMUCKEFM_AUDIO_PROF=${MUCKEFM_AUDIO_PROF:-0} -DMUCKEFM_CPU1_TEST=${MUCKEFM_CPU1_TEST:-0} -DMUCKEFM_CPU1_AUDIO=${MUCKEFM_CPU1_AUDIO:-0} -DFM1_CPU1_USTACK_BYTES=${FM1_CPU1_USTACK_BYTES:-2816}"
+ if [ "${MUCKEFM_CPU1_TEST:-0}" = 1 ]; then cc $C1DEF -c "$BSP/chip/fm1_cpu1.S" -o "$OUT/obj/cpu1.o"; C1OBJ="$OUT/obj/cpu1.o"; fi
+ cc $APPFLAGS $BINC ${MDEF:+"$MDEF"} $C1DEF -DMUCKEFM_CLOCK_320=${MUCKEFM_CLOCK_320:-0} -c platforms/fm1hw/fm1_main.c -o "$OUT/obj/fm1_main.o"
+-# (MuckeFM) the sound's busiest functions run from RAM (app.ld .hot_text, in the 24 KB code window beside the flash driver). Out of the flash every
+-# block waited for the cache: the instruments, the inserts and the buses of two cores throw each other out of it (measured on the FM-1,
+-# 2026-12-16: the tracks took two to four times their instructions). The same code at another place: the sound is the same. A call
+-# between the flash and here is too far (23 bits): such a function is called through a register, and itself calls nothing in the flash.
+-# The reverb so far: its worst block 238 -> 185 us, its mean 106 -> 99
+-HOT="${MUCKEFM_HOT-pd_room_stereo}"
+-[ -z "$HOT" ] || "$PY" -I tools/fm1_hot.py "$HOT" $OBJS
++# (MuckeFM) the sound's busiest functions run from RAM (platforms/fm1hw/hot.txt; app.ld .hot_text). Out of the flash every block waited for the
++# cache: the instruments, the inserts and the buses of two cores throw each other out of it (measured on the FM-1, 2026-12-16: the tracks took
++# two to four times their instructions). The same code at another place: the sound is the same. MUCKEFM_HOT=0: all from the flash
++HOTOBJ=""
++if [ "${MUCKEFM_HOT:-1}" = 1 ]; then
++    "$PY" -I tools/fm1_hot.py platforms/fm1hw/hot.txt "$OUT/obj/hot_stubs.s" "$OUT/obj/fm1_main.o" $OBJS
++    cc -c "$OUT/obj/hot_stubs.s" -o "$OUT/obj/hot_stubs.o"; HOTOBJ="$OUT/obj/hot_stubs.o"
++fi
+ run pi32v2/bin/ld --gc-sections -T platforms/fm1hw/app.ld "$OUT/obj/crt0.o" "$OUT/obj/vec.o" "$OUT/obj/isr.o" $C1OBJ \
+-    "$OUT/obj/fm1_main.o" $OBJS -L"$LIB" --start-group -lm -lg -lc -lcompiler-rt --end-group -Map "$OUT/kreisel.map" -o "$OUT/kreisel.elf"
++    "$OUT/obj/fm1_main.o" $OBJS $HOTOBJ -L"$LIB" --start-group -lm -lg -lc -lcompiler-rt --end-group -Map "$OUT/kreisel.map" -o "$OUT/kreisel.elf"
+ run common/bin/objcopy -O binary -j .text "$OUT/kreisel.elf" "$OUT/text.bin"
+ run common/bin/objcopy -O binary -j .data "$OUT/kreisel.elf" "$OUT/data.bin"
+ run common/bin/objcopy -O binary -j .ram_text "$OUT/kreisel.elf" "$OUT/rt.bin"
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 8e11ad3..1314ebf 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1677,7 +1677,7 @@ void fm1_cstart(void)
+         *d = 0;
+     for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
+         *d = *s;
+-    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)    /* the flash driver and the sound's busiest code (build.sh HOT), run from RAM */
++    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)    /* the flash driver and the sound's busiest code (hot.txt), run from RAM */
+         *d = *s;
+     fm1_mailbox_clear();                        /* boot info and mailbox (before the guard protects the top) */
+     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+diff --git a/platforms/fm1hw/hot.txt b/platforms/fm1hw/hot.txt
+new file mode 100644
+index 0000000..32195b0
+--- /dev/null
++++ b/platforms/fm1hw/hot.txt
+@@ -0,0 +1,13 @@
++# The FM-1's functions that run from RAM (tools/fm1_hot.py): what the sound runs in every block. Out of the flash each 64 bytes that
++# are not in the cache cost about 1.2 us, two cores share its 32 KB, and the block has 725 us. Measured with the emulator's flash cache
++# (FM1_STRICT, FM1_TPROF: the misses by line) over the demo songs, then on the FM-1. The instruments' own code stays in the flash: with this out of its way it keeps the cache.
++=k_mulsh =k_umulsh =k_smul =k_umul
++# kreisel_audio.c: the block (its events, the tracks, the mix), a voice's values
++fill render_tracks par_job lane_vals lfo_tick ramp_gain scope_take is_drum dsp_of k_audio_part_mem k_audio_arp_last
++k_audio_par_pick k_plugin_at k_plugin_lane_params k_host_transport k_engine_uid
++# kreisel_fx.c, pd_*.c: the inserts and buses
++k_fx_process_bus k_fx_process_track k_fx_bus_active k_fx_track_active k_fx_bus_stereo k_fx_track_asleep k_fx_bus_asleep
++k_fx_track_balance fx_run pd_fx_idle
++pd_room_stereo dly_process drv_process crush_process trm_process phs_process pd_adaa_mean inside_mean
++# kreisel_live*.c: Live FX, its part that runs with none on
++k_live_begin k_live_tick
+diff --git a/tools/fm1_hot.py b/tools/fm1_hot.py
+index 15289c2..c4ad047 100644
+--- a/tools/fm1_hot.py
++++ b/tools/fm1_hot.py
+@@ -1,43 +1,146 @@
+ #!/usr/bin/env python3
+ # SPDX-License-Identifier: MPL-2.0
+ # Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
+-"""Mark functions to run from RAM: their sections .text.NAME become .hotx.NAME (app.ld puts those into the RAM code window).
++"""Functions to run from RAM, and every call across the border between the flash and the RAM led over a stub.
+ 
+-  fm1_hot.py "NAME NAME ..." OBJ...     the objects in place; a name no object has is an error (the list would rot unseen)
++  fm1_hot.py LIST STUBS.s OBJ...     the objects in place; STUBS.s to be assembled and linked with them
+ 
+-The toolchain's objcopy cannot rename a section. The new name is as long as the old one, so only the bytes in the section names'
+-string table change (a .rela.text.NAME that shares them follows)."""
++LIST (platforms/fm1hw/hot.txt): a function a word, # to the end of the line; `=NAME` a leaf with no address in it, of which the RAM
++gets a copy of its own beside the flash's (the multiplies: called from both sides, a stub would cost more than they do).
++
++A function's section .text.NAME becomes .hotx.NAME (app.ld puts those into the RAM code window). The FM-1 calls at most 4 MB far and
++the flash is 4 MB off, so a call or tail jump from one side to the other gets a stub on the caller's side: it pushes the target and
++pops it into pc, every register and flag as it was. Only the targets in the relocations change: each instruction is the compiler's.
++(Through its assembler text it would not be: clang assembles its own output differently.) A name no object has is an error."""
+ import struct
+ import sys
+ from pathlib import Path
+ 
++CALL, SYMTAB, RELA = 2, 2, 4   # R_PI32V2 of a call or goto; the section types
++STUB = "\tsp += -8\n\t[sp] = r0\n\tr0 = {t}\n\t[sp+4] = r0\n\tr0 = [sp]\n\tsp += 4\n\tpc = [sp++]\n"
++
++
++def cstr(b, at):
++    return bytes(b[at:b.index(b"\0", at)]).decode()
++
++
++class Obj:
++    def __init__(self, path):
++        self.path, self.b = Path(path), bytearray(Path(path).read_bytes())
++        b = self.b
++        if b[:6] != b"\x7fELF\x01\x01":
++            raise SystemExit(f"fm1_hot: {path}: not a 32-bit little-endian ELF")
++        self.shoff = struct.unpack_from("<I", b, 32)[0]
++        self.es, n, self.ndx = struct.unpack_from("<HHH", b, 46)
++        self.sh = [list(struct.unpack_from("<10I", b, self.shoff + i * self.es)) for i in range(n)]
++        self.names = [cstr(b, self.sh[self.ndx][4] + s[0]) for s in self.sh]
++        self.tab = next(i for i, s in enumerate(self.sh) if s[1] == SYMTAB)
++        s = self.sh[self.tab]
++        self.syms = [list(struct.unpack_from("<IIIBBH", b, s[4] + o)) for o in range(0, s[5], 16)]
++        self.str = bytearray(b[self.sh[s[6]][4]:self.sh[s[6]][4] + self.sh[s[6]][5]])
++        x = self.sh[self.ndx]   # (clang keeps one string table for both)
++        self.shstr = self.str if self.ndx == s[6] else bytearray(b[x[4]:x[4] + x[5]])
++        self.key = self.path.stem
++        self.added, self.copies, self.hot = {}, {}, set()
++
++    def symname(self, i):
++        n = cstr(self.str, self.syms[i][0])
++        at = self.syms[i][5]
++        return n or (self.names[at][6:] if 0 < at < len(self.names) else "")
++
++    def add(self, name, value=0, shndx=0):
++        """a global symbol (undefined: shndx 0), once; its index"""
++        if name not in self.added:
++            self.syms.append([len(self.str), value, 0, (1 << 4) | (2 if shndx else 0), 0, shndx])
++            self.str += name.encode() + b"\0"
++            self.added[name] = len(self.syms) - 1
++        return self.added[name]
++
++    def section(self, name, like, data_at, size):
++        s = list(self.sh[like])
++        s[0], s[4], s[5] = len(self.shstr), data_at, size
++        self.shstr += name.encode() + b"\0"
++        self.sh.append(s)
++        self.names.append(name)
++        return len(self.sh) - 1
++
++    def save(self):
++        b = self.b
++
++        def put(sec, data):
++            b.extend(b"\0" * (-len(b) % 4))
++            self.sh[sec][4], self.sh[sec][5] = len(b), len(data)
++            b.extend(data)
++        put(self.sh[self.tab][6], self.str)
++        if self.ndx != self.sh[self.tab][6]:
++            put(self.ndx, self.shstr)
++        put(self.tab, b"".join(struct.pack("<IIIBBH", *s) for s in self.syms))
++        b.extend(b"\0" * (-len(b) % 4))
++        struct.pack_into("<I", b, 32, len(b))
++        struct.pack_into("<H", b, 48, len(self.sh))
++        for s in self.sh:
++            b.extend(struct.pack("<10I", *s))
++        self.path.write_bytes(b)
++
+ 
+ def main(argv):
+-    if len(argv) < 3:
++    if len(argv) < 4:
+         print(__doc__)
+         return 2
+-    names, found = argv[1].split(), set()
+-    for f in argv[2:]:
+-        p = Path(f)
+-        b = bytearray(p.read_bytes())
+-        if b[:6] != b"\x7fELF\x01\x01":
+-            raise SystemExit(f"fm1_hot: {f}: not a 32-bit little-endian ELF")
+-        shoff = struct.unpack_from("<I", b, 32)[0]
+-        size, _, ndx = struct.unpack_from("<HHH", b, 46)
+-        at, n = struct.unpack_from("<II", b, shoff + ndx * size + 16)
+-        tab = bytes(b[at:at + n])
+-        new = tab
+-        for h in names:
+-            old = b".text." + h.encode() + b"\0"
+-            for lead in (b"\0", b".rela"):
+-                if lead + old in new:
+-                    new = new.replace(lead + old, lead + b".hotx." + h.encode() + b"\0")
+-                    found.add(h)
+-        if new != tab:
+-            b[at:at + n] = new
+-            p.write_bytes(b)
+-    if set(names) - found:
+-        raise SystemExit(f"fm1_hot: no such function: {' '.join(sorted(set(names) - found))}")
++    words = " ".join(line.split("#")[0] for line in Path(argv[1]).read_text().splitlines()).split()
++    hot, dup = {w for w in words if w[0] != "="}, {w[1:] for w in words if w[0] == "="}
++    objs, found, gl, stubs = [Obj(f) for f in argv[3:]], set(), set(), {}
++    for o in objs:
++        for i, n in enumerate(o.names):
++            if n.startswith(".text.") and n[6:] in hot:
++                o.hot.add(i)
++                found.add(n[6:])
++                at = len(o.shstr)
++                o.shstr += b".hotx." + n[6:].encode() + b"\0"
++                o.sh[i][0] = at
++        gl |= {o.symname(i) for i, s in enumerate(o.syms) if s[3] >> 4 and s[5] in o.hot}
++    if hot - found:
++        raise SystemExit(f"fm1_hot: no such function: {' '.join(sorted(hot - found))}")
++    for o in objs:
++        for h in [list(s) for s in o.sh]:
++            if h[1] != RELA or not o.names[h[7]].startswith(".text"):
++                continue
++            src = h[7] in o.hot
++            for at in range(h[4], h[4] + h[5], 12):
++                off, info, add = struct.unpack_from("<IIi", o.b, at)
++                if info & 255 != CALL:
++                    continue
++                k = info >> 8
++                s, name = o.syms[k], o.symname(k)
++                inside = 0 < s[5] < 0xFF00
++                tgt = s[5] in o.hot if inside else name in gl
++                if src == tgt:
++                    continue
++                if add or s[1] or not name:
++                    raise SystemExit(f"fm1_hot: {o.path}: {o.names[h[7]]} jumps into {name or '?'} at +{s[1] + add}")
++                if src and inside and name in dup:
++                    if name not in o.copies:
++                        if any(r[1] == RELA and r[7] == s[5] and r[5] for r in o.sh):
++                            raise SystemExit(f"fm1_hot: ={name} has an address in it: no copy")
++                        sec = o.section(f".hotx.{name}.{o.key}", s[5], o.sh[s[5]][4], o.sh[s[5]][5])
++                        o.copies[name] = o.add(f"__hot_{o.key}_{name}", 0, sec)
++                    k = o.copies[name]
++                else:
++                    t = name if s[3] >> 4 else f"__at_{o.key}_{name}"
++                    if not s[3] >> 4:
++                        o.add(t, 0, s[5])
++                    stub = ("__ram_" if src else "__far_") + t
++                    stubs[stub] = (src, t)
++                    k = o.add(stub)
++                struct.pack_into("<I", o.b, at + 4, k << 8 | CALL)
++        o.save()
++    out = ["; made by tools/fm1_hot.py"]
++    for n, (ram, t) in sorted(stubs.items()):
++        out.append(f'\t.section {".hotx" if ram else ".text"}.{n},"ax",@progbits\n\t.globl {n}\n\t.p2align 1\n\t.type {n},@function\n{n}:\n'
++                   + STUB.format(t=t) + f".L{n}:\n\t.size {n}, .L{n}-{n}")
++    Path(argv[2]).write_text("\n".join(out) + "\n")
++    print(f"fm1_hot: {len(found)} functions in RAM, {sum(r for r, _ in stubs.values())} stubs there, "
++          f"{sum(not r for r, _ in stubs.values())} in the flash")
+     return 0
+ 
+ 
