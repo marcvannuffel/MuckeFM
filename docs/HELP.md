@@ -10,8 +10,8 @@ cable (not a charging-only one). Four steps on one page:
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
-3. **A first song**: Licht (melodic techno, 124 BPM, only MuckeFM's instruments) goes into a free song slot and is loaded: press PLAY.
-   Where a second slot is free, Rost (slow and dusty, 74 BPM) goes there too.
+3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
+   the first is loaded: press PLAY.
 4. **The Companion** opens and connects by itself.
 
 On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
@@ -60,7 +60,11 @@ Not tried by us; follow their instructions.
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
   K3 (LEN), 1–16 steps. A step key switches when you let go of it (a tap); a step that plays, held a moment to see its
-  length, stays on when let go.
+  length, stays on when let go. A note can last 16 steps from any step: over the pattern's end it goes on from its start. It stops where
+  the same note comes again (in a chord only that note; the others go on).
+- **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8. At 1/4 sixteen steps last four bars: a pad over four
+  bars while the drums play on. The notes, locks and ratchets stretch with it; a slowed pattern starts at step 1 in the bar it begins in.
+  *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
 - **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the
   step in the box and the box moves on. SELECT moves the box (a rest), OCT- / OCT+ the octave. REC again ends it.
 - **A rest in a scene**: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's *Store*):
@@ -68,7 +72,8 @@ Not tried by us; follow their instructions.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
 - **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
   web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
-  strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
+  strength), K3 its length (the longest of a chord; *max*: none of its notes can be longer), K4 its ratchet (2x–4x). Another step's key sets the
+  length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it.
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
@@ -274,10 +279,9 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 - **Spirale**: modular, progressive goa, E (Phrygian with the major third), 142 BPM. Kiesel the drums, Stier the bass rolling between the
   kicks, Mops the line (its filter locked step by step, a slow LFO over it), Mutter a sequence of twelve steps against the sixteen of the
   others: they meet again every three bars. A break, a build, the drop.
-- **Beton** (third version, 14 Dec: the Hard Kick, Fat Saw as the rumble, the pump, a fade and a stutter): dark rumble techno, G minor, 143 BPM. Mutter is the whole drum machine, as an analog drum synth in such a
-  set: the kick on the quarters and pitched percussion between them, pitch and velocity a step. Stier rolls the rumble under it,
-  Mops plays an acid line whose filter opens over the bars (a slow LFO), Nebel a dark pad in the intro and the breaks. Intro,
-  kick and rumble, acid, main, break without the kick, build, main, outro; the chain loops.
+- **Beton** (written anew, 16 Dec): hard industrial techno, F, 146 BPM. Kiesel a driven kick with a long tail, a wall of rides and hats, the
+  snare in a big room; Stier the rumble running through under it, pushed away by every kick (Duck, kept in the scenes); Mops no melody but a
+  resonance screaming on one note; Mutter metal in sixteenths, swelling and falling. A break, a build, two drops.
 - **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
   break (no kick, by design), a build with a snare roll, back to main; it loops.
 - **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.
@@ -291,7 +295,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.4.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.4.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

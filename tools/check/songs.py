@@ -12,7 +12,7 @@ os.makedirs(out, exist_ok=True)
 base, flash = f"{out}/base.bin", f"{out}/flash.bin"
 subprocess.run([sys.executable, "tools/check/plugflash.py", fw, base, *sorted(glob.glob("site/plugins/*.kpl"))], check=True, stdout=subprocess.DEVNULL)
 bad = 0
-for name in ["licht", "rost", "brecher", "spirale"]:
+for name in ["licht", "rost", "brecher", "spirale", "mucke-hard"]:
     song = open(f"web/demo/{name}.krs", "rb").read()
     mem = bytearray(open(base, "rb").read())
     h = struct.pack("<IHHIIIII", 0x5653524B, 1, 0, 1000, len(song), zlib.crc32(song), 0xFFFFFFFF, 0xFFFFFFFF)

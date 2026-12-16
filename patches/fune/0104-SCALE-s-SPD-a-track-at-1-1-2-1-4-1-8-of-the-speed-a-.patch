@@ -1,0 +1,911 @@
+From 02b1c9d4ac6dc2f8eabcc5f9e8580ee8f7a4c0f8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 14:07:44 +0100
+Subject: [PATCH 104/107] SCALE's SPD: a track at 1, 1/2, 1/4, 1/8 of the speed
+ (a pattern up to eight bars), from the bar it begins in; live recording at
+ the track's own length and speed; notes up to 16 steps, round the pattern's
+ end; the step menu: any other step sets the length and the menu stays, a
+ chord's notes together, 'max' where none can grow
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt        |   3 +
+ src/kreisel.c         | 134 +++++++++++++++++++++++++++++-------------
+ src/kreisel.h         |   9 ++-
+ src/kreisel_audio.c   |  22 +++++--
+ src/kreisel_audio.h   |   2 +
+ src/kreisel_param.c   |   3 +-
+ src/kreisel_seqtool.c |   4 +-
+ src/kreisel_song.c    |  11 +++-
+ src/pagedefs.c        |   5 +-
+ src/ui/draw_labels.c  |   2 +-
+ src/ui/draw_seq.c     |  33 ++++++++---
+ tests/core_test.c     |  24 +++++++-
+ tests/song_test.c     |   6 +-
+ tests/speed_test.c    | 119 +++++++++++++++++++++++++++++++++++++
+ 14 files changed, 304 insertions(+), 73 deletions(-)
+ create mode 100644 tests/speed_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a0ff650..7493993 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -191,6 +191,9 @@ add_test(NAME kreisel_audio_test COMMAND kreisel_audio_test)
+ add_executable(kreisel_par_test tests/par_test.c)
+ target_link_libraries(kreisel_par_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_par_test COMMAND kreisel_par_test)
++add_executable(kreisel_speed_test tests/speed_test.c)   # (MuckeFM) a track's speed (SPD): the notes, the playhead, recording, the file
++target_link_libraries(kreisel_speed_test PRIVATE kreisel_core)
++add_test(NAME kreisel_speed_test COMMAND kreisel_speed_test)
+ add_executable(kreisel_step_test tests/step_test.c)   # the step data: locks, conditions, nudge, ratchet, strength, the held step
+ target_link_libraries(kreisel_step_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_step_test COMMAND kreisel_step_test)
+diff --git a/src/kreisel.c b/src/kreisel.c
+index cbad42e..1584dd2 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -81,7 +81,7 @@ static const KTip TIP_FX[]={
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+ static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+-static const KTip TIP_SCL[]={{"QNT: White","keys as notes: walk the scale"},{"HOME held: Key","one key, or each track"}};
++static const KTip TIP_SCL[]={{"QNT: White","keys as notes: walk the scale"},{"HOME held: Key","one key, or each track"},{"SPD: 1/4","sixteen steps last four bars"}};
+ #define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
+ int k_tips(KPage page,const KTip **out) {
+     switch(page){
+@@ -186,15 +186,15 @@ int k_roll_count(const KApp *a, int t, int p, int step) {
+     for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == (uint8_t)(p << 4 | (step & 15))) c++;
+     return c;
+ }
+-/* the steps a note from `step` may last: to the pattern's end, or to the next note on its row (lengthened, it stops at
++/* the steps a note from `step` may last: once round the pattern (MuckeFM: over its end and on from its start, 16 at most; before: to the pattern's end), or to the next note on its row (lengthened, it stops at
+  * the note it meets); in the tracker view, the next note of the track at any pitch (its column's next entry). self: the note itself */
+ static int len_room(const KApp *a, int t, int p, int step, int note, int self) {
+-    int i, room = K_STEPS - step;
++    int i, room = K_STEPS;   /* (not the track's LEN: that may be turned back up) */
+     for (i = 0; i < K_ROLL_NOTES; i++) {
+         const KNote *n = &a->roll[t][i];
+         const int s = n->at & 15;
+-        if (i == self || !n->len || (n->at >> 4) != p || s <= step || (n->note != note && !a->rows_view)) continue;
+-        if (s - step < room) room = s - step;
++        if (i == self || !n->len || (n->at >> 4) != p || s == step || (n->note != note && !a->rows_view)) continue;
++        if (((s - step) & 15) < room) room = (s - step) & 15;
+     }
+     return room;
+ }
+@@ -227,9 +227,9 @@ int k_roll_at(const KApp *a, int t, int p, int step, int note) {
+     if (t < 0 || t >= K_TRACKS) return -1;
+     for (i = 0; i < K_ROLL_NOTES; i++) {
+         const KNote *n = &a->roll[t][i];
+-        const int s0 = n->at & 15;
+-        if (!n->len || (n->at >> 4) != p || n->note != note || step < s0 || step >= s0 + n->len) continue;
+-        if (best < 0 || s0 > (a->roll[t][best].at & 15)) best = i;   /* (two over it: the later one, the one on top) */
++        const int in = (step - (n->at & 15)) & 15;   /* (how far into it: round the pattern's end) */
++        if (!n->len || (n->at >> 4) != p || n->note != note || in >= n->len) continue;
++        if (best < 0 || in < ((step - (a->roll[t][best].at & 15)) & 15)) best = i;   /* (two over it: the later one, the one on top) */
+     }
+     return best;
+ }
+@@ -266,7 +266,7 @@ int k_roll_time(KApp *a, int t, int d) {
+     v = clamp(s0 * 12 + K_FX_NUDGE(n->fx) + d, K_NUDGE_MIN, (K_STEPS - 1) * 12 + K_NUDGE_MAX);
+     s1 = (v + 5) / 12;
+     if (s1 != s0) {   /* another step: it must take the note (its length in the pattern, no same pitch there) */
+-        int ok = s1 + n->len <= K_STEPS && len_room(a, t, n->at >> 4, s1, n->note, a->rsel[t]) >= n->len;
++        int ok = (s1 + n->len <= K_STEPS || s0 + n->len > K_STEPS) && len_room(a, t, n->at >> 4, s1, n->note, a->rsel[t]) >= n->len;
+         for (o = 0; ok && o < K_ROLL_NOTES; o++)
+             if (o != a->rsel[t] && a->roll[t][o].len && a->roll[t][o].at == (uint8_t)((n->at & 0xF0) | s1) && a->roll[t][o].note == n->note) ok = 0;
+         if (!ok) { s1 = s0; v = s0 * 12 + (d > 0 ? K_NUDGE_MAX : K_NUDGE_MIN); }
+@@ -291,7 +291,7 @@ int k_roll_shift(KApp *a, int t, uint64_t sel, int ds, int dn, int keep) {
+         int s1, n1;
+         if (!(sel >> i & 1u) || !n->len) continue;
+         s1 = (n->at & 15) + ds; n1 = n->note + dn;
+-        if (s1 < 0 || s1 + n->len > K_STEPS || n1 < 0 || n1 > 127) return 0;
++        if (s1 < 0 || s1 >= K_STEPS || (s1 + n->len > K_STEPS && s1 - ds + n->len <= K_STEPS) || n1 < 0 || n1 > 127) return 0;
+         for (o = 0; o < K_ROLL_NOTES; o++)
+             if (!(sel >> o & 1u) && a->roll[t][o].len && a->roll[t][o].at == (uint8_t)((n->at & 0xF0) | s1) && a->roll[t][o].note == n1) return 0;
+         any = 1;
+@@ -313,7 +313,7 @@ uint64_t k_roll_dup(KApp *a, int t, uint64_t sel, int ds) {
+     for (i = 0; i < K_ROLL_NOTES; i++) {
+         const KNote *n = &a->roll[t][i];
+         if (!(sel >> i & 1u) || !n->len) continue;
+-        if ((n->at & 15) + ds < 0 || (n->at & 15) + ds + n->len > K_STEPS) return 0;   /* (past the pattern: none) */
++        if ((n->at & 15) + ds < 0 || (n->at & 15) + ds >= K_STEPS || (n->at & 15) + ds + n->len > K_STEPS) return 0;   /* (past the pattern: none) */
+         need++;
+     }
+     if (!need || need > k_roll_left(a, t)) { if (need) { k_balloon_show(&a->balloon, K_BALLOON_FULL, a->clock_ms); a->balloon.in_ms = a->clock_ms; } return 0; }
+@@ -558,13 +558,13 @@ int k_key_lit(const KApp *a, int i) {
+         int k, len = 1;
+         if (k_is_drum(a, t)) return i == s;
+         for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len > len && a->roll[t][k].at == (uint8_t)at) len = a->roll[t][k].len;
+-        return i >= s && i < s + len;
++        return k_note_in_to(a, t, s, i) < len;   /* (over the end: on from step 1) */
+     }
+     if (!k_is_drum(a, t) && i < K_STEPS && a->hold_step >= 0 && k_keys_are_steps(a)) {   /* (MuckeFM) a step just held, the others still lit:
+                                                  * its note's length a lit row, the held step to the last step the longest note there sounds on */
+         int k, len = 1;
+         for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len > len && a->roll[t][k].at == (uint8_t)((a->pattern[t] & 3) << 4 | (a->hold_step & 15))) len = a->roll[t][k].len;
+-        if (i >= a->hold_step && i < a->hold_step + len) return 1;
++        if (k_note_in_to(a, t, a->hold_step & 15, i) < len) return 1;
+     }
+     if (!k_is_drum(a, t) && !k_keys_are_steps(a) && (a->page == K_PAGE_ARP || a->params[t][K_PAGE_ARP][0])) {   /* the arp on (or its page): the
+                                                  * key of the note it is playing, on every page (outside the bed: folded in by octaves), lit until
+@@ -691,14 +691,31 @@ void k_snap(KApp *a, int on)   /* (MuckeFM) the live mode's REC: a mark to come
+     a->snap_on = 0;
+     layout(a);
+ }
++int k_note_in_to(const KApp *a, int t, int from, int step)   /* (MuckeFM) how many steps from a step to another, round the end of the track's loop */
++{
++    const int len = k_track_len(a, t), n = from < len && step < len ? len : K_STEPS;
++    return (step - from + n) % n;
++}
++int k_track_pos(const KApp *a, int t, int *in, int *of)
++{
++    const int sh = a->params[t][K_PAGE_SCL][5] & 3, len = k_track_len(a, t);
++    int d;
++    *in = 0; *of = 1 << sh;
++    if (!sh || !a->playing || a->step < 0) return k_track_step(a, t);
++    d = a->last_idx - (a->pat_seen[t] == 0xFF ? 0 : a->pat_from[t]);
++    if (d < 0) d = 0;
++    *in = d & ((1 << sh) - 1);
++    return (int)((unsigned)(d >> sh) % (unsigned)len);
++}
+ int k_track_step(const KApp *a, int t)   /* (MuckeFM) the step the track plays now, -1 stopped: a shorter track the 16ths since PLAY, its length round (as the audio counts) */
+ {
+     const int len = k_track_len(a, t);
+     if (!a->playing || a->step < 0) return -1;
++    if (a->params[t][K_PAGE_SCL][5] & 3) { int in, of; return k_track_pos(a, t, &in, &of); }   /* (slowed) */
+     if (len >= K_STEPS) return a->step;
+     return a->last_idx >= 0 ? (int)((unsigned)a->last_idx % (unsigned)len) : a->step % len;
+ }
+-int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_ARP || page == K_PAGE_SCL ? 5 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, MuckeFM) */
++int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_SCL ? 6 : page == K_PAGE_ARP ? 5 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, SPD, MuckeFM) */
+ static int drum_kit(const KApp *a) { return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track); }   /* Kreisel's DRUM */
+ /* PHASE has three envelopes, as phase-distortion synths have them: DCO (pitch), DCW (wave), DCA (level), on one ENV page of three rows. They are kept where
+  * the songs had them: DCW ENV 1's A D S R, DCA ENV 2's, DCO ENV 2's items 4 .. 7 (saved with ENV 2 since 2026-11-06). */
+@@ -942,7 +959,7 @@ void k_init(KApp *a) {
+         a->params[t][K_PAGE_BUS1][3]=a->params[t][K_PAGE_BUS2][3]=K_LEVEL_0DB;   /* the buses' RTN: 0 dB */
+         a->params[t][K_PAGE_MIXER][2]=a->params[t][K_PAGE_MIXER][3]=0;   /* B1, B2: sending nothing (a bus runs only while sent to) */
+         engine_defaults(a,t);
+-        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_ARP||pg==K_PAGE_SCL?5:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
++        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?6:pg==K_PAGE_ARP?5:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
+     }
+     a->page=K_PAGE_MIXER;   /* HOME is the mixer */
+     layout(a);
+@@ -1627,17 +1644,28 @@ void k_tick(KApp *a,uint32_t time_ms) {
+         if(a->clock_src>0) idx=a->clk.pulses?(a->clk.pulses-1u)/6u:0u;   /* an external clock: 6 clocks a 16th, the first clock after Start is step 0 */
+         a->beat=(int)((idx/4u)%4u);
+         a->step=(int)(idx%16u);
++        {   /* (MuckeFM) a pattern begun (a bar's, a scene's): the bar it began in, the nearest (the screen hears of it a little early or late) */
++            int t;
++            for(t=0;t<K_TRACKS;t++){
++                const uint8_t p=(uint8_t)((a->rest>>t&1)?4:a->pattern[t]&3);
++                if(a->last_idx<0)a->pat_seen[t]=0xFF;
++                if(p!=a->pat_seen[t]){a->pat_from[t]=((int)idx+(a->pat_seen[t]==0xFF?0:3))/16*16;a->pat_seen[t]=p;}
++            }
++        }
+         if((int)idx!=a->last_idx) {   /* a new 16th: the tracks with a step on it sound (here only the meter knows) */
+             int t;
+             a->last_idx=(int)idx;
+-            for(t=0;t<K_TRACKS;t++)
+-                if(k_step_on(a,t,k_track_step(a,t))) {
++            for(t=0;t<K_TRACKS;t++) {
++                int in,of;
++                const int s=k_track_pos(a,t,&in,&of);
++                if(!in&&k_step_on(a,t,s)) {
+                     a->hit_ms[t]=time_ms;a->hit_v[t]=(uint8_t)(a->params[t][K_PAGE_MIXER][0]*9/10);   /* as hard as its fader is up */
+                 }
++            }
+         }
+     }
+     if(a->playing&&a->step>=0){if(a->step!=a->step_seen){a->step_seen=a->step;a->step_ms=time_ms;}}else a->step_seen=-1;
+-    if(a->rec_wait_n&&(!a->playing||a->step!=a->rec_wait_from))rec_flush(a);   /* (the playhead on the next step, or stopped) */
++    if(a->rec_wait_n)rec_flush(a);   /* (the playhead on the next step, or stopped) */
+     if(a->rec_pass&&(!a->recording||!a->playing))a->rec_pass=0;   /* (K5: the pass over; its undo stays) */
+     k_save_tick(a,time_ms);   /* (K2 a save waiting for the stop, K3 the song changed) */
+     if(a->set_pending && !a->settings_open && !a->playing && (uint32_t)(time_ms-a->set_try_ms)>=2000u){   /* (a flash erase: not while playing) */
+@@ -1703,11 +1731,12 @@ int k_take_note(KApp *a,KNoteEv *out){
+ /* live REC: the step a note played now goes to, the nearer one: a key in the second half of a step lands on
+  * the next, so a key a little early is on the beat. The half from when k_tick saw the step begin (the playhead is the audio's on
+  * most platforms) and the action's time (a->clock_ms); -1 not playing */
+-static int rec_step(const KApp *a){
+-    int s;
++static int rec_step(const KApp *a,int t){   /* (MuckeFM: the track's own step, at its length and speed) */
++    int s,in,of,late;
+     if(!a->playing||a->step<0)return -1;
+-    s=a->step%K_STEPS;
+-    if(a->step_seen==a->step&&a->bpm>0&&k_umul((uint32_t)(a->clock_ms-a->step_ms),(uint32_t)a->bpm)*2u>=15000u)s=(s+1)%K_STEPS;   /* (a 16th: 15000 / bpm ms) */
++    s=k_track_pos(a,t,&in,&of);
++    late=a->step_seen==a->step&&a->bpm>0&&k_umul((uint32_t)(a->clock_ms-a->step_ms),(uint32_t)a->bpm)*2u>=15000u;   /* (a 16th: 15000 / bpm ms) */
++    if(of>1?in>=of/2:late)s=(s+1)%k_track_len(a,t);
+     return s;
+ }
+ static int midi_held(const KApp *a){int i;for(i=0;i<128;i++)if(a->midi_on[i])return 1;return 0;}
+@@ -1716,27 +1745,29 @@ static int rec_wait(KApp *a,int t,int at,int note,int vel,int lane){
+     const int n=a->rec_wait_n;
+     if(n>=8)return 0;
+     a->rec_wait[n].t=(uint8_t)t;a->rec_wait[n].at=(uint8_t)at;a->rec_wait[n].note=(uint8_t)note;a->rec_wait[n].vel=(uint8_t)vel;a->rec_wait[n].lane=(uint8_t)lane;
+-    a->rec_wait_n=(uint8_t)(n+1);a->rec_wait_from=(int8_t)a->step;
++    a->rec_wait[n].from=(int8_t)k_track_step(a,t);
++    a->rec_wait_n=(uint8_t)(n+1);
+     return 1;
+ }
+ static void rec_flush(KApp *a){
+-    int i;
++    int i,left=0;
+     for(i=0;i<a->rec_wait_n;i++){
+         const int t=a->rec_wait[i].t,at=a->rec_wait[i].at;
++        if(a->playing&&k_track_step(a,t)==a->rec_wait[i].from){a->rec_wait[left++]=a->rec_wait[i];continue;}   /* (its track's playhead not there yet) */
+         if(a->rec_wait[i].lane!=0xFF){k_lane_step_set(a,t,a->rec_wait[i].lane,at&15,1);if(a->rec_wait[i].vel)k_lane_strength_set(a,t,a->pattern[t]&3,a->rec_wait[i].lane,at&15,2);continue;}
+         a->rsel[t]=k_roll_add(a,t,at>>4,at&15,a->rec_wait[i].note,1,a->rec_wait[i].vel);a->cur[t]=at&15;
+         if(t==a->track)roll_pick(a,t);
+     }
+-    a->rec_wait_n=0;
++    a->rec_wait_n=(uint8_t)left;
+ }
+ /* live REC, a drum track: the lane's hit at the nearer step (the next one kept back: rec_wait); stopped, at the step in hand */
+ /* a hit recorded: hard (strong: a key's strength read, Velocity Keys, or a MIDI note's or a pad's) it goes in strong (the step data) */
+ #define K_STRONG_VEL 112
+ static void rec_lane(KApp *a,int t,int lane,int strong){
+-    const int s=rec_step(a);
++    const int s=rec_step(a,t);
+     if(a->playing)k_rec_pass(a,t);   /* (K5: a live pass, one undo step) */
+     if(s<0){k_lane_step_set(a,t,lane,a->cur[t],1);if(strong)k_lane_strength_set(a,t,a->pattern[t]&3,lane,a->cur[t]&15,2);return;}
+-    if(s!=a->step%K_STEPS&&rec_wait(a,t,s,0,strong,lane))return;
++    if(s!=k_track_step(a,t)&&rec_wait(a,t,s,0,strong,lane))return;
+     k_lane_step_set(a,t,lane,s,1);
+     if(strong)k_lane_strength_set(a,t,a->pattern[t]&3,lane,s,2);
+ }
+@@ -1744,8 +1775,8 @@ static void rec_note(KApp *a,int t,int note,int vel){
+     const int p=a->pattern[t];
+     if(a->playing)k_rec_pass(a,t);   /* (K5) */
+     if(a->playing&&a->step>=0){
+-        const int s=rec_step(a);int i,later=0;
+-        if(s!=a->step%K_STEPS&&rec_wait(a,t,p<<4|s,note,vel,0xFF))later=1;   /* (the next step: written as the playhead gets there) */
++        const int s=rec_step(a,t);int i,later=0;
++        if(s!=k_track_step(a,t)&&rec_wait(a,t,p<<4|s,note,vel,0xFF))later=1;   /* (the next step: written as the playhead gets there) */
+         else{a->rsel[t]=k_roll_add(a,t,p,s,note,1,vel);a->cur[t]=s;}
+         for(i=0;i<8&&a->rec_held[i].on;i++){}
+         if(i<8&&(later||a->rsel[t]>=0)){a->rec_held[i].t=(uint8_t)t;a->rec_held[i].at=(uint8_t)(p<<4|s);a->rec_held[i].note=(uint8_t)note;a->rec_held[i].on=1;}   /* (a step long until let go) */
+@@ -1758,15 +1789,14 @@ static void rec_note(KApp *a,int t,int note,int vel){
+     }
+     roll_pick(a,t);
+ }
+-/* live REC: a held note let go, its length the steps it was held (1 at least, to the pattern's end at most); */
++/* live REC: a held note let go, its length the steps it was held (1 at least); */
+ static void rec_release(KApp *a,int t,int note){
+     int i,k;
+     for(i=0;i<8;i++)if(a->rec_held[i].on&&a->rec_held[i].t==t&&a->rec_held[i].note==note){
+-        const int s0=a->rec_held[i].at&15,now=a->playing&&a->step>=0?rec_step(a):s0;
+-        int len=(now-s0+K_STEPS)%K_STEPS;
++        const int s0=a->rec_held[i].at&15,now=a->playing&&a->step>=0?rec_step(a,t):s0,n=k_track_len(a,t);
++        int len=(now-s0+n)%n;
+         a->rec_held[i].on=0;
+-        if(len<1)len=1;
+-        if(len>K_STEPS-s0)len=K_STEPS-s0;
++        if(len<1)len=1;   /* (MuckeFM: held over the pattern's end: round it) */
+         for(k=0;k<K_ROLL_NOTES;k++)if(a->roll[t][k].len&&a->roll[t][k].at==a->rec_held[i].at&&a->roll[t][k].note==note){a->roll[t][k].len=(uint8_t)len;if(a->rsel[t]==k)a->rlen[t]=len;break;}   /* (the note in hand: ROLL's LEN knob too, or it puts it back) */
+     }
+ }
+@@ -1842,6 +1872,23 @@ void k_smenu_open(KApp *a){
+     if(!k_step_sounds(a,t,p<<4|s,k_is_drum(a,t)?lane:0))k_step_key_toggle(a,t,s);
+     a->hold_used=1;a->smenu_open=1;a->smenu_row=0;a->smenu_step=(int8_t)s;a->smenu_lane=(int8_t)lane;a->smenu_eat_home=0;
+ }
++/* a chord's length as one: the longest of its notes; max: none of them can be longer (the same note again later on, or the pattern's end) */
++static int chord_len(const KApp *a,int t,int at,int *max){
++    int i,v=0;
++    *max=1;
++    for(i=0;i<K_ROLL_NOTES;i++){const KNote *n=&a->roll[t][i];
++        if(!n->len||n->at!=at)continue;
++        if(n->len>v)v=n->len;
++        if(n->len<len_room(a,t,at>>4,at&15,n->note,i))*max=0;}
++    return v;
++}
++static void chord_len_set(KApp *a,int t,int at,int len){   /* every note of it as long, each as far as its room goes */
++    int i;
++    for(i=0;i<K_ROLL_NOTES;i++){KNote *n=&a->roll[t][i];
++        if(!n->len||n->at!=at)continue;
++        n->len=(uint8_t)clamp(len,1,len_room(a,t,at>>4,at&15,n->note,i));
++        if(a->rsel[t]==i)a->rlen[t]=n->len;}
++}
+ void k_smenu_close(KApp *a){a->smenu_open=0;a->smenu_eat_home=0;}
+ static int smenu_at(const KApp *a){return (a->pattern[a->track]&3)<<4|(a->smenu_step&15);}
+ void k_smenu_row(const KApp *a,int r,const char **label,char *value,int n){
+@@ -1862,8 +1909,7 @@ void k_smenu_row(const KApp *a,int r,const char **label,char *value,int n){
+             return;
+         case 2:
+             if(drum)return;
+-            for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==at){v=a->roll[t][i].len;break;}
+-            if(v>=0)snprintf(value,(size_t)n,"%d",v);
++            {int max;v=chord_len(a,t,at,&max);if(v>0)snprintf(value,(size_t)n,max?"%d max":"%d",v);}   /* (the longest of a chord's notes) */
+             return;
+         case 3:if(k_step_sounds(a,t,at,drum?lane:0))snprintf(value,(size_t)n,"%dx",K_FX_RATCHET(k_step_fx(a,t,at,drum?lane:0)));return;
+         default:return;
+@@ -1887,11 +1933,11 @@ int k_smenu_turn(KApp *a,int r,int d){
+             return done;
+         case 2:
+             if(drum)return 0;
++            {int max;const int v=chord_len(a,t,at,&max);
++            if(!v)return 0;
+             k_undo_keep_roll(a,t);
+-            for(i=0;i<K_ROLL_NOTES;i++){KNote *n=&a->roll[t][i];
+-                if(!n->len||n->at!=at)continue;
+-                n->len=(uint8_t)clamp(n->len+g,1,len_room(a,t,p,s,n->note,i));if(a->rsel[t]==i)a->rlen[t]=n->len;done=1;}
+-            return done;
++            if(g<0||!max)chord_len_set(a,t,at,v+g);}
++            return 1;
+         case 3:{const int fx=k_step_fx(a,t,at,l);return k_step_fx_set(a,t,at,l,K_FX_MAKE(K_FX_NUDGE(fx),clamp(K_FX_RATCHET(fx)+g,1,4)));}
+         default:return 0;
+     }
+@@ -1908,6 +1954,10 @@ static int smenu_dispatch(KApp *a,KAction e){
+         case K_ACT_SAVE:case K_ACT_ACCEPT:case K_ACT_BACK:k_smenu_close(a);return 1;
+         case K_ACT_HOME_DOWN:k_smenu_close(a);a->smenu_eat_home=1;return 1;
+         case K_ACT_KEY:
++            if(e.b&&e.a>=0&&e.a!=a->smenu_step&&e.a<K_STEPS&&!k_is_drum(a,a->track)){   /* (another step: the length up to it, an earlier one's round the pattern's end; the menu stays) */
++                const int at=smenu_at(a);
++                if(k_step_sounds(a,a->track,at,0)){k_undo_keep_roll(a,a->track);chord_len_set(a,a->track,at,k_note_in_to(a,a->track,a->smenu_step&15,e.a)+1);a->smenu_row=2;}
++                a->hold_copied|=1u<<e.a;return 1;}
+             if(e.b&&e.a>=0&&e.a<K_STEPS){k_smenu_close(a);a->hold_copied|=1u<<e.a;return 1;}   /* (its release: nothing) */
+             if(!e.b&&e.a==a->hold_step){k_hold(a,-1);return 1;}   /* the step that opened it let go: it stays up */
+             return 0;
+@@ -2622,10 +2672,10 @@ static void dispatch(KApp *a,KAction e) {
+             case K_ACT_UP:case K_ACT_DOWN:a->rnote[t]=clamp(a->rnote[t]+(e.type==K_ACT_UP?1:-1),0,127);break;
+             case K_ACT_ACCEPT:
+                 if(sl>=0)k_roll_remove(a,t,sl);
+-                else{k_roll_add(a,t,p,a->cur[t],a->rnote[t],clamp(a->rlen[t],1,K_STEPS-a->cur[t]),a->rvel[t]?a->rvel[t]:100);k_preview(a,a->rnote[t],1);k_preview(a,a->rnote[t],0);}
++                else{k_roll_add(a,t,p,a->cur[t],a->rnote[t],clamp(a->rlen[t],1,K_STEPS),a->rvel[t]?a->rvel[t]:100);k_preview(a,a->rnote[t],1);k_preview(a,a->rnote[t],0);}
+                 break;
+             default:{const int d=e.a>0?1:e.a<0?-1:0;
+-                if(sl>=0){KNote *n=&a->roll[t][sl];n->len=(uint8_t)clamp(n->len+d,1,K_STEPS-(n->at&15));a->rlen[t]=n->len;}
++                if(sl>=0){KNote *n=&a->roll[t][sl];n->len=(uint8_t)clamp(n->len+d,1,len_room(a,t,p,n->at&15,n->note,sl));a->rlen[t]=n->len;}
+                 else a->rlen[t]=clamp(a->rlen[t]+d,1,K_STEPS);
+                 break;}
+         }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 833154b..4e49731 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -263,6 +263,8 @@ typedef struct KApp {
+     KVal chance_ui;         /* (the step in hand's chance as a value a card turns: k_param_at fills it, the turn packs it back) */
+     uint8_t count_in;       /* PLAY counts a bar in first (the settings' Count-in, REC armed, the internal clock): the steps start at play_ms */
+     int step;               /* the 16th being played, 0..15, -1 when stopped (counted from play_ms at the tempo). */
++    int pat_from[K_TRACKS];     /* (MuckeFM) the 16th since play of the bar the pattern a track plays began in (as the audio's pat_from), */
++    uint8_t pat_seen[K_TRACKS]; /* and that pattern, 4 a rest, 0xFF none yet */
+     int last_idx;           /* how many 16ths have been counted since play (-1: none yet) */
+     uint32_t hit_ms[K_TRACKS];   /* when a track last sounded a step, and how hard: what the level meter shows until there is audio */
+     uint8_t hit_v[K_TRACKS];
+@@ -289,9 +291,9 @@ typedef struct KApp {
+     uint8_t midi_on[128];                /* a MIDI note sounding: 1 + the track it went to (0: none), and midi_lane what it pushed there */
+     uint8_t midi_lane[128];
+     struct { uint8_t t, at, note, on; } rec_held[8];
+-    struct { uint8_t t, at, note, vel, lane; } rec_wait[8];   /* live REC: notes and hits for the next step (rounded up), written once the
++    struct { uint8_t t, at, note, vel, lane; int8_t from; } rec_wait[8];   /* live REC: notes and hits for the next step (rounded up), written once the
+                                              * playhead is on it, so the sequence does not strike them again (lane 0xFF: a note) */
+-    uint8_t rec_wait_n; int8_t rec_wait_from;   /* live REC: a note written while playing and still held (its length: at its release) */
++    uint8_t rec_wait_n;   /* live REC: a note written while playing and still held (its length: at its release) */
+     KNoteEv note_q[K_NOTE_Q];            /* live notes for the sound: keys and MIDI in, taken by the platform (k_take_note) */
+     uint8_t note_r, note_w;
+     KVal tcolor[K_TRACKS];                /* each track's colour: an index into the palette */
+@@ -743,6 +745,8 @@ void k_strip_defaults(KApp *a);   /* (MuckeFM) a new song: KANAL, the channel st
+ int k_keys_are_steps(const KApp *a);   /* (MuckeFM) the lower keys are the track's steps now (a drum track: always; a synth track: Settings' Keys Steps, but on ROLL) */
+ int k_track_len(const KApp *a, int t);
+ void k_snap(KApp *a, int on);   /* (MuckeFM) 1: keep the sound of every track (values, effects, mixer, not tempo or scale); 0: back to it */    /* (MuckeFM) a track's pattern length, 1..16 */
++int k_note_in_to(const KApp *a, int t, int from, int step);   /* (MuckeFM) the steps from one to another, round the end of the track's loop */
++int k_track_pos(const KApp *a, int t, int *in, int *of);   /* (MuckeFM) the same, and where in it: the sixteenth, of how many */
+ int k_track_step(const KApp *a, int t);   /* (MuckeFM) the step a track plays now, -1 stopped */
+ int k_param_count(KPage page);             /* parameters the page has */
+ const KParamDesc *k_page_desc(KPage page);   /* the four descriptors of a ROLL, LFO, ARP, SCL or CLOCK page, else 0 */
+@@ -896,6 +900,7 @@ typedef enum {
+     K_P_COLOR = K_P_FX + K_FX_ITEMS,           /* a track's colour */
+     K_P_ARP_HOLD,                              /* ARP's fifth: Hold (2026-11-21; last, the ids before it as they were) */
+     K_P_SEQLEN,                                /* (MuckeFM) SCL's fifth: the track's pattern length (0..15: 1..16 steps); STEP's and DRUM's third card */
++    K_P_SEQSPD,                                /* (MuckeFM) SCL's sixth: the track's speed (0..3: a step 1, 2, 4, 8 sixteenths) */
+     K_P_COUNT
+ } KParamId;
+ /* an item looked up: the value's id, the track it is of, where (a slot of K_P_RAW, an engine's k), and how the item shows it */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 6ef6201..ae9368a 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -423,6 +423,7 @@ void k_audio_sync(KAudio *a, const KApp *p)
+     for(t = 0; t < K_TRACKS; ++t) {   /* (MuckeFM) the tracks' lengths: a shorter loop over the bar (8 steps against 16) */
+         const int l = p->params[t][K_PAGE_SCL][4] + 1;
+         a->tlen[t] = (uint8_t)(l < 1 || l > K_STEPS ? K_STEPS : l);
++        a->tspd[t] = (uint8_t)(p->params[t][K_PAGE_SCL][5] & 3);
+     }
+ #if K_WITH_SAMPLES
+     ksmp_sync();
+@@ -1719,7 +1720,7 @@ static void hit_fire(KAudio *a, const hit_t *h)
+         if(h->first) mo_note(a, t, k_plugin_lane_note(a->sound[t], h->lane), h->note, 1);
+         break;
+     default:
+-        if(h->first) mo_note(a, t, h->note, h->vel, (h->len12 + 11) / 12);
++        if(h->first) mo_note(a, t, h->note, h->vel, (h->len12 + 11) / 12 << a->tspd[t]);
+         start_tone(a, t, h->note, h->vel, h->len12, h->dur, -1);
+         break;
+     }
+@@ -1892,9 +1893,18 @@ static void fire_step(KAudio *a, int gstep)
+     for(t = 0; t < K_TRACKS; ++t) {
+         const int pat = a->play_pat[t];
+         const int len = a->tlen[t] ? a->tlen[t] : K_STEPS;
++        const int sh = a->tspd[t];
++        int64_t dur = frames;   /* (the step's length) */
+         int go, step;   /* (MuckeFM) the track's own step: its loop of len steps runs on over the bars, from 0 at PLAY */
+         uint8_t at;
+-        if(len == K_STEPS) step = gstep;   /* (the full length: exactly as before, the bar's step, a Continue's too) */
++        if(pat != a->loop_pat[t]) a->pat_from[t] = tick - (uint32_t)gstep;
++        if(sh) {   /* (MuckeFM) slowed: a step every 2, 4 or 8 sixteenths, counted from the bar its pattern began in */
++            const uint32_t d = tick - a->pat_from[t];
++            int i;
++            if(pat <= 3 && (d & ((1u << sh) - 1u))) continue;   /* (within a step: its notes and locks go on) */
++            step = (int)((d >> sh) % (uint32_t)len);
++            for(i = 1; i < 1 << sh; ++i) dur += duration_q16(a, (gstep + i) & 15);
++        } else if(len == K_STEPS) step = gstep;   /* (the full length: exactly as before, the bar's step, a Continue's too) */
+         else step = (int)(tick % (uint32_t)len);   /* (as k_track_step shows it) */
+         at = (uint8_t)(pat << 4 | step);
+         if(pat > 3) { if(a->ov_at[t] != 0xFF) lock_off(a, t); a->loop_pat[t] = 0xFF; continue; }   /* (silent in the song's scene) */
+@@ -1909,17 +1919,17 @@ static void fire_step(KAudio *a, int gstep)
+         if(a->lv.on & LFX_SEQ_MASK) {   /* Live FX: Drop and Kick silence the tracks but the drums (Kick: and the bass); Repeat, Roll, Half
+                                           * play other steps */
+             if(((a->lv.on >> LFX_DROP & 1u) || ((a->lv.on >> LFX_KICK & 1u) && t != a->lv.bass)) && !(a->lv.drums >> t & 1u)) { a->early_at[t] = 0xFF; continue; }
+-            if(live_put(a, t, pat, frames)) { a->early_at[t] = 0xFF; continue; }
++            if(!sh && live_put(a, t, pat, frames)) {   /* (a slowed track plays on under Repeat, Roll and Half) */ a->early_at[t] = 0xFF; continue; }
+         }
+-        if(go) put_step(a, t, pat, step, frames, 0, 0);
++        if(go) put_step(a, t, pat, step, dur, 0, 0);
+         a->early_at[t] = 0xFF;
+         {   /* the next step's early hits (a negative nudge): put out now, before their step; not over a bar where the pattern may change */
+             const int nx = step + 1 < len ? step + 1 : 0;
+             if((a->early_steps[t][pat] >> nx & 1u) && (nx || (!a->pat_next[t] && !a->chain_on && !a->scene_wait))) {
+                 const int ok = cond_now(a, t, pat, nx, nx ? a->loop_n[t] : a->loop_n[t] + 1u);   /* (the first step: the next pass's) */
+-                const int32_t base = (int32_t)(frames >> 16);
++                const int32_t base = (int32_t)(dur >> 16);
+                 a->early_at[t] = (uint8_t)(pat << 4 | nx); a->cond_next[t] = (uint8_t)(ok ? 1 : 2);
+-                if(ok) put_step(a, t, pat, nx, duration_q16(a, nx), base, 1);
++                if(ok) put_step(a, t, pat, nx, sh ? dur : duration_q16(a, nx), base, 1);
+             }
+         }
+     }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 546fe64..62e99de 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -78,6 +78,8 @@ typedef struct {
+     uint16_t loop_n[K_TRACKS];
+     uint8_t cond_next[K_TRACKS];   /* the next step's condition, thrown early for an early hit: 0 not yet, 1 it sounds, 2 it does not */
+     uint8_t early_at[K_TRACKS];    /* the step (at) whose early hits were put out (0xFF none) */
++    uint8_t tspd[K_TRACKS];        /* (MuckeFM) each track's speed: a step lasts 1 << tspd sixteenths (SCALE's SPD) */
++    uint32_t pat_from[K_TRACKS];   /* (MuckeFM) the tick of the bar the pattern a track plays began in: a slowed track counts from there */
+     uint8_t tlen[K_TRACKS];        /* (MuckeFM) each track's pattern length, 1..16 steps (KApp params[t][SCL][4] + 1) */
+     uint32_t tick;   /* (MuckeFM) the 16ths fired since PLAY: a shorter track plays tick % its length (the UI counts the same) */        /* (MuckeFM) the step each track plays next, 0..tlen-1: its own loop over the shared bar */
+     /* the step data (KApp's, k_audio_sync): locks, drum hits' timing, strengths */
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 1defcd1..fde14fe 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -63,7 +63,7 @@ static const Entry T[K_P_COUNT] = {
+     [K_P_ARP + 0] = DESC(AT_TRACK, K_PAGE_ARP, 0, 0), [K_P_ARP + 1] = DESC(AT_TRACK, K_PAGE_ARP, 1, 0),
+     [K_P_ARP + 2] = DESC(AT_TRACK, K_PAGE_ARP, 2, 0), [K_P_ARP + 3] = DESC(AT_TRACK, K_PAGE_ARP, 3, 0),
+     [K_P_ARP_HOLD] = DESC(AT_TRACK, K_PAGE_ARP, 4, 0),
+-    [K_P_SEQLEN] = DESC(AT_TRACK, K_PAGE_SCL, 4, 0),
++    [K_P_SEQLEN] = DESC(AT_TRACK, K_PAGE_SCL, 4, 0), [K_P_SEQSPD] = DESC(AT_TRACK, K_PAGE_SCL, 5, 0),
+     [K_P_SCL + 0] = DESC(AT_TRACK, K_PAGE_SCL, 0, 0), [K_P_SCL + 1] = DESC(AT_TRACK, K_PAGE_SCL, 1, 0),
+     [K_P_SCL + 2] = DESC(AT_TRACK, K_PAGE_SCL, 2, 0), [K_P_SCL + 3] = DESC(AT_TRACK, K_PAGE_SCL, 3, 0),
+     [K_P_BPM] = DESC(AT_BPM, K_PAGE_CLOCK, 0, 0), [K_P_SWING] = DESC(AT_SWING, K_PAGE_CLOCK, 1, 0),
+@@ -154,6 +154,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_ARP && i == 4) return ID(K_P_ARP_HOLD);
+     if (page == K_PAGE_SCL && i < 4) return ID(K_P_SCL + i);
+     if (page == K_PAGE_SCL && i == 4) return ID(K_P_SEQLEN);   /* (MuckeFM) */
++    if (page == K_PAGE_SCL && i == 5) return ID(K_P_SEQSPD);
+     if (page == K_PAGE_BUS1 || page == K_PAGE_BUS2) r.track = 0;
+     r.idx = (uint8_t)(i >= K_MAX_PARAMS ? K_MAX_PARAMS - 1 : i);   /* (never past the page's slots) */
+     return ID(K_P_RAW);
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 55a3aed..368ed3e 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -807,8 +807,8 @@ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+             int s;
+             if (!k->len || (k->at >> 4) != p) continue;
+             s = k->at & 15;
+-            if (tool == K_TOOL_SHIFT) { s = (((s + x) % K_STEPS) + K_STEPS) % K_STEPS; k->len = (uint8_t)clampi(k->len, 1, K_STEPS - s); }   /* round: what leaves one end comes in at the other */
+-            else if (tool == K_TOOL_REVERSE) s = clampi(K_STEPS - s - k->len, 0, K_STEPS - 1);   /* its end where its start was */
++            if (tool == K_TOOL_SHIFT) { s = (((s + x) % K_STEPS) + K_STEPS) % K_STEPS; }   /* round: what leaves one end comes in at the other */
++            else if (tool == K_TOOL_REVERSE) s = (2 * K_STEPS - s - k->len) % K_STEPS;   /* its end where its start was */
+             else if (tool == K_TOOL_TRANSPOSE) k->note = (uint8_t)clampi(k->note + x, 0, 127);
+             else k->vel = (uint8_t)clampi(k->vel + (int)(rnd(a) % (unsigned)(2 * clampi(x, 0, 64) + 1)) - clampi(x, 0, 64), 1, 127);   /* x: up to so much either way */
+             k->at = (uint8_t)(p << 4 | s);
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 36e47a5..43eb358 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -32,7 +32,7 @@ static const struct { uint8_t id; KPage page; } PAGES[] = {
+ 
+ /* ---------------------------------------------------------------- parameters --- */
+ static int pdesc_page(KPage p) { return p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL; }
+-static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_ARP || p == K_PAGE_SCL ? 5 : 4; }   /* the descriptors such a page has */
++static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4; }   /* the descriptors such a page has */
+ static int pdef(KPage p, int j)
+ {
+     if (pdesc_page(p) && j < pdesc_n(p)) return k_page_desc(p)[j].def;
+@@ -295,18 +295,21 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
+     W w;
+     int t, i;
+     size_t len_at;
++    uint32_t slow = 0;   /* (the tracks' speeds) */
+     if (!a || !buf) return 0;
+     w.b = buf; w.cap = cap; w.n = 0; w.ok = 1;
+     w8(&w, MAGIC0); w8(&w, MAGIC1); w8(&w, MAGIC2); w8(&w, MAGIC3);
+     w16(&w, K_SONG_FORMAT);
+     len_at = w.n; w16(&w, 0);
+     /* GLOB */
+-    wtag(&w, TAG('G', 'L', 'O', 'B')); w16(&w, 6 + (K_TRACKS + 1) / 2);
++    for (t = 0; t < K_TRACKS; t++) slow |= (uint32_t)(a->params[t][K_PAGE_SCL][5] & 3) << (2 * t);
++    wtag(&w, TAG('G', 'L', 'O', 'B')); w16(&w, 6 + (K_TRACKS + 1) / 2 + (slow ? (K_TRACKS + 3) / 4 : 0));
+     w8(&w, (unsigned)clampi(a->bpm, 0, 255)); w8(&w, (unsigned)clampi(a->swing, 0, 255)); w8(&w, (unsigned)clampi(a->clock_src, 0, 255));
+     w8(&w, a->mute & ((1u << K_TRACKS) - 1u)); w8(&w, a->solo & ((1u << K_TRACKS) - 1u));
+     w8(&w, K_TRACKS);   /* the tracks of the device that saved it (a file without this byte: four) */
+     for (t = 0; t < K_TRACKS; t += 2)   /* (MuckeFM) each track's pattern length less one, a nibble (SCALE's LEN: not in PRMS, its budget full) */
+         w8(&w, (a->params[t][K_PAGE_SCL][4] & 15u) | (t + 1 < K_TRACKS ? (a->params[t + 1][K_PAGE_SCL][4] & 15u) << 4 : 0u));
++    if (slow) for (t = 0; t < K_TRACKS; t += 4) w8(&w, slow >> (2 * t) & 255u);   /* (MuckeFM) each track's speed, two bits (SCALE's SPD); all at 1x: not written, the file as before */
+     {   /* SCN2 (2026-11-21): the scenes used, each its number, its tracks, a cell a nibble (0..3 a pattern, 4 a rest), two tracks a byte */
+         int s, used = 0;
+         for (s = 0; s < K_SCENES; s++) used += k_scene_used(a, s);
+@@ -773,6 +776,10 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+             {   /* (MuckeFM) the pattern lengths, a nibble a track after the track count (a file without them: 16 steps) */
+                 int t2;
+                 for (t2 = 0; t2 < K_TRACKS && 6 + (size_t)t2 / 2 < len; t2++) a->params[t2][K_PAGE_SCL][4] = (KVal)((d[6 + t2 / 2] >> ((t2 & 1) * 4)) & 15);
++                for (t2 = 0; t2 < K_TRACKS; t2++) {
++                    const size_t q = 6u + (K_TRACKS + 1) / 2 + (size_t)t2 / 4;
++                    a->params[t2][K_PAGE_SCL][5] = (KVal)(q < len ? (d[q] >> ((t2 & 3) * 2)) & 3 : 0);
++                }
+             }
+         } else if (tag == TAG('S', 'C', 'N', '2')) {   /* the scenes used: number, tracks, two cells a byte (a track not in it rests) */
+             size_t q = 0;
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index ede0d75..784be0e 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -41,9 +41,10 @@ static const KParamDesc ARP[5] = {   /* (HOLD, 2026-11-21: the keys let go keep
+     {"MODE", KF_ENUM, 0, 14, 0, N_AMODE, 0}, {"RATE", KF_ENUM, 0, 9, 2, N_DIV, 0}, {"OCT", KF_INT, 1, 4, 1, 0, 0}, {"GATE", KF_PCT, 1, 127, 64, 0, 0},
+     {"HOLD", KF_ENUM, 0, 1, 0, N_HOLD, 0},
+ };
+-static const KParamDesc SCL[5] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
++static const char *const N_SPD[] = {"1x", "1/2", "1/4", "1/8", 0};
++static const KParamDesc SCL[6] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
+     {"ROOT", KF_NOTE, 0, 11, 0, 0, 0}, {"SCL", KF_ENUM, 0, 15, 0, N_SCALE, 0}, {"QNT", KF_ENUM, 0, 4, 0, N_QUANT, 0}, {"TRN", KF_SEMI, -24, 24, 0, 0, 0},
+-    {"LEN", KF_STEPS, 0, 15, 15, 0, 0},
++    {"LEN", KF_STEPS, 0, 15, 15, 0, 0}, {"SPD", KF_ENUM, 0, 3, 0, N_SPD, 0},   /* (SPD, MuckeFM: a step lasts 1, 2, 4 or 8 sixteenths: sixteen steps 1 .. 8 bars) */
+ };
+ static const char *const N_PROB[] = {"100%", "75%", "50%", "25%", "1:2", "2:2", "1:4", "2:4", "3:4", "4:4", "1st", "!1st", "Fill", "!Fil", 0};   /* a step's condition (KApp.chance,
+                                              * K_COND_*: the chances, then the passes of the pattern; 2026-11-21) */
+diff --git a/src/ui/draw_labels.c b/src/ui/draw_labels.c
+index 4549ed0..7c9907c 100644
+--- a/src/ui/draw_labels.c
++++ b/src/ui/draw_labels.c
+@@ -171,7 +171,7 @@ static int label_icon(const char *l)
+         {"INT3", GI_P_PITCH}, {"PW", GI_P_SHAPE}, {"DCW", GI_P_SHAPE}, {"DRFT", GI_P_NOISE}, {"DENS", GI_P_NOISE}, {"CLICK", GI_P_ATTACK},
+         {"MODE", GI_P_WAVE}, {"CHIP", GI_P_BITS}, {"VIB", GI_P_TIME}, {"SWP", GI_P_PITCH}, {"ROTR", GI_P_TIME},
+         {"RATE", GI_P_TIME}, {"PHS", GI_P_DETUNE}, {"FADE", GI_P_FADE}, {"OCT", GI_P_OCTAVE}, {"GATE", GI_P_GATE}, {"ROOT", GI_P_PITCH},
+-        {"SCL", GI_P_SIZE}, {"QNT", GI_P_QUANT}, {"TRN", GI_P_TRANSPOSE}, {"BPM", GI_P_TEMPO}, {"SWG", GI_P_SWING}, {"CLK", GI_P_TIME},
++        {"SCL", GI_P_SIZE}, {"SPD", GI_P_TIME}, {"QNT", GI_P_QUANT}, {"TRN", GI_P_TRANSPOSE}, {"BPM", GI_P_TEMPO}, {"SWG", GI_P_SWING}, {"CLK", GI_P_TIME},
+         {"STEP", GI_PAGE_PATTERN}, {"NOTE", GI_PAGE_SONG}, {"LEN", GI_P_LEN}, {"VEL", GI_P_VEL}, {"LVL", GI_P_LEVEL},
+         {"TUN", GI_P_TUNE}, {"DCY", GI_P_DECAY},
+     };
+diff --git a/src/ui/draw_seq.c b/src/ui/draw_seq.c
+index f3ad149..7ef1d57 100644
+--- a/src/ui/draw_seq.c
++++ b/src/ui/draw_seq.c
+@@ -14,6 +14,14 @@ static KRect step_cell(int x0, int w, int i, int y, int h)
+ /* STEP: the notes of the track like a piano roll (a bar for each step that sounds: its pitch up, its length across,
+  * its velocity in the brightness), the step in hand outlined, the playhead a tint; under it the row of the 16 steps */
+ /* the notes of the track in hand's pattern (KApp.roll): k the slot, n the note (KNote.at & 15 its step) */
++/* (MuckeFM) where a note from step st goes round: the end of the track's loop (a step past it: the pattern's) */
++static int loop_end(const KApp *a, int t, int st) { const int l = k_track_len(a, t); return st < l ? l : K_STEPS; }
++/* ... and how many steps of it are past that end, from step 1 on */
++static int note_over(const KApp *a, int t, const KNote *n)
++{
++    const int e = loop_end(a, t, n->at & 15), o = (n->at & 15) + n->len - e;
++    return o < 0 ? 0 : o > e ? e : o;
++}
+ #define FOR_PAT_NOTES(a, t, k, n) for ((k) = 0; (k) < K_ROLL_NOTES; (k)++) if (((n) = &(a)->roll[t][k])->len && ((n)->at >> 4) == (a)->pattern[t])
+ /* a step that sounds only by chance (KApp.chance): its notes or hits fainter, a fifth toward the background for each 25 % less */
+ static uint32_t by_chance(const KApp *a, int t, int st, uint32_t col)
+@@ -122,12 +130,16 @@ void pic_step(KApp *a)
+     {   /* the notes: a bar each (a chord: one over another), the ghost of the next note on an empty step in hand */
+         const KNote *n; int k;
+         FOR_PAT_NOTES(a, t, k, n) {
+-            const int st = n->at & 15, j = st + n->len - 1 > K_STEPS - 1 ? K_STEPS - 1 : st + n->len - 1;
++            const int st = n->at & 15, over = note_over(a, t, n), j = over > 0 ? loop_end(a, t, st) - 1 : st + n->len - 1;
+             const KRect c = step_cell(x0, w, st, ry, roll_h), e = step_cell(x0, w, j, ry, roll_h);
+             int y = ry + (top - n->note) * roll_h / rows;
+             if (y < ry) y = ry;
+             if (y > ry + roll_h - rh) y = ry + roll_h - rh;
+             face(c.x, y, e.x + e.w - c.x, rh, 1, by_chance(a, t, st, k_mix(th.dim, th.theme, n->vel * 100 / 127)), 16, 16);
++            if (over > 0) {   /* (MuckeFM: over the end: the rest from step 1) */
++                const KRect c0 = step_cell(x0, w, 0, ry, roll_h), e0 = step_cell(x0, w, over - 1, ry, roll_h);
++                face(c0.x, y, e0.x + e0.w - c0.x, rh, 1, by_chance(a, t, st, k_mix(th.dim, th.theme, n->vel * 100 / 127)), 16, 16);
++            }
+         }
+         if (ghost_at(a, t)) {
+             const KRect c = step_cell(x0, w, cur, ry, roll_h);
+@@ -322,9 +334,10 @@ static void pic_roll_cells(KApp *a)
+     for (i = 0; i <= K_STEPS; i++) g_fill(&cv, gx + i * cw, gy, 1, rows * rh - 1, k_mix(th.bg, th.text, i % 4 ? 8 : 22));
+     for (i = 0; i < K_STEPS; i++) k_set_bounds(a, K_NODE_STEP, i, (KRect){gx + i * cw, gy, cw, rows * rh});
+     FOR_PAT_NOTES(a, t, k, n) {   /* the notes: blocks the height of their rows */
+-        const int st = n->at & 15, ln = st + n->len > K_STEPS ? K_STEPS - st : n->len, r = cells_top - n->note, hot = n->note == rn && cur >= st && cur < st + n->len;
++        const int st = n->at & 15, over = note_over(a, t, n), ln = over ? loop_end(a, t, st) - st : n->len, r = cells_top - n->note, hot = n->note == rn && k_note_in_to(a, t, st, cur) < n->len;
+         if (r < 0 || r >= rows) continue;
+         g_rrect(&cv, gx + st * cw + 1, gy + r * rh + 1, ln * cw - 2, rh - 3, 2, hot ? th.text : hue);
++        if (over) g_rrect(&cv, gx + 1, gy + r * rh + 1, over * cw - 2, rh - 3, 2, hot ? th.text : hue);   /* (over the end: from step 1) */
+     }
+     if (k_track_step(a, t) >= 0) g_fill(&cv, gx + k_track_step(a, t) * cw + cw / 2, gy, 1, rows * rh - 1, th.text);   /* the playhead (the track's own, MuckeFM) */
+     {   /* the cursor's target: the cell (the app's cursor glides to it) */
+@@ -339,7 +352,7 @@ static void pic_roll_cells(KApp *a)
+         g_fill(&cv, mx, w0, mwr, w1 - w0, k_mix(th.bg, th.text, 7));
+         FOR_PAT_NOTES(a, t, k, n) {
+             const int st = n->at & 15, y = MP(n->note), in = y >= w0 && y <= w1;
+-            for (i = st; i < st + n->len && i < K_STEPS; i++) g_fill(&cv, mx + 1 + i * (mwr - 2) / K_STEPS, y, 2, 2, in ? hue : k_mix(th.bg, hue, 45));
++            for (i = 0; i < n->len; i++) g_fill(&cv, mx + 1 + (st + i) % loop_end(a, t, st) * (mwr - 2) / K_STEPS, y, 2, 2, in ? hue : k_mix(th.bg, hue, 45));
+         }
+         g_fill(&cv, mx, w0, mwr, 1, th.text); g_fill(&cv, mx, w1, mwr, 1, th.text);
+         g_fill(&cv, mx, w0, 1, w1 - w0 + 1, th.text); g_fill(&cv, mx + mwr - 1, w0, 1, w1 - w0 + 1, th.text);
+@@ -380,7 +393,7 @@ static uint64_t marq_sel(const KApp *a)   /* the notes the frame touches (and th
+     if (n0 > n1) { k = n0; n0 = n1; n1 = k; }
+     FOR_PAT_NOTES(a, t, k, n) {
+         const int st = n->at & 15, en = st + n->len - 1;
+-        if (n->note >= n0 && n->note <= n1 && en >= s0 && st <= s1) m |= (uint64_t)1 << k;
++        if (n->note >= n0 && n->note <= n1 && ((en >= s0 && st <= s1) || en - K_STEPS >= s0)) m |= (uint64_t)1 << k;
+     }
+     return m;
+ }
+@@ -454,11 +467,13 @@ void pic_roll(KApp *a)
+         const KNote *n; int k;
+         const uint64_t selm = sel_now(a);   /* (a desktop's selection, D6) */
+         FOR_PAT_NOTES(a, t, k, n) {
+-            const int st = n->at & 15, j = st + n->len - 1 > K_STEPS - 1 ? K_STEPS - 1 : st + n->len - 1, x = RX(st), bw = RX(j + 1) - x - 1;
++            const int st = n->at & 15, over = note_over(a, t, n), j = over ? loop_end(a, t, st) - 1 : st + n->len - 1, x = RX(st), bw = RX(j + 1) - x - 1;
+             const int r = roll_lo + rows - 1 - n->note, hot = k == a->rsel[t] || (selm >> k & 1u);
+             if (n->note >= roll_lo + rows) { g_fill(&cv, x + 1, top, bw, 1, th.mid); continue; }
+             if (n->note < roll_lo) { g_fill(&cv, x + 1, ybot - 1, bw, 1, th.mid); continue; }
+             face(x + 1, top + r * rh + 1, bw, rh - 2, 1, hot ? th.accent : by_chance(a, t, st, k_mix(th.dim, th.theme, n->vel * 100 / 127)), 16, 16);
++            if (over)   /* (MuckeFM: over the end: the rest from step 1) */
++                face(RX(0) + 1, top + r * rh + 1, RX(over) - RX(0) - 1, rh - 2, 1, hot ? th.accent : by_chance(a, t, st, k_mix(th.dim, th.theme, n->vel * 100 / 127)), 16, 16);
+         }
+         if (ghost_at(a, t) && a->rnote[t] >= roll_lo && a->rnote[t] < roll_lo + rows) {
+             const int x = RX(cur), cw = RX(cur + 1) - x, r = roll_lo + rows - 1 - a->rnote[t];
+@@ -513,7 +528,7 @@ static void rows_cell(const KApp *a, int t, int s, char *b, int n, int *on)
+         const KNote *x = &a->roll[t][k];
+         if (!x->len || (x->at >> 4) != a->pattern[t]) continue;
+         if ((x->at & 15) == s) { cnt++; if (x->note > top) { top = x->note; vel = x->vel; } }
+-        else if ((x->at & 15) < s && (x->at & 15) + x->len > s) held = 1;
++        else if (k_note_in_to(a, t, x->at & 15, s) < x->len) held = 1;
+     }
+     if (!cnt) { snprintf(b, (size_t)n, held ? "|" : "---"); *on = held ? 2 : 0; return; }
+     if (cnt > 1) snprintf(b, (size_t)n, "%s%d+%d", NM[top % 12], top / 12 - 1 < 0 ? 0 : top / 12 - 1, cnt - 1);
+@@ -612,7 +627,7 @@ int roll_touch(KApp *a, int phase, int x, int y, uint32_t ms)
+             rd.slot = k_roll_at(a, t, p, st, n);
+             if (rd.slot >= 0) {
+                 const KNote *k = &a->roll[t][rd.slot];
+-                const int s0 = k->at & 15, end = s0 + k->len - 1, xr = rg.x0 + rg.gw * (end + 1) / K_STEPS, cw = rg.gw / K_STEPS;
++                const int s0 = k->at & 15, end = (s0 + k->len - 1) & 15, xr = rg.x0 + rg.gw * (end + 1) / K_STEPS, cw = rg.gw / K_STEPS;
+                 if (ui_fine_on()) { sel_set(a, m ^ (uint64_t)1 << rd.slot); rd.mode = 0; return 1; }   /* Shift: in or out of the selection */
+                 if (!(m >> rd.slot & 1u)) { m = (uint64_t)1 << rd.slot; sel_set(a, m); }
+                 k_roll_select(a, t, rd.slot);
+@@ -628,7 +643,7 @@ int roll_touch(KApp *a, int phase, int x, int y, uint32_t ms)
+         rd.slot = k_roll_at(a, t, p, st, n);
+         if (rd.slot >= 0) {
+             const KNote *k = &a->roll[t][rd.slot];
+-            const int s0 = k->at & 15, end = s0 + k->len - 1, xr = rg.x0 + rg.gw * (end + 1) / K_STEPS, cw = rg.gw / K_STEPS;
++            const int s0 = k->at & 15, end = (s0 + k->len - 1) & 15, xr = rg.x0 + rg.gw * (end + 1) / K_STEPS, cw = rg.gw / K_STEPS;
+             rd.start = s0; rd.grab = st - s0;
+             rd.mode = st == end && x >= xr - (cw / 3 > 4 ? cw / 3 : 4) ? 2 : 1;   /* (its right end, a third of its last cell: sizing) */
+         } else {
+@@ -670,7 +685,7 @@ int roll_touch(KApp *a, int phase, int x, int y, uint32_t ms)
+                 const int ns = st - rd.grab < 0 ? 0 : st - rd.grab;
+                 if (ns != s0 || n != note) { k_roll_set(a, t, rd.slot, ns, n, len); rd.moved = 1; roll_hear(a, n); }
+             } else {
+-                const int nl = st - s0 + 1 < 1 ? 1 : st - s0 + 1;
++                const int nl = st >= s0 ? st - s0 + 1 : s0 + len > K_STEPS ? st - s0 + 1 + K_STEPS : 1;   /* (one over the end sized there) */
+                 if (nl != len) { k_roll_set(a, t, rd.slot, s0, note, nl); rd.moved = 1; }
+             }
+         }
+diff --git a/tests/core_test.c b/tests/core_test.c
+index c89cc13..0dcd3db 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -348,7 +348,7 @@ int main(void){
+             int i,n;k_init(&r); r.set_v[K_SET_KEYS] = 1;
+             n=k_roll_add(&r,0,1,4,64,3,100);assert(n>=0 && k_roll_add(&r,0,1,4,64,2,50)==n && r.roll[0][n].len==2 && (r.steps[0][1]>>4&1));
+             assert(k_roll_at(&r,0,1,5,64)==n && k_roll_at(&r,0,1,6,64)<0 && k_roll_at(&r,0,0,4,64)<0);
+-            k_roll_set(&r,0,n,14,70,8);assert((r.roll[0][n].at&15)==14 && r.roll[0][n].len==2 && !(r.steps[0][1]>>4&1) && (r.steps[0][1]>>14&1));
++            k_roll_set(&r,0,n,14,70,8);assert((r.roll[0][n].at&15)==14 && r.roll[0][n].len==8 && k_roll_at(&r,0,1,5,70)==n && k_roll_at(&r,0,1,6,70)<0 && !(r.steps[0][1]>>4&1) && (r.steps[0][1]>>14&1));
+             k_roll_remove(&r,0,n);assert(!r.steps[0][1]);
+             for(i=0;i<K_ROLL_NOTES;i++)assert(k_roll_add(&r,1,i/16%4,i%16,40+i/64,1,100)>=0);
+             assert(k_roll_add(&r,1,0,0,99,1,100)<0);   /* (full) */
+@@ -404,8 +404,8 @@ int main(void){
+         act(&r,K_ACT_REC,0,0,1);r.playing=1;r.step=2;
+         act(&r,K_ACT_KEY,4,1,2);k=k_roll_at(&r,0,0,2,60);assert(k>=0 && r.roll[0][k].len==1);
+         r.step=5;act(&r,K_ACT_KEY,4,0,3);assert(r.roll[0][k].len==3);
+-        r.step=14;act(&r,K_ACT_KEY,4,1,4);r.step=1;act(&r,K_ACT_KEY,4,0,5);   /* held over the pattern's end: to its end */
+-        k=k_roll_at(&r,0,0,14,60);assert(k>=0 && r.roll[0][k].len==2);
++        r.step=14;act(&r,K_ACT_KEY,4,1,4);r.step=1;act(&r,K_ACT_KEY,4,0,5);   /* held over the pattern's end: round it (MuckeFM; before: to its end) */
++        k=k_roll_at(&r,0,0,14,60);assert(k>=0 && r.roll[0][k].len==3);
+         r.step=7;act(&r,K_ACT_KEY,4,1,6);act(&r,K_ACT_KEY,4,0,7);k=k_roll_at(&r,0,0,7,60);assert(k>=0 && r.roll[0][k].len==1);   /* a tap: a step */
+     }
+     {   /* live REC rounds to the nearer step; the next step's note waits for the playhead, so it is not struck twice */
+@@ -945,6 +945,24 @@ int main(void){
+             f.clock_ms = 3000; act(&f, K_ACT_KEY, 4, 1, 3000); k_tick(&f, 3000 + k_hold_ms(&f, K_HOLD_TOOLS) + 5); act(&f, K_ACT_KEY, 4, 0, 5000);
+             assert(f.smenu_open && k_step_focus(&f) == 4 && !k_key_lit(&f, 0) && k_key_lit(&f, 4));
+             if (!drum) { act(&f, K_ACT_PARAM_DELTA, 2, 1, 5100); assert(k_key_lit(&f, 7) && !k_key_lit(&f, 8)); }   /* (K3: the row follows) */
++            if (!drum) {   /* (a later step's key in the menu: the length up to it, the menu stays; its own or an earlier one closes it) */
++                char v[16]; const char *l;
++                k_roll_clear(&f, 0, 0, 8); k_roll_clear(&f, 0, 0, 12);
++                act(&f, K_ACT_KEY, 9, 1, 5110); act(&f, K_ACT_KEY, 9, 0, 5120); assert(f.smenu_open && k_key_lit(&f, 9) && !k_key_lit(&f, 10));
++                act(&f, K_ACT_KEY, 5, 1, 5130); act(&f, K_ACT_KEY, 5, 0, 5140); assert(f.smenu_open && k_key_lit(&f, 5) && !k_key_lit(&f, 6));
++                /* a chord, one of its notes again on step 9: that one stops there, the others go on; the row says the longest, and max where none can grow */
++                { int i2, same = -1; for (i2 = 0; i2 < K_ROLL_NOTES; i2++) if (f.roll[0][i2].len && f.roll[0][i2].at == 4) same = f.roll[0][i2].note;
++                  k_roll_add(&f, 0, 0, 8, same, 1, 100); k_roll_add(&f, 0, 0, 4, same + 7, 1, 100);
++                  act(&f, K_ACT_KEY, 11, 1, 5150); act(&f, K_ACT_KEY, 11, 0, 5160);
++                  assert(f.roll[0][k_roll_at(&f, 0, 0, 4, same)].len == 4 && f.roll[0][k_roll_at(&f, 0, 0, 4, same + 7)].len == 8);
++                  k_smenu_row(&f, 2, &l, v, sizeof v); assert(!strcmp(v, "8"));
++                  act(&f, K_ACT_KEY, 15, 1, 5170); act(&f, K_ACT_KEY, 15, 0, 5180); k_smenu_row(&f, 2, &l, v, sizeof v); assert(!strcmp(v, "12"));
++                  act(&f, K_ACT_KEY, 1, 1, 5182); act(&f, K_ACT_KEY, 1, 0, 5184);   /* (step 2: round the end) */
++                  assert(f.smenu_open && f.roll[0][k_roll_at(&f, 0, 0, 4, same + 7)].len == 14 && k_key_lit(&f, 15) && k_key_lit(&f, 0) && k_key_lit(&f, 1) && !k_key_lit(&f, 2));
++                  act(&f, K_ACT_PARAM_DELTA, 2, 1, 5186); act(&f, K_ACT_PARAM_DELTA, 2, 1, 5187); k_smenu_row(&f, 2, &l, v, sizeof v); assert(!strcmp(v, "16 max"));
++                  act(&f, K_ACT_PARAM_DELTA, 2, -1, 5190); k_smenu_row(&f, 2, &l, v, sizeof v); assert(!strcmp(v, "15") && f.roll[0][k_roll_at(&f, 0, 0, 4, same)].len == 4);
++                  k_roll_add(&f, 0, 0, 12, same, 1, 100); }
++            }
+             act(&f, K_ACT_SAVE, 0, 0, 5200); assert(k_step_focus(&f) < 0 && k_key_lit(&f, 0) && k_key_lit(&f, 8));
+         }
+     }
+diff --git a/tests/song_test.c b/tests/song_test.c
+index ed836ad..a2ec5db 100644
+--- a/tests/song_test.c
++++ b/tests/song_test.c
+@@ -43,10 +43,10 @@ static void check_valid(const KApp *a)
+         assert(a->tcolor[t] >= 0 && a->tcolor[t] < K_PALETTE && a->pattern[t] >= 0 && a->pattern[t] < 4);
+         for (i = 0; i < 8; i++) assert(a->params[t][K_PAGE_SOUND][4 + i] == k_param_clamp(&e->edit[i], a->params[t][K_PAGE_SOUND][4 + i]));
+         for (s = 0; s < K_ROLL_NOTES; s++) { const KNote *n = &a->roll[t][s];   /* (a note: in the bar, a MIDI note and velocity) */
+-            assert(!n->len || ((n->at >> 4) < 4 && n->len <= K_STEPS - (n->at & 15) && n->note <= 127 && n->vel >= 1 && n->vel <= 127)); }
++            assert(!n->len || ((n->at >> 4) < 4 && n->len <= K_STEPS && n->note <= 127 && n->vel >= 1 && n->vel <= 127)); }
+         for (s = 0; s < K_LANES; s++) for (i = 0; i < 5; i++) assert(a->lane_p[t][s][i] >= 0 && a->lane_p[t][s][i] <= (i ? 127 : K_DRUM_PIECES - 1));
+         for (p = 0; p < K_PAGE_COUNT; p++) { const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
+-            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_ARP || p == K_PAGE_SCL ? 5 : 4); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
++            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
+         for (i = 0; i < 4; i++) { int v = a->params[t][K_PAGE_MIXER][i]; assert(v >= 0 && v <= 100); }
+         assert(a->params[t][K_PAGE_FX][0] >= 0 && a->params[t][K_PAGE_FX][0] < K_FX_TYPES && a->params[t][K_PAGE_FX][4] >= 0 && a->params[t][K_PAGE_FX][4] < K_FX_TYPES);
+     }
+@@ -74,7 +74,7 @@ static void randomize(KApp *a)
+             const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
+             if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND) continue;
+             for (i = 0; i < (p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_BUS1 || p == K_PAGE_BUS2 ? 4 : k_param_count((KPage)p)); i++)
+-                a->params[t][p][i] = d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_ARP || p == K_PAGE_SCL ? 5 : 4) ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
++                a->params[t][p][i] = d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4) ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
+         }
+     }
+ }
+diff --git a/tests/speed_test.c b/tests/speed_test.c
+new file mode 100644
+index 0000000..2114a65
+--- /dev/null
++++ b/tests/speed_test.c
+@@ -0,0 +1,119 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* A track's speed (SCALE's SPD: a step lasts 1, 2, 4 or 8 sixteenths): when its notes sound and how long, a pattern begun in a later bar
++ * starts at its first step, the lengths, the locks, the swing, the screen's playhead against the audio, live recording, the song file. */
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include "kreisel_song.h"
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define SR 44100
++#define S16 (SR * 60 / 120 / 4)   /* a sixteenth at 120 BPM: 5512.5 frames */
++static KApp a;
++static KAudio au;
++static float buf[2 * 64];
++
++static void fresh(void)
++{
++    int t, p;
++    k_init(&a); a.bpm = 120; a.swing = 0;
++    for (t = 0; t < K_TRACKS; t++) { a.sound[t] = 0; a.params[t][K_PAGE_ARP][0] = 0; for (p = 0; p < 4; p++) k_roll_fill(&a, t, p, 0, 60); k_pattern_set(&a, t, 0); }
++}
++/* plays n sixteenths; at[]: the sixteenth (rounded) each note of track t began at; the app followed and its playhead checked */
++static int play(int t, int n, int *at, int max)
++{
++    int got = 0;
++    uint32_t was;
++    long f, end = (long)n * SR * 60 / 120 / 4;
++    k_audio_init(&au, SR); k_audio_sync(&au, &a);
++    a.playing = 1; a.play_ms = 0; a.last_idx = -1; a.step = -1;
++    k_audio_sync(&au, &a);
++    was = (uint32_t)au.triggers[t];
++    for (f = 0; f < end; f += 64) {
++        k_audio_render(&au, buf, 64);
++        k_audio_song_follow(&au, &a); k_tick(&a, (uint32_t)(f * 1000 / SR)); k_audio_sync(&au, &a);
++        if ((uint32_t)au.triggers[t] != was) { was = (uint32_t)au.triggers[t]; if (got < max) at[got++] = (int)((au.last_trigger_frame[t] * 2 + 5512) / 11025); }
++    }
++    a.playing = 0; k_audio_sync(&au, &a);
++    return got;
++}
++
++int main(void)
++{
++    int at[64], n, i, s;
++    for (s = 0; s < 4; s++) {   /* steps 1 and 5, sixteen steps: at 0 and 4 steps of 1 << s sixteenths, and round again */
++        const int d = 1 << s;
++        fresh(); k_roll_add(&a, 1, 0, 0, 60, 1, 100); k_roll_add(&a, 1, 0, 4, 62, 1, 100); a.params[1][K_PAGE_SCL][5] = (KVal)s;
++        n = play(1, 16 * d + 2, at, 64);
++        assert(n == 3 && at[0] == 0 && at[1] == 4 * d && at[2] == 16 * d);
++    }
++    /* a note's length is in the track's steps: two steps at 1/4, less the gap before the next */
++    fresh(); k_roll_add(&a, 1, 0, 0, 60, 2, 100); a.params[1][K_PAGE_SCL][5] = 2;
++    k_audio_init(&au, SR); k_audio_sync(&au, &a); a.playing = 1; k_audio_sync(&au, &a);
++    k_audio_render(&au, buf, 64);
++    for (i = 0; i < 8 && !au.rel_at[1][i]; i++) {}
++    assert(i < 8 && au.rel_at[1][i] > 7u * S16 && au.rel_at[1][i] < 8u * S16 + 8u);
++    a.playing = 0;
++    /* a length of three at half the speed: every six sixteenths */
++    fresh(); k_roll_add(&a, 1, 0, 0, 60, 1, 100); a.params[1][K_PAGE_SCL][4] = 2; a.params[1][K_PAGE_SCL][5] = 1;
++    n = play(1, 20, at, 64); assert(n == 4 && at[1] == 6 && at[2] == 12 && at[3] == 18);
++    /* the swing: a step of two sixteenths is as long as without it */
++    fresh(); k_roll_add(&a, 1, 0, 0, 60, 1, 100); k_roll_add(&a, 1, 0, 1, 60, 1, 100); a.params[1][K_PAGE_SCL][5] = 1; a.swing = 60;
++    n = play(1, 8, at, 64); assert(n == 2 && at[1] == 2);
++    /* the other tracks go on at theirs */
++    fresh(); for (i = 0; i < 16; i += 4) k_roll_add(&a, 0, 0, i, 60, 1, 100); a.params[1][K_PAGE_SCL][5] = 3;
++    n = play(0, 32, at, 64); if (n < 8) { for (i = 0; i < n; i++) fprintf(stderr, "%d ", at[i]); fprintf(stderr, "(%d)\n", n); }
++    assert(n >= 8 && at[5] == 20);
++    /* a chain: A one bar, then B two bars at 1/2: B begins at its first step in bar 2 (counted from PLAY it would be in its middle) */
++    fresh(); k_roll_add(&a, 1, 0, 0, 60, 1, 100); k_roll_add(&a, 1, 1, 0, 67, 1, 100); k_roll_add(&a, 1, 1, 8, 69, 1, 100); a.params[1][K_PAGE_SCL][5] = 1;
++    for (i = 0; i < K_TRACKS; i++) { a.scene[0][i] = 0; a.scene[1][i] = 1; }
++    a.chain[0].scene = 0; a.chain[0].bars = 1; a.chain[1].scene = 1; a.chain[1].bars = 2; a.chain[2].bars = 0; a.chain_loop = 1; a.chain_play = 1;
++    n = play(1, 47, at, 64); assert(n == 3 && at[0] == 0 && at[1] == 16 && at[2] == 32);
++    /* the screen's playhead with the audio's, over the same chain */
++    a.chain_play = 1; a.chain_pos = 0;
++    {
++        long f; int bad = 0, seen = 0;
++        k_audio_init(&au, SR); k_audio_sync(&au, &a); a.playing = 1; a.play_ms = 0; a.last_idx = -1; a.step = -1; k_audio_sync(&au, &a);
++        for (f = 0; f < 47L * S16; f += 64) {
++            int want;
++            k_audio_render(&au, buf, 64); k_audio_song_follow(&au, &a); k_tick(&a, (uint32_t)(f * 1000 / SR)); k_audio_sync(&au, &a);
++            want = (int)(((au.tick - 1u - au.pat_from[1]) >> 1) % 16u);
++            seen++; bad += k_track_step(&a, 1) != want;
++        }
++        assert(seen > 1000 && bad * 50 < seen);   /* (a frame or two early or late at a step's edge) */
++        a.playing = 0; a.chain_play = 0;
++    }
++    /* a lock holds for the slowed step */
++    fresh(); k_lock_set(&a, 1, 1, 0, K_LOCK_LEVEL, 20); a.params[1][K_PAGE_SCL][5] = 2;
++    k_audio_init(&au, SR); k_audio_sync(&au, &a); a.playing = 1; k_audio_sync(&au, &a);
++    for (i = 0; i < 12 * S16; i += 64) {
++        k_audio_render(&au, buf, 64);
++        if (i > 4 * S16 + 200 && i < 8 * S16 - 200) assert(au.ov_mask[1] >> K_LOCK_LEVEL & 1u);
++        if (i < 4 * S16 - 200 || i > 8 * S16 + 200) assert(!(au.ov_mask[1] >> K_LOCK_LEVEL & 1u));
++    }
++    a.playing = 0;
++    /* live recording: on the track's own step, the nearer one, at its speed and its length */
++    fresh(); a.params[1][K_PAGE_SCL][5] = 2; a.track = 1; a.recording = 1; a.playing = 1; a.play_ms = 0; a.last_idx = -1;
++    k_tick(&a, 1); k_tick(&a, 1010); assert(k_track_step(&a, 1) == 2);   /* (8 sixteenths in: step 3) */
++    k_note_in(&a, 64, 100); assert(k_roll_at(&a, 1, 0, 2, 64) >= 0);
++    k_tick(&a, 1380); k_note_in(&a, 65, 100); assert(k_roll_at(&a, 1, 0, 3, 65) < 0);   /* (late in it: the next, kept back) */
++    k_tick(&a, 1420); assert(k_roll_at(&a, 1, 0, 3, 65) < 0);
++    k_tick(&a, 1510); assert(k_roll_at(&a, 1, 0, 3, 65) >= 0);
++    fresh(); a.params[1][K_PAGE_SCL][4] = 11; a.track = 1; a.recording = 1; a.playing = 1; a.play_ms = 0; a.last_idx = -1;   /* (twelve steps: the second round's third) */
++    k_tick(&a, 1); k_tick(&a, 14 * 125 + 5); k_note_in(&a, 64, 100); assert(k_roll_at(&a, 1, 0, 2, 64) >= 0 && k_roll_at(&a, 1, 0, 14, 64) < 0);
++    a.playing = a.recording = 0;
++    {   /* the song file: the same bytes as before with every track at 1x, one more with one slowed; back as it was, and 1x from an older file */
++        static uint8_t x[8192], y[8192];
++        static KApp b;
++        size_t nx, ny;
++        fresh(); nx = k_song_save(&a, x, sizeof x); a.params[2][K_PAGE_SCL][5] = 3; a.params[0][K_PAGE_SCL][5] = 1; ny = k_song_save(&a, y, sizeof y);
++        assert(nx && ny == nx + 1);
++        k_init(&b); assert(k_song_load(&b, y, ny) == K_SONG_OK && b.params[0][K_PAGE_SCL][5] == 1 && b.params[1][K_PAGE_SCL][5] == 0 && b.params[2][K_PAGE_SCL][5] == 3);
++        assert(k_song_load(&b, x, nx) == K_SONG_OK && !b.params[2][K_PAGE_SCL][5] && !b.params[0][K_PAGE_SCL][5]);
++    }
++    puts("speed: ok");
++    return 0;
++}

@@ -16,7 +16,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - ENV: Env 1 → Env 2 (where they go: lower row).
 - LFO: Rate, wave, phase, fade; lower row: where it goes.
 - FX: Insert 1 + 2. ALGORITHM picks the effect. K4 = mix. Insert 2: Kanalzug.
-- ARP: Arp → Scale (root, scale, quantise, transpose, LEN).
+- ARP: Arp → Scale (root, scale, quantise, transpose, LEN, SPD = the track at 1x, 1/2, 1/4, 1/8).
 - GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
 - SAVE: Songs: save, load, name. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
@@ -47,7 +47,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - locked FX+GLO+empty white: Keep them in a scene (used scene: SONG's Store): they play whenever the scene does. REC does not record Live FX.
 - hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
 - hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy.
-- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. SAVE closes.
+- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. Another step = length up to it, an earlier one round the end. SAVE closes.
 ## Live mode
 - white 1–16: Scenes (playing: at the next bar).
 - black 1–4: Mute track 1–4.

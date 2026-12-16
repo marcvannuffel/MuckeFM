@@ -82,7 +82,8 @@ The top line of the screen shows:
 ## The sequencer (SEQ)
 
 **A track's length (MuckeFM):** hold SEQ and press white key N: the track plays N steps (1–16), each track its own (8 against 16,
-7 against 16 …). Also ARP twice, the row LEN.
+7 against 16 …). Also ARP twice, the row LEN. Beside it SPD: the track at 1x, 1/2, 1/4 or 1/8 of the speed (sixteen steps at 1/4: four bars), from step 1 in
+the bar its pattern begins in.
 
 A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
 the picture's corner; a note that does not fit is refused with a shaking balloon (a note and 0).

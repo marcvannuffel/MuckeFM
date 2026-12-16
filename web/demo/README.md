@@ -32,6 +32,13 @@ E (phrygisch mit grosser Terz), 142 BPM, eigene Komposition nach der Art des Gen
 Erzeugt mit `tools/make-demo.sh` (`tools/demo/goa_demo.c`). `spirale.mp3`: der ganze Song (97 Takte), durch Funes Mix gerendert.
 Stier rollt zwischen den Kicks, Mutter spielt 12 Steps gegen 16 (alle drei Takte wieder zusammen), Mops die Linie mit Filter-Locks.
 
+# BETON – vierte Fassung, neu geschrieben (16.12.2026)
+
+Harter Industrial Techno, F, 146 BPM, eigene Komposition nach der Art des Genres, ohne Zitat; nur unsere Instrumente. Erzeugt mit
+`tools/make-demo.sh` (`tools/demo/hard_demo.c`). `mucke-hard.mp3`: der ganze Song (92 Takte). Kiesel: verzerrter Kick mit langem Schwanz,
+Rides und Hats als Wand; Stier: das Grollen läuft durch, Duck in den Szenen drückt es bei jedem Kick weg; Mops: eine Resonanz auf einem Ton;
+Mutter: Metall in Sechzehnteln, an- und abschwellend. Die älteren Fassungen stehen unten.
+
 # MUCKE ACID – das Demo-Set
 
 Eigene Komposition für MuckeFM (keine Linie, kein Riff und kein Sample von einer Platte), A-Moll, 128 BPM, leichter Swing.
