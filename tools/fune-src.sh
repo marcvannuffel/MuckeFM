@@ -16,8 +16,9 @@ rm -rf "$SRC"
 git clone -q --no-checkout -c core.autocrlf=false -c core.eol=lf "$ROOT/extern/Fune" "$SRC"   # (LF on Windows too: built in Linux containers)
 git -C "$SRC" checkout -q "$BASE"
 git -C "$SRC" submodule -q update --init --recursive 2>/dev/null || true
-for d in extern/fune-plugins third_party/felucca-bsp; do   # (submodules: copy from the checkout, no network)
-  [ -d "$ROOT/extern/Fune/$d" ] && rm -rf "$SRC/$d" && cp -a "$ROOT/extern/Fune/$d" "$SRC/$d"
-done
+d=extern/fune-plugins   # (a submodule of Fune's: from our checkout where the network gave none, as committed: LF on Windows too)
+if [ -d "$ROOT/extern/Fune/$d" ] && [ -z "$(ls -A "$SRC/$d" 2>/dev/null)" ]; then
+  mkdir -p "$SRC/$d" && git -C "$ROOT/extern/Fune/$d" -c core.autocrlf=false -c core.eol=lf archive HEAD | tar -x -C "$SRC/$d"
+fi
 for p in "$ROOT"/patches/fune/*.patch; do [ -f "$p" ] && git -C "$SRC" -c user.email=build@muckefm -c user.name=build am -q "$p"; done
 echo "build/fune-src: Fune $(git -C "$SRC" rev-parse --short "$BASE") + $(ls "$ROOT"/patches/fune/*.patch 2>/dev/null | wc -l) patch(es)"
