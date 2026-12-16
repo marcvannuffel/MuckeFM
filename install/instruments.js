@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
 // The installer's steps 2 to 4, on the same page and in the same look as step 1: all of MuckeFM's instruments (window.MFM_PLUGINS,
 // ../app/mfm_plugins.js) into the FM-1 over its console (Fune's fm1_plugins.js), Web Serial on a computer, WebUSB on Android;
-// then the demo song "Licht" into a free song slot, loaded; then the Companion (which finds the allowed FM-1 by itself).
+// then the demo songs picked into free song slots, the first loaded; then the Companion (which finds the allowed FM-1 by itself).
 import * as P from "../app/fm1_plugins.js";
 import { pickPort, preferUsb, knownPort } from "../app/transfer/usbserial.js";
 import { Console, listSlots, push } from "../app/transfer/transfer.js";
@@ -181,9 +181,12 @@ async function go() {
   }
 }
 
-// step 3: the demo song into the first free song slot (all six used: asked before one is replaced), then loaded
+// step 3: the songs picked, each into a free song slot (or the one it has from before); none free: only the first asks to replace slot 6. The
+// first is loaded
 async function song() {
   if (busy) return;
+  const picks = [...document.querySelectorAll(".pick:checked")].map((x) => ({ file: x.value, name: x.dataset.name }));
+  if (!picks.length) { say3("Pick a song first.", "bad"); return; }
   let port = await knownPort(), con = null;
   if (!port) { say3(preferUsb() ? "In the list at the top: tap MuckeFM, then Verbinden / Connect." : "Pick the FM-1 in the list, then Connect.");
     try { port = await pickPort(); } catch (_) { say3("No FM-1 chosen. In the list, tap MuckeFM first – then Connect lights up.", "bad"); return; } }
@@ -191,29 +194,26 @@ async function song() {
   try {
     say3("Connecting…");
     con = new Console(port); await con.open();
-    const data = new Uint8Array(await (await fetch("../demo-set/licht.krs")).arrayBuffer());
-    const slots = await listSlots(con);
-    let n = slots.song.findIndex((x) => x === null) + 1;
-    const had = slots.song.findIndex((x) => x === "LICHT") + 1;
-    if (had) n = had;   // (put on before: the same slot again)
-    if (!n) {
-      if (!confirm(`All six song slots are used. Replace slot 6 (“${slots.song[5] || "unnamed"}”) with Licht?`)) { say3("Nothing changed. Free a slot in the Companion (tab 5, Songs), then again.", "bad"); return; }
-      n = 6;
+    const slots = (await listSlots(con)).song, put = [], left = [];
+    for (const p of picks) {
+      const had = slots.indexOf(p.name.toUpperCase()) + 1;
+      if (had && !confirm(`Song slot ${had} already holds ${p.name}. Put this one over it? (Changes of yours in it are lost.)`)) { put.push({ ...p, n: had, kept: true }); continue; }
+      let n = had || slots.findIndex((x) => x === null) + 1;
+      if (!n && !put.length && !left.length && confirm(`All six song slots are used. Replace slot 6 (“${slots[5] || "unnamed"}”) with ${p.name}?`)) n = 6;
+      if (!n) { left.push(p.name); continue; }
+      say3(`Writing ${p.name} into song slot ${n}…`);
+      const r = await fetch(`../demo-set/${p.file}.krs`);
+      if (!r.ok) throw new Error(`${p.name} could not be fetched`);
+      const f = await push(con, "song", n, new Uint8Array(await r.arrayBuffer()));
+      slots[n - 1] = p.name.toUpperCase(); put.push({ ...p, n });
+      if (f.queued) { say3(`${p.name} waits for slot ${n}: press STOP on the FM-1, it is written then. Then put the rest on.`, "ok"); light("s5"); return; }
     }
-    say3(`Writing Licht into song slot ${n}…`);
-    const f = await push(con, "song", n, data);
-    let second = "";
-    if (!f.queued) try {   // (the second demo song, ROST: only into a free slot, or the one it has; never over another)
-      const had2 = slots.song.findIndex((x) => x === "ROST") + 1, n2 = had2 || slots.song.findIndex((x, i) => x === null && i !== n - 1) + 1;
-      if (n2) { say3(`Writing Rost into song slot ${n2}…`); await push(con, "song", n2, new Uint8Array(await (await fetch("../demo-set/rost.krs")).arrayBuffer())); second = ` Rost is in slot ${n2}.`; }
-    } catch (_) { /* (Licht is on: enough) */ }
-    if (f.queued) { say3(`Licht waits for slot ${n}: press STOP on the FM-1, it is written then. Load it on the SAVE page.`, "ok"); }
-    else {
-      const r = await con.ask(`load ${n}`, 4000);
-      say3(r.startsWith("ok") ? `Licht is in slot ${n} and loaded: press PLAY on the FM-1. Scenes: HOME + GLO, then the white keys.${second}`
-                              : `Licht is in slot ${n}. Load it on the FM-1's SAVE page (it said: ${r.slice(0, 40)}).${second}`, "ok");
-    }
-    $("song").textContent = "Put it on again";
+    const no = left.length ? ` No free slot for ${left.join(", ")}: free one in the Companion (tab 5, Songs), then again.` : "";
+    if (!put.length) { say3(`Nothing changed.${no}`, "bad"); return; }
+    const r = await con.ask(`load ${put[0].n}`, 4000), where = put.map((p) => `${p.name} (${p.n})`).join(", ");
+    say3(r.startsWith("ok") ? `On the FM-1, by song slot: ${where}. ${put[0].name} is loaded: press PLAY. The others: SAVE, pick one.${no}`
+                            : `On the FM-1, by song slot: ${where}. Load one on the SAVE page (it said: ${r.slice(0, 40)}).${no}`, "ok");
+    $("song").textContent = "Put them on again";
     light("s5");
   } catch (e) {
     say3({ playing: "The FM-1 is playing: press STOP, then again.", busy: "The FM-1 is still writing another file: a moment, then again.", garbled: "The line was garbled: try again." }[e.code] || "Stopped: " + (e.reply || e.message), "bad");
