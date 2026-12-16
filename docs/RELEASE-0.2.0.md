@@ -6,7 +6,7 @@ MUCKE FM 0.2.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - A new song (Clear all, or a first start) puts your tracks on MuckeFM's own instruments instead of Fune's first engine: track 1 a drum (Mutter or Kiesel), the others one each not on a track yet, picked at random, each on a random preset
 - HOME + SEQ: the white keys switch between steps and notes on every page (play the arp or a scale live), again back to steps; the screen says which. STEP and drum tracks keep their steps
 - The last black key on a synth track: the same switch in one tap, lit while the white keys play notes; on ROLL and STEP it swaps piano roll and step view
-- The other black keys play notes on synth tracks where the white keys are steps (the arp follows them)
+- The other black keys play notes on synth tracks where the white keys are steps, STEP included (the arp follows them)
 - Hold a step: its note's length lights as a row on the keys
 - The playhead runs over the keys on synth tracks too (as on drum tracks), at each track's own length
 - With the arp on, or the scale's QNT on, the keys still show your steps
@@ -39,7 +39,7 @@ MUCKE FM 0.2.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
 
 **Package:** identity `FM-1_6633000200`, Felucca's update loader, size 612223 B,
-SHA-256 `a59b43f517fdc92fc466b2a32350dcf21369c18c3688fba962a3672a78c58b9b`.
+SHA-256 `ec3f0ad4b47a48528aef1f41bb394f652c8c95c846ea023093629d62c182acf0`.
 
 **Sounds:** none – all synthesised.
 

@@ -1,0 +1,186 @@
+From 60a3c461085f7bbc9c45b41d27cc8c441d22f997 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:43:32 +0100
+Subject: [PATCH 96/96] Review of 0.2.0's controls: HOME + SEQ in the live mode
+ taken (SEQ no longer left held, the tools no longer open); HOME + the last
+ black key in the live mode nothing; no playhead over the scene keys; STEP's
+ black keys play on a synth track; held keys lit with the arp on where keys
+ are steps; the last black key kept local on the link; the dice seeded at boot
+ (FM-1: ticks and ADC noise; web: the clock and random); Keys' values Steps /
+ Notes; tips
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c  | 13 +++++++++++--
+ platforms/web/kreisel_web.c |  1 +
+ src/kreisel.c               | 18 ++++++++++--------
+ src/kreisel_link.c          |  3 ++-
+ tests/core_test.c           | 17 +++++++++++++++++
+ 5 files changed, 41 insertions(+), 11 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index eb69f40..b1ccfd3 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1091,11 +1091,11 @@ static void leds_update(uint32_t now)
+     const int arp_on = !k_is_drum(&app, app.track) && app.params[app.track][K_PAGE_ARP][0] != 0;
+     /* a drum track, on every page: its white keys are the lane's sixteen steps, in quarters of the light: a step on
+      * 75 %, a step off dark but the beats' (1, 5, 9, 13) at 25 %; the step playing turns it over (on: dark, off: full) */
+-    const int drum = k_is_drum(&app, app.track) || k_keys_are_steps(&app);   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too) */
++    const int drum = !app.stage && (k_is_drum(&app, app.track) || k_keys_are_steps(&app));   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too; the live mode: the scenes, k_key_lit) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+         if (glo >= 0) { aim[14u + i] = (uint8_t)glo; continue; }   /* GLO held: the scenes, the mutes and solos (k_glo_key_level; the keys held too) */
+-        if ((notes_down & (1u << i)) && !arp_on) { aim[14u + i] = LV_FULL; continue; }   /* (the arp on: the keys follow the note it plays, not the ones held) */
++        if ((notes_down & (1u << i)) && (!arp_on || k_keys_are_steps(&app))) { aim[14u + i] = LV_FULL; continue; }   /* (MuckeFM: the keys being steps, the arp's note is not shown: the keys held are) */   /* (the arp on: the keys follow the note it plays, not the ones held) */
+         if (drum && id < K_STEPS) {
+             const int on = k_key_lit(&app, id);
+             aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL * 3u / 4u : (id & 3) == 0 ? LV_FULL / 4u : 0u);
+@@ -1405,6 +1405,15 @@ static void app_main(void)
+         boot_locked = 1;
+         boot_locked_main();
+     }
++    {   /* (MuckeFM) the dice's seed (a new song's instruments, the tools' dice): the clock since power-on and the ADCs' last bits, so a
++         * first start is not the same each time (k_init's seed is a constant) */
++        uint32_t s = app.tool_rng ^ fm1_ticks(), i;
++        for (i = 0; i < 8u; i++) {
++            const int32_t b = fm1_adc_read(FM1_ADC_BATT), m = fm1_adc_read(FM1_ADC_MASTER);
++            s = (s << 5 | s >> 27) ^ (uint32_t)(b < 0 ? 0 : b) ^ ((uint32_t)(m < 0 ? 0 : m) << 12) ^ fm1_ticks();
++        }
++        app.tool_rng = s ? s : 0x2545F491u;
++    }
+     pl_boot(home_held);                         /* the outside plugins in flash (fm1_plugins.c): before the song, which may name them */
+     {   /* the last saved song, unless the boot before failed: a fault (kdiag.prev_why 1), a watchdog reset (p3_rst bit 2), or a boot
+          * that never got healthy (guard.failed). Before the audio starts, which then reads the song (k_audio_sync). */
+diff --git a/platforms/web/kreisel_web.c b/platforms/web/kreisel_web.c
+index f6fcd75..24b8cbd 100644
+--- a/platforms/web/kreisel_web.c
++++ b/platforms/web/kreisel_web.c
+@@ -279,6 +279,7 @@ EMSCRIPTEN_KEEPALIVE int kw_store_start(int latest)   /* 0: the song saved last
+     k_store_set(&WEB_STORE);
+     rc = k_save_boot(&app);
+     if (rc == 0) return 0;
++    { const double now = emscripten_get_now(); app.tool_rng ^= (uint32_t)(now * 1000.0) ^ (uint32_t)(emscripten_random() * 4294967295.0); if (!app.tool_rng) app.tool_rng = 0x2545F491u; }   /* (MuckeFM: the dice not the same at each start) */
+     k_strip_defaults(&app);   /* (MuckeFM: no song kept: the new one with its channel strips) */
+     if (slatest < 0 || slen[K_STORE_SONG][slatest] <= 0) return 1;
+     rc = k_song_check(sbytes[K_STORE_SONG][slatest], (size_t)slen[K_STORE_SONG][slatest]);
+diff --git a/src/kreisel.c b/src/kreisel.c
+index af86a4a..1145abe 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -58,12 +58,12 @@ static const KTip TIP_HOME[]={
+ static const KTip TIP_STEP[]={
+     {"SEQ + white key","track length 1-16"},{"step + later step","the note lasts to there"},{"step + later step 2x","copy the step there"},
+     {"step + K1-K4","lock a value on the step"},{"step + HOME + K1-K4","the lock off"},{"SEQ + SELECT","tools: Groove, Euclid ..."},
+-    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
++    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."},{"last black key","to the piano roll"}};
+ static const KTip TIP_DRUM[]={
+     {"black key","pick the lane"},{"SEQ + black key","mute a lane"},{"step + K1-K4","lock a value on the step"},
+     {"SEQ + SELECT","tools: Groove, Euclid ..."},{"SEQ + white key","track length 1-16"}};
+ static const KTip TIP_ROLL[]={
+-    {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"}};
++    {"K3 (LEN)","a note 1-16 steps long"},{"SEQ + SELECT","tools: Groove, Euclid ..."},{"HOME + REC","undo (held: redo)"},{"last black key","to the steps"}};
+ static const KTip TIP_SONG[]={
+     {"GLO + white key","launch a scene"},{"GLO + empty white key","keep what plays as a scene"},{"GLO + SELECT","the song's tools"},
+     {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
+@@ -80,7 +80,7 @@ static const KTip TIP_FX[]={
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+ static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+-static const KTip TIP_SCL[]={{"QNT: White","white keys walk the scale"},{"HOME held: Key","one key, or each track"}};
++static const KTip TIP_SCL[]={{"QNT: White","keys as notes: walk the scale"},{"HOME held: Key","one key, or each track"}};
+ #define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
+ int k_tips(KPage page,const KTip **out) {
+     switch(page){
+@@ -497,7 +497,7 @@ void k_solo_toggle(KApp *a, int t) { if ((unsigned)t < K_TRACKS) a->solo ^= (uin
+ int k_key_pitch(const KApp *a, int id) { return clamp(53 + key_chroma(clamp(id, 0, 26)) + 12 * a->octave, 0, 127); }
+ int k_key_playing(const KApp *a, int i) {
+     const int s = k_track_step(a, a->track);   /* (MuckeFM: the track's own length; a synth track too where its white keys are steps) */
+-    return (k_is_drum(a, a->track) || (k_keys_are_steps(a) && a->page != K_PAGE_ROLL)) && i >= 0 && i < K_STEPS && s >= 0 && s % K_STEPS == i;
++    return !a->stage && (k_is_drum(a, a->track) || (k_keys_are_steps(a) && a->page != K_PAGE_ROLL)) && i >= 0 && i < K_STEPS && s >= 0 && s % K_STEPS == i;
+ }
+ /* (MuckeFM) a new song's tracks on MuckeFM's own instruments, not on Fune's first engine: the first track a drum (Mutter or Kiesel),
+  * the others one each not on a track yet, picked at random, each on one of its factory presets, at random too. Only a song as k_init
+@@ -959,7 +959,7 @@ static const char *const SV_SCREEN[5]={"Never","5 min","15 min","30 min","60 min
+ static const char *const SV_USB[2]={"Fixed","Volume"};
+ static const char *const SV_VEL[3]={"Fixed","Keys","Soft"};   /* (the keys' strength: 100 always; read, a normal or a soft curve: A1) */   /* (the USB audio: at full level, or as the volume knob) */
+ static const char *const SV_HOLD[3]={"Normal","Long","Short"}, *const SV_SCOPE[3]={"Normal","Long","Short"}, *const SV_USBA[2]={"Standard","Companion"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
+-static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Play"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
++static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Notes"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
+ #if K_WITH_CONNECT
+ static const char *const SV_MIDI_IN[3]={"All","None","Named"}, *const SV_MIDI_CH[17]={"All","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
+@@ -1926,7 +1926,7 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         else if(id>a->hold_step&&!k_is_drum(a,t)){hold_len(a,id,ms);a->hold_copied|=1u<<id;}   /* (MuckeFM: a later step: the length, on every page) */
+         else if(id!=a->hold_step){k_hold_copy(a,id);a->hold_copied|=1u<<id;}
+         return;}
+-    if(id==K_KEY_FLIP&&!k_is_drum(a,t)&&!(a->keys_down>>id&1)){if(down)keys_flip(a,ms);return;}   /* (MuckeFM) the last black key: steps / notes */
++    if(id==K_KEY_FLIP&&!a->stage&&!k_is_drum(a,t)&&!(a->keys_down>>id&1)){if(down)keys_flip(a,ms);return;}   /* (MuckeFM) the last black key: steps / notes */
+     if(!down && !(a->keys_down>>id&1))return;   /* not a sounding key (it switched a step) */
+     if(!down){   /* a release: to the track the key played, whatever track is in hand now (a synth key let go on a drum track rang on) */
+         const int t0=a->key_track[id];
+@@ -1968,7 +1968,8 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+             return;
+         }
+     }
+-    if(down && (a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM)){   /* the step pages: the keys are the steps */
++    if(down && (a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM) && !(a->page==K_PAGE_STEP && id>=K_STEPS && !k_is_drum(a,t))){   /* the step pages: the keys are the steps
++                                                 * (MuckeFM: on STEP a synth track's black keys play notes, below, as on the other pages) */
+         if(id<K_STEPS)k_dispatch(a,(KAction){K_ACT_STEP_TOGGLE,id,0,ms});
+         else if(a->page==K_PAGE_DRUM)k_dispatch(a,(KAction){K_ACT_LANE_SELECT,id-16,0,ms});
+         return;
+@@ -2317,10 +2318,11 @@ static void dispatch(KApp *a,KAction e) {
+         k_stage(a,!a->stage);
+         return;
+     }
+-    if(a->home_held && !a->stage && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_PATTERN){   /* (MuckeFM) HOME held + SEQ: the white keys
++    if(a->home_held && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_PATTERN){   /* (MuckeFM) HOME held + SEQ: the white keys
+                                                  * steps or notes (Settings' Keys), on every page; STEP and a drum track's keep their steps */
+         if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
++        if(a->stage)return;   /* (the live mode: its keys have fixed jobs; SEQ taken here, so it is not left held) */
+         a->set_v[K_SET_KEYS]=(uint8_t)!a->set_v[K_SET_KEYS];a->set_pending=1;
+         k_balloon_show(&a->balloon,K_BALLOON_KEYS,e.time_ms);
+         layout(a);
+diff --git a/src/kreisel_link.c b/src/kreisel_link.c
+index 6546345..6954a10 100644
+--- a/src/kreisel_link.c
++++ b/src/kreisel_link.c
+@@ -129,7 +129,8 @@ void k_dispatch(KApp *a, KAction e)
+ {
+     KVal before[K_MAX_PARAMS];
+     int t, pg, n, i, sent = 0, kind;
+-    if (!link_tx || link_busy || (kind = k_link_sends(e.type)) == 0) { k_dispatch_local(a, e); return; }
++    if (!link_tx || link_busy || (kind = k_link_sends(e.type)) == 0 ||
++        (e.type == K_ACT_KEY && e.a == K_KEY_FLIP && !a->stage && !k_is_drum(a, a->track))) { k_dispatch_local(a, e); return; }   /* (MuckeFM: the last black key switches this side's keys and pages, its own) */
+     t = a->track; pg = a->page;
+     n = k_page_count(a, (KPage)pg);
+     if (n > K_MAX_PARAMS) n = K_MAX_PARAMS;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 4d98cf8..faba242 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -930,6 +930,23 @@ int main(void){
+         k.sound[s] = k_engine_find(K_UID('D','R','U','M')); k_open_page(&k, K_PAGE_ARP);
+         act(&k, K_ACT_KEY, K_KEY_FLIP, 1, 1100); act(&k, K_ACT_KEY, K_KEY_FLIP, 0, 1150); assert(k.set_v[K_SET_KEYS] == 0);
+     }
++    {   /* (MuckeFM, the review of 0.2.0) STEP: a synth track's black keys play; the live mode: HOME + SEQ and HOME + the last black key
++         * change nothing and leave nothing held, no playhead over the scene keys */
++        static KApp v;
++        int i;
++        k_init(&v); v.set_v[K_SET_KEYS] = 0; assert(!k_is_drum(&v, v.track));
++        k_open_page(&v, K_PAGE_STEP);
++        act(&v, K_ACT_KEY, 18, 1, 100); assert(v.keys_down >> 18 & 1u); act(&v, K_ACT_KEY, 18, 0, 150); assert(!v.keys_down);
++        k_stage(&v, 1); assert(v.stage);
++        act(&v, K_ACT_HOME_DOWN, 0, 0, 200); act(&v, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 250);
++        act(&v, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 300);
++        act(&v, K_ACT_KEY, K_KEY_FLIP, 1, 320); act(&v, K_ACT_KEY, K_KEY_FLIP, 0, 330);
++        act(&v, K_ACT_HOME_UP, 0, 0, 350);
++        assert(v.set_v[K_SET_KEYS] == 0 && v.group_held < 0);
++        k_tick(&v, 5000); assert(!v.tools_open);
++        v.playing = 1; v.step = 3;
++        for (i = 0; i < 27; i++) assert(!k_key_playing(&v, i));
++    }
+     {   /* (MuckeFM) a new song (CLEAR ALL, a first start): the tracks on our own instruments, the first a drum, no two the same;
+          * none installed: Fune's first engine, as before */
+         static KEngine own[5];

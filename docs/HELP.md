@@ -41,8 +41,10 @@ Not tried by us; follow their instructions.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
-  swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes.
+  swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
   Holding a step shows its note's length as a lit row (step + a later step sets it).
+- **OCT+ / OCT-**: the keys an octave up or down, everywhere (HOME + PRESETS too); where the white keys are steps also the note a
+  new step gets (the steps already there stay). On STEP or DRUM a step held + OCT: that step a little earlier or later.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
   The white keys: 1 Low, 2 High, 3 Sweep, 4 Repeat, 5 Roll, 6 Stop, 7 Gate, 8 Crush, 9 Throw, 10 Echo, 11 Drop, 12 Kick,
@@ -57,10 +59,10 @@ Not tried by us; follow their instructions.
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
   K3 (LEN), 1–16 steps. A step key switches when you let go of it.
-- **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page and in the
+- **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
   web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
   strength), K3 its length, K4 its ratchet (2x–4x). SAVE, HOME or a step key closes it.
-- **Lock a value on one step**: hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
+- **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
