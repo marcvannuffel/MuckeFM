@@ -1,0 +1,168 @@
+From eb93228752d544a88971fd791e95ae39bb152b7b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 10:29:23 +0100
+Subject: [PATCH 118/118] Slimmer header: a glow round the track chip for a
+ song not saved (pulses, then still; orange while a save waits, red on a low
+ battery) instead of the dot, the level upright, a slim upright battery
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h        |  3 +-
+ src/kreisel_save.c   |  6 +++-
+ src/ui/draw_header.c | 66 ++++++++++++++++++++++++++++++++------------
+ 3 files changed, 55 insertions(+), 20 deletions(-)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 54fcb70..9279711 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -454,7 +454,8 @@ typedef struct KApp {
+     uint8_t save_wait;      /* K2: a SAVE made while playing waits for the stop: 0 none, 1 + K_STORE_SONG / K_STORE_PRESET (kreisel_save.c) */
+     uint8_t save_wait_slot, save_wait_track;
+     uint32_t save_wait_ms;  /* (the last tick it played: written K_SAVE_SETTLE_MS after the stop) */
+-    uint8_t song_changed;   /* K3: the song differs from what was loaded or saved last (the header's dot) */
++    uint8_t song_changed;   /* K3: the song differs from what was loaded or saved last (MuckeFM: the glow round the track chip) */
++    uint32_t song_changed_ms;   /* (MuckeFM) when it began to differ: the glow pulses a moment, then stays still */
+     uint8_t link_mark;      /* linked to another screen that holds this song (the FM-1's console, `link on`: k_link_mark): the header's Link mark.
+                              * Only the screen that makes the sound sets it; the web, desktop and Zero builds never do (their headers unchanged) */
+     uint32_t link_blink_ms; /* the song taken again over the link (k_link_mark_resync): the mark blinks once from then; 0 none */
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index f5e44fd..88bfe5f 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -679,5 +679,9 @@ void k_save_tick(KApp *a, uint32_t ms)
+         }
+     }
+     if (!a->song_sum) { a->song_sum = song_print(a); a->song_changed = 0; a->song_look_ms = ms; }
+-    else if ((uint32_t)(ms - a->song_look_ms) >= K_SONG_LOOK_MS) { a->song_look_ms = ms; a->song_changed = song_print(a) != a->song_sum; }
++    else if ((uint32_t)(ms - a->song_look_ms) >= K_SONG_LOOK_MS) {
++        const uint8_t was = a->song_changed;
++        a->song_look_ms = ms; a->song_changed = song_print(a) != a->song_sum;
++        if (a->song_changed && !was) a->song_changed_ms = ms ? ms : 1u;   /* (MuckeFM: the glow pulses from here) */
++    }
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index a3e8397..0c3bf29 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -536,13 +536,21 @@ static void mute_strip(const KApp *a)   /* B */
+     }
+ }
+ /* the song's mark (K2, K3): its width, the gap before the tempo included; 0 none. Linked (KApp.link_mark), the Link mark before it */
+-static int dot_w(const KApp *a) { return a->save_wait ? 13 + 5 : a->song_changed ? 5 + 5 : 0; }
+-static int song_mark_w(const KApp *a) { return dot_w(a); }
+-static void song_mark(const KApp *a, int cx, int cy)
++/* (MuckeFM) the song differs from what was saved (K3): no dot before the tempo any more (it took room and few knew it), a glow round
++ * the track chip: it pulses three times when the song begins to differ, then stays still (no frames drawn for it); a SAVE waiting
++ * for the stop: orange, pulsing; the battery low: red (a change would be lost). 0: none */
++#define GLOW_PULSE_MS 1800u
++#define METER_UP_W 7   /* (MuckeFM) a device's header: the level upright, two lanes of 3 px */
++#define BAT_UP_W 7     /* (MuckeFM) a device's header: the battery standing, 7 wide, a 1 px case */
++static int glow_alpha(const KApp *a)
+ {
+-    const uint32_t c = k_battery_low(a) ? th.rec : th.text;   /* K9: the battery low: red, as its picture (a change would be lost) */
+-    if (a->save_wait) draw_wait_ring(cx, cy, 6, K_STEPS, 0, c, c);   /* (waiting: K1's ring, whole: no count, the stop is the player's) */
+-    g_rrect(&cv, cx - 2, cy - 2, 5, 5, 2, c);   /* the dot (while a save waits it is in the ring, changed or not) */
++    uint32_t t;
++    if (a->save_wait) { t = now % 1000u; t = t < 500u ? t : 1000u - t; return 70 + (int)(t * 150u / 500u); }
++    if (!a->song_changed) return 0;
++    t = now - a->song_changed_ms;
++    if (!a->song_changed_ms || t >= GLOW_PULSE_MS) return 110;
++    t %= 600u; t = t < 300u ? t : 600u - t;
++    return 60 + (int)(t * 170u / 300u);
+ }
+ /* (MuckeFM) in the header after play: the scene sounding and the one to come, "3 > 4": the
+  * one to come orange and pulsing while it waits for the bar (launched by hand), grey where the chain brings it next; a change lights
+@@ -571,7 +579,8 @@ static int draw_scene_pill(const KApp *a, int x, int cy, int up)
+ static int live_w(void) { return g_text_w(GF_S, "LIVE") + 8; }   /* (MuckeFM) the live mode's mark, in the page icon's place */
+ int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting pulses, a change lights it a moment */
+ {
+-    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u);
++    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) ||
++           a->save_wait || (a->song_changed && a->song_changed_ms && now - a->song_changed_ms < GLOW_PULSE_MS + 50u);   /* (the glow pulsing) */
+ }
+ void draw_header(const KApp *a)
+ {
+@@ -586,6 +595,10 @@ void draw_header(const KApp *a)
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+     b[0] = (char)('1' + a->track); b[1] = 0;
++    {   /* (MuckeFM) the song not saved: a glow round the chip (glow_alpha) */
++        const int ga = glow_alpha(a);
++        if (ga) g_rrect_a(&cv, x - 3, cy - 11, 22, 22, 7, a->save_wait ? 0xF2A33A : k_battery_low(a) ? th.rec : th.text, ga);
++    }
+     g_colored(&cv, x, cy - 8, 16, 16, 4, track_hue(a->track));   /* the track in hand: its number in its colour (16, the small font: 
+                                                  * header C, mockups/2026-11-12_header_v2.png) */
+     g_text_box(&cv, x, cy - 8, 16, 16, GF_S, b, th.ink, 0);
+@@ -624,7 +637,7 @@ void draw_header(const KApp *a)
+     snprintf(b, sizeof b, "%d.0", a->bpm);
+     w = g_text_w(GF_M, b);
+     {   /* the tempo with its four beat dots, and the output's meter: a pair, centred as a whole */
+-        int dots = desk ? HGAP + 25 : HGAP + 10, gap = HGAP, gw = cv.w <= 240 ? 30 : 44;   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
++        int dots = desk ? HGAP + 25 : HGAP + 10, gap = HGAP, gw = !desk ? METER_UP_W : cv.w <= 240 ? 30 : 44;   /* (MuckeFM: a device: the meter upright, 7 wide) */   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
+                                                  * shorter, for the preset's name) */
+         const int mk = (prof->input & K_IN_MOUSE) ? 26 : 0;   /* a desktop has no level knob of its own: one after the meter */
+         int px = (cv.w - (w + dots + gap + gw + mk)) / 2, gx;
+@@ -632,19 +645,14 @@ void draw_header(const KApp *a)
+         if (!(prof->input & K_IN_MOUSE)) {   /* a device: the tempo and the meter to the right, against the page's icon, so the preset's name
+                                          * has the room after play; a desktop keeps them centred */
+             int rr = cv.w - MARGIN - 4;
+-            if (a->battery >= 0) rr = cv.w - MARGIN - (BAT * 438 + 250) / 500 + BAT * 75 / 500 - (HGAP - 1);
++            if (a->battery >= 0) rr = cv.w - MARGIN - BAT_UP_W - (HGAP - 1);   /* (MuckeFM: the slim battery) */
+             rr -= (a->stage ? live_w() : pi) + HGAP + 6;   /* (MuckeFM: the live mode, LIVE in the page icon's place) */
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+             px = rr - (w + dots + gap + gw);
+         }
+-        {   /* K2, K3: left of the tempo, the song's mark: a dot while it differs from what was saved, a
+-             * ring round it while a SAVE waits for the stop */
+-            const int mw = song_mark_w(a);
+-            if (px < left + mw) px = left + mw;   /* (the record circle, 53..71, and the song's disc have their places) */
+-            if (dot_w(a)) song_mark(a, px - dot_w(a) / 2 - 1, cy);
+-        }
++        if (px < left) px = left;   /* (the record circle, the song's disc and the scene's pill have their places; MuckeFM: K3's dot is the chip's glow) */
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+-            const int sx = left > x ? left : x, avail = px - song_mark_w(a) - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
++            const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
+             if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
+                 const int iw = 0, tw = g_text_w(GF_S, trk_preset(a, a->track));   /* (the name alone: no library icon before it) */
+@@ -664,7 +672,18 @@ void draw_header(const KApp *a)
+             else g_rrect(&cv, px + w + HGAP + (d == 1 || d == 2) * 6, cy - 5 + (d >> 1) * 6, 4, 4, 2, d == a->beat ? th.accent : th.dim);
+         gx = px + w + dots + gap;   /* the output's level, left over right: two lanes of 2 px, a pixel apart (5 px: centred on the bar
+                                      * with the dots' 10), green to -14 dB, yellow to -5, red over; no number, no box, always shown */
+-        {   int ln;
++        if (!desk) {   /* (MuckeFM) a device: upright, two lanes of 3 px a pixel apart, 16 tall, from the bottom: green, yellow, red */
++            int ln;
++            for (ln = 0; ln < 2; ln++) {
++                const int lx = gx + ln * 4, top = cy - 8, hh = 16, fill = hh * a->out_lv[ln] / 100, g1 = hh * 70 / 100, g2 = hh * 90 / 100;
++                g_fill(&cv, lx, top, 3, hh, k_mix(th.bg, th.text, 14));
++                if (fill > 0) {
++                    g_fill(&cv, lx, top + hh - (fill < g1 ? fill : g1), 3, fill < g1 ? fill : g1, th.ok);
++                    if (fill > g1) g_fill(&cv, lx, top + hh - (fill < g2 ? fill : g2), 3, (fill < g2 ? fill : g2) - g1, 0xFFD60A);
++                    if (fill > g2) g_fill(&cv, lx, top + hh - fill, 3, fill - g2, th.rec);
++                }
++            }
++        } else {   int ln;
+             for (ln = 0; ln < 2; ln++) {
+                 const int ly = cy - 3 + ln * 3, fill = gw * a->out_lv[ln] / 100;
+                 g_fill(&cv, gx, ly, gw, 2, k_mix(th.bg, th.text, 14));
+@@ -685,7 +704,18 @@ void draw_header(const KApp *a)
+     } }
+     w = a->stage ? live_w() : pi;
+     right = cv.w - MARGIN - 4;
+-    if (a->battery >= 0) {   /* the battery, top right: low is the warning colour */
++    if (a->battery >= 0 && !desk) {   /* (MuckeFM) a device: a slim battery standing up, a 1 px case and its nub, filled from the bottom (0..4):
++                                     * low red, charging green */
++        const int bw = BAT_UP_W, bh = 15, bx = cv.w - MARGIN - bw, by = cy - bh / 2 + 1;
++        const uint32_t line = a->charging ? th.ok : k_battery_low(a) ? th.rec : th.text;
++        const int inner = bh - 4, fill = a->battery >= 4 ? inner : inner * a->battery / 4;
++        g_fill(&cv, bx + 2, by - 2, bw - 4, 2, line);   /* the nub */
++        g_fill(&cv, bx, by, bw, 1, line); g_fill(&cv, bx, by + bh - 1, bw, 1, line);
++        g_fill(&cv, bx, by, 1, bh, line); g_fill(&cv, bx + bw - 1, by, 1, bh, line);
++        if (fill > 0) g_fill(&cv, bx + 2, by + 2 + inner - fill, bw - 4, fill, line);
++        hdr_part(bx, by - 2, bw, bh + 2);
++        right = bx - (HGAP - 1);
++    } else if (a->battery >= 0) {   /* the battery, top right: low is the warning colour */
+         GIcon bi = a->charging ? GI_BATTERY_CHARGING : (GIcon)(GI_BATTERY_0 + a->battery);
+         int bx = cv.w - MARGIN - (BAT * 438 + 250) / 500;   /* the glyph's nub (x 438 of 500) at the margin */
+         right = bx + BAT * 75 / 500;                         /* its left edge (x 75) */

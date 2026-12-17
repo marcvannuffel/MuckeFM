@@ -19,7 +19,8 @@ FM-1 says when it connects and offer the update.
 
 - **0.5.5** (2026-12-17): a calmer screen. The scene sits in the header (the one playing and the one to come, *3 › 4*) instead of a box
   dropping in at every change; the live mode shows LIVE in the header and its first tip says how to leave it; all boxes and tips fade in
-  and out where they rest. A tip draws its keys as button, knob or piano key and says how to switch tips off.
+  and out where they rest. A tip draws its keys as button, knob or piano key and says how to switch tips off. A slimmer header: a glow
+  round the track number instead of the dot for a song not saved, the level upright, a slim battery.
 
 - **0.5.4** (2026-12-16): a fix, found on a real FM-1: in a song too heavy for it (Beton) the sound stopped for two seconds and began again at
   the same place, over and over. The sound's busiest code (14 KB) now runs from RAM: every demo song plays in full. A song that is still too

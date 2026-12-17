@@ -43,6 +43,9 @@ Not tried by us; follow their instructions.
   right of the header, where the page icon is, and its first tip says how to leave it.
 - **The scene in the header**: after ▶ a small pill says the scene that sounds and the one to come, *3 › 4*: the next one orange and
   blinking while it waits for the bar, grey where the song chain brings it next. A change lights the pill a moment: no box drops in.
+- **Not saved yet**: a glow round the track number at the top left. It pulses three times when the song begins to differ from what was saved,
+  then stays still; orange and pulsing while a SAVE waits for the stop; red when the battery is low (save now). The level is two upright
+  bars, the battery a slim upright case.
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.

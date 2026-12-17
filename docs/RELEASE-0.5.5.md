@@ -8,6 +8,7 @@ MUCKE FM 0.5.5 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - **The scene in the header.** After ▶ a small pill says the scene that plays and the one to come, *3 › 4*: orange and blinking while it waits for the bar, grey where the song chain brings it next. No box drops in at every change of a song any more
 - **You see when you are in the live mode.** A red LIVE stands in the header, where the page icon is, and the first tip says how to leave it (HOME)
 - **Boxes and tips fade in and out** where they rest, instead of sliding in from the top
+- **A slimmer header:** a glow round the track number when the song is not saved (it pulses three times, then stays still; orange while a SAVE waits, red when the battery is low) instead of the dot before the tempo; the level as two upright bars, the battery slim and upright
 - **Tips show what kind of control to use:** a button square, a knob round with a knob in it, a piano key white or black. Each tip says at its foot how to switch tips off (HOME held, Help)
 
 **New in 0.5.4** (a fix, found on a real FM-1)
@@ -92,7 +93,7 @@ MUCKE FM 0.5.5 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
 
 **Package:** identity `FM-1_6633000505`, Felucca's update loader, size 612223 B,
-SHA-256 `8d29c097b13e83758644e1be03c878bb25463443c08b1dfe883c7e306a5bf014`.
+SHA-256 `7346d8e65ba7924458d0162f53fc418722a0ed8da76db76019afeb327f76292b`.
 
 **Sounds:** none – all synthesised.
 
