@@ -54,6 +54,7 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 | `fm1_play` | start, stop |
 | `fm1_diag` | the FM-1's own counters: audio load (`stat`), USB audio (`uac`), USB, key scan, the last crash; optionally measured over some seconds of playing (`prof` first). Changes nothing |
 | `fm1_midi_clock` | the tempo from the FM-1 (it sends clock) or from USB / TRS MIDI clock |
+| `fm1_midi_setup` | the MIDI in one go: notes in to the track in hand or by channel, each track's channel in and out, the clock, each track's instrument and preset; `save_as` keeps it as a template (channels included) |
 | `fm1_templates` | your own setups as files: keep, list, show, use |
 | `fm1_backup` | every song as a file |
 | `fm1_song_file` | a song file from your computer onto the FM-1, or the FM-1's song into a file |
@@ -73,8 +74,8 @@ Your files live in `~/MuckeFM/` (`templates/`, `backups/`), or wherever `MUCKEFM
 ## MIDI on the FM-1, in short
 
 - **Sync:** the FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (`fm1_midi_clock`).
-- **Notes in:** over USB and TRS, to the track in hand, with pitch bend.
-- **Notes out:** one channel a track; drum lanes as General MIDI notes (BD 36, SD 38, CH 42, OH 46, CP 39, LT 45, HT 50, RS 37).
+- **Notes in:** over USB and TRS, with pitch bend: to the track in hand, or by channel (each track hears its own channel, so a computer plays all four): Settings, tab MIDI, or `fm1_midi_setup`.
+- **Notes out:** a channel a track (1–4 unless set otherwise, or off); drum lanes as General MIDI notes (BD 36, SD 38, CH 42, OH 46, CP 39, LT 45, HT 50, RS 37).
 - **Control change:** on the FM-1 only CC 100 (opens page N) and CC 102 (play / stop).
 
 ## For developers

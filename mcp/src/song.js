@@ -19,6 +19,7 @@ async function tool() {
     note: w("st_note", "number", ["number", "number", "number", "number", "number", "number"]),
     lane: w("st_lane", "number", ["number", "number", "number", "string"]), scene: w("st_scene", "number", ["number", "string"]),
     chain: w("st_chain", "number", ["number", "number"]), pattern: w("st_pattern", null, ["number", "number"]),
+    presets: w("st_presets", "string", ["number"]), preset: w("st_preset", "number", ["number", "number"]),
   };
   fn.init();
   return fn;
@@ -101,6 +102,16 @@ class Song {
     if (i < 0) throw err(`no engine ${name} (here: ${this.engineList().map((e) => e.name).join(" ")})`);
     this.f.setEngine(this.track(track), i);
     return this.engineList()[i];
+  }
+  presets(track) { return JSON.parse(this.f.presets(this.track(track))); }   // the factory presets of the track's engine
+  setPreset(track, name) {   // a factory preset by its name (or its number from 1), onto the track
+    const list = this.presets(track), want = String(name).trim().toUpperCase();
+    let i = list.findIndex((p) => p.toUpperCase() === want);
+    if (i < 0) i = list.findIndex((p) => p.toUpperCase().includes(want));
+    if (i < 0 && /^\d+$/.test(want)) i = Number(want) - 1;
+    if (i < 0 || i >= list.length) throw err(`no preset ${name} on this engine (here: ${list.join(", ") || "none"})`);
+    if (this.f.preset(this.track(track), i) !== 0) throw err(`preset ${list[i]} not set`);
+    return list[i];
   }
   setTempo(bpm, swing) { this.f.tempo(bpm ?? -1, swing ?? -1); }
   setName(name) { this.f.name(-1, name); }

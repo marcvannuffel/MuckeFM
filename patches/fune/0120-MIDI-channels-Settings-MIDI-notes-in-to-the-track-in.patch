@@ -1,0 +1,415 @@
+From 517c181fe7a8576f824dc513e73c55aa1a9a6771 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 18:43:42 +0100
+Subject: [PATCH 120/120] MIDI channels: Settings > MIDI, notes in to the track
+ in hand or by channel (each track its own, its own note memory), each track's
+ channel in and out (or off); the console's midi
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c | 29 ++++++++++++-
+ src/kreisel.c                 | 79 +++++++++++++++++++++++++++++++++--
+ src/kreisel.h                 | 17 +++++++-
+ src/kreisel_io.c              | 26 ++++++++++--
+ src/kreisel_io.h              |  1 +
+ src/ui/draw.c                 |  2 +-
+ src/ui/draw_int.h             |  2 +-
+ src/ui/draw_sheets.c          |  2 +-
+ tests/io_test.c               | 27 ++++++++++++
+ 9 files changed, 171 insertions(+), 14 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 3666ade..fc0510c 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -616,6 +616,33 @@ static void con_exec(const char *p)
+         con_puts("usbaudio "); con_puts(app.set_v[K_SET_USBAUDIO] ? "companion" : "standard"); con_end();
+         return;
+     }
++    if (con_word(&p, "midi")) {   /* (MuckeFM) midi [notes hand|channel] [in T CH] [out T CH|off] ...: Settings > MIDI, any of them in one line,
++                                  * then the whole state: "midi notes=hand in=1,2,3,4 out=1,2,3,4" (out 0: off). Kept as a setting is */
++        int32_t t, ch;
++        int t0;
++        while (*(p = con_skip(p))) {
++            if (con_word(&p, "notes")) {
++                if (con_word(&p, "hand")) { if (app.set_v[K_SET_MIDI_NOTES]) { app.set_v[K_SET_MIDI_NOTES] = 0; app.set_pending = 1; } }
++                else if (con_word(&p, "channel")) { if (!app.set_v[K_SET_MIDI_NOTES]) { app.set_v[K_SET_MIDI_NOTES] = 1; app.set_pending = 1; } }
++                else { con_err("midi notes hand|channel"); return; }
++            } else if (con_word(&p, "in")) {
++                if (!con_num(&p, &t) || t < 1 || t > K_TRACKS || !con_num(&p, &ch) || ch < 1 || ch > 16) { con_err("midi in TRACK 1..16"); return; }
++                k_midi_set_in(&app, (int)t - 1, (int)ch);
++            } else if (con_word(&p, "out")) {
++                if (!con_num(&p, &t) || t < 1 || t > K_TRACKS) { con_err("midi out TRACK 1..16|off"); return; }
++                if (con_word(&p, "off")) ch = 0;
++                else if (!con_num(&p, &ch) || ch < 0 || ch > 16) { con_err("midi out TRACK 1..16|off"); return; }
++                k_midi_set_out(&app, (int)t - 1, (int)ch);
++            } else { con_err("midi notes|in|out"); return; }
++        }
++        con_puts("midi notes="); con_puts(app.set_v[K_SET_MIDI_NOTES] ? "channel" : "hand");
++        con_puts(" in=");
++        for (t0 = 0; t0 < K_TRACKS; t0++) { if (t0) con_putc(','); con_dec(k_midi_in_ch(&app, t0)); }
++        con_puts(" out=");
++        for (t0 = 0; t0 < K_TRACKS; t0++) { if (t0) con_putc(','); con_dec(k_midi_out_ch(&app, t0)); }
++        con_end();
++        return;
++    }
+     if (con_word(&p, "stat"))
+         con_stat();
+     else if (con_word(&p, "page"))
+@@ -1122,7 +1149,7 @@ static void con_exec(const char *p)
+     }
+     else if (con_word(&p, "help") || con_word(&p, "?"))
+         con_puts("stat page track play key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev ping link songinfo songclear "
+-                 "plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot\r\n");
++                 "plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot reboot usbaudio midi\r\n");
+     else if (*p)
+         con_err("? (help)");
+ }
+diff --git a/src/kreisel.c b/src/kreisel.c
+index b505b14..83f9b6b 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1006,6 +1006,7 @@ static const char *const SV_ONOFF[2]={"On","Off"}, *const SV_LEDS[3]={"On","Dim"
+ static const char *const SV_SCREEN[5]={"Never","5 min","15 min","30 min","60 min"};
+ static const char *const SV_USB[2]={"Fixed","Volume"};
+ static const char *const SV_VEL[3]={"Fixed","Keys","Soft"};   /* (the keys' strength: 100 always; read, a normal or a soft curve: A1) */   /* (the USB audio: at full level, or as the volume knob) */
++static const char *const SV_MNOTES[2]={"In hand","By channel"};   /* (MuckeFM) */
+ static const char *const SV_HOLD[3]={"Normal","Long","Short"}, *const SV_SCOPE[3]={"Normal","Long","Short"}, *const SV_USBA[2]={"Standard","Companion"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
+ static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Notes"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
+@@ -1017,12 +1018,12 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Restore last",1,2,SV_ONOFF},{"Clear all",1,0,0},{"About",1,0,0},
+     {"Metronome",2,2,SV_OFFON},{"Sound",2,3,SV_CLICK},{"Count-in",2,2,SV_OFFON},
+ #if K_WITH_CONNECT
+-    {"MIDI in",3,3,SV_MIDI_IN},{"Channel",3,17,SV_MIDI_CH},{"Clock",3,0,0},   /* (the clock: KApp.clock_src itself, as SEQ's Clk card) */
+-    {"Learn",3,0,0},   /* (an action: OK starts MIDI learn, k_learn_start) */
++    {"MIDI in",4,3,SV_MIDI_IN},{"Channel",4,17,SV_MIDI_CH},{"Clock",4,0,0},   /* (the clock: KApp.clock_src itself, as SEQ's Clk card) */
++    {"Learn",4,0,0},   /* (an action: OK starts MIDI learn, k_learn_start) */
+ #endif
+     {"USB level",1,2,SV_USB},
+ #if K_WITH_CONNECT
+-    {"Link",3,2,SV_OFFON},
++    {"Link",4,2,SV_OFFON},
+ #endif
+     {"Velocity",1,3,SV_VEL},
+ #if K_WITH_PLUG_LIST
+@@ -1035,6 +1036,11 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Scope",0,3,SV_SCOPE},   /* (MuckeFM: the oscilloscope's window) */
+     {"USB audio",1,2,SV_USBA},   /* (MuckeFM: Standard, or the Companion's stream) */
+     {"Boot QR",0,2,SV_ONOFF},{"Companion",0,0,0},   /* (MuckeFM: the Companion's QR code after the boot logo; now) */
++    {"Notes in",3,2,SV_MNOTES},   /* (MuckeFM: In hand, By channel) */
++    {"Track 1 in",3,0,0},{"Track 2 in",3,0,0},{"Track 3 in",3,0,0},{"Track 4 in",3,0,0},   /* (MuckeFM: the channels: k_midi_in_ch, its own turn) */
++    {"Track 5 in",3,0,0},{"Track 6 in",3,0,0},{"Track 7 in",3,0,0},{"Track 8 in",3,0,0},
++    {"Track 1 out",3,0,0},{"Track 2 out",3,0,0},{"Track 3 out",3,0,0},{"Track 4 out",3,0,0},
++    {"Track 5 out",3,0,0},{"Track 6 out",3,0,0},{"Track 7 out",3,0,0},{"Track 8 out",3,0,0},
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+@@ -1083,7 +1089,7 @@ static void plugs_key(KApp *a,KAction e) {
+ #define PLUGS_SHUT(a) ((void)0)
+ #define PLUGS_ASKS(a) 0
+ #endif
+-static const char *const SET_TABS[K_SETTING_TABS]={"Display","System","Metro",
++static const char *const SET_TABS[K_SETTING_TABS]={"Display","System","Metro","MIDI",
+ #if K_WITH_CONNECT
+     "Connect",
+ #endif
+@@ -1106,6 +1112,8 @@ int k_setting_visible(const KApp *a,int i) {
+     if(i==K_SET_SCREEN_OFF)return (a->lay&K_LAY_NO_SLEEP)==0;
+     if(i==K_SET_USB_LEVEL)return (a->lay&K_LAY_USB_AUDIO)!=0;
+     if(i==K_SET_BOOT_QR||i==K_SET_COMPANION)return (a->lay&K_LAY_USB_AUDIO)!=0;   /* (the FM-1) */
++    if(i>=K_SET_MIDI_IN0&&i<K_SET_MIDI_OUT0)return i-K_SET_MIDI_IN0<K_TRACKS&&a->set_v[K_SET_MIDI_NOTES]!=0;   /* (MuckeFM: the channels in, By channel) */
++    if(i>=K_SET_MIDI_OUT0&&i<=K_SET_MIDI_LAST)return i-K_SET_MIDI_OUT0<K_TRACKS;
+     if(i==K_SET_VELOCITY)return (a->lay&K_LAY_VEL_KEYS)!=0;   /* (the animations stay; the row, which nothing read, is gone; its value kept in the files) */
+ #if K_WITH_CONNECT
+     if(i==K_SET_MIDI_LEARN&&(a->lay&K_LAY_NO_LEARN))return 0;
+@@ -1125,9 +1133,29 @@ static int setting_next(const KApp *a,int i,int d) {   /* the next row shown, ro
+     }
+     return i;
+ }
++/* (MuckeFM) the MIDI channels a track hears and sends on: kept relative to its own number, so a 0 (a fresh device, an older settings
++ * record) is track 1 on channel 1, track 2 on 2 ...: what it did before there were settings for it */
++int k_midi_in_ch(const KApp *a,int t) { return (unsigned)t<8u?(a->set_v[K_SET_MIDI_IN0+t]+t)%16+1:1; }
++int k_midi_out_ch(const KApp *a,int t) { return (unsigned)t<8u?(a->set_v[K_SET_MIDI_OUT0+t]+t+1)%17:0; }
++void k_midi_set_in(KApp *a,int t,int ch) {
++    if((unsigned)t>=8u||ch<1||ch>16)return;
++    {const uint8_t v=(uint8_t)(((ch-1-t)%16+16)%16);if(a->set_v[K_SET_MIDI_IN0+t]!=v){a->set_v[K_SET_MIDI_IN0+t]=v;a->set_pending=1;}}
++}
++void k_midi_set_out(KApp *a,int t,int ch) {
++    if((unsigned)t>=8u||ch<0||ch>16)return;
++    {const uint8_t v=(uint8_t)(((ch-1-t)%17+17)%17);if(a->set_v[K_SET_MIDI_OUT0+t]!=v){a->set_v[K_SET_MIDI_OUT0+t]=v;a->set_pending=1;}}
++}
++static const char *midi_ch_name(int ch) {   /* "Ch 7", "Off" */
++    static char s[8];
++    if(!ch)return "Off";
++    snprintf(s,sizeof s,"Ch %d",ch);
++    return s;
++}
+ const char *k_setting_value(const KApp *a,int i) {
+     if(i==K_SET_CLEAR)return a->set_ask?"Again: clear":"Turn";
+     if(i==K_SET_COMPANION)return "Show QR";
++    if(i>=K_SET_MIDI_IN0&&i<K_SET_MIDI_OUT0)return midi_ch_name(k_midi_in_ch(a,i-K_SET_MIDI_IN0));   /* (MuckeFM) */
++    if(i>=K_SET_MIDI_OUT0&&i<=K_SET_MIDI_LAST)return midi_ch_name(k_midi_out_ch(a,i-K_SET_MIDI_OUT0));
+ #ifdef MUCKEFM_VERSION
+     if(i==K_SET_ABOUT)return "MuckeFM " MUCKEFM_VERSION;   /* (MuckeFM's own number; Fune's on the console's ver) */
+ #else
+@@ -1165,6 +1193,12 @@ static int qr_takes(KApp *a,const KAction *e) {   /* 1: the action was the one t
+ static void setting_turn_at(KApp *a,int i,int d,int wrap) {   /* wrap: a tap or ACCEPT steps on, round the end (OFF back to ON) */
+     if(!d||i<0||i>=K_SETTINGS)return;
+     if(i==K_SET_COMPANION){k_qr_show(a,K_QR_SHOW);return;}   /* (MuckeFM) */
++    if(i>=K_SET_MIDI_IN0&&i<=K_SET_MIDI_LAST){   /* (MuckeFM) a channel: a knob stops at 1 and 16 (Off and 16 out), a tap goes round */
++        const int out=i>=K_SET_MIDI_OUT0,t=i-(out?K_SET_MIDI_OUT0:K_SET_MIDI_IN0),lo=out?0:1,c=out?k_midi_out_ch(a,t):k_midi_in_ch(a,t);
++        const int nc=wrap?(c+1>16?lo:c+1):clamp(c+(d>0?1:-1),lo,16);
++        if(out)k_midi_set_out(a,t,nc);else k_midi_set_in(a,t,nc);
++        return;
++    }
+     if(i==K_SET_CLEAR){   /* asked twice: the first turn arms it, the second makes a new song (the device's own state kept) */
+         if(!a->set_ask){a->set_ask=1;return;}
+         a->set_ask=0;song_clear(a);a->settings_open=0;return;
+@@ -1618,6 +1652,7 @@ static int hold_ok(const KApp *a);
+ void k_tick(KApp *a,uint32_t time_ms) {
+     if(a->qr){if(!a->qr_ms)a->qr_ms=time_ms|1u;else if(a->qr==K_QR_BOOT&&(int32_t)(time_ms-a->qr_ms)>=(int32_t)K_QR_BOOT_MS)a->qr=0;}   /* (MuckeFM) */
+     a->clock_ms=time_ms;
++    k_io_out_sync(a);   /* (MuckeFM) the MIDI out channels, from the settings */
+     if(a->hold_step>=0&&!a->hold_used&&!a->hold_grab&&!a->smenu_open&&(hold_ok(a)||k_hold_any(a))&&
+        (uint32_t)(time_ms-a->hold_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS))k_smenu_open(a);   /* (MuckeFM) a step held long, untouched: its menu */
+     if(a->page==K_PAGE_SONG&&a->chain_play&&a->playing&&a->chain_pos>=0&&
+@@ -1858,6 +1893,42 @@ void k_note_in(KApp *a,int note,int vel){
+     note_push(a,t,n,clamp(vel,1,127));a->midi_on[note]=(uint8_t)(t+1);a->midi_lane[note]=(uint8_t)n;
+     if(a->recording&&!counting_in(a))rec_note(a,t,n,clamp(vel,1,127));}
+ }
++/* (MuckeFM) MIDI by channel (k_note_in_ch): In hand, every channel to the track in hand, as k_note_in; By channel, each track that hears
++ * ch, with a note memory of its own (two channels may hold one note on two tracks); recorded only on the track in hand (the others are
++ * what plays them: a computer's sequence) */
++static int gm_lane(int note){
++    static const int8_t GM[12]={0,-1,1,4,1,5,2,5,2,6,3,7};   /* (as k_note_in) */
++    const int l=note>=36&&note<48?GM[note-36]:note==48||note==50?7:note==49||note==57?9:note==51||note==59?8:-1;
++    return l>=K_LANES?-1:l;
++}
++static void note_in_track(KApp *a,int t,int note,int vel){
++    const int was=a->midi_tr[t][note];
++    if(was){note_push(a,t,was-1,0);a->midi_tr[t][note]=0;if(!k_is_drum(a,t)&&t==a->track){rec_release(a,t,was-1);entry_done(a,t);}}
++    if(vel<=0)return;
++    if(k_is_drum(a,t)){
++        const int l=gm_lane(note);
++        if(l<0)return;
++        note_push(a,t,l,clamp(vel,1,127));a->midi_tr[t][note]=(uint8_t)(l+1);
++        if(t==a->track&&a->recording&&!counting_in(a))rec_lane(a,t,l,vel>=K_STRONG_VEL);
++        return;
++    }
++    {const int n=k_play_note(a,t,note,0);
++    if(n<0)return;
++    note_push(a,t,n,clamp(vel,1,127));a->midi_tr[t][note]=(uint8_t)(n+1);
++    if(t==a->track&&a->recording&&!counting_in(a))rec_note(a,t,n,clamp(vel,1,127));}
++}
++void k_note_in_ch(KApp *a,int ch,int note,int vel){
++    int t;
++    if(!a->set_v[K_SET_MIDI_NOTES]){k_note_in(a,note,vel);return;}
++    if(note<0||note>127)return;
++    k_link_emit(a,K_LINK_NOTE,note,vel<0?0:vel);
++    for(t=0;t<K_TRACKS;t++)if(k_midi_in_ch(a,t)==ch)note_in_track(a,t,note,vel);
++}
++void k_bend_in_ch(KApp *a,int ch,int v14){
++    int t;
++    if(!a->set_v[K_SET_MIDI_NOTES]){k_bend_in(a,v14);return;}
++    for(t=0;t<K_TRACKS;t++)if(k_midi_in_ch(a,t)==ch)a->bend[t]=(int16_t)(clamp(v14,0,16383)-8192);
++}
+ /* a step can be held: STEP and DRUM, nothing open over them, not the tracker */
+ static int hold_ok(const KApp *a) {
+     return (a->page==K_PAGE_STEP?!k_is_drum(a,a->track):a->page==K_PAGE_DRUM&&k_is_drum(a,a->track))&&!a->menu_open&&!a->settings_open&&!a->save_open&&!a->save_ask&&
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 8c57a27..054b4bb 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -152,7 +152,11 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_USBAUDIO,   /* (MuckeFM) the USB audio: Standard (USB audio 2.0, any computer or phone), Companion (a vendor stream the Companion
+                           * reads over WebUSB: Android's audio left out) */
+        K_SET_BOOT_QR,    /* (MuckeFM) the Companion's QR code after the boot logo, K_QR_BOOT_MS: On, Off (a faster start) */
+-       K_SET_COMPANION,  /* (MuckeFM) an action: the QR code now; last, as the rows are kept by place */
++       K_SET_COMPANION,  /* (MuckeFM) an action: the QR code now; the rows are kept by place: new ones after it */
++       K_SET_MIDI_NOTES, /* (MuckeFM) MIDI notes in: In hand (every channel to the track in hand), By channel (each track its own, K_SET_MIDI_IN0) */
++       K_SET_MIDI_IN0,   /* (MuckeFM) track 1..8 hears this channel (By channel): stored as (channel - 1 - track) mod 16, 0 its own number (k_midi_in_ch) */
++       K_SET_MIDI_OUT0 = K_SET_MIDI_IN0 + 8,   /* (MuckeFM) track 1..8 sends on: (channel - 1 - track) mod 17 of Off, 1..16; 0 its own number (k_midi_out_ch) */
++       K_SET_MIDI_LAST = K_SET_MIDI_OUT0 + 7,
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+@@ -288,6 +292,7 @@ typedef struct KApp {
+     KVal rnote[K_TRACKS], rlen[K_TRACKS], rvel[K_TRACKS];   /* its NOTE, LEN, VEL as ROLL's knobs turn them (the next note's when none) */
+     KVal cur[K_TRACKS];                   /* the step the STEP and ROLL pages edit */
+     uint32_t keys_down;                  /* bit id: the key (as K_ACT_KEY numbers it) is down */
++    uint8_t midi_tr[K_TRACKS][128];      /* (MuckeFM) By channel: a note sounding on track t, 1 + the lane it pushed there (0: none); each track its own */
+     uint8_t key_note[27];                /* the note each down key started (its release stops that one, whatever the octave is by then) */
+     uint8_t key_track[27];               /* the track each down key played (its release goes there, whatever track is in hand by then) */
+     uint8_t midi_on[128];                /* a MIDI note sounding: 1 + the track it went to (0: none), and midi_lane what it pushed there */
+@@ -824,6 +829,14 @@ void k_knob_in(KApp *app, int slot, int v127);     /* a controller's knob: the s
+ void k_knob_turn(KApp *app, int slot, int delta);  /* a controller's endless encoder: the slot-th knob turned */
+ void k_level_in(KApp *app, int t, int v127);       /* a controller's fader: track t's level (-1: the track in hand's) */                /* a MIDI pitch bend in (0 .. 16383, 8192 none): the track in hand's */
+ void k_note_in(KApp *app, int note, int vel);
++/* (MuckeFM) MIDI by channel: a note or a bend on channel ch (1..16) as the settings say: In hand, to the track in hand (k_note_in);
++ * By channel, to each track that hears ch (its own note memory, midi_tr: two channels may play one note together) */
++void k_note_in_ch(KApp *app, int ch, int note, int vel);
++void k_bend_in_ch(KApp *app, int ch, int v14);
++int k_midi_in_ch(const KApp *app, int t);        /* the channel track t hears (By channel): 1..16 */
++int k_midi_out_ch(const KApp *app, int t);       /* the channel track t sends on: 1..16, 0 none */
++void k_midi_set_in(KApp *app, int t, int ch);    /* 1..16 (kept: set_pending) */
++void k_midi_set_out(KApp *app, int t, int ch);   /* 0 none, 1..16 */
+ /* a touch surface's drum pad (draw_surface.c): lane 0..7 of the track in hand struck (vel 1..127) or let go (0), as a key's lane
+  * is, without the General MIDI numbers k_note_in maps; armed, it is written at the step */
+ void k_lane_hit(KApp *app, int lane, int vel);
+@@ -955,7 +968,7 @@ int k_lfo_slot(const KApp *app, int item);       /* where the LFO page's item is
+ int k_lfo_own(const KApp *app);                  /* the track's engine has its own LFO targets (K_LFO_OWN): the LFO page's items 4 .. 10 are its */
+ int k_page_folded(const KApp *app, KPage page);   /* folded into another on this screen (a big one: EDIT, ENV, LFO into SOUND) */
+ /* the settings (HOME held, after Felucca's MENU): rows in tabs, a value each (an action: CLEAR ALL, asked twice) */
+-#define K_SETTING_TABS (3 + K_WITH_CONNECT)
++#define K_SETTING_TABS (4 + K_WITH_CONNECT)   /* (MuckeFM: MIDI the fourth; Connect, where there is one, last) */
+ const char *k_setting_name(int i);
+ const char *k_setting_value(const KApp *app, int i);
+ int k_setting_tab(int i);                  /* the tab a row is in */
+diff --git a/src/kreisel_io.c b/src/kreisel_io.c
+index e49888b..ff535d8 100644
+--- a/src/kreisel_io.c
++++ b/src/kreisel_io.c
+@@ -118,10 +118,10 @@ static void midi_message(KApp *a, int port, uint8_t st, uint8_t d1, uint8_t d2,
+     if (a->learn == 2 && k_learn_midi(a, kind, ch, d1, d2, ms)) return;   /* MIDI learn: this control is bound, not played */
+ #endif
+     if (kind == 0x90 || kind == 0x80) {   /* (a note on of velocity 0 is an off) */
+-        if ((m = find_in(KIO_NOTE, ch, d1)) != 0 && m->act == KIO_DO_NOTE) k_note_in(a, d1, kind == 0x80 ? 0 : d2);
++        if ((m = find_in(KIO_NOTE, ch, d1)) != 0 && m->act == KIO_DO_NOTE) k_note_in_ch(a, ch, d1, kind == 0x80 ? 0 : d2);   /* (MuckeFM: by the channel, if the settings say so) */
+         else if (m && kind == 0x90 && d2) act(a, m, 127, ms);   /* (a pad's note as a button: on its press) */
+     } else if (kind == 0xE0) {   /* pitch bend: the track in hand (+-2 semitones) */
+-        k_bend_in(a, d1 | d2 << 7);
++        k_bend_in_ch(a, ch, d1 | d2 << 7);
+     } else if (kind == 0xB0) {
+         if ((m = find_in(KIO_CC, ch, d1)) != 0) {
+             if (m->act == KIO_DO_CC) k_cc_in(a, m->a ? m->a : d1, d2);   /* (a profile's pan, macro: the core's CC it stands for) */
+@@ -171,12 +171,30 @@ void k_io_midi(KApp *a, int port, const uint8_t *b, int n, uint32_t ms)
+ }
+ 
+ static KIOSend sender;
++/* (MuckeFM) the channel each track sends on (Settings > MIDI): 0 none; the app's settings copied here (k_io_out_sync, each tick), as
++ * the sequencer's notes leave from the render's ring with the track in the status's low nibble */
++static uint8_t out_ch[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
++void k_io_out_sync(const KApp *a)
++{
++    int t;
++    for (t = 0; t < K_TRACKS && t < 16; t++) out_ch[t] = (uint8_t)k_midi_out_ch(a, t);
++}
++static int out_status(uint8_t *st)   /* a note's status onto its track's channel: 0 not sent */
++{
++    const int k = *st & 0xF0, t = *st & 0x0F;
++    if (k != 0x80 && k != 0x90 && k != 0xA0 && k != 0xB0 && k != 0xE0) return 1;   /* (the clock, start, stop: as they are) */
++    if (!out_ch[t]) return 0;
++    *st = (uint8_t)(k | (out_ch[t] - 1));
++    return 1;
++}
+ void k_io_send_to(KIOSend send) { sender = send; }
+ void k_io_note_out(int track, int note, int vel)
+ {
+     uint8_t m[3];
+     if (!sender || track < 0 || track > 15 || note < 0 || note > 127) return;
+-    m[0] = (uint8_t)((vel > 0 ? 0x90 : 0x80) | track); m[1] = (uint8_t)note; m[2] = (uint8_t)(vel > 0 ? (vel > 127 ? 127 : vel) : 0);
++    m[0] = (uint8_t)((vel > 0 ? 0x90 : 0x80) | track); m[1] = (uint8_t)note;
++    m[2] = (uint8_t)(vel > 0 ? (vel > 127 ? 127 : vel) : 0);
++    if (!out_status(&m[0])) return;   /* (MuckeFM: its channel, or none) */
+     sender(m, 3);
+ }
+ 
+@@ -185,7 +203,7 @@ void k_io_send_audio(KAudio *au)
+     uint8_t m[3];
+     int n;
+     au->mo_on = sender != 0;
+-    while ((n = k_audio_midi_pop(au, m)) > 0) if (sender) sender(m, n);
++    while ((n = k_audio_midi_pop(au, m)) > 0) if (sender && out_status(&m[0])) sender(m, n);
+ }
+ 
+ static char in_name[32];
+diff --git a/src/kreisel_io.h b/src/kreisel_io.h
+index 50c43d2..684807c 100644
+--- a/src/kreisel_io.h
++++ b/src/kreisel_io.h
+@@ -63,6 +63,7 @@ void k_io_set_in_name(const char *name);
+ typedef void (*KIOSend)(const uint8_t *msg, int n);
+ void k_io_send_to(KIOSend send);
+ void k_io_note_out(int track, int note, int vel);   /* (vel 0: off) */
++void k_io_out_sync(const KApp *app);   /* (MuckeFM) the channel each track sends on, from the settings (k_tick calls it) */
+ /* the sequencer's notes (k_audio_midi_pop) to the sender, from the main loop each round; with no sender the audio keeps none */
+ void k_io_send_audio(KAudio *audio);
+ const char *k_io_in_name(void);
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 9948962..c6a231d 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -87,7 +87,7 @@ int sk_c;   /* the FM-1's synth pages, header C (mockups/2026-11-12_header_v2.pn
+                    * the header, the engine's bar and the little screen 10 px taller; ui_draw lifts `whole` 14 px for them */
+ const KApp *sk_app;   /* (the page's tabs, drawn in the little screen) */
+ KRect header_page;
+-KRect menu_rows[K_PAGE_COUNT];
++KRect menu_rows[K_PAGE_COUNT > K_SETTINGS ? K_PAGE_COUNT : K_SETTINGS];   /* (the pages, the settings' rows: MuckeFM's MIDI rows past the pages' count) */
+ KRect mix_strips[K_TRACKS];
+ KRect save_name_r;   /* SAVE's song name (a desktop: a double click writes it, D2) */
+ KRect mix_ctl[K_TRACKS][6];
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index c976061..a952bde 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -100,7 +100,7 @@ extern KRect whole;
+ extern int sk_c;
+ extern const KApp *sk_app;
+ extern KRect header_page;
+-extern KRect menu_rows[K_PAGE_COUNT];
++extern KRect menu_rows[K_PAGE_COUNT > K_SETTINGS ? K_PAGE_COUNT : K_SETTINGS];
+ extern KRect mix_strips[K_TRACKS];
+ extern KRect save_name_r;
+ extern KRect mix_ctl[K_TRACKS][6];
+diff --git a/src/ui/draw_sheets.c b/src/ui/draw_sheets.c
+index c3d8ca9..486ad48 100644
+--- a/src/ui/draw_sheets.c
++++ b/src/ui/draw_sheets.c
+@@ -258,7 +258,7 @@ void page_settings(const KApp *a)
+     if (a->plugs_open) { page_plugins(a, bx, by, bw, bh, top, rh, fill, hi); return; }
+ #endif
+     for (k = 0; k < k_setting_tabs(a); k++) {   /* the tabs */
+-        const int tw = 70, tx = ix + k * (tw + 4);
++        const int n = k_setting_tabs(a), tw = (iw - (n - 1) * 4) / n < 70 ? (iw - (n - 1) * 4) / n : 70, tx = ix + k * (tw + 4);   /* (MuckeFM: four tabs share the width) */
+         set_tabs[k] = (KRect){tx, by + 8, tw, 18};
+         if (k == tab) g_rrect(&cv, tx, by + 8, tw, 18, 5, hi);
+         g_text_box(&cv, tx, by + 8, tw, 18, GF_S, k_setting_tab_name(k), k == tab ? th.text : th.dim, 0);
+diff --git a/tests/io_test.c b/tests/io_test.c
+index 775562c..76e389f 100644
+--- a/tests/io_test.c
++++ b/tests/io_test.c
+@@ -166,6 +166,33 @@ int main(void)
+         assert(nsent == 2 && sent[0][0] == 0x92 && sent[0][1] == 60 && sent[0][2] == 100 && sent[1][0] == 0x82 && sent[1][2] == 0);
+         k_io_send_to(0);
+     }
++    {   /* (MuckeFM) Settings > MIDI: a fresh device as before (each track its own number in and out, notes to the track in hand); By
++         * channel each track hears its own channel, two tracks one channel both; out on the channel set, Off nothing */
++        int t;
++        k_init(&a); a.set_v[K_SET_KEYS] = 1;
++        for (t = 0; t < K_TRACKS; t++) assert(k_midi_in_ch(&a, t) == t + 1 && k_midi_out_ch(&a, t) == t + 1);
++        assert(!strcmp(k_setting_value(&a, K_SET_MIDI_NOTES), "In hand") && !k_setting_visible(&a, K_SET_MIDI_IN0));
++        assert(k_setting_visible(&a, K_SET_MIDI_OUT0 + K_TRACKS - 1) && !k_setting_visible(&a, K_SET_MIDI_OUT0 + K_TRACKS));
++        {   const uint8_t on[] = {0x92, 36, 100}, off[] = {0x82, 36, 0};   /* (In hand: channel 3 to the track in hand) */
++            a.track = 0; midi(1, on, 3); assert(a.midi_on[36] == 1); midi(1, off, 3); assert(!a.midi_on[36]); }
++        a.set_v[K_SET_MIDI_NOTES] = 1; assert(k_setting_visible(&a, K_SET_MIDI_IN0));
++        k_midi_set_in(&a, 2, 10); k_midi_set_in(&a, 1, 10);
++        assert(k_midi_in_ch(&a, 2) == 10 && !strcmp(k_setting_value(&a, K_SET_MIDI_IN0 + 2), "Ch 10") && a.set_pending);
++        {   const uint8_t on[] = {0x99, 36, 100}, off[] = {0x89, 36, 0}, other[] = {0x90, 36, 100};
++            a.track = 0;
++            midi(1, on, 3); assert(a.midi_tr[1][36] && a.midi_tr[2][36] && !a.midi_tr[0][36] && !a.midi_tr[3][36] && !a.midi_on[36]);
++            midi(1, off, 3); assert(!a.midi_tr[1][36] && !a.midi_tr[2][36]);
++            midi(1, other, 3); assert(a.midi_tr[0][36] && !a.midi_tr[1][36]);   /* (channel 1: track 1's own) */
++        }
++        k_midi_set_out(&a, 2, 7); k_io_out_sync(&a);
++        assert(k_midi_out_ch(&a, 2) == 7 && !strcmp(k_setting_value(&a, K_SET_MIDI_OUT0 + 2), "Ch 7"));
++        k_io_send_to(cap); nsent = 0;
++        k_io_note_out(2, 60, 100); assert(nsent == 1 && sent[0][0] == 0x96);
++        k_midi_set_out(&a, 2, 0); k_io_out_sync(&a); assert(!strcmp(k_setting_value(&a, K_SET_MIDI_OUT0 + 2), "Off"));
++        k_io_note_out(2, 60, 0); assert(nsent == 1);   /* (Off: nothing) */
++        k_io_send_to(0);
++        k_init(&a); k_io_out_sync(&a); a.set_v[K_SET_KEYS] = 1;   /* (as before, for what follows) */
++    }
+     {   /* the sequencer's notes out: a note of two steps on a synth track, its off two steps on; stopped, nothing sounding */
+         static KAudio au;
+         static float buf[2 * 512];

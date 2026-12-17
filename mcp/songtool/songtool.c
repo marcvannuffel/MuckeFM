@@ -6,6 +6,7 @@
  * Every answer that is more than a number is JSON in one buffer (st_json), valid until the next call. */
 #include "kreisel.h"
 #include "kreisel_song.h"
+#include "kreisel_engine.h"
 #include "kreisel_plugin.h"
 #include <emscripten/emscripten.h>
 #include <stdio.h>
@@ -340,3 +341,16 @@ EMSCRIPTEN_KEEPALIVE int st_chain(int n, int loop)
 }
 EMSCRIPTEN_KEEPALIVE void st_pattern(int t, int p) { if (track_ok(t) && p >= 0 && p <= 3) k_pattern_set(&app, t, p); }   /* the pattern a track starts with */
 
+/* (MuckeFM) the factory presets of track t's engine, as JSON: ["Acid Squelch", ...]; one onto the track (its name too): 0 done */
+EMSCRIPTEN_KEEPALIVE const char *st_presets(int t)
+{
+    int n, i;
+    olen = 0; out[0] = 0;
+    if (!track_ok(t)) { o("[]"); return out; }
+    n = k_factory_count(k_engine_uid(app.sound[t]));
+    o("[");
+    for (i = 0; i < n; i++) { if (i) o(","); ostr(k_factory_name(k_engine_uid(app.sound[t]), i)); }
+    o("]");
+    return out;
+}
+EMSCRIPTEN_KEEPALIVE int st_preset(int t, int n) { return track_ok(t) ? k_factory_apply(&app, t, n) : -1; }

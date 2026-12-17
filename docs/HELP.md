@@ -310,9 +310,17 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## MIDI
 
-The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Notes in over USB
-and TRS go to the track in hand; notes out: one channel a track, drum lanes as General MIDI notes. Control change on the FM-1: only
-CC 100 (opens page N) and CC 102 (play / stop).
+The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Control change on
+the FM-1: only CC 100 (opens page N) and CC 102 (play / stop).
+
+**The channels** (settings: hold HOME, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):
+- **Notes in**: *In hand* (every channel plays the track in hand, as before) or *By channel*: each track hears its own channel, so a
+  computer can play all four tracks at once, and two tracks on one channel play together. Pitch bend follows the same way. Played
+  in by channel, a note is recorded only on the track in hand.
+- **Track 1–4 in**: the channel each track hears (By channel). Standard: track 1 on channel 1, track 2 on 2 ...
+- **Track 1–4 out**: the channel each track's notes go out on, or *Off*. Standard: 1 to 4. Drum lanes as General MIDI notes.
+- From a computer: the MCP server's `fm1_midi_setup` sets the channels, the clock and each track's instrument and preset in one go and
+  keeps it all as a template (`save_as`); `fm1_templates` *use* brings it back, channels included. The console: `midi notes channel in 1 10 out 2 off`.
 
 ## Versions
 

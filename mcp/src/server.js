@@ -197,12 +197,65 @@ export function makeServer(fm1 = new FM1()) {
   server.registerTool("fm1_play", { title: "Play or stop", description: "Start or stop the FM-1's sequencer.", inputSchema: { play: z.boolean() } },
     tool(async ({ play }) => text((await fm1.play(play)) ? "Playing." : "Stopped.")));
 
-  server.registerTool("fm1_midi_clock", { title: "MIDI clock", description: "Where the song's tempo comes from: internal (the FM-1 leads and sends MIDI clock with start/stop), usb or trs (it follows that MIDI clock). Notes in: USB and TRS, to the track in hand; out: one channel a track, drums as General MIDI notes. CC on the FM-1: 100 opens page N, 102 play/stop.",
+  server.registerTool("fm1_midi_clock", { title: "MIDI clock", description: "Where the song's tempo comes from: internal (the FM-1 leads and sends MIDI clock with start/stop), usb or trs (it follows that MIDI clock). Notes in: USB and TRS, to the track in hand or by channel; out: a channel a track, drums as General MIDI notes (fm1_midi_setup sets the channels). CC on the FM-1: 100 opens page N, 102 play/stop.",
     inputSchema: { clock: z.enum(["internal", "usb", "trs"]), save_to: slot.optional(), overwrite: z.boolean().default(false) } },
     tool(async ({ clock, save_to, overwrite }) => {
       const song = await S.open(await fm1.readCurrent());
       song.set(1, "clock", "CLK", { internal: "INT", usb: "USB", trs: "TRS" }[clock]);
       return text(await deliver(song, save_to, overwrite, null));
+    }));
+
+  // (MuckeFM 0.6.0) the MIDI channels: a setting of the FM-1 (Settings > MIDI), over its console's `midi`
+  const parseMidi = (r) => {
+    const m = /^midi notes=(\w+) in=([\d,]+) out=([\d,]+)/.exec(r || "");
+    if (!m) throw Object.assign(new Error(`The FM-1 does not know the MIDI channels (its answer: ${String(r).trim()}). Update its firmware to MuckeFM 0.6.0 or later.`), { user: true });
+    return { notes: m[1], in: m[2].split(",").map(Number), out: m[3].split(",").map(Number) };
+  };
+  const midiAsk = async (args) => parseMidi(await fm1.ask(("midi " + (args || "")).trim(), 3000));
+  const midiArgs = (st) => [`notes ${st.notes === "channel" ? "channel" : "hand"}`, ...st.in.map((c, i) => `in ${i + 1} ${c}`), ...st.out.map((c, i) => `out ${i + 1} ${c || "off"}`)].join(" ");
+  const midiText = (st) => `MIDI notes in: ${st.notes === "channel" ? "by channel" : "to the track in hand (every channel)"}\n` +
+    st.in.map((c, i) => `  track ${i + 1}: ${st.notes === "channel" ? `hears channel ${c}, ` : ""}sends ${st.out[i] ? `on channel ${st.out[i]}` : "nothing (off)"}`).join("\n");
+  const midiFile = (name) => join(dir("templates"), safe(name) + ".midi.json");
+
+  server.registerTool("fm1_midi_setup", { title: "MIDI setup", description: "The FM-1's MIDI in one go: how notes come in (hand: every channel plays the track in hand; channel: each track hears its own channel, " +
+      "so a computer can play all four), each track's channel in and out (out 0 or \"off\": it sends nothing), the clock, and each track's instrument and factory preset. " +
+      "Without arguments: the setup as it is. save_as keeps it all (song and channels) as a template on this computer; fm1_templates use brings it back. " +
+      "Channels are a setting of the FM-1 (they stay when another song is loaded); instruments, presets and the clock belong to the song (save_to keeps them in a slot).",
+    inputSchema: {
+      notes_in: z.enum(["hand", "channel"]).optional(),
+      clock: z.enum(["internal", "usb", "trs"]).optional(),
+      tracks: z.array(z.object({ track, in_channel: z.number().int().min(1).max(16).optional(),
+        out_channel: z.union([z.number().int().min(0).max(16), z.literal("off")]).optional().describe('1..16, or 0 / "off": nothing sent'),
+        instrument: z.string().optional().describe("an engine's name (fm1_instruments): Mutter, Stier, Kiesel, Mops, Nebel, or one of Fune's"),
+        preset: z.string().optional().describe("a factory preset of the track's instrument, by name (a part of it will do) or number") })).max(4).optional(),
+      save_as: z.string().optional().describe("keep the whole setup as a template of this name (on this computer)"),
+      save_to: slot.optional(), overwrite: z.boolean().default(false) } },
+    tool(async ({ notes_in, clock, tracks = [], save_as, save_to, overwrite }) => {
+      const out = [];
+      const songChange = clock || tracks.some((t) => t.instrument || t.preset);
+      let song = null;
+      if (songChange || save_as) song = await S.open(await fm1.readCurrent());
+      if (songChange) {
+        if (clock) song.set(1, "clock", "CLK", { internal: "INT", usb: "USB", trs: "TRS" }[clock]);
+        for (const t of tracks) {
+          try {
+            if (t.instrument) song.setEngine(t.track, t.instrument);
+            if (t.preset) out.push(`track ${t.track}: preset ${song.setPreset(t.track, t.preset)}`);
+          } catch (e) { throw Object.assign(new Error(`track ${t.track}: ${e.message}`), { user: true }); }
+        }
+        out.push(await deliver(song, save_to, overwrite, null));
+      }
+      const args = [notes_in ? `notes ${notes_in}` : "", ...tracks.flatMap((t) => [t.in_channel ? `in ${t.track} ${t.in_channel}` : "",
+        t.out_channel !== undefined ? `out ${t.track} ${t.out_channel === "off" || t.out_channel === 0 ? "off" : t.out_channel}` : ""])].filter(Boolean).join(" ");
+      const st = await midiAsk(args);
+      out.push(midiText(st));
+      if (!songChange) { if (!song) song = await S.open(await fm1.readCurrent()); out.push(summary(song.describe())); }
+      if (save_as) {
+        const p = join(dir("templates"), safe(save_as) + ".krs");
+        writeFileSync(p, song.bytes()); writeFileSync(midiFile(save_as), JSON.stringify(st, null, 1));
+        out.push(`Kept as template "${safe(save_as)}" with its MIDI channels (${p}).`);
+      }
+      return text(out.join("\n"));
     }));
 
   function readTemplate(name) {
@@ -211,7 +264,7 @@ export function makeServer(fm1 = new FM1()) {
     return new Uint8Array(readFileSync(p));
   }
   const listTemplates = () => readdirSync(dir("templates")).filter((f) => f.endsWith(".krs")).map((f) => f.slice(0, -4));
-  server.registerTool("fm1_templates", { title: "Your templates", description: `Your own setups kept on this computer (${join("~", "MuckeFM", "templates")}): list them, keep what the FM-1 has (or a slot) as one, or put one on the FM-1.`,
+  server.registerTool("fm1_templates", { title: "Your templates", description: `Your own setups kept on this computer (${join("~", "MuckeFM", "templates")}): list them, keep what the FM-1 has (or a slot) as one, or put one on the FM-1. A template keeps the FM-1's MIDI channels too (firmware 0.6.0 on), and use sets them again.`,
     inputSchema: { action: z.enum(["list", "keep", "use", "show"]), name: z.string().optional(), source, save_to: slot.optional(), overwrite: z.boolean().default(false) } },
     tool(async ({ action, name, source, save_to, overwrite }) => {
       if (action === "list") return text(listTemplates().length ? listTemplates() : "No templates yet: keep one with action keep.");
@@ -219,11 +272,15 @@ export function makeServer(fm1 = new FM1()) {
       if (action === "keep") {
         const bytes = await readBytes(source); await S.open(bytes);
         const p = join(dir("templates"), safe(name) + ".krs"); writeFileSync(p, bytes);
-        return text(`Kept as template "${safe(name)}" (${p}).`);
+        let midi = "";
+        try { writeFileSync(midiFile(name), JSON.stringify(await midiAsk(""), null, 1)); midi = " with its MIDI channels"; } catch (_) {}   // (an older firmware: the song alone)
+        return text(`Kept as template "${safe(name)}"${midi} (${p}).`);
       }
       const song = await S.open(readTemplate(name));
-      if (action === "show") return text(summary(song.describe()));
-      return text(await deliver(song, save_to, overwrite, null));
+      const midi = existsSync(midiFile(name)) ? JSON.parse(readFileSync(midiFile(name), "utf8")) : null;
+      if (action === "show") return text(summary(song.describe()) + (midi ? "\n" + midiText(midi) : ""));
+      const done = await deliver(song, save_to, overwrite, null);
+      return text(midi ? done + "\n" + midiText(await midiAsk(midiArgs(midi))) : done);
     }));
 
   server.registerTool("fm1_backup", { title: "Back up the songs", description: `Every song slot of the FM-1 as files on this computer (${join("~", "MuckeFM", "backups")}/<date>/).`, inputSchema: {} },

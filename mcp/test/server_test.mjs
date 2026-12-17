@@ -19,7 +19,7 @@ const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0").toUpperC
 // ---- the pretend FM-1
 const nacht = new Uint8Array(readFileSync(new URL("../../web/demo/mucke-techno.krs", import.meta.url)));
 const acid = new Uint8Array(readFileSync(new URL("../../web/demo/mucke-acid.krs", import.meta.url)));
-const dev = { current: nacht, slots: [acid, null, null, null, null, null], playing: 0, buf: null, up: null, log: [] };
+const dev = { current: nacht, slots: [acid, null, null, null, null, null], playing: 0, buf: null, up: null, log: [], midi: { notes: "hand", in: [1, 2, 3, 4], out: [1, 2, 3, 4] } };
 const nameOf = (b) => { const s = Buffer.from(b).toString("latin1"), i = s.indexOf("NAME"); if (i < 0) return ""; const n = b[i + 4] | b[i + 5] << 8; return s.slice(i + 6, i + 6 + n).replace(/\0.*$/, "").trim(); };
 function answer(cmd) {
   dev.log.push(cmd);
@@ -40,6 +40,16 @@ function answer(cmd) {
     case "prof": dev.prof = (dev.prof || 0) + 1; return "ok";
     case "uac": return "uac alt=1 r48=0 go=1 flowing=1 feed=0 starts=1 pkts=900 frames=14400 underruns=2 overruns=0 missed=0 stalls=0 rate_sets=1";
     case "plugs": return "plugs n=0 live=0 free=299008 ram=0 pool=40960 boot=none";
+    case "midi": {   // (as fm1_console.c's midi: notes hand|channel, in T CH, out T CH|off; then the state)
+      const m = dev.midi;
+      for (let i = 1; i < w.length;) {
+        if (w[i] === "notes") { m.notes = w[i + 1]; i += 2; }
+        else if (w[i] === "in") { m.in[+w[i + 1] - 1] = +w[i + 2]; i += 3; }
+        else if (w[i] === "out") { m.out[+w[i + 1] - 1] = w[i + 2] === "off" ? 0 : +w[i + 2]; i += 3; }
+        else return "err midi notes|in|out";
+      }
+      return `midi notes=${m.notes} in=${m.in.join(",")} out=${m.out.join(",")}`;
+    }
     default: return "err ?";
   }
 }
@@ -105,6 +115,21 @@ r = await call("fm1_templates", { action: "keep", name: "My Techno Setup" });
 check(!r.err && /Kept as template/.test(r.t), "kept as a template");
 r = await call("fm1_templates", { action: "list" });
 check(/My Techno Setup/.test(r.t), "the template listed");
+
+// (0.6.0) the MIDI setup: channels on the FM-1, instrument and preset into the song, kept as a template with its channels
+r = await call("fm1_midi_setup");
+check(!r.err && /to the track in hand/.test(r.t) && /track 3: sends on channel 3/.test(r.t), "midi setup: as it is");
+r = await call("fm1_midi_setup", { notes_in: "channel", clock: "usb", tracks: [{ track: 1, in_channel: 10, out_channel: "off" }, { track: 3, instrument: "Mops", preset: "acid", in_channel: 3, out_channel: 5 }], save_as: "Studio" });
+back = (await S.open(dev.current)).describe();
+check(!r.err && dev.midi.notes === "channel" && dev.midi.in[0] === 10 && dev.midi.out[0] === 0 && dev.midi.out[2] === 5 && back.tracks[2].engine === "Mops" && /preset/.test(r.t), "midi setup: channels, Mops with a preset " + r.t.slice(0, 200));
+check(/track 1: hears channel 10, sends nothing/.test(r.t) && /Kept as template "Studio" with its MIDI channels/.test(r.t), "midi setup: told, and kept");
+r = await call("fm1_midi_setup", { tracks: [{ track: 2, preset: "no such preset" }] });
+check(r.err && /track 2: no preset/.test(r.t), "midi setup: an unknown preset refused");
+dev.midi = { notes: "hand", in: [1, 2, 3, 4], out: [1, 2, 3, 4] };
+r = await call("fm1_templates", { action: "use", name: "Studio" });
+check(!r.err && dev.midi.notes === "channel" && dev.midi.in[0] === 10 && dev.midi.out[2] === 5 && /hears channel 10/.test(r.t), "the template brings the channels back");
+r = await call("fm1_templates", { action: "show", name: "Studio" });
+check(!r.err && /by channel/.test(r.t), "the template shows its channels");
 r = await call("fm1_new_song", { template: "My Techno Setup", changes: [{ op: "name", name: "neu" }, { op: "clear", track: 1, pattern: "A" }] });
 check(!r.err && /NEU/.test(r.t) && (await S.open(dev.current)).describe(true).tracks[0].patterns.A.every((l) => l === "................"), "a new song from the template");
 r = await call("fm1_new_song", { changes: [{ op: "engine", track: 1, engine: "Kiesel" }, { op: "drums", track: 1, pattern: "A", lanes: { BD: "X...X...X...X..." } }, { op: "tempo", bpm: 126 }] });
@@ -123,7 +148,7 @@ check(!r.err && /MUCKE ACID/.test(r.t), "load slot 1");
 r = await call("fm1_load_slot", { slot: 5 });
 check(r.err && /load 5/.test(r.t), "load an empty slot: an error");
 r = await call("fm1_help", { question: "wie kann ich einen track solo hören" });
-check(!r.err && /GLO \+ black key 5–8/.test(r.t), "help: solo, from our docs");
+check(!r.err && /GLO \+ black key 6–9/.test(r.t), "help: solo, from our docs");
 r = await call("fm1_help", { question: "back to the original firmware" });
 check(!r.err && /M-UPGRADE/.test(r.t), "help: the stock firmware");
 r = await call("fm1_help", { question: "qqqzzz xxyywv" });
