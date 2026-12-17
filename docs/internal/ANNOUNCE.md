@@ -6,10 +6,10 @@ Drafts for the portals, 2026-12-15. Release: https://github.com/marcvannuffel/Mu
 | Where | How | Status |
 | --- | --- | --- |
 | The Firmware Hub (thefirmwarehub.com) | form, then e-mail; see HUB-SUBMISSION.md | live 2026-12-15 |
-| FM-1 resource hub (github.com/aroum/fm1-custom-fw) | an issue, template "Add New Entry" (text below) | listed 2026-12-15 (issues/59, entry 83); update to 0.5.4: issues/63 (2026-12-17), comments for 0.5.5 and 0.5.6 the same day |
+| FM-1 resource hub (github.com/aroum/fm1-custom-fw) | an issue, template "Add New Entry" (text below) | listed 2026-12-15 (issues/59, entry 83); update to 0.5.4: issues/63 (2026-12-17), comments for 0.5.5 and 0.5.6 the same day, 0.6.0 planned |
 | awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line under Custom firmware / Open source | opened 2026-12-15: pull/56, line updated to 0.5.4 on 2026-12-17 |
-| r/MVaveFM1 (Reddit) | a video post (docs/hub/tour.mp4) | draft for 0.5.6 below; posted by Marc himself |
-| Elektronauts, thread "M-vave fm-1" | a reply in the thread | draft for 0.5.6 below; posted by Marc himself |
+| r/MVaveFM1 (Reddit) | a video post (docs/hub/tour.mp4) | draft for 0.6.0 below; posted by Marc himself |
+| Elektronauts, thread "M-vave fm-1" | a reply in the thread | draft for 0.6.0 below; posted by Marc himself |
 | Synthtopia, Synth Anatomy, MatrixSynth | a news tip by e-mail / their tip forms | after the first community posts |
 | Hacker News (Show HN), Product Hunt | a post | last: once a video and the first feedback are there |
 
@@ -52,17 +52,19 @@ Under `## Custom firmware` / `### Open source`:
 
 ## r/MVaveFM1: the post
 
-As a video post with `docs/hub/tour.mp4` (59 s). Current draft (0.5.6, 2026-12-17):
+As a video post with `docs/hub/tour.mp4` (59 s). Current draft (0.6.0, 2026-12-17):
 
-Title: `MUCKE FM 0.5.6 – five classic synths rebuilt for the FM-1, eight demo songs (open source, try it in the browser)`
+Title: `MUCKE FM 0.6.0 – MIDI per track, eight patterns, and five classic synths rebuilt for the FM-1 (open source, try it in the browser)`
 
 > MUCKE FM is a free, open-source live groovebox firmware for the FM-1, built on Fune. Five classics rebuilt in software, no
 > samples: percussion after the DFAM, basses after the Taurus and the Minimoog, Plaits drums and a late-70s string machine. Any
 > instrument on any track, up to 16 steps each with its own length and speed, 16 scenes, a song chain, a live mode and 16
 > punch-in Live FX you can lock and keep in a scene.
 >
-> New in 0.5.5 and 0.5.6: a calmer screen. The header shows the scene playing and the next one ("3 › 4"), LIVE when you are in the live
-> mode, the tips now draw which control is a button, a knob or a piano key, and playing a song no longer marks it as unsaved.
+> New in 0.6.0: each track its own MIDI channel in and out, so a DAW can play all four at once, and standard MIDI CCs land on
+> the sounds (74 cutoff, 71 resonance, 73 attack ...). Eight patterns a track instead of four. And a way to work through a song:
+> GLO + OCT walks its steps and loops the one you are on to edit or record into, GLO + PLAY carries on with the song, GLO + SAVE
+> gives a step its own pattern, HOME + SAVE saves from any page.
 >
 > Eight demo songs (techno, drum and bass, goa, dub, industrial, acid, a djembe choir) come with it. You can play each one in
 > the browser with one click, no FM-1 needed: https://marcvannuffel.github.io/MuckeFM/app/
@@ -74,14 +76,14 @@ Title: `MUCKE FM 0.5.6 – five classic synths rebuilt for the FM-1, eight demo 
 
 ## Elektronauts: the reply
 
-In the thread "M-vave fm-1". Current draft (0.5.6, 2026-12-17):
+In the thread "M-vave fm-1". Current draft (0.6.0, 2026-12-17):
 
-> For those who use the FM-1 as a groovebox: MUCKE FM is at 0.5.6 now, an open-source firmware built on Fune. Five classic
+> For those who use the FM-1 as a groovebox: MUCKE FM is at 0.6.0 now, an open-source firmware built on Fune. Five classic
 > synths rebuilt in software (DFAM-style percussion, Taurus and Minimoog-style basses, Plaits drums, a string machine), scenes,
-> a song chain, a live mode and 16 punch-in effects. The new version has a calmer screen: the scene playing and the next one
-> in the header, and tips that show which control is a button, a knob or a key. Eight demo songs play in the browser with one
-> click: https://marcvannuffel.github.io/MuckeFM/app/ – installer and guide on https://marcvannuffel.github.io/MuckeFM/.
-> Alpha, feedback welcome.
+> a song chain, a live mode and 16 punch-in effects. New: each track on its own MIDI channel in and out, standard CCs onto the
+> sounds, eight patterns a track, and a song you can walk through step by step, each one looping while you edit it. Eight demo
+> songs play in the browser with one click: https://marcvannuffel.github.io/MuckeFM/app/ – installer and guide on
+> https://marcvannuffel.github.io/MuckeFM/. Alpha, feedback welcome.
 
 ## News tip (Synthtopia, Synth Anatomy, MatrixSynth)
 

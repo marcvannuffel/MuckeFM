@@ -14,7 +14,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 ## Before submitting (the Hub's requirements)
 
 1. **The source public: done** (2026-12-13), with a LICENSE (MPL-2.0); a fresh clone rebuilds the same source (Fune + patches).
-2. **A GitHub release with the .fwsc attached: done** (first v0.1.0, 2026-12-15; currently v0.5.6, `site/install/muckefm-fm1.fwsc`). The Hub picks newer releases up by itself.
+2. **A GitHub release with the .fwsc attached: done** (first v0.1.0, 2026-12-15; currently v0.6.0, `site/install/muckefm-fm1.fwsc`). The Hub picks newer releases up by itself.
 3. **Its own identity: done.** `FM-1_6633000100` at the submission, `FM-1_6633000505` now (FM-1_6633 + the version, from the file VERSION), checked against the Hub's catalog; `FM-1_1300` (Fune's) is taken by another firmware there. It follows VERSION by itself (0.1.0 = 000100, 0.1.1 = 000101; `tools/build-fm1.sh`).
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
 5. **Tested on a real FM-1: done.** Installed from an Android phone on 2026-12-13: firmware, instruments and the demo song work. Back to the stock firmware: tried on 2026-12-15, works.

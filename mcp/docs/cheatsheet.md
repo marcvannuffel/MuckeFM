@@ -25,7 +25,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.
 - PRESETS: Next / previous sound: MuckeFM's instruments, then yours. SEL+ = Fune's sounds (bin). HOME+ = octave.
-- ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–D (SEQ).
+- ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–H (SEQ).
 - SEL+ALGORITHM: The bin: Fune's engines and other plugins. ALGORITHM alone: back to ours.
 - OCT−OCT+: Octave, everywhere.
 - 16 white: The steps of the track. Held, a step shows alone, its length lit. On ROLL: they play notes.
@@ -35,6 +35,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - REC: Arm recording. Live mode: snapshot (see below).
 ## Hold + press
 - HOME+GLO: Live mode on / off: LIVE in the header. HOME alone: out.
+- HOME+SAVE: Quick save: the song into its own slot, from any page (playing: at the stop).
 - HOME+REC: Undo (hold 0.6 s: redo).
 - HOME+K1–4: That value back to default.
 - SEQ+white N: Track length = N steps (1–16).
@@ -42,6 +43,9 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - SEQ+PLAY: Tap tempo.
 - GLO+white: Launch scene.
 - GLO+black 1–4 / 6–9: Mute / solo track.
+- GLO+OCT±: The song's next / previous step to edit; PLAY loops it (playing: from the bar).
+- GLO+PLAY: The song goes on from that step.
+- GLO+SAVE: This step its own pattern (a copy: only it changes).
 - FX+white 1–16: Live FX while held, tap twice = lock: Low · High · Swp · Rpt · Roll · Stop · Gate · Crsh · Thrw · Echo · Drop · Kick · Half · Fill · Wide · Duck (the pump). Also in live mode.
 - FX+black 1–5: Rate: 1/4 · 1/8 · 1/16 · 1/32 · triplet (Duck on the kick: 1/4).
 - FX+black 6–11: Which tracks: all · track 1 · 2 · 3 · 4 · all but the drums (Duck: all but the drums).
@@ -56,7 +60,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - black 5–8: Pick track 1–4.
 - black 9 / 10 / 11: Set: song − / song + / load (at the stop).
 - K1–K4: The track's four macros.
-- ALGORITHM: Pattern A–D. SELECT: track.
+- ALGORITHM: Pattern A–H. SELECT: track.
 - REC: Snapshot. Schrauben. REC again: everything back.
 - HOME or a page key: Out.
 ## Würfel & Vorlagen
@@ -73,6 +77,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - chance: STEP page, K4 (Prob): 100/75/50/25 %, 1:2, 1:4, 1st, !1st, Fill.
 - count-in, metro: Settings (hold HOME) → Metro.
 - midi channels: Settings (hold HOME) → MIDI: notes in hand or by channel, each track in / out.
+- midi cc: 74 cutoff · 71 reso · 73 attack · 72 release · 75 decay · 5 glide · 7 level · 10 pan · 91 / 93 sends · 1, 16–19 macros · 76 / 77 LFO.
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder

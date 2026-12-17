@@ -93,6 +93,14 @@ EMSCRIPTEN_KEEPALIVE const char *st_engines(void)
     return out;
 }
 
+/* (MuckeFM) pattern p of track t has a note or a drum step (E .. H are listed only then) */
+static int pat_used(int t, int p)
+{
+    int l;
+    if (app.steps[t][p]) return 1;
+    if (k_is_drum(&app, t)) for (l = 0; l < K_LANES; l++) if (k_lanes(&app, t, p)[l]) return 1;
+    return 0;
+}
 static void notes_json(int t, int p)
 {
     int i, first = 1;
@@ -142,7 +150,8 @@ EMSCRIPTEN_KEEPALIVE const char *st_describe(int with_patterns)
         if (miss) o(",\"missing\":\"%c%c%c%c\"", (char)(miss >> 24), (char)(miss >> 16), (char)(miss >> 8), (char)miss);
         if (with_patterns) {
             o(",\"patterns\":{");
-            for (p = 0; p < 4; p++) {
+            for (p = 0; p < K_PATTERNS; p++) {   /* (A .. D always; E .. H when one has something) */
+                if (p >= 4 && !pat_used(t, p)) continue;
                 o("%s\"%c\":", p ? "," : "", 'A' + p);
                 if (k_is_drum(&app, t)) lanes_json(t, p); else notes_json(t, p);
             }
@@ -278,7 +287,7 @@ EMSCRIPTEN_KEEPALIVE void st_set_name(int t, const char *s)   /* t -1: the song'
 EMSCRIPTEN_KEEPALIVE void st_clear(int t, int p)   /* pattern p of track t emptied (notes or lanes) */
 {
     int i;
-    if (!track_ok(t) || p < 0 || p > 3) return;
+    if (!track_ok(t) || p < 0 || p > K_PAT_M) return;
     for (i = 0; i < K_ROLL_NOTES; i++) if (app.roll[t][i].len && (app.roll[t][i].at >> 4) == p) memset(&app.roll[t][i], 0, sizeof app.roll[t][i]);
     {
         const int keep = app.pattern[t];
@@ -291,7 +300,7 @@ EMSCRIPTEN_KEEPALIVE void st_clear(int t, int p)   /* pattern p of track t empti
 }
 EMSCRIPTEN_KEEPALIVE int st_note(int t, int p, int step, int note, int len, int vel)   /* step 1..16; -1: no room */
 {
-    if (!track_ok(t) || p < 0 || p > 3 || step < 1 || step > 16 || note < 0 || note > 127) return -1;
+    if (!track_ok(t) || p < 0 || p > K_PAT_M || step < 1 || step > 16 || note < 0 || note > 127) return -1;
     if (len < 1) len = 1;
     if (len > 16) len = 16;   /* (over the pattern's end: on from its start) */
     return k_roll_add(&app, t, p, step - 1, note, len, vel < 1 ? 100 : vel > 127 ? 127 : vel);
@@ -300,7 +309,7 @@ EMSCRIPTEN_KEEPALIVE int st_note(int t, int p, int step, int note, int len, int 
 EMSCRIPTEN_KEEPALIVE int st_lane(int t, int p, int lane, const char *row)
 {
     int s, keep;
-    if (!track_ok(t) || p < 0 || p > 3 || lane < 0 || lane >= K_LANES || strlen(row) < 16) return 0;
+    if (!track_ok(t) || p < 0 || p > K_PAT_M || lane < 0 || lane >= K_LANES || strlen(row) < 16) return 0;
     keep = app.pattern[t];
     k_pattern_set(&app, t, p);
     for (s = 0; s < 16; s++) {
@@ -313,7 +322,7 @@ EMSCRIPTEN_KEEPALIVE int st_lane(int t, int p, int lane, const char *row)
     k_pattern_set(&app, t, keep);
     return 1;
 }
-/* scene s (1..16) as four characters, A-D a pattern, '-' a rest; "" frees it */
+/* scene s (1..16) as four characters, A-H a pattern, '-' a rest; "" frees it */
 EMSCRIPTEN_KEEPALIVE int st_scene(int s, const char *cells)
 {
     int t;
@@ -322,7 +331,7 @@ EMSCRIPTEN_KEEPALIVE int st_scene(int s, const char *cells)
     if (strlen(cells) < K_TRACKS) return 0;
     for (t = 0; t < K_TRACKS; t++) {
         const char c = cells[t];
-        app.scene[s - 1][t] = c >= 'A' && c <= 'D' ? (uint8_t)(c - 'A') : c >= 'a' && c <= 'd' ? (uint8_t)(c - 'a') : K_SCENE_REST;
+        app.scene[s - 1][t] = c >= 'A' && c < 'A' + K_PATTERNS ? (uint8_t)(c - 'A') : c >= 'a' && c < 'a' + K_PATTERNS ? (uint8_t)(c - 'a') : K_SCENE_REST;
     }
     return 1;
 }
@@ -340,7 +349,7 @@ EMSCRIPTEN_KEEPALIVE int st_chain(int n, int loop)
     app.chain_loop = loop ? 1 : 0;
     return 1;
 }
-EMSCRIPTEN_KEEPALIVE void st_pattern(int t, int p) { if (track_ok(t) && p >= 0 && p <= 3) k_pattern_set(&app, t, p); }   /* the pattern a track starts with */
+EMSCRIPTEN_KEEPALIVE void st_pattern(int t, int p) { if (track_ok(t) && p >= 0 && p <= K_PAT_M) k_pattern_set(&app, t, p); }   /* the pattern a track starts with */
 
 /* (MuckeFM) the factory presets of track t's engine, as JSON: ["Acid Squelch", ...]; one onto the track (its name too): 0 done */
 EMSCRIPTEN_KEEPALIVE const char *st_presets(int t)

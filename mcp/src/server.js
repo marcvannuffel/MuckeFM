@@ -25,7 +25,7 @@ const safe = (n) => String(n).trim().replace(/[^\w .-]/g, "-").replace(/^[.\s]+/
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-");
 
 const track = z.number().int().min(1).max(4).describe("track 1..4");
-const pattern = z.enum(["A", "B", "C", "D"]).describe("pattern A..D");
+const pattern = z.enum(["A", "B", "C", "D", "E", "F", "G", "H"]).describe("pattern A..H");
 const slot = z.number().int().min(1).max(6).describe("song slot 1..6");
 const source = z.union([z.literal("current"), slot]).default("current").describe('"current" (what the FM-1 has in memory now, unsaved changes too) or a song slot 1..6');
 
@@ -44,7 +44,7 @@ const CHANGE = z.discriminatedUnion("op", [
     lanes: z.record(z.string()).describe('lane name (or 1..8) to 16 characters, one a step: "x" a hit, "X" accented, "o" soft, "." none. E.g. {"BD":"X...x...X...x..."}') }),
   z.object({ op: z.literal("clear"), track, pattern }),
   z.object({ op: z.literal("length"), track, steps: z.number().int().min(1).max(16) }),
-  z.object({ op: z.literal("scene"), scene: z.number().int().min(1).max(16), cells: z.string().nullable().describe('four characters, one a track: A-D its pattern, "-" a rest ("AAB-"); null frees the scene') }),
+  z.object({ op: z.literal("scene"), scene: z.number().int().min(1).max(16), cells: z.string().nullable().describe('four characters, one a track: A-H its pattern, "-" a rest ("AAB-"); null frees the scene') }),
   z.object({ op: z.literal("chain"), loop: z.boolean().default(true), entries: z.array(z.object({ scene: z.number().int().min(1).max(16), bars: z.number().int().min(1).max(16) })).max(64) }),
   z.object({ op: z.literal("start_pattern"), track, pattern }),
 ]);
@@ -82,7 +82,7 @@ const tool = (fn) => async (a) => { try { return await fn(a); } catch (e) { retu
 export function makeServer(fm1 = new FM1()) {
   const server = new McpServer({ name: "muckefm", version: "0.1.0" }, {
     instructions: "Controls an M-VAVE FM-1 running the MuckeFM firmware over USB. A song has 4 tracks, each plays one engine (instrument) " +
-      "with 4 patterns A-D of 16 steps (or fewer: length), at its own speed (set page scale, label SPD: 1x, 1/2, 1/4, 1/8; at 1/4 a pattern lasts four bars). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
+      "with 8 patterns A-H of 16 steps (or fewer: length), at its own speed (set page scale, label SPD: 1x, 1/2, 1/4, 1/8; at 1/4 a pattern lasts four bars). Drum tracks (Kiesel, Drum) play lanes (BD, SD, CH, ...), the others notes (C4 = 60). " +
       "Scenes say which pattern each track plays; the chain plays scenes for some bars. Read before you change: fm1_read_song, fm1_get_sound. " +
       "fm1_edit_song changes what the FM-1 plays now; it is kept only when saved to a slot (save_to). Never overwrite a used slot unless the user said so. " +
       "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads). " +

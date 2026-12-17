@@ -1,0 +1,373 @@
+From aa21c4968822cb043ccfc328ea840ea923667b0b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 21:04:31 +0100
+Subject: [PATCH 122/124] Edit the song step by step: GLO + OCT walks the
+ chain's entries (stopped: patterns in hand; looping: the next from the bar),
+ GLO + PLAY goes on with the song from the entry (joined at the bar), SONG
+ opens on the entry in hand; HOME + SAVE quick-saves the song into its own
+ slot
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        | 51 ++++++++++++++++++++++++++++++++++++++++++--
+ src/kreisel.h        |  3 ++-
+ src/kreisel_audio.c  | 21 +++++++++++++++---
+ src/kreisel_audio.h  |  1 +
+ src/kreisel_save.c   | 22 +++++++++++++++++++
+ src/kreisel_save.h   |  1 +
+ src/ui/draw_header.c |  2 ++
+ tests/audio_test.c   | 39 +++++++++++++++++++++++++++++++++
+ tests/save_test.c    | 40 ++++++++++++++++++++++++++++++++++
+ 9 files changed, 174 insertions(+), 6 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 3bc669f..8644884 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -998,6 +998,7 @@ void k_open_page(KApp *a,KPage p) {
+     if (p!=a->page && p==K_PAGE_SOUND && !a->set_v[K_SET_HELP]) k_balloon_show(&a->balloon,K_BALLOON_HINT,a->clock_ms);   /* (SYNTH: how to move its rows; HELP OFF: none) */
+     else if (p!=a->page && K_PAGE_BALLOON) k_balloon_show(&a->balloon,K_BALLOON_PAGE,a->clock_ms);   /* a new page names itself for a moment */
+     a->page=p;a->focused=0;a->win=env2_half?8:0;a->touched=0;a->menu_open=0;a->menu_is_hold=0;a->menu_changed=0;roll_aim(a);layout(a);
++    if (p==K_PAGE_SONG && k_chain_len(a)) song_focus(a,clamp(a->chain_pos,0,k_chain_len(a)-1));   /* (MuckeFM) SONG opens on the entry in hand (GLO + OCT walked to, or played last) */
+ }
+ /* the settings: a row each, its value turned or pressed */
+ #include "kreisel_version.h"
+@@ -1518,7 +1519,7 @@ static void activate(KApp *a) {
+             else step_toggle(a,t,n->index);   /* a step is taken as it is switched */
+             break;
+         case K_NODE_SCENE:   /* the chain's entry pressed (OK, a tap): its scene launched; the end's column: Stop / Loop */
+-            if(n->index<k_chain_len(a))k_scene_launch(a,a->chain[n->index].scene,a->clock_ms);
++            if(n->index<k_chain_len(a)){k_scene_launch(a,a->chain[n->index].scene,a->clock_ms);if(!a->playing)a->chain_pos=n->index;}   /* (MuckeFM: stopped, GLO + OCT walks on from it) */
+             else a->chain_loop=!a->chain_loop;
+             break;
+         case K_NODE_SOUND:engine_step(a,1,a->clock_ms);break;   /* the engine's bar: the next engine */
+@@ -1681,6 +1682,39 @@ static void song_turn(KApp *a,int e,int k,int d) {
+     else a->chain[e].bars=(uint8_t)clamp(a->chain[e].bars+(d>0?1:-1),1,K_CHAIN_BARS);
+     song_focus(a,e);
+ }
++/* (MuckeFM) GLO held + OCT+ / OCT-: the song's next or previous entry, on any page, to edit the song pattern by pattern. Stopped: its
++ * patterns in hand at once (k_scene_apply: an unused scene rests, nothing stored in it). Playing: it loops from the next bar (the song left,
++ * as a scene launched leaves it; REC records into its patterns); GLO + PLAY goes on with the song from it (song_go) */
++static void song_step(KApp *a,int d,uint32_t ms) {
++    const int len=k_chain_len(a);
++    int e;
++    if(!len)return;
++    e=k_chain_entry(a);
++    e=e>=len?(d>0?0:len-1):clamp(e+d,0,len-1);
++    a->chain_pos=e;
++    if(a->page==K_PAGE_SONG)song_focus(a,e);
++    if(a->playing&&!a->count_in){   /* (at the bar, every track together: the audio takes scene_next; it sounds already: nothing waits) */
++        const int s=a->chain[e].scene;
++        a->chain_play=0;
++        memset(a->pat_next,0,sizeof a->pat_next);
++        a->scene_next=(int8_t)(a->scene_now==s?-1:s);
++    }
++    else k_scene_apply(a,a->chain[e].scene);
++    k_scene_said(a,ms);
++    k_balloon_show(&a->balloon,K_BALLOON_SONG_STEP,ms);
++}
++/* (MuckeFM) GLO held + PLAY: the song from the entry in hand (GLO + OCT walked to, or the one playing), on any page. Stopped: it starts
++ * there, as PLAY on SONG does. A scene looping: the song joins at the next bar from that entry (the audio's chain_join). The song playing: nothing */
++static int song_go_req;
++static void song_go(KApp *a,uint32_t ms) {
++    const int len=k_chain_len(a),e=k_chain_entry(a);
++    if(!len||(a->playing&&a->chain_play))return;
++    a->chain_pos=e<len?e:0;
++    if(!a->playing){const int g=a->group_held;a->group_held=-1;song_go_req=1;k_dispatch(a,(KAction){K_ACT_PLAY,0,0,ms});song_go_req=0;a->group_held=g;return;}
++    a->chain_play=1;a->chain_join++;
++    memset(a->pat_next,0,sizeof a->pat_next);a->scene_next=-1;
++    k_balloon_show(&a->balloon,K_BALLOON_SONG_STEP,ms);
++}
+ static void value_delta(KApp *a,int delta,uint32_t ms) {
+     KFocusNode n=a->focus[a->focused];
+     int t=a->track;
+@@ -2561,11 +2595,23 @@ static void dispatch(KApp *a,KAction e) {
+         else if((e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)&&e.a){a->octave=clamp(a->octave+(e.a>0?1:-1),-3,3);k_balloon_show(&a->balloon,K_BALLOON_OCTAVE,e.time_ms);}
+         return;
+     }
++    if(a->home_held && e.type==K_ACT_SAVE && !a->save_open && !a->save_ask && !a->name_open && !a->menu_open){   /* (MuckeFM) HOME held + SAVE:
++                                                 * the song kept at once in its slot (kreisel_save.c) */
++        if(a->home_fired==2)a->settings_open=0;
++        a->home_fired=1;
++        if(!a->settings_open)k_save_song_quick(a);
++        return;
++    }
+     if(a->home_held && e.type==K_ACT_PLAY){   /* HOME held + PLAY: from where it stopped (stopped; playing: a stop as PLAY's), MIDI Continue */
+         if(a->home_fired==2)a->settings_open=0;   /* (held a while first: the settings it opened give way) */
+         a->home_fired=1;
+         cont=!a->playing;
+     }
++    if(e.type==K_ACT_PLAY && a->group_held==K_GROUP_GLO && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
++        a->group_combo=1;   /* (MuckeFM) GLO held + PLAY: the song from the entry in hand (song_go) */
++        song_go(a,e.time_ms);
++        return;
++    }
+     if(e.type==K_ACT_PLAY && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
+         /* SEQ held + PLAY tapped: the tempo from the taps (2026-11-21; the transport left as it is; the tools the hold opened give way) */
+         if(a->tools_open)tools_close(a,0);
+@@ -2625,6 +2671,7 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(e.type==K_ACT_OCTAVE_DELTA){   /* OCT+ / OCT- the octave, everywhere, also while something asks (yes is SAVE, no
+                                                  * is HOME; before, they were yes / no there). HOME held + PRESETS turns the octave too */
++        if(e.a&&a->group_held==K_GROUP_GLO){song_step(a,e.a>0?1:-1,e.time_ms);a->group_combo=1;return;}   /* (MuckeFM) GLO held: the song's entries */
+         if(e.a){
+             const int t=a->track,d=e.a>0?1:-1,o=a->octave;
+             a->octave=clamp(a->octave+d,-3,3);k_balloon_show(&a->balloon,K_BALLOON_OCTAVE,e.time_ms);
+@@ -2889,7 +2936,7 @@ static void dispatch(KApp *a,KAction e) {
+                 /* on SONG: the chain, from the entry in hand (its column; the end's: the first), each its bars, then it stops or
+                  * loops; elsewhere what sounds loops. What sounds is kept from here (Take) */
+                 {const int len=k_chain_len(a),e=k_chain_entry(a);
+-                a->chain_play=a->page==K_PAGE_SONG&&len>0&&!cont;   /* (Continue: what sounded, not the chain from its entry) */
++                a->chain_play=(a->page==K_PAGE_SONG||song_go_req)&&len>0&&!cont;   /* (Continue: what sounded, not the chain from its entry; GLO + PLAY: the chain on any page) */
+                 a->chain_pos=e<len?e:0;}
+                 a->hist_n=0;a->hist_open=0;a->hist_bar0=0;a->bars_played=0;a->chain_bar0=0;
+                 if(!a->chain_play&&a->scene_now>=0)k_hist_begin(a,a->scene_now,0);}
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ac3b138..62e30af 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -119,7 +119,7 @@ typedef enum {
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS } KBalloonKind;   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP } KBalloonKind;   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -362,6 +362,7 @@ typedef struct KApp {
+     uint8_t chain_loop;     /* the chain's end: 0 stop, 1 again from its first entry */
+     uint8_t song_off;       /* SONG's window: the first entry shown (K_SONG_VIS of them) */
+     uint8_t chain_play;     /* PLAY on SONG: the chain plays from chain_pos, each entry its bars (the audio's) */
++    uint8_t chain_join;     /* (MuckeFM) GLO + PLAY while a scene loops: counted up, the audio joins the chain at the next bar */
+     int chain_pos;          /* the entry it is on (the audio's, k_audio_song_follow) */
+     uint16_t chain_bar0;    /* the bars played before that entry's first (its playhead on SONG) */
+     KChainEntry hist[K_HIST];   /* what has sounded since PLAY: a scene and its bars each (the last still counting) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 8ad91d2..a7ca549 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -642,15 +642,23 @@ void k_audio_sync(KAudio *a, const KApp *p)
+             }
+         }
+         a->clk_gen = p->clk.gen;
+-        if(!p->chain_play || !want) { a->chain_on = 0; a->chain_end = 0; }
++        if(!p->chain_play || !want) { a->chain_on = 0; a->chain_end = 0; a->chain_join = 0; a->chain_join_seen = p->chain_join; }
+         else if(!a->chain_on && (want != a->playing || !a->playing)) {   /* the chain started with PLAY: from its entry in hand */
+             memcpy(a->chain, p->chain, sizeof a->chain);
+             memcpy(a->scenes, p->scene, sizeof a->scenes);
+             a->chain_pos = bound(p->chain_pos, 0, K_CHAIN - 1);
+             a->chain_on = a->chain[a->chain_pos].bars != 0;
+-            a->chain_end = 0; a->chain_first = 1;
++            a->chain_end = 0; a->chain_first = 1; a->chain_join = 0; a->chain_join_seen = p->chain_join;
+             if(a->chain_on) chain_cells(a);
+         }
++        else if(!a->chain_on && !a->chain_join && p->chain_join != a->chain_join_seen) {   /* (MuckeFM) GLO + PLAY while a scene loops:
++                                                 * the chain from its entry in hand, at the next bar (song_bar) */
++            a->chain_join_seen = p->chain_join;
++            memcpy(a->chain, p->chain, sizeof a->chain);
++            memcpy(a->scenes, p->scene, sizeof a->scenes);
++            a->chain_pos = bound(p->chain_pos, 0, K_CHAIN - 1);
++            a->chain_join = a->chain[a->chain_pos].bars != 0;
++        }
+         if(a->chain_on) { memcpy(a->chain, p->chain, sizeof a->chain); memcpy(a->scenes, p->scene, sizeof a->scenes); }   /* (edited while it plays:
+                                                  * heard from the next entry) */
+         a->chain_loop = p->chain_loop;
+@@ -765,7 +773,8 @@ void k_audio_song_follow(const KAudio *a, KApp *p)
+     }
+     if(p->playing) { p->bars_played = a->bar_n; k_hist_bars(p, a->bar_n); }
+     if(!p->chain_play) return;
+-    if(a->chain_end || (!a->chain_on && p->playing && a->playing)) {   /* the chain's end (Stop), or nothing there to play: stopped */
++    if(a->chain_end || (!a->chain_on && !a->chain_join && p->chain_join == a->chain_join_seen && p->playing && a->playing)) {   /* (MuckeFM: a join
++                                                 * asked or waiting for its bar: not stopped) */
+         p->playing = 0; p->chain_play = 0; p->step = -1; p->beat = -1;
+         return;
+     }
+@@ -1571,6 +1580,12 @@ static void song_bar(KAudio *a)
+ {
+     int t;
+     a->bar_n++;
++    if(a->chain_join) {   /* (MuckeFM) GLO + PLAY: the chain joined here, its entry from its first bar */
++        a->chain_join = 0; a->chain_on = 1; a->chain_end = 0; a->chain_first = 0; a->scene_wait = 0;
++        chain_cells(a);
++        a->scene_on = (int8_t)a->chain[a->chain_pos].scene; a->scene_from = a->bar_n; a->scene_gen++;
++        return;
++    }
+     if(a->chain_on && !a->chain_end) {
+         if(a->chain_first) a->chain_first = 0;
+         else if(a->chain_left > 1) { a->chain_left--; return; }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 716495d..5f0bf2b 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -121,6 +121,7 @@ typedef struct {
+     uint8_t chain_on, chain_end, chain_first, chain_loop, chain_left;   /* playing; past its end (stopped); its first bar yet to come;
+                                                                          * Loop; the bars left of the entry */
+     int chain_pos;                 /* the entry playing */
++    uint8_t chain_join, chain_join_seen;   /* (MuckeFM) GLO + PLAY while a scene loops: the chain begins at the next bar (song_bar); the app's ask last seen */
+     uint16_t lane_on[K_TRACKS][4][K_LANES];   /* a drum track's lanes, each pattern's (k_lanes) */
+     int16_t lane_p[K_TRACKS][K_LANES][K_LANE_VALS];  /* a drum lane: piece, tune, tone, decay, level; attack, pitch depth, pitch time, click; pan.
+                                                 * An outside drum's track: each lane's own values of the drum (k_lane_val, k_plugin_lane_params) */
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 803151e..baaf93f 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -685,3 +685,25 @@ void k_save_tick(KApp *a, uint32_t ms)
+         if (a->song_changed && !was) a->song_changed_ms = ms ? ms : 1u;   /* (MuckeFM: when it began to differ) */
+     }
+ }
++/* (MuckeFM) HOME held + SAVE, on any page: the song over the slot it came from (or was last kept in), under that slot's name, without the
++ * SAVE screen; playing, it waits for the stop as the menu's Save does (again: let go); unchanged, nothing written (the flash spared); a song
++ * from no slot: the SAVE screen, to pick one */
++int k_save_song_quick(KApp *a)
++{
++    const int slot = a->song_from ? a->song_from - 1 : -1;
++    if (a->save_wait) { a->save_wait = 0; say(a, K_BALLOON_SAVE_OFF); return 1; }
++    if (slot < 0 || slot >= K_SONG_SLOTS || !used[K_STORE_SONG][slot]) { k_save_open(a); return 1; }
++    if (!song_changed_now(a)) { say(a, K_BALLOON_SAVED); return 1; }
++    if (a->playing) { wait_save(a, K_STORE_SONG, slot, a->track); return 1; }
++    {
++        char keep[K_NAME_LEN + 1];
++        const int kp = a->name_pos, ko = a->name_open;
++        int rc;
++        memcpy(keep, a->name_buf, sizeof keep);
++        name_fill(a, K_STORE_SONG, slot, 1);
++        rc = write_at(a, K_STORE_SONG, slot, 1);
++        memcpy(a->name_buf, keep, sizeof keep); a->name_pos = (uint8_t)kp; a->name_open = (uint8_t)ko;
++        say(a, rc == 0 ? K_BALLOON_SAVED : K_BALLOON_SAVE_FAIL);
++    }
++    return 1;
++}
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index ce26cc6..37ff568 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -79,6 +79,7 @@ void k_save_tick(KApp *app, uint32_t ms);
+ void k_save_open(KApp *app);                  /* SAVE: open on SONG, or turn the side */
+ int k_save_dispatch(KApp *app, KAction action);   /* the overlay's input; 1 when it took the action */
+ int k_save_quick(KApp *app, KAction action);  /* SAVE on a synth page over the user preset in hand: asks, then overwrites; 1 when it took the action */
++int k_save_song_quick(KApp *app);           /* (MuckeFM) HOME held + SAVE: the song over the slot it came from at once (playing: at the stop); from no slot: the SAVE screen */
+ const char *k_save_act_name(int act);         /* "Load" "Save" "Name" "Erase" */
+ int k_save_menu_row(int kind, int full, int i);   /* the SAVE menu's row i: LOAD SAVE NAME (a song: SOUNDS) ERASE (full: a slot with something in it), else SAVE alone; NONE past them */
+ const char *k_save_pick_name(int i);          /* (MuckeFM) SOUNDS' rows: 0 "All tracks", then the song's tracks by name (or engine) */
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 563a70c..fadfedc 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -129,6 +129,8 @@ void draw_balloon(const KApp *a)
+     case K_BALLOON_LINKED: snprintf(b, sizeof b, "Linked"); break;     /* (the mark before it; the song's name is the web's to say) */
+     case K_BALLOON_UNLINKED: snprintf(b, sizeof b, "Unlinked"); break; /* (the mark crossed) */
+     case K_BALLOON_KEYS: snprintf(b, sizeof b, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); break;   /* (MuckeFM: HOME + SEQ) */
++    case K_BALLOON_SONG_STEP: snprintf(b, sizeof b, "Step %d/%d  Scene %d", a->chain_pos + 1, k_chain_len(a),   /* (MuckeFM: GLO + OCT) */
++                                       a->chain_pos >= 0 && a->chain_pos < K_CHAIN ? a->chain[a->chain_pos].scene + 1 : 0); break;
+     default: snprintf(b, sizeof b, "%s", track_page_name(a, a->page)); break;
+     }
+     {   /* waiting for the bar (a pattern): the ring, then "from -> to" with a drawn arrow, in the balloon as it is */
+diff --git a/tests/audio_test.c b/tests/audio_test.c
+index d4a1d1e..36e3305 100644
+--- a/tests/audio_test.c
++++ b/tests/audio_test.c
+@@ -373,6 +373,45 @@ int main(void)
+         k_open_page(&g, K_PAGE_HOME); k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, 20000}); k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, 20100});   /* elsewhere: no chain */
+         assert(g.playing && !g.chain_play);
+     }
++    {   /* (MuckeFM) the song walked to edit: GLO + OCT stopped (its patterns in hand), PLAY loops that entry, GLO + OCT playing: the next
++         * loops from the bar, GLO + PLAY: the song goes on from the entry, joined at the bar, and stops at its end */
++        KApp g;
++        float buf[2 * 4410];
++        int i, t, saw_chain1 = 0;
++        uint32_t ms = 1000;
++        k_init(&g);
++        for(t = 0; t < K_TRACKS; t++) { k_roll_fill(&g, t, 0, 0, 60); g.sound[t] = k_engine_find(K_UID('K', 'A', 'N', 'L')); }
++        k_roll_fill(&g, 0, 0, 0x0001, 60); k_roll_fill(&g, 0, 1, 0x0101, 72);
++        for(t = 0; t < K_TRACKS; t++) { g.scene[0][t] = K_SCENE_REST; g.scene[1][t] = K_SCENE_REST; }
++        g.scene[0][0] = 0; g.scene[1][0] = 1;
++        assert(k_chain_insert(&g, 0, 0, 1) && k_chain_insert(&g, 1, 1, 2));
++        g.bpm = 120; k_open_page(&g, K_PAGE_HOME); g.chain_pos = 0; k_scene_apply(&g, 0);
++        k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, ms}); k_dispatch(&g, (KAction){K_ACT_OCTAVE_DELTA, 1, 0, ms += 10});
++        k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, ms += 10});
++        assert(!g.playing && g.chain_pos == 1 && g.pattern[0] == 1 && g.page == K_PAGE_HOME);
++        k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, ms += 10}); assert(g.playing && !g.chain_play);   /* (HOME: it loops) */
++        k_audio_init(&a, 44100);
++        for(i = 0; i < 30; i++) { k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g); }
++        assert(g.playing && g.pattern[0] == 1);   /* (3 s: still the entry's pattern, looping) */
++        k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, ms += 10}); k_dispatch(&g, (KAction){K_ACT_OCTAVE_DELTA, -1, 0, ms += 10});
++        assert(g.chain_pos == 0 && g.scene_next == 0 && g.pattern[0] == 1 && !g.chain_play);   /* (at the bar) */
++        for(i = 0; i < 25; i++) { k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g); }
++        assert(g.playing && g.pattern[0] == 0 && g.scene_now == 0);
++        k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, ms += 10});   /* GLO still held: the song from the entry in hand (the first) */
++        k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, ms += 10});
++        assert(g.playing && g.chain_play && g.page == K_PAGE_HOME);
++        k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g); assert(g.playing && g.chain_play);   /* (waits for the bar) */
++        for(i = 0; i < 100 && g.playing; i++) {
++            k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g);
++            if(g.chain_pos == 1 && g.pattern[0] == 1) saw_chain1 = 1;
++        }
++        printf("song walked: looped, joined, ended after %.1f s more\n", i * 0.1);
++        assert(saw_chain1 && !g.playing && i >= 55 && i <= 85);   /* (up to a bar's wait, then 1 + 2 bars) */
++        g.chain_pos = 0; k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, ms += 10}); k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, ms += 10});
++        k_dispatch(&g, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, ms += 10});
++        assert(g.playing && g.chain_play && g.chain_pos == 0 && g.page == K_PAGE_HOME);   /* (stopped: GLO + PLAY starts the song there) */
++        k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, ms += 10}); assert(!g.playing);
++    }
+     {   /* a scene launched while playing: every track at the same bar; again while it waits: let go; stopped: at once; an empty one keeps what sounds */
+         KApp g;
+         float buf[2 * 4410];
+diff --git a/tests/save_test.c b/tests/save_test.c
+index d428cd8..8113207 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -199,6 +199,45 @@ static void sounds(void)
+     for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
+     last = -1; writes = 0;
+ }
++/* (MuckeFM) HOME held + SAVE: the song over its own slot at once, from any page; unchanged: nothing written; playing: at the stop;
++ * a song from no slot: the SAVE screen. GLO held + OCT: the song walked entry by entry, stopped, its patterns in hand */
++static void quick(void)
++{
++    static KApp a; int w, t;
++    for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
++    assert(k_store_set(&STORE) == 0);
++    k_init(&a); k_open_page(&a, K_PAGE_STEP); w = writes;
++    act(&a, K_ACT_HOME_DOWN, 0, 0); act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_HOME_UP, 0, 0);
++    assert(a.save_open == 1 && writes == w && a.page == K_PAGE_STEP); a.save_open = 0;   /* (no slot yet: the SAVE screen) */
++    strcpy(a.song_name, "MINE"); assert(k_save_song(&a, 3) == 0 && a.song_from == 4);
++    w = writes; act(&a, K_ACT_HOME_DOWN, 0, 0); act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_HOME_UP, 0, 0);
++    assert(writes == w && !a.save_open && a.balloon.kind == K_BALLOON_SAVED && a.page == K_PAGE_STEP);   /* (unchanged: spared) */
++    k_save_tick(&a, now); a.bpm = 111;
++    act(&a, K_ACT_HOME_DOWN, 0, 0); act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_HOME_UP, 0, 0);
++    assert(writes == w + 1 && !a.save_open && !a.settings_open && a.page == K_PAGE_STEP && a.balloon.kind == K_BALLOON_SAVED);
++    assert(!strcmp(k_save_name(K_STORE_SONG, 3), "MINE") && a.song_from == 4);
++    k_save_tick(&a, now); a.bpm = 112; a.playing = 1;
++    act(&a, K_ACT_HOME_DOWN, 0, 0); act(&a, K_ACT_SAVE, 0, 0); act(&a, K_ACT_HOME_UP, 0, 0);
++    assert(a.save_wait && writes == w + 1);
++    a.playing = 0; k_save_tick(&a, a.save_wait_ms + 5000u); assert(!a.save_wait && writes == w + 2);
++    { static KApp b; k_init(&b); assert(k_save_load(&b, 3) == 0 && b.bpm == 112); }
++    /* GLO + OCT: stopped, entry by entry (scene 1, scene 2, scene 1), the patterns in hand; the ends hold; playing: at the bar */
++    k_init(&a); k_open_page(&a, K_PAGE_STEP);
++    a.scene[0][0] = 0; a.scene[1][0] = 2; for (t = 1; t < K_TRACKS; t++) a.scene[0][t] = a.scene[1][t] = 0;
++    assert(k_chain_insert(&a, 0, 0, 4) && k_chain_insert(&a, 1, 1, 4) && k_chain_insert(&a, 2, 0, 4));
++    a.chain_pos = 0; k_scene_apply(&a, 0);
++    act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); act(&a, K_ACT_OCTAVE_DELTA, 1, 0);
++    assert(a.chain_pos == 1 && (a.pattern[0] & 3) == 2 && a.scene_now == 1 && a.octave == 0 && a.balloon.kind == K_BALLOON_SONG_STEP);
++    act(&a, K_ACT_OCTAVE_DELTA, 1, 0); act(&a, K_ACT_OCTAVE_DELTA, 1, 0); assert(a.chain_pos == 2 && (a.pattern[0] & 3) == 0);
++    act(&a, K_ACT_OCTAVE_DELTA, -1, 0); act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0);
++    assert(a.chain_pos == 1 && a.page == K_PAGE_STEP && (a.pattern[0] & 3) == 2);   /* (GLO a modifier: no page turn) */
++    k_open_page(&a, K_PAGE_SONG); assert(k_chain_entry(&a) == 1);   /* (SONG opens on it) */
++    k_open_page(&a, K_PAGE_STEP); a.playing = 1;
++    act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); act(&a, K_ACT_OCTAVE_DELTA, 1, 0); act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0);
++    assert(a.chain_pos == 2 && a.octave == 0 && a.scene_next == 0 && !a.chain_play); a.playing = 0; a.scene_next = -1;   /* (playing: from the next bar) */
++    for (t = 0; t < K_SONG_SLOTS; t++) len[K_STORE_SONG][t] = 0;
++    last = -1; writes = 0;
++}
+ /* (MuckeFM) SAVE onto a slot that holds another song or preset: asked; HOME keeps it, SAVE overwrites, under the song's own name. Its own slot: no question */
+ static void over(void)
+ {
+@@ -237,6 +276,7 @@ int main(void)
+     printf("song max %zu, preset max %zu bytes\n", k_song_max_size(), k_preset_max_size());
+     sounds();
+     over();
++    quick();
+     assert(k_store_set(&STORE) == 0);
+     k_init(&a);
+     for (i = 0; i < K_SONG_SLOTS; i++) assert(!k_save_used(K_STORE_SONG, i));

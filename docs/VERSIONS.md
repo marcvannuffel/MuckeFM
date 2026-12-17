@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.5.6 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000506`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.6.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000600`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,13 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.6.0** (2026-12-17): a big step. MIDI: each track its own MIDI channel in and out (settings → MIDI, *Notes in: By channel*),
+  control changes onto the sounds after the MIDI standard, up to eight own CCs a track kept in the song; the MCP server's
+  `fm1_midi_setup` sets channels, clock, instruments, presets and CCs and keeps them as a template. Eight patterns a track (A–H; the song
+  file adds PAT8, DRM8 and CON8, older firmware still opens it without E–H). Working through a song: GLO + OCT walks its steps (stopped:
+  the patterns in hand; looping: the next from the bar), GLO + PLAY goes on with the song from there, GLO + SAVE gives a step its own
+  pattern, HOME + SAVE saves the song into its slot from any page. SONG opens on the step you are at.
 
 - **0.5.6** (2026-12-17): a fix: playing a song marked it as changed (not saved) as soon as the song chain switched scenes; the song's
   fingerprint now leaves out the patterns in play, so only a real change counts. The track number breathes for a song not saved

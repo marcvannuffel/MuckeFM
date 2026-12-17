@@ -1,0 +1,118 @@
+MUCKE FM 0.6.0 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
+
+**Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – or flash `muckefm-fm1.fwsc` with any FM-1 installer. Steps 2 to 4 on the same page: all instruments at once, five songs to pick, the Companion (computer or Android).
+
+**Five classics, rebuilt:** Stier after the Moog Taurus, Mops after the Minimoog Model D, Mutter after the Moog DFAM, Kiesel after the Mutable Instruments Plaits drums, Nebel after the string machines of the late 1970s. [How each is built, and the demo songs to hear](https://marcvannuffel.github.io/MuckeFM/#klassiker)
+
+**New in 0.6.0** (a big step: MIDI and working through a song)
+- **MIDI channels per track**: settings (hold HOME) → *MIDI*. *Notes in: By channel* lets each track listen to its own channel, so a computer can play all four at once; each track's MIDI out channel too, or off. *In hand* is as before
+- **MIDI control changes onto the sounds**, after the MIDI standard, on the same track as the notes: 74 cutoff, 71 resonance, 73 attack, 72 release, 75 decay, 5 glide, 7 level, 10 pan, 91 / 93 the sends, 1 and 16–19 the macros, 76 / 77 the LFO. Up to eight own CCs a track (kept in the song) through the MCP server
+- **MCP: `fm1_midi_setup`** sets the channels, the clock, each track's instrument and preset and its own CCs in one go, and keeps it as a template
+- **Eight patterns a track (A–H)** instead of four. ALGORITHM on a sequencer page goes to H; a scene picks any of the eight. A song with E–H still opens on older firmware (without E–H)
+- **Walk through the song to edit it**: GLO + OCT+ / OCT− goes to the song's next or previous step, on any page, the header says *Step 3/10 Scene 4*. PLAY loops that step (record into it with REC); GLO + OCT while it loops: the next one, from the bar. **GLO + PLAY**: the song goes on from there
+- **Only this step**: GLO + SAVE gives the step its own copy of its pattern on the track you are on (*Own pattern E*), so editing it leaves the other steps alone
+- **Quick save**: HOME + SAVE keeps the song in its own slot from any page, without the SAVE screen (playing: at the stop)
+- SONG opens on the step you are at
+
+**New in 0.5.6** (a fix)
+- **Playing a song no longer marks it as changed.** Load a song, press ▶: as soon as the song chain switched to the next scene, the FM-1 took the song for changed and showed it as not saved. Now only a real change counts; the scenes switching while it plays do not
+- **The track number breathes** when the song is not saved: slowly lighter and back, in the track's own colour, instead of a glow round it. Orange and faster while a SAVE waits for the stop, red when the battery is low
+
+**New in 0.5.5** (a calmer screen)
+- **The scene in the header.** After ▶ a small pill says the scene that plays and the one to come, *3 › 4*: orange and blinking while it waits for the bar, grey where the song chain brings it next. No box drops in at every change of a song any more
+- **You see when you are in the live mode.** A red LIVE stands in the header, where the page icon is, and the first tip says how to leave it (HOME)
+- **Boxes and tips fade in and out** where they rest, instead of sliding in from the top
+- **A slimmer header:** a glow round the track number when the song is not saved (it pulses three times, then stays still; orange while a SAVE waits, red when the battery is low) instead of the dot before the tempo; the level as two upright bars, the battery slim and upright
+- **Tips show what kind of control to use:** a button square, a knob round with a knob in it, a piano key white or black. Each tip says at its foot how to switch tips off (HOME held, Help)
+
+**New in 0.5.4** (a fix, found on a real FM-1)
+- **The FM-1 has a quarter more room.** The busiest code of the sound now runs from the fast RAM instead of the flash. All eight demo songs play with every voice, their reverb and all inserts, measured scene by scene on a real FM-1; the sound is the same
+- **A heavy song plays on.** In the densest parts of Beton the sound stopped for two seconds and began again at the same place, over and over. Should a song of yours still run out of time, the FM-1 thins the music and goes on: fewer voices a track, then no reverb and delay, then no second inserts. Where there is room again it all comes back
+- The installer offers Nachtzug too
+
+**New in 0.5.3**
+- **Nothing overwritten by accident**: SAVE onto a slot that holds another song or preset asks first (SAVE overwrites, HOME keeps it). The song keeps its own name there (before, it took the old song's)
+
+**New in 0.5.2**
+- **The sounds of a song, without the song**: SAVE, pick the song, SAVE, *Sounds*: all four tracks, or one of its tracks onto the track you are on (HOME + REC brings the old sound back). Your notes, scenes, tempo and mixer stay
+- **Vier Mütter** written anew: four djembes at the lake, 112 BPM
+- SCALE's second row (ARP twice, SELECT) showed two meaningless cards beside *LEN* and *SPD*; they are blank now
+- The guide, the cheatsheet and the help checked against the firmware, line by line, and put right
+- The MCP server sets a track's speed and keeps it when it changes a song
+
+**New in 0.5.0**
+- **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8. At 1/4 sixteen steps last four bars: a pad over four bars while the drums play on
+- **Notes up to 16 steps** from any step: over the pattern's end they go on from its start
+- **The step menu** (a step held long): press another step and the note lasts up to it; the menu stays open (before, it closed). An earlier step: round the end. A chord's notes go together; *max* says that the same note comes again there
+- Live recording on a track with fewer than 16 steps writes on the track's own steps (it wrote on the bar's)
+- **Beton** written anew: hard industrial techno, 146 BPM
+- The installer's step 3 offers five songs to hear and pick: Licht, Rost, Brecher, Spirale, Beton
+- Songs saved with a slowed track or notes over the end open on older firmware too: at 1x, and those notes end with the pattern
+
+**New in 0.4.0**
+- Hold a step and it shows alone on the keys: the step bright, its note's length behind it; the other steps, the beats and the playhead are dark until you let go or shut its menu
+- Three new demo songs, our instruments only: **Rost** (slow, dark and dusty, 74 BPM), **Brecher** (drum and bass, 174 BPM), **Spirale** (modular, progressive goa, 142 BPM). Listen: https://marcvannuffel.github.io/MuckeFM/#sets · play them in the browser: https://marcvannuffel.github.io/MuckeFM/app/ (SAVE, then pick one) · on your FM-1: Companion, tab 5, *Add the demo sets*
+
+**New in 0.3.1** (a fix)
+- Holding a step works again everywhere: its length lit on the keys, a later step to set it, the menu (condition, velocity, length, ratchet). It stopped on every page once the tracker had been opened and left with another page key
+- The same on the tracker itself
+- After the tracker SEQ opens the piano roll again, and the last black key leaves the tracker for it
+
+**New in 0.3.0**
+- The Companion's QR code for two seconds after the boot logo: scan it with an Android phone; on a computer the address stands under it. Any key or knob skips it; settings (hold HOME) → Display → *Boot QR: Off* for a faster start
+- Display → *Companion* shows the QR code at any time
+- The Companion connects by itself when you plug the cable in (it used to look only when the page opened), and tells the FM-1 from other devices
+- The FM-1 has a USB serial number of its own (a hash of its flash chip's id): without one, Chrome on Android and Mac forgot the permission at every unplug. **After this update pick MuckeFM once more**; your computer may also see it as a new device once (choose it again as MIDI and audio device in your DAW)
+- The FM-1 in the browser: https://marcvannuffel.github.io/MuckeFM/app/ shows the FM-1 now (it opened the computer's view unless the address ended in #demo); the computer's view: ?desk=1
+
+**New in 0.2.1** (fixes from an operation check: the real firmware played by a script in the emulator, the demo song Licht rebuilt with the controls alone)
+- Hold a step to look at its length: let go, it stays on (before, letting go switched it off). A tap still switches it
+- A page's tip gives way to what you just did (Keys: notes, Scene 5 ...) and never shows over SAVE, the settings or a menu: no two balloons on top of each other
+- A rest in a scene: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's Store); the muted track rests in it
+- Step entry, now in the guide, the help and a tip on ROLL: stopped, REC, then each key (or chord) writes its note on the step in the box and moves on
+
+**New in 0.2.0**
+- A new song (Clear all, or a first start) puts your tracks on MuckeFM's own instruments instead of Fune's first engine: track 1 a drum (Mutter or Kiesel), the others one each not on a track yet, picked at random, each on a random preset
+- HOME + SEQ: the white keys switch between steps and notes on every page (play the arp or a scale live), again back to steps; the screen says which. STEP and drum tracks keep their steps
+- The last black key on a synth track: the same switch in one tap, lit while the white keys play notes; on ROLL and STEP it swaps piano roll and step view
+- The other black keys play notes on synth tracks where the white keys are steps, STEP included (the arp follows them)
+- Hold a step: its note's length lights as a row on the keys
+- The playhead runs over the keys on synth tracks too (as on drum tracks), at each track's own length
+- With the arp on, or the scale's QNT on, the keys still show your steps
+
+**What's in it**
+- Four tracks, each with its own engine: FM, Mutter (DFAM-style drum voice, up to 16 steps), Stier (bass), Kiesel (percussion), Mops (mono synth), Nebel (pad)
+- Up to 16 steps a track, step probability, scenes
+- Live mode (HOME + GLO): scenes, mutes, macros, song sets; REC = snapshot, REC again = everything back
+- 16 Live FX (FX held + key; Duck = the pump), also in live mode
+- Style dice: Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic – roll again with ALGORITHM, keep with SAVE
+- Groove: song templates with intro, main, break, build
+- ALGORITHM goes round MuckeFM's five instruments; SEL + ALGORITHM opens the bin (Fune's engines); every engine marked MuckeFM / Fune
+- Settings → Hold: how long HOME / SEQ must be held (Normal, Long, Short); a hold let go early changes nothing
+- Recording in the Companion: on Android set *USB audio: Companion* and the take comes straight over the cable (stereo, every sample); on a computer the FM-1 is a USB sound card (USB Audio 2.0, 44.1 kHz). The Companion's tab 3 explains it (*How recording works*)
+- 27 genre presets (Techno, Acid, Dub, Goa, Trance, Electro, House, Ambient) on Stier, Mutter, Mops and Nebel
+- Tips: each page opened shows one of its hidden key combinations (Settings → Help to switch off)
+- FX: twice the room for inserts (a reverb, a delay and KANAL on the tracks beside the two buses); an insert that finds no room says NO ROOM instead of staying silent
+- Both of the FM-1's cores at work, at the chip's specified 320 MHz: the second renders the buses and the tracks that cost most, so a full song keeps all its voices (if the second core does not start, the first does it all at 360 MHz as before). Inserts past the CPU's time together say NO CPU
+- Steps the same on every page: let go to switch, hold + a later step for the length, twice for a copy; hold a step long for its menu (condition such as 50 % or 1:2, velocity, length, ratchet), on the FM-1 and in the web app
+- GLO + black keys: 1–4 mute, 6–9 solo (the same layout an octave up)
+- Instrument updates in one go: room for 16 plugins (was 8), so new versions go in beside the old ones and the FM-1 restarts once at the end
+- New presets: four hard techno kicks on Mutter (a kick on any note), Techno Bass, Trance Bass, Jungle Sub and four fat basses on Stier, Acid Squelch, Techno Stab, Rave Stab, Trance Lead on Mops, Techno Chord, Deep Chord, Ambient Wash on Nebel. A modulation an instrument does not read is drawn dim (Kiesel's PIT)
+- Live FX switch on and off without clicks
+- The LFO page draws the wave as it moves; the oscilloscope's window is a setting (Normal, Long, Short)
+- Demo songs: Licht (the installer's first: melodic techno with a rumble, a roller, a fade and a drop), Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter
+- Scenes keep Live FX: lock one (FX held, its key tapped twice), store the scene, and it plays whenever the scene does; Low and High fade in over the scene (a riser)
+- The firmware build name follows the last firmware change, so a new website alone no longer offers an update
+- User guide on the website (guide/): every page, key and combination, with the FM-1 drawn and real screens
+- BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
+
+**Package:** identity `FM-1_6633000600`, Felucca's update loader, size 612223 B,
+SHA-256 `0bdcc34b7da10deed7b65969d00cc56e536d9f1b057d4c661d8977bd993dc365`.
+
+**Sounds:** none – all synthesised.
+
+**The instruments** are our own software, modelled on the sound of classic instruments (Kiesel: ports of the open-source Mutable Instruments Plaits drum models, MIT). MuckeFM is not affiliated with, endorsed or sponsored by the makers of those instruments, of the FM-1 (M-VAVE) or of Fune (Hügelton Instruments); product names are trademarks of their owners.
+
+**Alpha.** Back up your songs first (Archiv: "Back up all"). Back to the official firmware: M-VAVE's updater; if anything goes wrong, see "Notausgang" on the website.
+
+Cheatsheet: https://marcvannuffel.github.io/MuckeFM/cheatsheet.html · Companion: https://marcvannuffel.github.io/MuckeFM/companion/

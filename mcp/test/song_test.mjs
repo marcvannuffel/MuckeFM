@@ -22,7 +22,8 @@ s.set(4, "mixer", "LEVEL", 60); s.set(1, "fx", "FX1", "DLY");
 s.setEngine(4, "Mops"); s.setTrackName(4, "lead");
 s.notes(4, "A", [{ step: 1, note: "C3", len: 2, vel: 120 }, { step: 5, note: "Eb3" }, { step: 9, note: "G3", len: 4 }]);
 s.lanes(1, "B", { BD: "X..xX...X..xX...", CH: "xxxxxxxxxxxxxxxx" });
-s.setLength(3, 5); s.scene(7, "BBA-"); s.chain([{ scene: 1, bars: 2 }, { scene: 7, bars: 4 }], false);
+s.notes(2, "F", [{ step: 3, note: "A2", len: 2 }]); s.lanes(1, "G", { BD: "X...X...X...X..." });   // (eight patterns: E .. H)
+s.setLength(3, 5); s.scene(8, "GF--"); s.scene(7, "BBA-"); s.chain([{ scene: 1, bars: 2 }, { scene: 7, bars: 4 }], false);
 throws(() => s.set(2, "sound", "NOPE", 1), /no NOPE/, "an unknown value");
 throws(() => s.set(2, "sound", "WAVE", "Wobble"), /one of/, "an unknown name");
 throws(() => s.notes(1, "A", [{ step: 1, note: 36 }]), /drum track/, "notes on a drum track");
@@ -41,6 +42,8 @@ check(s.params(1, "fx").find((p) => p.label === "FX1").value === 3, "track 1 ins
 check(d.tracks[3].engine === "Mops" && d.tracks[3].preset === "LEAD", `track 4 ${d.tracks[3].engine} ${d.tracks[3].preset}`);
 check(d.tracks[3].patterns.A.map((n) => n.name + "@" + n.step + "/" + n.len).join(" ") === "C3@1/2 D#3@5/1 G3@9/4", `notes ${d.tracks[3].patterns.A.map((n) => n.name + "@" + n.step).join(" ")}`);
 check(d.tracks[0].patterns.B[0] === "X..xX...X..xX..." && d.tracks[0].patterns.B[4] === "xxxxxxxxxxxxxxxx" && d.tracks[0].patterns.B[2] === "................", "Kiesel B lanes replaced");
+check(d.tracks[1].patterns.F.map((n) => n.name + "@" + n.step).join() === "A2@3" && d.tracks[0].patterns.G[0] === "X...X...X...X..." && !d.tracks[0].patterns.H, "patterns F and G kept, H (empty) not listed");
+check(d.scenes.find((x) => x.scene === 8)?.tracks === "GF--", `scene 8 ${JSON.stringify(d.scenes.find((x) => x.scene === 8))}`);
 check(d.tracks[0].patterns.A[1] === "X...X...X...X...", "Kiesel A untouched: " + d.tracks[0].patterns.A.join(" "));
 check(d.tracks[2].length === 5, "track 3 five steps");
 check(d.scenes.some((x) => x.scene === 7 && x.tracks === "BBA-") && d.chain.length === 2 && !d.chain_loop, "scene 7, chain of 2, not looping");

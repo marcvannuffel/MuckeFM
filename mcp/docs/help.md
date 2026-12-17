@@ -41,6 +41,19 @@ Not tried by us; follow their instructions.
   the page says so.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, a red **LIVE** stands at the
   right of the header, where the page icon is, and its first tip says how to leave it.
+- **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under
+  its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
+- **Walk through the song to edit it**: hold GLO + OCT+ / OCT-: the song's next or previous step, on any page; the header says
+  *Step 3/10  Scene 4*. Stopped, its patterns are in hand at once. PLAY (not on SONG) loops that step: edit it, record into it with REC,
+  HOME + SAVE. GLO + OCT while it loops: the next step loops, from the next bar. **GLO + PLAY**: the song goes on from the step you are
+  at (looping: at the next bar; stopped: it starts there). A pattern is shared: changed once, it is changed in every step that plays it,
+  knob moves recorded with REC too. SONG opens on the step you are at.
+- **Only this step, not the others**: hold GLO + SAVE on the step (on the track you are on): the step gets its own pattern, a copy
+  of the one it played (notes, drum steps, conditions, knob moves), and *Own pattern E* shows which. If other steps play the same scene,
+  the step gets its own copy of the scene first. Edit it after that: the other steps keep the old pattern. A track that rests there:
+  *Rests here*; all eight patterns of the track in use: *No free pattern*.
+- **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
+  A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
 - **The scene in the header**: after ▶ a small pill says the scene that sounds and the one to come, *3 › 4*: the next one orange and
   blinking while it waits for the bar, grey where the song chain brings it next. A change lights the pill a moment: no box drops in.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
@@ -331,7 +344,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.5.6 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.6-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.6.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

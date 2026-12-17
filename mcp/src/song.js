@@ -123,7 +123,7 @@ class Song {
   setTempo(bpm, swing) { this.f.tempo(bpm ?? -1, swing ?? -1); }
   setName(name) { this.f.name(-1, name); }
   setTrackName(track, name) { this.f.name(this.track(track), name); }
-  pattern(p) { const i = "ABCD".indexOf(String(p).toUpperCase()); if (i < 0) throw err("pattern is A, B, C or D"); return i; }
+  pattern(p) { const i = "ABCDEFGH".indexOf(String(p).toUpperCase()); if (i < 0 || String(p).length !== 1) throw err("pattern is A .. H"); return i; }
   clear(track, p) { this.f.clear(this.track(track), this.pattern(p)); }
   // notes: [{step 1..16, note "C3" or 48, len steps, vel 1..127}]
   notes(track, p, notes, replace = true) {
@@ -151,7 +151,7 @@ class Song {
   }
   setLength(track, steps) { if (!(steps >= 1 && steps <= 16)) throw err("length is 1..16"); this.set(track, "scale", "LEN", steps - 1); }
   // scene n (1..16): "ABA-" a pattern a track, - a rest; null frees it
-  scene(n, cells) { if (!this.f.scene(n, cells ? String(cells).toUpperCase() : "")) throw err("scene is 1..16 and four cells: A-D or -"); }
+  scene(n, cells) { if (!this.f.scene(n, cells ? String(cells).toUpperCase() : "")) throw err("scene is 1..16 and four cells: A-H or -"); }
   // the chain: [{scene, bars}], looping
   chain(entries, loop = true) {
     entries.forEach((e, i) => { M.HEAPU8[this.f.io() + 2 * i] = e.scene; M.HEAPU8[this.f.io() + 2 * i + 1] = e.bars; });
