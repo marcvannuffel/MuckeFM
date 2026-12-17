@@ -10,9 +10,9 @@ let s = await S.open(nacht);
 let d = s.describe(true);
 check(d.name === "NACHTZUG" && d.bpm === 130, `read: ${d.name} ${d.bpm} BPM`);
 check(d.tracks.map((t) => t.engine).join() === "Kiesel,Stier,Mutter,Nebel", `engines: ${d.tracks.map((t) => t.engine).join(" ")}`);
-check(d.tracks[0].patterns.A[0] === "X...X...X...X...", "Kiesel BD lane of A");
+check(d.tracks[0].patterns.A[1] === "X...X...X...X...", "Kiesel BD lane of A");
 check(d.tracks[1].patterns.A[0].name === "F1", `Stier's first note ${d.tracks[1].patterns.A[0].name}`);
-check(d.scenes.length === 6 && d.chain.length === 9 && d.chain_loop, "scenes and chain");
+check(d.scenes.length === 7 && d.chain.length === 10 && d.chain_loop, "scenes and chain");
 check(S.noteNumber("C4") === 60 && S.noteNumber("F#2") === 42 && S.noteName(29) === "F1", "note names");
 
 // change it
@@ -41,7 +41,7 @@ check(s.params(1, "fx").find((p) => p.label === "FX1").value === 3, "track 1 ins
 check(d.tracks[3].engine === "Mops" && d.tracks[3].preset === "LEAD", `track 4 ${d.tracks[3].engine} ${d.tracks[3].preset}`);
 check(d.tracks[3].patterns.A.map((n) => n.name + "@" + n.step + "/" + n.len).join(" ") === "C3@1/2 D#3@5/1 G3@9/4", `notes ${d.tracks[3].patterns.A.map((n) => n.name + "@" + n.step).join(" ")}`);
 check(d.tracks[0].patterns.B[0] === "X..xX...X..xX..." && d.tracks[0].patterns.B[4] === "xxxxxxxxxxxxxxxx" && d.tracks[0].patterns.B[2] === "................", "Kiesel B lanes replaced");
-check(d.tracks[0].patterns.A[0] === "X...X...X...X...", "Kiesel A untouched: " + d.tracks[0].patterns.A.join(" "));
+check(d.tracks[0].patterns.A[1] === "X...X...X...X...", "Kiesel A untouched: " + d.tracks[0].patterns.A.join(" "));
 check(d.tracks[2].length === 5, "track 3 five steps");
 check(d.scenes.some((x) => x.scene === 7 && x.tracks === "BBA-") && d.chain.length === 2 && !d.chain_loop, "scene 7, chain of 2, not looping");
 const empty = await S.open(null);
