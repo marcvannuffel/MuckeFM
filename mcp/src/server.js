@@ -220,19 +220,23 @@ export function makeServer(fm1 = new FM1()) {
   server.registerTool("fm1_midi_setup", { title: "MIDI setup", description: "The FM-1's MIDI in one go: how notes come in (hand: every channel plays the track in hand; channel: each track hears its own channel, " +
       "so a computer can play all four), each track's channel in and out (out 0 or \"off\": it sends nothing), the clock, and each track's instrument and factory preset. " +
       "Without arguments: the setup as it is. save_as keeps it all (song and channels) as a template on this computer; fm1_templates use brings it back. " +
-      "Channels are a setting of the FM-1 (they stay when another song is loaded); instruments, presets and the clock belong to the song (save_to keeps them in a slot).",
+      "MIDI CC: each track takes the standard ones (1 the first macro, 5 glide, 7 level, 10 pan, 16-19 the macros, 71 resonance, 72 release, 73 attack, 74 cutoff, 75 decay, 76 LFO rate, 77 LFO to pitch, 91 send 1, 93 send 2) where its instrument has the value; " +
+      "cc puts a CC of its own onto any value by its card name (fm1_get_sound lists them), up to eight a track, before the standard ones; the result lists what each CC does. " +
+      "Channels are a setting of the FM-1 (they stay when another song is loaded); instruments, presets, the clock and the own CCs belong to the song (save_to keeps them in a slot).",
     inputSchema: {
       notes_in: z.enum(["hand", "channel"]).optional(),
       clock: z.enum(["internal", "usb", "trs"]).optional(),
       tracks: z.array(z.object({ track, in_channel: z.number().int().min(1).max(16).optional(),
         out_channel: z.union([z.number().int().min(0).max(16), z.literal("off")]).optional().describe('1..16, or 0 / "off": nothing sent'),
         instrument: z.string().optional().describe("an engine's name (fm1_instruments): Mutter, Stier, Kiesel, Mops, Nebel, or one of Fune's"),
-        preset: z.string().optional().describe("a factory preset of the track's instrument, by name (a part of it will do) or number") })).max(4).optional(),
+        preset: z.string().optional().describe("a factory preset of the track's instrument, by name (a part of it will do) or number"),
+        cc: z.array(z.object({ cc: z.number().int().min(1).max(127), value: z.string().nullable().describe("the card name (CUT, EMPH, LEVEL, SEND1 ...); null takes this CC of its own away"),
+          page: z.enum(S.PAGES).optional().describe("where the value is; left out: the instrument's own (sound, edit)") })).max(8).optional() })).max(4).optional(),
       save_as: z.string().optional().describe("keep the whole setup as a template of this name (on this computer)"),
       save_to: slot.optional(), overwrite: z.boolean().default(false) } },
     tool(async ({ notes_in, clock, tracks = [], save_as, save_to, overwrite }) => {
       const out = [];
-      const songChange = clock || tracks.some((t) => t.instrument || t.preset);
+      const songChange = clock || tracks.some((t) => t.instrument || t.preset || (t.cc && t.cc.length));
       let song = null;
       if (songChange || save_as) song = await S.open(await fm1.readCurrent());
       if (songChange) {
@@ -241,6 +245,7 @@ export function makeServer(fm1 = new FM1()) {
           try {
             if (t.instrument) song.setEngine(t.track, t.instrument);
             if (t.preset) out.push(`track ${t.track}: preset ${song.setPreset(t.track, t.preset)}`);
+            for (const c of t.cc || []) song.setCC(t.track, c.cc, c.page, c.value);
           } catch (e) { throw Object.assign(new Error(`track ${t.track}: ${e.message}`), { user: true }); }
         }
         out.push(await deliver(song, save_to, overwrite, null));
@@ -249,7 +254,9 @@ export function makeServer(fm1 = new FM1()) {
         t.out_channel !== undefined ? `out ${t.track} ${t.out_channel === "off" || t.out_channel === 0 ? "off" : t.out_channel}` : ""])].filter(Boolean).join(" ");
       const st = await midiAsk(args);
       out.push(midiText(st));
-      if (!songChange) { if (!song) song = await S.open(await fm1.readCurrent()); out.push(summary(song.describe())); }
+      if (!song) song = await S.open(await fm1.readCurrent());
+      out.push("MIDI CC, each track (* its own):\n" + [1, 2, 3, 4].map((t) => `  track ${t}: ` + song.ccMap(t).map((c) => `${c.cc} ${c.label}${c.own ? "*" : ""}`).join(", ")).join("\n"));
+      if (!songChange) out.push(summary(song.describe()));
       if (save_as) {
         const p = join(dir("templates"), safe(save_as) + ".krs");
         writeFileSync(p, song.bytes()); writeFileSync(midiFile(save_as), JSON.stringify(st, null, 1));

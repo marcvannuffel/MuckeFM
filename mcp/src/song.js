@@ -20,6 +20,7 @@ async function tool() {
     lane: w("st_lane", "number", ["number", "number", "number", "string"]), scene: w("st_scene", "number", ["number", "string"]),
     chain: w("st_chain", "number", ["number", "number"]), pattern: w("st_pattern", null, ["number", "number"]),
     presets: w("st_presets", "string", ["number"]), preset: w("st_preset", "number", ["number", "number"]),
+    cc: w("st_cc", "string", ["number"]), ccSet: w("st_cc_set", "number", ["number", "number", "string", "string"]),
   };
   fn.init();
   return fn;
@@ -112,6 +113,12 @@ class Song {
     if (i < 0 || i >= list.length) throw err(`no preset ${name} on this engine (here: ${list.join(", ") || "none"})`);
     if (this.f.preset(this.track(track), i) !== 0) throw err(`preset ${list[i]} not set`);
     return list[i];
+  }
+  ccMap(track) { return JSON.parse(this.f.cc(this.track(track))); }   // what each MIDI CC does on the track: its own, then the standard ones
+  setCC(track, cc, page, label) {   // a MIDI CC onto a value (its card name, on page or the engine's own pages); no label: the CC's own taken away
+    const r = this.f.ccSet(this.track(track), cc, page ? String(page).toLowerCase() : "", label ? String(label).toUpperCase() : "");
+    if (r === -2) throw err(`track ${track} has eight CCs of its own already: take one away first`);
+    if (r !== 0) throw err(`no value ${label}${page ? ` on ${page}` : ""} on track ${track} (fm1_get_sound lists them)`);
   }
   setTempo(bpm, swing) { this.f.tempo(bpm ?? -1, swing ?? -1); }
   setName(name) { this.f.name(-1, name); }

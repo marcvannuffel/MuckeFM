@@ -125,6 +125,14 @@ check(!r.err && dev.midi.notes === "channel" && dev.midi.in[0] === 10 && dev.mid
 check(/track 1: hears channel 10, sends nothing/.test(r.t) && /Kept as template "Studio" with its MIDI channels/.test(r.t), "midi setup: told, and kept");
 r = await call("fm1_midi_setup", { tracks: [{ track: 2, preset: "no such preset" }] });
 check(r.err && /track 2: no preset/.test(r.t), "midi setup: an unknown preset refused");
+r = await call("fm1_midi_setup", { tracks: [{ track: 3, cc: [{ cc: 20, value: "EMPH" }, { cc: 21, value: "SEND2", page: "mixer" }] }] });
+check(!r.err && /track 3: [^\n]*20 EMPH\*/.test(r.t) && /21 SEND2\*/.test(r.t) && /74 CUT/.test(r.t), "midi setup: own CCs on Mops, the standard ones listed " + (r.t.match(/track 3: [^\n]*/) || [""])[0]);
+back = await S.open(dev.current);
+check(back.ccMap(3).some((c) => c.cc === 20 && c.label === "EMPH" && c.own), "the own CC is in the song on the FM-1");
+r = await call("fm1_midi_setup", { tracks: [{ track: 3, cc: [{ cc: 20, value: "WOBBLE" }] }] });
+check(r.err && /track 3: no value WOBBLE/.test(r.t), "an unknown value refused");
+r = await call("fm1_midi_setup", { tracks: [{ track: 3, cc: [{ cc: 20, value: null }] }] });
+check(!r.err && !/20 EMPH\*/.test(r.t), "an own CC taken away");
 dev.midi = { notes: "hand", in: [1, 2, 3, 4], out: [1, 2, 3, 4] };
 r = await call("fm1_templates", { action: "use", name: "Studio" });
 check(!r.err && dev.midi.notes === "channel" && dev.midi.in[0] === 10 && dev.midi.out[2] === 5 && /hears channel 10/.test(r.t), "the template brings the channels back");

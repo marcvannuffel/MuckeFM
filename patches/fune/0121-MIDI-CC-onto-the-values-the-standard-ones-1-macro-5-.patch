@@ -1,0 +1,275 @@
+From e14d86146d1923543f29eea48332d4af1ccc2a89 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 18:56:06 +0100
+Subject: [PATCH 121/121] MIDI CC onto the values: the standard ones (1 macro,
+ 5 glide, 7 level, 10 pan, 16-19 macros, 71 resonance, 72 release, 73 attack,
+ 74 cutoff, 75 decay, 76/77 LFO, 91/93 sends) by name, a track's own map
+ before them (in the song, CCMP), by channel
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c      | 77 +++++++++++++++++++++++++++++++++++++++-------
+ src/kreisel.h      | 10 ++++++
+ src/kreisel_io.c   |  5 +--
+ src/kreisel_song.c | 18 ++++++++++-
+ tests/io_test.c    | 44 ++++++++++++++++++++++++++
+ 5 files changed, 140 insertions(+), 14 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 83f9b6b..3bc669f 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1565,19 +1565,74 @@ static void add_param(KApp *a,KPage page,int i,int delta) {
+ static void add_param_raw(KApp *a,KPage page,int i,int delta);
+ /* a MIDI control change (any channel): CC 7 the level of the track in hand, CC 10 its pan, CC 16..19 its four macros (HOME's first
+  * row), set where the controller is (0..127 over the parameter's range); the rest are not heard */
+-void k_cc_in(KApp *a,int cc,int v) {
+-    KPage page;int i,lo,hi,old;
+-    KVal *p;
++void k_cc_in(KApp *a,int cc,int v) { k_cc_in_ch(a,0,cc,v); }
++/* (MuckeFM) MIDI CC onto the values: a track's own map (cc_map) first, then the standard ones (CC_STD): a page's item, or the first
++ * of the engine's own values on SOUND that bears one of the names, or ENV 1's (A D S R) where it has that page */
++static const struct { uint8_t cc; int8_t page, idx, env; const char *names; } CC_STD[] = {
++    {1,K_PAGE_HOME,0,-1,0},{5,K_PAGE_SOUND,-1,-1,"GLID GLIDE"},{7,K_PAGE_MIXER,0,-1,0},{10,K_PAGE_MIXER,1,-1,0},
++    {16,K_PAGE_HOME,0,-1,0},{17,K_PAGE_HOME,1,-1,0},{18,K_PAGE_HOME,2,-1,0},{19,K_PAGE_HOME,3,-1,0},
++    {71,K_PAGE_SOUND,-1,-1,"EMPH RES"},{72,K_PAGE_SOUND,-1,3,"REL"},{73,K_PAGE_SOUND,-1,0,"ATK LATK"},
++    {74,K_PAGE_SOUND,-1,-1,"CUT BRIT TONE"},{75,K_PAGE_SOUND,-1,1,"DCY LDCY DCAY VDCY ADCY"},
++    {76,K_PAGE_LFO,0,-1,0},{77,K_PAGE_LFO,4,-1,0},{91,K_PAGE_MIXER,2,-1,0},{93,K_PAGE_MIXER,3,-1,0},
++};
++static int name_in(const char *label,const char *names) {   /* label one of the words of names */
++    size_t n;
++    if(!label||!*label)return 0;
++    n=strlen(label);
++    while(*names){const char *e=strchr(names,' ');size_t w=e?(size_t)(e-names):strlen(names);if(w==n&&!strncmp(names,label,n))return 1;names+=w;while(*names==' ')names++;}
++    return 0;
++}
++static int cc_std(KApp *a,int cc,int *page,int *idx) {   /* the track in hand's (a->track) */
++    unsigned k;int i,n;KParamProps pr;
++    for(k=0;k<sizeof CC_STD/sizeof CC_STD[0];k++){
++        if(CC_STD[k].cc!=cc)continue;
++        if(CC_STD[k].idx>=0){*page=CC_STD[k].page;*idx=CC_STD[k].idx;return k_param_props(a,k_param_ref(a,(KPage)*page,*idx),&pr)?1:0;}
++        {static const KPage PG[2]={K_PAGE_SOUND,K_PAGE_EDIT};int g;   /* (the engine's values: SOUND's first half, EDIT the rest; one shown on SOUND past its half is not turned there) */
++        for(g=0;g<2;g++){n=k_page_count(a,PG[g]);
++            for(i=0;i<n;i++){const KParamRef r=k_param_ref(a,PG[g],i);if(!(r.view&K_V_NOTURN)&&k_param_props(a,r,&pr)&&name_in(pr.d.label,CC_STD[k].names)){*page=PG[g];*idx=i;return 1;}}}}
++        if(CC_STD[k].env>=0&&!k_page_hidden(a,K_PAGE_ENV1)&&!k_page_unused(a,K_PAGE_ENV1)&&k_param_props(a,k_param_ref(a,K_PAGE_ENV1,CC_STD[k].env),&pr)){*page=K_PAGE_ENV1;*idx=CC_STD[k].env;return 1;}
++        return 0;
++    }
++    return 0;
++}
++int k_cc_target(KApp *a,int t,int cc,int *page,int *idx) {
++    int k,r=0;const int t0=a->track;
++    if((unsigned)t>=K_TRACKS||cc<1||cc>127)return 0;
++    for(k=0;k<K_CC_MAP;k++)if(a->cc_map[t][k].cc==cc){*page=a->cc_map[t][k].page;*idx=a->cc_map[t][k].idx;return 1;}
++    a->track=t;r=cc_std(a,cc,page,idx)?2:0;a->track=t0;   /* (the values are looked up as the track in hand's) */
++    return r;
++}
++int k_cc_map_set(KApp *a,int t,int cc,int page,int idx) {
++    int k,free_at=-1;
++    if((unsigned)t>=K_TRACKS||cc<1||cc>127)return -1;
++    for(k=0;k<K_CC_MAP;k++)if(a->cc_map[t][k].cc==cc){if(page<0){memset(&a->cc_map[t][k],0,sizeof a->cc_map[t][k]);return 0;}free_at=k;break;}
++    if(page<0)return 0;
++    if(page>=K_PAGE_COUNT||idx<0||idx>255)return -1;
++    if(free_at<0)for(k=0;k<K_CC_MAP&&free_at<0;k++)if(!a->cc_map[t][k].cc)free_at=k;
++    if(free_at<0)return -1;
++    a->cc_map[t][free_at].cc=(uint8_t)cc;a->cc_map[t][free_at].page=(uint8_t)page;a->cc_map[t][free_at].idx=(uint8_t)idx;
++    return 0;
++}
++static void cc_set(KApp *a,int t,int cc,int v) {   /* CC cc onto track t, as a knob of its page set to v */
++    int page,i,lo,hi,old;const int t0=a->track;
++    KVal *p;KParamProps pr;
++    if(!k_cc_target(a,t,cc,&page,&i))return;
++    a->track=t;
++    if(k_param_props(a,k_param_ref(a,(KPage)page,i),&pr)){   /* (no plugin: its macros are not turned) */
++        lo=pr.lo;hi=pr.hi;
++        p=k_param(a,(KPage)page,i);old=*p;
++        add_param_raw(a,(KPage)page,i,lo+((hi-lo)*v+63)/127-old);
++        if(*p!=old&&preset_part(a,(KPage)page,i))a->preset_dirty[t]=1;
++        k_hist_value(a,(KPage)page,i,old);
++    }
++    a->track=t0;
++}
++void k_cc_in_ch(KApp *a,int ch,int cc,int v) {
++    int t;
+     k_link_emit(a,K_LINK_CC,cc,v);
+     v=clamp(v,0,127);
+-    if(cc==7||cc==10){page=K_PAGE_MIXER;i=cc==7?0:1;}
+-    else if(cc>=16&&cc<=19){page=K_PAGE_HOME;i=cc-16;}
+-    else return;
+-    { KParamProps pr; if(!k_param_props(a,k_param_ref(a,page,i),&pr))return; lo=pr.lo;hi=pr.hi; }   /* (no plugin: its macros are not turned) */
+-    p=k_param(a,page,i);old=*p;
+-    add_param_raw(a,page,i,lo+((hi-lo)*v+63)/127-old);
+-    if(*p!=old&&preset_part(a,page,i))a->preset_dirty[a->track]=1;
+-    k_hist_value(a,page,i,old);
++    if(!ch||!a->set_v[K_SET_MIDI_NOTES]){cc_set(a,a->track,cc,v);return;}
++    for(t=0;t<K_TRACKS;t++)if(k_midi_in_ch(a,t)==ch)cc_set(a,t,cc,v);
+ }
+ void k_knob_in(KApp *a,int slot,int v) {   /* (as k_cc_in, the page in hand's slot-th knob; the knob shown in use) */
+     const int i=a->win+slot;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 054b4bb..ac3b138 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -27,6 +27,8 @@ enum { K_HK_NONE, K_HK_VALUE, K_HK_LANE, K_HK_NOTE, K_HK_WHOLE, K_HK_CHAIN = 0x8
+ #ifndef K_UNDO
+ #define K_UNDO 256   /* the undo history's entries (D7; the FM-1's target: 32, 256 B) */
+ #endif
++#define K_CC_MAP 8   /* (MuckeFM) a track's own MIDI CCs, at most */
++typedef struct { uint8_t cc, page, idx; } KCcMap;   /* (MuckeFM) CC cc onto item idx of page (KPage); cc 0: none */
+ typedef struct { uint8_t at, len, note, vel, fx; } KNote;   /* at: pattern << 4 | step; len 1..16 steps, 0 an empty slot; note, vel MIDI;
+                                                          * fx (2026-11-21): K_FX_NUDGE / K_FX_RATCHET, 0 none */
+ /* a step's timing (KNote.fx, KHitX.fx): bits 0..3 the nudge in twelfths of a step, -5 .. +6 (two's complement, 0 on time); bits
+@@ -293,6 +295,7 @@ typedef struct KApp {
+     KVal cur[K_TRACKS];                   /* the step the STEP and ROLL pages edit */
+     uint32_t keys_down;                  /* bit id: the key (as K_ACT_KEY numbers it) is down */
+     uint8_t midi_tr[K_TRACKS][128];      /* (MuckeFM) By channel: a note sounding on track t, 1 + the lane it pushed there (0: none); each track its own */
++    KCcMap cc_map[K_TRACKS][K_CC_MAP];   /* (MuckeFM) a track's own MIDI CCs: a CC onto a value of its pages, before the standard ones (k_cc_target); in the song (CCMP) */
+     uint8_t key_note[27];                /* the note each down key started (its release stops that one, whatever the octave is by then) */
+     uint8_t key_track[27];               /* the track each down key played (its release goes there, whatever track is in hand by then) */
+     uint8_t midi_on[128];                /* a MIDI note sounding: 1 + the track it went to (0: none), and midi_lane what it pushed there */
+@@ -844,6 +847,13 @@ void k_lane_hit(KApp *app, int lane, int vel);
+  * own range (the preset decides what the macro moves) */
+ void k_mod_in(KApp *app, int v127);      /* a MIDI note in (vel 0 = off): sounds on the selected track; armed, it is written like a key */
+ void k_cc_in(KApp *app, int cc, int value);       /* a MIDI control change: CC 7 level, 10 pan, 16..19 the macros of the track in hand */
++/* (MuckeFM) a MIDI CC on channel ch (0: the track in hand's, as k_cc_in): to the tracks the notes of ch go to (Settings > MIDI), each onto
++ * the value its own map says (cc_map) or the standard one: 1 the first macro, 5 glide, 7 level, 10 pan, 16..19 the macros, 71 resonance,
++ * 72 release, 73 attack, 74 cutoff, 75 decay, 76 LFO rate, 77 LFO to pitch, 91 send 1 (the room), 93 send 2 (the delay); a value the
++ * engine has not: nothing */
++void k_cc_in_ch(KApp *app, int ch, int cc, int value);
++int k_cc_target(KApp *app, int t, int cc, int *page, int *idx);   /* where CC cc goes on track t: 1 its own map, 2 the standard, 0 nowhere */
++int k_cc_map_set(KApp *app, int t, int cc, int page, int idx);    /* track t's own CC onto (page, idx), page < 0 takes it away: 0 done, -1 full or bad */
+ /* the piano roll of pattern p of track t: its notes (KApp.roll), steps[t][p] kept with them. add: a note (the same step and pitch
+  * there already: that one, its length and velocity set); the slot, -1 when full. at: the note sounding at step s on pitch n (it
+  * starts there or reaches over it), -1 none. set: moved and sized (clamped to the bar). clear: the notes starting at step s */
+diff --git a/src/kreisel_io.c b/src/kreisel_io.c
+index ff535d8..f1a5a4e 100644
+--- a/src/kreisel_io.c
++++ b/src/kreisel_io.c
+@@ -7,12 +7,13 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
+-/* the FM-1's MIDI, as fm1_main.c's midi_service did it: notes on the track in hand, the clock, CC 100 a page, CC 102 play */
++/* the FM-1's MIDI, as fm1_main.c's midi_service did it: notes on the track in hand, the clock, CC 100 a page, CC 102 play (MuckeFM: the other CCs onto the values) */
+ const KIOMap k_io_map_fm1[] = {
+     {KIO_NOTE, 0, -1, KIO_DO_NOTE, 0, 0, 0},
+     {KIO_REALTIME, 0, -1, KIO_DO_CLOCK, 0, 0, 0},
+     {KIO_CC, 0, 100, KIO_DO_PAGE, 0, 0, 0},
+     {KIO_CC, 0, 102, KIO_DO_ACTION, 0, K_ACT_PLAY, 0},
++    {KIO_CC, 0, -1, KIO_DO_CC, 0, 0, 0},   /* (MuckeFM) every other CC onto the values (k_cc_in_ch: the standard ones, a track's own) */
+ };
+ const int k_io_map_fm1_n = (int)(sizeof k_io_map_fm1 / sizeof k_io_map_fm1[0]);
+ 
+@@ -124,7 +125,7 @@ static void midi_message(KApp *a, int port, uint8_t st, uint8_t d1, uint8_t d2,
+         k_bend_in_ch(a, ch, d1 | d2 << 7);
+     } else if (kind == 0xB0) {
+         if ((m = find_in(KIO_CC, ch, d1)) != 0) {
+-            if (m->act == KIO_DO_CC) k_cc_in(a, m->a ? m->a : d1, d2);   /* (a profile's pan, macro: the core's CC it stands for) */
++            if (m->act == KIO_DO_CC) k_cc_in_ch(a, ch, m->a ? m->a : d1, d2);   /* (a profile's pan, macro: the core's CC it stands for; MuckeFM: by channel) */
+             else if (!m->repeat || d2 >= 64) act(a, m, d2, ms);   /* (a button's release: nothing) */
+         }
+     }
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 812ba2e..af75f23 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -214,7 +214,8 @@ static size_t song_track_max(void)
+ size_t k_song_max_size(void)
+ {
+     return HDR + (CH_HDR + 6 + (K_TRACKS + 1) / 2) + (CH_HDR + K_SCENES * (2 + (K_TRACKS + 1) / 2)) + (CH_HDR + 1 + K_CHAIN * 2 + 1) + (CH_HDR + K_NAME_LEN) + (CH_HDR + K_TRACKS * K_NAME_LEN) +
+-           K_TRACKS * song_track_max() + (CH_HDR + K_LOCKS * 4) + (CH_HDR + K_HITX * 3) + CRCLEN;   /* (GLOB, SCN2, CHAN, NAME, the tracks, LOCK, HITX) */
++           K_TRACKS * song_track_max() + (CH_HDR + K_LOCKS * 4) + (CH_HDR + K_HITX * 3) + CRCLEN;   /* (GLOB, SCN2, CHAN, NAME, the tracks, LOCK, HITX; MuckeFM's SLFX and CCMP are not counted, as no song fills
++                                                                    * every part at once: one that would not fit is refused whole, k_song_save 0) */
+ }
+ /* the track's lanes are its data (DRM2), not its notes: a drum engine, or a missing plugin that was saved with a drum's lanes */
+ static int song_drum(const KApp *a, int t) { return k_track_missing(a, t) ? trak_lanes(a, t) > 0 : k_is_drum(a, t); }
+@@ -365,6 +366,17 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
+             }
+         }
+     }
++    {   /* (MuckeFM) CCMP: the tracks' own MIDI CCs (KApp.cc_map), four bytes each: track, CC, page, item; written when there are some
++         * (an older firmware skips the chunk: the standard CCs only) */
++        int n = 0, k;
++        for (t = 0; t < K_TRACKS; t++) for (k = 0; k < K_CC_MAP; k++) n += a->cc_map[t][k].cc != 0;
++        if (n) {
++            wtag(&w, TAG('C', 'C', 'M', 'P')); w16(&w, (unsigned)(n * 4));
++            for (t = 0; t < K_TRACKS; t++) for (k = 0; k < K_CC_MAP; k++) if (a->cc_map[t][k].cc) {
++                w8(&w, (unsigned)t); w8(&w, a->cc_map[t][k].cc); w8(&w, a->cc_map[t][k].page); w8(&w, a->cc_map[t][k].idx);
++            }
++        }
++    }
+     for (t = 0; t < K_TRACKS; t++) {
+         wtrak(&w, a, t, t);
+         wseq_notes(&w, a, t, 1);
+@@ -816,6 +828,10 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+                 }
+                 q += 5 + nd;
+             }
++        } else if (tag == TAG('C', 'C', 'M', 'P')) {   /* (MuckeFM) the tracks' own MIDI CCs (written above) */
++            size_t q;
++            for (q = 0; q + 4 <= len; q += 4)
++                if (d[q] < K_TRACKS) (void)k_cc_map_set(a, d[q], d[q + 1], d[q + 2] < K_PAGE_COUNT ? d[q + 2] : -1, d[q + 3]);
+         } else if (tag == TAG('C', 'H', 'A', 'N') && len >= 1) {   /* the chain: count, (scene, bars) each, its end (an entry of 0 bars ends it) */
+             size_t q, nn = d[0];
+             memset(a->chain, 0, sizeof a->chain);
+diff --git a/tests/io_test.c b/tests/io_test.c
+index 76e389f..e8f9f82 100644
+--- a/tests/io_test.c
++++ b/tests/io_test.c
+@@ -6,6 +6,8 @@
+ #include <string.h>
+ #include "kreisel.h"
+ #include "kreisel_io.h"
++#include "kreisel_song.h"
++#include "kreisel_engine.h"
+ 
+ static KApp a;
+ static uint8_t sent[8][3];
+@@ -193,6 +195,48 @@ int main(void)
+         k_io_send_to(0);
+         k_init(&a); k_io_out_sync(&a); a.set_v[K_SET_KEYS] = 1;   /* (as before, for what follows) */
+     }
++    {   /* (MuckeFM) MIDI CC onto the values: the standard ones by name (74 cutoff, 71 resonance, 5 glide, 73 attack on ENV 1, 91 send 1),
++         * a track's own before them, by channel to the tracks that hear it; the own ones kept in the song */
++        static uint8_t song[8192];
++        static KApp b;
++        int pg, ix, cp, ci, i;
++        size_t len;
++        KParamProps pr;
++        k_init(&a); a.set_v[K_SET_KEYS] = 1;
++        k_track_engine(&a, 1, k_engine_find(K_UID('K', 'A', 'N', 'L')));   /* (Retro: CUT RES GLIDE, an ENV 1) */
++        assert(k_cc_target(&a, 1, 74, &cp, &ci) == 2 && (cp == K_PAGE_SOUND || cp == K_PAGE_EDIT));   /* (the place it is turned at) */
++        a.track = 1; assert(k_param_props(&a, k_param_ref(&a, (KPage)cp, ci), &pr) && !strcmp(pr.d.label, "CUT"));
++        assert(k_cc_target(&a, 1, 71, &pg, &ix) == 2 && k_param_props(&a, k_param_ref(&a, (KPage)pg, ix), &pr) && !strcmp(pr.d.label, "RES"));
++        a.track = 0;
++        assert(k_cc_target(&a, 1, 73, &pg, &ix) == 2 && pg == K_PAGE_ENV1 && ix == 0);
++        assert(k_cc_target(&a, 1, 91, &pg, &ix) == 2 && pg == K_PAGE_MIXER && ix == 2);
++        assert(!k_cc_target(&a, 1, 20, &pg, &ix));
++        {   const uint8_t cc[] = {0xB0, 91, 127};   /* (In hand: the track in hand's, track 1) */
++            midi(1, cc, 3); assert(a.params[0][K_PAGE_MIXER][2] == 100 && a.params[1][K_PAGE_MIXER][2] != 100); }
++        a.set_v[K_SET_MIDI_NOTES] = 1;   /* (By channel: channel 2 is track 2's) */
++        {   const uint8_t cc[] = {0xB1, 91, 127};
++            midi(1, cc, 3); assert(a.params[1][K_PAGE_MIXER][2] == 100); }
++        {   const uint8_t c0[] = {0xB1, 74, 0}, c1[] = {0xB1, 74, 127};   /* (the standard cutoff turns it) */
++            int lo, hi;
++            midi(1, c0, 3); a.track = 1; lo = k_param_get(&a, (KPage)cp, ci); a.track = 0;
++            midi(1, c1, 3); a.track = 1; hi = k_param_get(&a, (KPage)cp, ci); a.track = 0;
++            assert(lo == pr.lo || hi > lo); assert(hi > lo); }
++        assert(k_cc_map_set(&a, 1, 20, cp, ci) == 0 && k_cc_map_set(&a, 1, 74, K_PAGE_MIXER, 1) == 0);   /* (its own: 20 cutoff, 74 pan) */
++        assert(k_cc_target(&a, 1, 20, &pg, &ix) == 1 && ix == ci && k_cc_target(&a, 1, 74, &pg, &ix) == 1 && pg == K_PAGE_MIXER);
++        {   const uint8_t c0[] = {0xB1, 20, 0}, c1[] = {0xB1, 20, 127}, p0[] = {0xB1, 74, 0};
++            int lo, hi;
++            midi(1, c0, 3); a.track = 1; lo = k_param_get(&a, (KPage)cp, ci); a.track = 0;
++            midi(1, c1, 3); a.track = 1; hi = k_param_get(&a, (KPage)cp, ci); a.track = 0;
++            midi(1, p0, 3);
++            assert(a.params[1][K_PAGE_MIXER][1] == 0 && hi > lo); }
++        len = k_song_save(&a, song, sizeof song);
++        k_init(&b); assert(len && k_song_load(&b, song, len) == 0);
++        assert(k_cc_target(&b, 1, 20, &pg, &ix) == 1 && ix == ci && k_cc_target(&b, 1, 74, &pg, &ix) == 1 && pg == K_PAGE_MIXER);
++        assert(k_cc_map_set(&a, 1, 74, -1, 0) == 0 && k_cc_target(&a, 1, 74, &pg, &ix) == 2);   /* (taken away: the standard again) */
++        for (i = 21; i < 21 + K_CC_MAP - 1; i++) assert(k_cc_map_set(&a, 1, i, K_PAGE_MIXER, 0) == 0);
++        assert(k_cc_map_set(&a, 1, 40, K_PAGE_MIXER, 0) == -1);   /* (eight at most) */
++        k_init(&a); a.set_v[K_SET_KEYS] = 1;
++    }
+     {   /* the sequencer's notes out: a note of two steps on a synth track, its off two steps on; stopped, nothing sounding */
+         static KAudio au;
+         static float buf[2 * 512];

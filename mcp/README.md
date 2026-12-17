@@ -76,7 +76,7 @@ Your files live in `~/MuckeFM/` (`templates/`, `backups/`), or wherever `MUCKEFM
 - **Sync:** the FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (`fm1_midi_clock`).
 - **Notes in:** over USB and TRS, with pitch bend: to the track in hand, or by channel (each track hears its own channel, so a computer plays all four): Settings, tab MIDI, or `fm1_midi_setup`.
 - **Notes out:** a channel a track (1–4 unless set otherwise, or off); drum lanes as General MIDI notes (BD 36, SD 38, CH 42, OH 46, CP 39, LT 45, HT 50, RS 37).
-- **Control change:** on the FM-1 only CC 100 (opens page N) and CC 102 (play / stop).
+- **Control change:** CC 100 opens page N, CC 102 play / stop; the others onto the values after the MIDI standard (1 mod wheel, 5 glide, 7 level, 10 pan, 16–19 macros, 71 resonance, 72 release, 73 attack, 74 cutoff, 75 decay, 76 / 77 LFO rate and to pitch, 91 / 93 the sends), to the same track as the notes; up to eight of a track's own with `fm1_midi_setup` (`cc`).
 
 ## For developers
 

@@ -180,6 +180,7 @@ static const char *label_of(int pg, int i, const KParamProps *pr)
     static const char *const FXN[2][2] = {{"FX1", "MIX1"}, {"FX2", "MIX2"}};
     if (pr->d.label && pr->d.label[0]) return pr->d.label;
     if (pg == K_PAGE_MIXER && i >= 0 && i < 4) return MIX[i];
+    if (pg == K_PAGE_ENV1 && i >= 0 && i < 4) { static const char *const ENV[4] = {"ATK", "DCY", "SUS", "REL"}; return ENV[i]; }   /* (MuckeFM: ENV 1's A D S R) */
     if (pg == K_PAGE_FX && i < 8 && (i % 4 == 0 || i % 4 == 3)) return FXN[i / 4][i % 4 == 3];
     return 0;
 }
@@ -354,3 +355,57 @@ EMSCRIPTEN_KEEPALIVE const char *st_presets(int t)
     return out;
 }
 EMSCRIPTEN_KEEPALIVE int st_preset(int t, int n) { return track_ok(t) ? k_factory_apply(&app, t, n) : -1; }
+/* (MuckeFM) MIDI CC: what each CC does on track t, its own map and the standard ones, as JSON: [{"cc":74,"page":"sound","label":"CUT",
+ * "own":false}, ...]; a CC onto a value by its page and card name (an empty label takes the CC's own away): 0 done, -1 no such value,
+ * -2 eight already */
+static const uint8_t CC_LIST[] = {1, 5, 7, 10, 16, 17, 18, 19, 71, 72, 73, 74, 75, 76, 77, 91, 93};
+static void cc_one(int t, int cc, int *first)
+{
+    int pg, ix, own = k_cc_target(&app, t, cc, &pg, &ix);
+    KParamProps pr;
+    const char *lab;
+    if (!own) return;
+    app.track = t;
+    if (!k_param_props(&app, k_param_ref(&app, (KPage)pg, ix), &pr) || !(lab = label_of(pg, ix, &pr))) return;
+    o("%s{\"cc\":%d,\"page\":", *first ? "" : ",", cc); ostr(pg >= 0 && pg < (int)(sizeof PAGE_NAME / sizeof PAGE_NAME[0]) ? PAGE_NAME[pg] : "?");
+    o(",\"label\":"); ostr(lab); o(",\"own\":%s}", own == 1 ? "true" : "false");
+    *first = 0;
+}
+EMSCRIPTEN_KEEPALIVE const char *st_cc(int t)
+{
+    int k, first = 1;
+    unsigned j;
+    olen = 0; out[0] = 0;
+    if (!track_ok(t)) { o("[]"); return out; }
+    o("[");
+    for (k = 0; k < K_CC_MAP; k++) if (app.cc_map[t][k].cc) cc_one(t, app.cc_map[t][k].cc, &first);
+    for (j = 0; j < sizeof CC_LIST; j++) {
+        int mine = 0;
+        for (k = 0; k < K_CC_MAP; k++) mine |= app.cc_map[t][k].cc == CC_LIST[j];
+        if (!mine) cc_one(t, CC_LIST[j], &first);
+    }
+    o("]");
+    return out;
+}
+EMSCRIPTEN_KEEPALIVE int st_cc_set(int t, int cc, const char *page, const char *label)
+{
+    static const char *const ANY[2] = {"sound", "edit"};
+    int g, i, n;
+    if (!track_ok(t) || cc < 1 || cc > 127) return -1;
+    if (!label || !*label) return k_cc_map_set(&app, t, cc, -1, 0);
+    app.track = t;
+    for (g = 0; g < 2; g++) {   /* (the page given, or the engine's: SOUND, then EDIT; a value is taken where it is turned) */
+        const int pg = page && *page ? (g ? -1 : page_of(page)) : page_of(ANY[g]);
+        if (pg < 0) continue;
+        n = pg == K_PAGE_MIXER ? 4 : k_page_count(&app, (KPage)pg);
+        for (i = 0; i < n; i++) {
+            const KParamRef r = k_param_ref(&app, (KPage)pg, i);
+            KParamProps pr;
+            const char *lab;
+            if ((r.view & K_V_NOTURN) || !k_param_props(&app, r, &pr) || !(lab = label_of(pg, i, &pr)) || strcmp(lab, label)) continue;
+            return k_cc_map_set(&app, t, cc, pg, i) == 0 ? 0 : -2;
+        }
+    }
+    if (page && !strcmp(page, "sound")) return st_cc_set(t, cc, "edit", label);   /* (shown on SOUND, turned on EDIT) */
+    return -1;
+}

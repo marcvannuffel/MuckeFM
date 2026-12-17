@@ -20,6 +20,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
 - HOME: Mixer, four tracks. Hold long = settings.
 - SAVE: Songs: save, load, name; Sounds: a song's sounds alone, all or one onto your track. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
+- not saved: The track number top left breathes: the song has changes not saved yet (just playing it does not count). Orange: a save waits for the stop. Red: battery low, save now.
 ## Encoders & keys
 - MASTER: Volume.
 - SELECT: Rows, steps, lanes. HOME+ = track.
@@ -71,6 +72,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - knob moves: REC on, playing, turn: kept on the steps.
 - chance: STEP page, K4 (Prob): 100/75/50/25 %, 1:2, 1:4, 1st, !1st, Fill.
 - count-in, metro: Settings (hold HOME) → Metro.
+- midi channels: Settings (hold HOME) → MIDI: notes in hand or by channel, each track in / out.
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder

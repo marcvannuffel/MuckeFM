@@ -311,7 +311,7 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 ## MIDI
 
 The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Control change on
-the FM-1: only CC 100 (opens page N) and CC 102 (play / stop).
+the FM-1: CC 100 opens page N, CC 102 plays and stops; the other CCs onto the values (below).
 
 **The channels** (settings: hold HOME, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):
 - **Notes in**: *In hand* (every channel plays the track in hand, as before) or *By channel*: each track hears its own channel, so a
@@ -321,6 +321,13 @@ the FM-1: only CC 100 (opens page N) and CC 102 (play / stop).
 - **Track 1–4 out**: the channel each track's notes go out on, or *Off*. Standard: 1 to 4. Drum lanes as General MIDI notes.
 - From a computer: the MCP server's `fm1_midi_setup` sets the channels, the clock and each track's instrument and preset in one go and
   keeps it all as a template (`save_as`); `fm1_templates` *use* brings it back, channels included. The console: `midi notes channel in 1 10 out 2 off`.
+
+**Control change** goes to the same track as the notes (the track in hand, or by channel), onto the values after the MIDI standard,
+where the track's instrument has the value: 1 mod wheel (the first macro), 5 glide, 7 level, 10 pan, 16–19 the four macros (HOME's
+knobs), 71 resonance (RES, EMPH), 72 release, 73 attack, 74 cutoff (CUT, BRIT, TONE), 75 decay, 76 LFO rate, 77 LFO to pitch
+(vibrato), 91 send to BUS 1 (the room), 93 send to BUS 2 (the delay). Attack, decay and release are the instrument's own where it has
+them, else ENV 1's. A track can have up to eight CCs of its own onto any of its values, before the standard ones (they are kept in the
+song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists what every CC does on each track.
 
 ## Versions
 
