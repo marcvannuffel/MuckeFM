@@ -316,7 +316,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.5.5 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.5-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.6 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.6-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

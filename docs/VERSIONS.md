@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.5.5 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000505`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.5.6 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000506`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,10 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.5.6** (2026-12-17): a fix: playing a song marked it as changed (not saved) as soon as the song chain switched scenes; the song's
+  fingerprint now leaves out the patterns in play, so only a real change counts. The track number breathes for a song not saved
+  (lighter and back, in the track's colour) instead of a glow round it.
 
 - **0.5.5** (2026-12-17): a calmer screen. The scene sits in the header (the one playing and the one to come, *3 › 4*) instead of a box
   dropping in at every change; the live mode shows LIVE in the header and its first tip says how to leave it; all boxes and tips fade in
