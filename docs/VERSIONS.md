@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.5.4 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000504`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.5.5 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000505`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -16,6 +16,10 @@ The website writes what it serves into `version.json` (the firmware's build: `0.
 FM-1 says when it connects and offer the update.
 
 ## History
+
+- **0.5.5** (2026-12-17): a calmer screen. The scene sits in the header (the one playing and the one to come, *3 › 4*) instead of a box
+  dropping in at every change; the live mode shows LIVE in the header and its first tip says how to leave it; all boxes and tips fade in
+  and out where they rest. A tip draws its keys as button, knob or piano key and says how to switch tips off.
 
 - **0.5.4** (2026-12-16): a fix, found on a real FM-1: in a song too heavy for it (Beton) the sound stopped for two seconds and began again at
   the same place, over and over. The sound's busiest code (14 KB) now runs from RAM: every demo song plays in full. A song that is still too

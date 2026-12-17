@@ -33,7 +33,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - PLAY: Start / stop. HOME+ = continue.
 - REC: Arm recording. Live mode: snapshot (see below).
 ## Hold + press
-- HOME+GLO: Live mode on / off.
+- HOME+GLO: Live mode on / off: LIVE in the header. HOME alone: out.
 - HOME+REC: Undo (hold 0.6 s: redo).
 - HOME+K1–4: That value back to default.
 - SEQ+white N: Track length = N steps (1–16).
@@ -189,5 +189,9 @@ Stereo image: Settings › Stereo (Normal, Wide, Mono).
 - Digital: two FM operators.
 - Formant: a sung vowel: three formants, glide vowel → vowel.
 - Drum: eight lanes of synthesised pieces (+ three samples).
+- plugins · if the installer had room
+- Acid: a 303.
+- Macro: eight models after Plaits: stabs, chords, FM, noise.
+- Vector: moving wavetable pads.
 77 factory sounds: hold SEL + PRESETS.
 Every engine keeps its own values per track: turn ALGORITHM back, the sound comes back. · MUCKE FM / Instruments.

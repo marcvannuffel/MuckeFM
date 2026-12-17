@@ -39,7 +39,10 @@ Not tried by us; follow their instructions.
 - **Buses (GLO twice: BUS 1 reverb, three times: BUS 2 delay)**: a bus only sounds for a track that sends to it. SELECT goes to the
   page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
   the page says so.
-- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key).
+- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, a red **LIVE** stands at the
+  right of the header, where the page icon is, and its first tip says how to leave it.
+- **The scene in the header**: after ▶ a small pill says the scene that sounds and the one to come, *3 › 4*: the next one orange and
+  blinking while it waits for the bar, grey where the song chain brings it next. A change lights the pill a moment: no box drops in.
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
@@ -81,10 +84,12 @@ Not tried by us; follow their instructions.
 
 ## Tips on the screen
 
-Each page you open shows one of its hidden key combinations at the top of the screen (under the header) for four seconds (SYNTH: *SEL +
+Each page you open shows one of its hidden key combinations under the header for four seconds, fading in and out (SYNTH: *SEL +
 PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
 the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
-drops away. **To switch them off**: settings (hold HOME) → Display → **Help: Off**.
+fades away. The keys are drawn as what they are: a **button** square (HOME, GLO), a **knob** round with a knob in it (K1–K4, SELECT,
+ALGORITHM, PRESETS), a **piano key** white or black (a step is a white key). Every tip says at its foot how to have none: **To switch
+them off**: settings (hold HOME) → Display → **Help: Off**. The other boxes (octave, preset, Saved …) fade in and out too.
 
 ## "INIT" after picking another instrument
 
@@ -308,7 +313,7 @@ CC 100 (opens page N) and CC 102 (play / stop).
 
 ## Versions
 
-MuckeFM firmware 0.5.4 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.4-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.5.5 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.5.5-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

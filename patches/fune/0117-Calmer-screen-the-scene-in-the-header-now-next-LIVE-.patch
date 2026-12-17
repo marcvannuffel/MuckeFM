@@ -1,0 +1,721 @@
+From c3212dee0123c3703195c6a94c109931d47a8943 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 09:11:44 +0100
+Subject: [PATCH 117/117] Calmer screen: the scene in the header (now > next),
+ LIVE in the header in the live mode, its own tips; balloons, hint and tips
+ fade in place instead of sliding; a tip draws its keys as button, knob or
+ piano key and says how to switch tips off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        |  19 ++-
+ src/kreisel.h        |   6 +
+ src/kreisel_audio.c  |   2 +-
+ src/kreisel_scene.c  |  24 +++-
+ src/ui/draw.c        |   2 +-
+ src/ui/draw.h        |   1 +
+ src/ui/draw_header.c | 326 +++++++++++++++++++++++++++++--------------
+ src/ui/draw_int.h    |   1 +
+ src/ui/draw_mixer.c  |   2 +-
+ tests/audio_test.c   |   4 +-
+ tests/ui_test.c      |   5 +-
+ 11 files changed, 276 insertions(+), 116 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index d02db2d..b505b14 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -114,6 +114,18 @@ void k_tip_show(KApp *a,KPage page,uint32_t now) {
+     a->tip.kind=K_BALLOON_HINT;a->tip.in_ms=a->tip.held_ms=now;a->tip.dir=0;
+ }
+ _Static_assert(K_PAGE_COUNT<=32,"KApp.tip_seen is a bit a page");
++/* (MuckeFM) the live mode's tips: how to leave it first, then what its controls do, one each time it is turned on, round */
++static const KTip TIP_LIVE[]={
++    {"HOME","leave the live mode"},{"white key","launch a scene"},{"black key 1-4","mute a track"},{"black key 5-8","pick a track"},
++    {"ALGORITHM","the track's pattern A-D"},{"REC","mark the sound; again: back"},{"FX + white key","live FX, tap twice: lock"}};
++void k_tip_stage(KApp *a,uint32_t now) {
++    const int n=(int)(sizeof TIP_LIVE/sizeof TIP_LIVE[0]);
++    if(a->set_v[K_SET_HELP])return;   /* (Help Off: none) */
++    a->tip_keys=TIP_LIVE[a->tip_live_next%n].keys;a->tip_what=TIP_LIVE[a->tip_live_next%n].what;
++    a->tip_live_next=(uint8_t)((a->tip_live_next+1)%n);
++    a->tip.kind=K_BALLOON_HINT;a->tip.in_ms=a->tip.held_ms=now;a->tip.dir=0;
++}
++int k_tips_live(const KTip **out) { *out=TIP_LIVE; return (int)(sizeof TIP_LIVE/sizeof TIP_LIVE[0]); }
+ int k_tip_active(const KApp *a,uint32_t now) {
+     return a->tip.kind && a->tip_keys && now-a->tip.held_ms<K_TIP_MS+K_BALLOON_OUT_MS+50u;
+ }
+@@ -1624,13 +1636,11 @@ void k_tick(KApp *a,uint32_t time_ms) {
+     }
+     if(a->pat_next[a->track]&&a->playing&&(a->balloon.kind==K_BALLOON_PATTERN||a->balloon.kind==K_BALLOON_NONE))
+         k_balloon_show(&a->balloon,K_BALLOON_PATTERN,time_ms);   /* a pattern waiting for the bar: it stays up (the ring, A -> B) */
+-    if(a->scene_next>=0&&a->playing&&(a->balloon.kind==K_BALLOON_SCENE||a->balloon.kind==K_BALLOON_NONE))
+-        k_balloon_show(&a->balloon,K_BALLOON_SCENE,time_ms);   /* a scene waiting: it stays up (the ring, 1 -> 5) */
+ #if K_WITH_CONNECT
+     if(a->learn==1||a->learn==2)k_balloon_show(&a->balloon,K_BALLOON_LEARN,time_ms);   /* (waiting: it stays up) */
+ #endif
+     k_clock_poll(a,time_ms);
+-    if(a->playing&&a->count_in&&(int32_t)(time_ms-a->play_ms)<0&&a->balloon.kind!=K_BALLOON_PATTERN&&a->balloon.kind!=K_BALLOON_SCENE)
++    if(a->playing&&a->count_in&&(int32_t)(time_ms-a->play_ms)<0&&a->balloon.kind!=K_BALLOON_PATTERN&&a->scene_next<0)
+         k_balloon_show(&a->balloon,K_BALLOON_COUNT,time_ms);   /* K4: counted in, the ring up (in the record colour) until the bar starts */
+     else if(a->balloon.kind==K_BALLOON_COUNT)a->balloon.kind=K_BALLOON_NONE;   /* (started, or stopped: gone at once) */
+     if(a->playing&&a->count_in&&(int32_t)(time_ms-a->play_ms)<0){   /* a bar counted in: no step yet, the beats counted down */
+@@ -2295,7 +2305,8 @@ void k_stage(KApp *a,int on) {   /* (MuckeFM) the live mode on or off */
+         a->rows_view=0;
+         k_open_page(a,K_PAGE_HOME);
+         a->win=0;layout(a);
+-    }
++        k_tip_stage(a,a->clock_ms);   /* (its own tips: first how to leave it) */
++    } else a->tip.kind=0;   /* (left: its tip with it) */
+ }
+ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the live mode: 1 taken here */
+     const int t=a->track;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index f58d27a..54fcb70 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -189,6 +189,8 @@ void k_balloon_show(KBalloon *b, KBalloonKind kind, uint32_t now_ms);
+ typedef struct { const char *keys, *what; } KTip;
+ int k_tips(KPage page, const KTip **out);           /* a page's tips (0: none) */
+ void k_tip_show(struct KApp *a, KPage page, uint32_t now_ms);   /* the page's next tip (Help On), else nothing */
++void k_tip_stage(struct KApp *a, uint32_t now_ms);   /* (MuckeFM) the live mode's next tip: first how to leave it (Help On) */
++int k_tips_live(const KTip **out);                   /* (MuckeFM) the live mode's tips (ui_test: each fits) */
+ int k_tip_active(const struct KApp *a, uint32_t now_ms);        /* still to be drawn */
+ int k_balloon_alpha(const KBalloon *b, uint32_t now_ms);    /* 0 (gone) .. 255 (fully there) */
+ int k_balloon_active(const KBalloon *b, uint32_t now_ms);   /* still to be drawn, or fading: the platform keeps drawing */
+@@ -418,6 +420,8 @@ typedef struct KApp {
+     uint32_t tip_at[K_PAGE_COUNT];     /* when it last showed one (none again within K_TIP_AGAIN_MS) */
+     uint32_t tip_seen;                 /* a bit a page: it has shown one */
+     int group_held;         /* -1 when none. */
++    uint32_t scene_said_ms; /* (MuckeFM) when a scene last changed or was asked for (k_scene_said): the header's pill lights a moment */
++    uint8_t tip_live_next;  /* (MuckeFM) the live mode's next tip (k_stage) */
+     uint8_t snap_on;        /* (MuckeFM) REC in the live mode: the sound as it was kept (k_snap); REC there again brings it back */
+     int8_t snap_sound[K_TRACKS];
+     KVal snap_params[K_TRACKS][K_PAGE_COUNT][K_MAX_PARAMS];
+@@ -614,6 +618,8 @@ void k_scene_apply(KApp *app, int s);        /* scene s now: its patterns, its r
+ void k_scene_hand(KApp *app, int t);
+ void k_scene_find(KApp *app);                /* scene_now: the first scene that is what sounds, else -1 (a song loaded) */         /* a pattern changed by hand on track t: its rest lifted, scene_now let go if it differs */
+ int k_chain_len(const KApp *app);            /* the chain's entries (to the first of 0 bars) */
++void k_scene_said(KApp *app, uint32_t ms);   /* (MuckeFM) a scene launched, let go or begun: the header pill lights a moment (no balloon) */
++int k_scene_upcoming(const KApp *app, int *waits);   /* (MuckeFM) the scene to come (waits: launched, waiting for the bar), or the chain's next; -1 none */
+ int k_chain_entry(const KApp *app);          /* SONG: the entry in hand (its column; the end's column: k_chain_len) */
+ int k_chain_insert(KApp *app, int at, int scene, int bars);   /* an entry put in at `at` (0..len), the later ones on; 1 done (not full) */
+ int k_chain_delete(KApp *app, int at);       /* 1 done */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index c7f32c7..8ad91d2 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -749,7 +749,7 @@ void k_audio_song_follow(const KAudio *a, KApp *p)
+         if(s >= 0 && s < K_SCENES) {
+             k_scene_apply(p, s);   /* (k_pattern_set: a drum track's lanes swap with it) */
+             if(p->playing) k_hist_begin(p, s, a->scene_from ? a->scene_from - 1u : 0u);
+-            k_balloon_show(&p->balloon, K_BALLOON_SCENE, p->clock_ms);
++            k_scene_said(p, p->clock_ms);
+         }
+         if(a->chain_on) { p->chain_pos = a->chain_pos; p->chain_bar0 = (uint16_t)(a->scene_from ? a->scene_from - 1u : 0u); }
+     }
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index ac844ab..c7c9b31 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -78,21 +78,21 @@ int k_scene_launch(KApp *a, int s, uint32_t ms)
+         k_scene_store(a, s);
+         a->scene_now = (int8_t)s;
+         if (a->playing && !a->count_in && a->bars_played) k_hist_begin(a, s, a->bars_played - 1u);   /* (sounding since this bar, for Take) */
+-        k_balloon_show(&a->balloon, K_BALLOON_SCENE, ms);
++        k_scene_said(a, ms);
+         return 1;
+     }
+     if (a->playing && !a->count_in) {   /* playing: at the next bar, every track together (the audio takes scene_next) */
+-        if (a->scene_next == s) { a->scene_next = -1; k_balloon_show(&a->balloon, K_BALLOON_SCENE, ms); return 1; }   /* again: let go */
++        if (a->scene_next == s) { a->scene_next = -1; k_scene_said(a, ms); return 1; }   /* again: let go */
+         a->chain_play = 0;   /* (the chain left: this scene loops) */
+         for (t = 0; t < K_TRACKS; t++) waits |= a->pat_next[t];
+         if (a->scene_now == s && a->scene_next < 0 && !waits) return 0;   /* (it sounds already) */
+         a->scene_next = (int8_t)(a->scene_now == s && !waits ? -1 : s);
+         memset(a->pat_next, 0, sizeof a->pat_next);   /* (a scene over the patterns asked for one by one) */
+-        k_balloon_show(&a->balloon, K_BALLOON_SCENE, ms);
++        k_scene_said(a, ms);
+         return 1;
+     }
+     k_scene_apply(a, s);   /* stopped (or counting in): at once */
+-    k_balloon_show(&a->balloon, K_BALLOON_SCENE, ms);
++    k_scene_said(a, ms);
+     return 1;
+ }
+ 
+@@ -231,3 +231,19 @@ int k_bar_left(const KApp *a, int *beats)
+     if (beats) *beats = (left + 3) / 4;
+     return left;
+ }
++
++/* (MuckeFM) a scene launched, let go or begun: no balloon (it dropped in at every change, in a song often), the header's pill says it
++ * (draw_header: the scene sounding and the one to come); the time kept, the pill lit up a moment */
++void k_scene_said(KApp *a, uint32_t ms) { a->scene_said_ms = ms ? ms : 1u; }
++/* (MuckeFM) the scene to come: one launched by hand waiting for the bar (*waits 1), else the chain's next entry while it plays
++ * (round to the first where it loops; none past its end), else -1 */
++int k_scene_upcoming(const KApp *a, int *waits)
++{
++    int n, p;
++    if (waits) *waits = 0;
++    if (a->scene_next >= 0 && a->playing) { if (waits) *waits = 1; return a->scene_next; }
++    if (!a->chain_play || !a->playing) return -1;
++    n = k_chain_len(a); p = a->chain_pos + 1;
++    if (p >= n) { if (!a->chain_loop || !n) return -1; p = 0; }
++    return a->chain[p].scene < K_SCENES ? a->chain[p].scene : -1;
++}
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index c5204ab..cacfb6d 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -513,7 +513,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_popup();   /* (a desktop's right click, an insert's list: over everything) */
+     draw_tempo_pop(a);
+     busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
+-    busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
++    busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+     if (!busy && (sk_row_pulsing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+diff --git a/src/ui/draw.h b/src/ui/draw.h
+index 34ae219..a4318b9 100644
+--- a/src/ui/draw.h
++++ b/src/ui/draw.h
+@@ -76,6 +76,7 @@ void ui_tracks_faces(int v);   /* K13's TRACKS tiles, for the mockups (KREISEL_T
+ void ui_header_mutes(int v);   /* K7's header look, for the mockups (KREISEL_HDR_MUTES: 0 none, the default; 1 the numbers; 2 the bar) */
+ void ui_draw_outline(int on);   /* (debugging) each part of the header in a red frame, its middle line blue */
+ int ui_draw_set_scale(int s);   /* the canvas at s pixels a unit (1..6: a desktop's high-density screen); the layout unchanged */
++int ui_tip_w(const char *keys, const char *what);   /* (MuckeFM) a tip box's width on this profile (ui_test: each fits the FM-1) */
+ const char *ui_tip_at(KApp *app, int x, int y);              /* the page's tooltip under a pointer (a header mark, an engine, an abbreviated card): "" none */
+ const char *ui_surface_tip(KApp *app, int x, int y);         /* ... the whole screen's (the surface's buttons too) */
+ int ui_hit_header(int x, int y);                     /* the page name: opens the page menu */
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index c888d38..a3e8397 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -20,17 +20,20 @@ void draw_header2(const KApp *a)
+  * level, the octave, the preset, a new page) drops in a balloon from the top for a moment (draw_balloon). */
+ /* the balloon (a preset's name, the octave, a page, SAVE's word): the hint's box, dropping from the top to just under the header,
+  * the tempo left in sight. (MASTER is not a balloon but a gauge beside the tempo: draw_header.) */
+-/* a balloon's slide, Q16 (no float): in over 180 ms easing out, 1 - (1 - s / 180)^2; and away, (held - hold)^2 / out^2 */
+-static uint32_t ease_in16(int32_t shown)
++/* (MuckeFM) a balloon, the hint and a tip no longer slide in from an edge (at every scene of a song it dropped in, again and
++ * again): they fade in where they rest, over FADE_IN_MS, and out over K_BALLOON_OUT_MS. 0 .. 255 */
++#define FADE_IN_MS 140
++static int fade_al(int32_t shown, int32_t held, int32_t hold)
+ {
+-    const uint32_t r = shown >= 180 ? 0u : (uint32_t)(180 - shown);
+-    return 65536u - (r * r * 65536u + 16200u) / 32400u;   /* (r^2 2^16 < 2^31) */
++    int al = shown >= FADE_IN_MS ? 255 : (shown < 0 ? 0 : shown) * 255 / FADE_IN_MS;
++    if (held >= hold) { const int o = 255 - (int)((held - hold) * 255 / (int32_t)K_BALLOON_OUT_MS); if (o < al) al = o < 0 ? 0 : o; }
++    return al;
+ }
+-static uint32_t mul16(uint32_t a, uint32_t b) { return a >= 65536u ? b : a * b >> 16; }   /* a b of two Q16 fractions 0..1 */
+-static uint32_t ease_out_sq16(int32_t held)   /* held in K_BALLOON_HOLD_MS .. + K_BALLOON_OUT_MS: ((held - hold) / out)^2, rounded */
++static uint32_t fa(uint32_t col, int al) { return al >= 255 ? col : k_mix(th.surf, col, al * 100 / 255); }   /* a colour in a fading box */
++static void pop_box(int x, int y, int w, int h, uint32_t edge, int al)   /* the box: its shadow and rim when all there, see-through fading */
+ {
+-    const uint32_t d = (uint32_t)(held - (int32_t)K_BALLOON_HOLD_MS), q = K_BALLOON_OUT_MS * K_BALLOON_OUT_MS / 4u;   /* (d^2 2^14 < 2^32: d < 512) */
+-    return (d * d * 16384u + q / 2u) / q;
++    if (al >= 255) { g_drop(&cv, x, y, w, h, 6, 3, 50); g_rrect_frame(&cv, x, y, w, h, 9, edge, th.surf); return; }
++    g_rrect_a(&cv, x, y, w, h, 9, th.surf, al);
+ }
+ /* "waits for the bar" (K1): a ring whose arc is the steps left (clockwise from the top, the whole ring
+  * dim under it) and the beats left inside it; an arrow drawn, not a character (the bitmap font has none): a shaft and a head */
+@@ -80,12 +83,12 @@ void link_glyph(int x, int cy, uint32_t col, uint32_t cross)
+ }
+ void draw_balloon(const KApp *a)
+ {
+-    /* as the hint (draw_hint), from the top: down in 180 ms under the header, holds, and goes back up */
++    /* (MuckeFM) as the hint (draw_hint): just under the header, fading in where it rests, holding, fading out (no slide) */
+     char b[32];
+     int32_t shown = (int32_t)(now - a->balloon.in_ms), held = (int32_t)(now - a->balloon.held_ms);
+-    int h = 26, w, x0, rest, y, tw, ic, slide = 0, shake = 0;
+-    uint32_t k, side;   /* (Q16) */
++    int h = 26, w, x0, y, tw, ic, shake = 0, al;
+     if (!a->balloon.kind || a->balloon.kind == K_BALLOON_MASTER || a->balloon.kind == K_BALLOON_HINT) return;
++    if (a->balloon.kind == K_BALLOON_SCENE) return;   /* (MuckeFM: a scene is the header's pill, draw_scene_pill) */
+     if (!k_balloon_active(&a->balloon, now)) return;
+     if ((a->balloon.kind == K_BALLOON_PRESET || a->balloon.kind == K_BALLOON_NO_PRESET) && !(a->lay & K_LAY_PRESET_POP) &&
+         (a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT || a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 ||
+@@ -94,6 +97,8 @@ void draw_balloon(const KApp *a)
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS)) return;
++    al = fade_al(shown, held, (int32_t)K_BALLOON_HOLD_MS);
++    y = HEAD_H + 6;
+     switch (a->balloon.kind) {
+     case K_BALLOON_OCTAVE: snprintf(b, sizeof b, "Oct %+d", a->octave); break;
+     case K_BALLOON_PRESET: case K_BALLOON_DIRTY: snprintf(b, sizeof b, "%s", trk_preset(a, a->track)); break;
+@@ -118,10 +123,6 @@ void draw_balloon(const KApp *a)
+         break;
+     case K_BALLOON_UNDO: snprintf(b, sizeof b, "Undo"); break;   /* (a larger device's: it does not open here) */
+     case K_BALLOON_TEMPO: snprintf(b, sizeof b, "Tempo %d", a->bpm); break;   /* (tap tempo: the taps counted as dots after it) */
+-    case K_BALLOON_SCENE:   /* (one waiting for the bar: the ring and 3 -> 5, above) */
+-        if (a->scene_now >= 0) snprintf(b, sizeof b, "Scene %d", a->scene_now + 1);
+-        else snprintf(b, sizeof b, "Scene -");
+-        break;
+ #if K_WITH_CONNECT
+     case K_BALLOON_LEARN: snprintf(b, sizeof b, "%s", a->learn_say); break;   /* MIDI learn's stage (kreisel_io.h) */
+ #endif
+@@ -130,54 +131,39 @@ void draw_balloon(const KApp *a)
+     case K_BALLOON_KEYS: snprintf(b, sizeof b, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); break;   /* (MuckeFM: HOME + SEQ) */
+     default: snprintf(b, sizeof b, "%s", track_page_name(a, a->page)); break;
+     }
+-    {   /* waiting for the bar (a pattern, a scene): the ring, then "from -> to" with a drawn arrow, in the balloon as it is */
+-        const int wpat = a->balloon.kind == K_BALLOON_PATTERN && a->pat_next[a->track], wsc = a->balloon.kind == K_BALLOON_SCENE && a->scene_next >= 0;
++    {   /* waiting for the bar (a pattern): the ring, then "from -> to" with a drawn arrow, in the balloon as it is */
++        const int wpat = a->balloon.kind == K_BALLOON_PATTERN && a->pat_next[a->track];
+         if (a->balloon.kind == K_BALLOON_COUNT && a->playing && a->count_in) {   /* K4: counted in: the ring in the record colour, -> the record circle */
+             int bt, left = k_bar_left(a, &bt), rr = 9, aw = 12, cw, tx0, cy;
+-            const uint32_t kk = ease_in16(shown);
+             cw = 2 * rr + 1 + 8 + aw + 4 + 18;
+-            w = 96; x0 = (cv.w - w) / 2; rest = HEAD_H + 6;
+-            y = rest - (int)(((uint32_t)(rest + h + 6) * (65536u - kk) + 32768u) >> 16);
+-            g_drop(&cv, x0, y, w, h, 6, 3, 50);
+-            g_rrect_frame(&cv, x0, y, w, h, 9, th.edge, th.surf);
++            w = 96; x0 = (cv.w - w) / 2;
++            pop_box(x0, y, w, h, th.edge, al);
+             tx0 = x0 + (w - cw) / 2; cy = y + h / 2;
+-            draw_wait_ring(tx0 + rr, cy, rr, left, bt, th.rec, k_mix(th.surf, th.rec, 30));
++            draw_wait_ring(tx0 + rr, cy, rr, left, bt, fa(th.rec, al), fa(k_mix(th.surf, th.rec, 30), al));
+             tx0 += 2 * rr + 1 + 8;
+-            draw_wait_arrow(tx0, cy, aw, th.text); tx0 += aw + 4;
+-            g_icon(&cv, tx0, cy - 9, 18, GI_RECORD, th.rec);
++            draw_wait_arrow(tx0, cy, aw, fa(th.text, al)); tx0 += aw + 4;
++            g_icon(&cv, tx0, cy - 9, 18, GI_RECORD, fa(th.rec, al));
+             return;
+         }
+-        if ((wpat || wsc) && a->playing) {
++        if (wpat && a->playing) {
+             char f[4], t[4];
+             int bt, left = k_bar_left(a, &bt), rr = 9, aw = 12, fw, ttw, cw, tx0, yy, cy;
+-            uint32_t kk = ease_in16(shown);
+-            if (wpat) { snprintf(f, sizeof f, "%c", 'A' + (a->pattern[a->track] & 3)); snprintf(t, sizeof t, "%c", 'A' + ((a->pat_next[a->track] - 1) & 3)); }
+-            else { if (a->scene_now >= 0) snprintf(f, sizeof f, "%d", a->scene_now + 1); else snprintf(f, sizeof f, "-"); snprintf(t, sizeof t, "%d", a->scene_next + 1); }
++            snprintf(f, sizeof f, "%c", 'A' + (a->pattern[a->track] & 3)); snprintf(t, sizeof t, "%c", 'A' + ((a->pat_next[a->track] - 1) & 3));
+             fw = g_text_w(GF_M, f); ttw = g_text_w(GF_M, t);
+             cw = 2 * rr + 1 + 8 + fw + 4 + aw + 4 + ttw;
+             w = cw + 24 < 96 ? 96 : cw + 24;
+-            x0 = (cv.w - w) / 2; rest = HEAD_H + 6;
+-            y = rest - (int)(((uint32_t)(rest + h + 6) * (65536u - kk) + 32768u) >> 16);   /* (it stays while it waits: no going away) */
+-            g_drop(&cv, x0, y, w, h, 6, 3, 50);
+-            g_rrect_frame(&cv, x0, y, w, h, 9, th.edge, th.surf);
++            x0 = (cv.w - w) / 2;
++            pop_box(x0, y, w, h, th.edge, al);   /* (it stays while it waits: no going away) */
+             tx0 = x0 + (w - cw) / 2; cy = y + h / 2; yy = y + (h - g_text_h(GF_M)) / 2 - 1;
+-            draw_wait_ring(tx0 + rr, cy, rr, left, bt, th.text, k_mix(th.surf, th.text, 22));
++            draw_wait_ring(tx0 + rr, cy, rr, left, bt, fa(th.text, al), fa(k_mix(th.surf, th.text, 22), al));
+             tx0 += 2 * rr + 1 + 8;
+-            g_text(&cv, tx0, yy, GF_M, f, th.text); tx0 += fw + 4;
+-            draw_wait_arrow(tx0, cy, aw, th.text); tx0 += aw + 4;
+-            g_text(&cv, tx0, yy, GF_M, t, th.text);
++            g_text(&cv, tx0, yy, GF_M, f, fa(th.text, al)); tx0 += fw + 4;
++            draw_wait_arrow(tx0, cy, aw, fa(th.text, al)); tx0 += aw + 4;
++            g_text(&cv, tx0, yy, GF_M, t, fa(th.text, al));
+             return;
+         }
+     }
+-    k = ease_in16(shown);   /* down in 180 ms, easing out */
+-    side = a->balloon.kind == K_BALLOON_PRESET && a->balloon.dir ? 65536u - k : 0u;   /* PRESETS: from the side it turned to, not from the top */
+-    if (side) k = 65536u;
+-    if (held >= (int32_t)K_BALLOON_HOLD_MS) {   /* and away: up, or a preset's back to the side it came from */
+-        const uint32_t oo = ease_out_sq16(held);
+-        if (a->balloon.kind == K_BALLOON_PRESET && a->balloon.dir) { side = oo; k = 65536u; }
+-        else k = mul16(k, 65536u - oo);
+-    }
+-    /* (a later detent while it is up: the name changes in place, no slide: turned on and on, it is not animated) */
++    /* (a later detent while it is up: the name changes in place: turned on and on, it is not animated) */
+     if ((a->balloon.kind == K_BALLOON_DIRTY || a->balloon.kind == K_BALLOON_FULL || a->balloon.kind == K_BALLOON_LOCKS_FULL) && shown < 420) {   /* no: a shake, as a wrong password's field (two and a half swings, dying) */
+         const int sn = g_isin((uint32_t)shown * 35791394u + (uint32_t)shown * 16u / 120u), num = sn * 7 * (420 - shown), den = 420 * 16384;   /* (3.5 turns in 420 ms) */
+         shake = num >= 0 ? (num + den / 2) / den : -((-num + den / 2) / den);
+@@ -195,36 +181,32 @@ void draw_balloon(const KApp *a)
+         if (dots) {
+             const int n = a->tap_n < 4 ? a->tap_n : 4;
+             int i, dx;
+-            x0 = (cv.w - w) / 2; rest = HEAD_H + 6;
+-            y = rest - (int)(((uint32_t)(rest + h + 6) * (65536u - k) + 32768u) >> 16);
+-            g_drop(&cv, x0, y, w, h, 6, 3, 50);
+-            g_rrect_frame(&cv, x0, y, w, h, 9, th.edge, th.surf);
++            x0 = (cv.w - w) / 2;
++            pop_box(x0, y, w, h, th.edge, al);
+             dx = x0 + (w - tw - dots) / 2;
+-            text_fit(dx, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, b, tw, th.text);
++            text_fit(dx, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, b, tw, fa(th.text, al));
+             dx += tw + 6;
+-            for (i = 0; i < 4; i++) g_rrect(&cv, dx + i * 7, y + h / 2 - 2, 5, 5, 2, i < n ? th.text : k_mix(th.surf, th.text, 22));
++            for (i = 0; i < 4; i++) g_rrect(&cv, dx + i * 7, y + h / 2 - 2, 5, 5, 2, fa(i < n ? th.text : k_mix(th.surf, th.text, 22), al));
+             return;
+         }
+     }
+-    x0 = (cv.w - w) / 2 + shake + a->balloon.dir * (int)((side * (uint32_t)((cv.w + w) / 2 + 8) + 32768u) >> 16); rest = HEAD_H + 6;
+-    y = rest - (int)(((uint32_t)(rest + h + 6) * (65536u - k) + 32768u) >> 16);
+-    g_drop(&cv, x0, y, w, h, 6, 3, 50);
+-    g_rrect_frame(&cv, x0, y, w, h, 9, a->balloon.kind == K_BALLOON_DIRTY || a->balloon.kind == K_BALLOON_FULL || a->balloon.kind == K_BALLOON_LOCKS_FULL ? th.rec : th.edge, th.surf);   /* (refused: a red rim) */
++    x0 = (cv.w - w) / 2 + shake;
++    pop_box(x0, y, w, h, a->balloon.kind == K_BALLOON_DIRTY || a->balloon.kind == K_BALLOON_FULL || a->balloon.kind == K_BALLOON_LOCKS_FULL ? th.rec : th.edge, al);   /* (refused: a red rim) */
+     {
+-        const int tx = x0 + (w - tw - ic) / 2 + slide;
++        const int tx = x0 + (w - tw - ic) / 2;
+         if (a->balloon.kind == K_BALLOON_SAVE_WAIT) {
+-            g_rrect(&cv, tx, y + h / 2 - 5, 10, 10, 2, th.text);   /* the stop square */
+-            draw_wait_arrow(tx + 14, y + h / 2, 12, th.text);
+-        } else if (a->balloon.kind == K_BALLOON_FULL) note_glyph(tx, y + h / 2 - 1, th.rec);
+-        else if (a->balloon.kind == K_BALLOON_LOCKS_FULL) lock_glyph(tx, y + h / 2 - 1, th.rec);
+-        else if (a->balloon.kind == K_BALLOON_LINKED) link_glyph(tx, y + h / 2 - 1, track_hue(a->track), 0);
+-        else if (a->balloon.kind == K_BALLOON_UNLINKED) link_glyph(tx, y + h / 2 - 1, th.mid, th.rec);
+-        else if (ic) preset_icon(a, a->track, tx, y + h / 2, 16, th.mid);
+-        text_fit(tx + ic, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, b, tw, th.text);
++            g_rrect(&cv, tx, y + h / 2 - 5, 10, 10, 2, fa(th.text, al));   /* the stop square */
++            draw_wait_arrow(tx + 14, y + h / 2, 12, fa(th.text, al));
++        } else if (a->balloon.kind == K_BALLOON_FULL) note_glyph(tx, y + h / 2 - 1, fa(th.rec, al));
++        else if (a->balloon.kind == K_BALLOON_LOCKS_FULL) lock_glyph(tx, y + h / 2 - 1, fa(th.rec, al));
++        else if (a->balloon.kind == K_BALLOON_LINKED) link_glyph(tx, y + h / 2 - 1, fa(track_hue(a->track), al), 0);
++        else if (a->balloon.kind == K_BALLOON_UNLINKED) link_glyph(tx, y + h / 2 - 1, fa(th.mid, al), fa(th.rec, al));
++        else if (ic) preset_icon(a, a->track, tx, y + h / 2, 16, fa(th.mid, al));
++        text_fit(tx + ic, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, b, tw, fa(th.text, al));
+     }
+ }
+-/* the hint (K_BALLOON_HINT): a balloon that pops up from the bottom of the screen, holds, and drops back: the control on a round
+- * cushion, then what it does, "(ALGORITHM) move row" */
++/* the hint (K_BALLOON_HINT): a balloon at the bottom of the screen that fades in, holds, and fades out (MuckeFM: no slide): the
++ * control on a round cushion, then what it does, "(ALGORITHM) move row" */
+ void draw_hint(const KApp *a)
+ {
+     const int lanes = (prof->input & K_IN_KEYS) && k_is_drum(a, a->track);   /* a drum track on a device with keys: they pick the lane */
+@@ -232,55 +214,158 @@ void draw_hint(const KApp *a)
+     /* the page's (SYNTH: a page opened) or a drum track's, arrived at on any page (KApp.hint: only where the keys pick the lane) */
+     const KBalloon *b = a->balloon.kind == K_BALLOON_HINT && k_balloon_active(&a->balloon, now) ? &a->balloon : &a->hint;
+     int32_t shown = (int32_t)(now - b->in_ms), held = (int32_t)(now - b->held_ms);
+-    int cw, ww, w2, h = 26, x0, rest, y, travel;
+-    uint32_t k;   /* (Q16) */
++    int cw, ww, w2, h = 26, x0, y, al;
+     if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS))) return;   /* (SELECT, the black keys: a device that has them; a mouse or a pad has its own ways) */
+     if (b->kind != K_BALLOON_HINT || !k_balloon_active(b, now) || (b == &a->hint && !lanes)) return;
+     if (b == &a->balloon && k_tip_active(a, now)) return;   /* (MuckeFM: SYNTH's rows are its first tip; the tip in their place) */
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS)) return;
+-    k = ease_in16(shown);   /* up in 180 ms, easing out */
+-    if (held >= (int32_t)K_BALLOON_HOLD_MS) k = mul16(k, 65536u - ease_out_sq16(held));   /* and down */
++    al = fade_al(shown, held, (int32_t)K_BALLOON_HOLD_MS);
+     cw = g_text_w(GF_S, cap) + 12; ww = g_text_w(GF_M, what); w2 = 8 + cw + 8 + ww + 12;
+-    x0 = (cv.w - w2) / 2; rest = cv.h - MARGIN - 6 - h; travel = cv.h - rest;
+-    y = rest + (int)(((uint32_t)travel * (65536u - k) + 32768u) >> 16);
+-    g_drop(&cv, x0, y, w2, h, 6, 3, 50);
+-    g_rrect_frame(&cv, x0, y, w2, h, 9, th.edge, th.surf);
+-    g_rrect(&cv, x0 + 6, y + 4, cw, h - 8, (h - 8) / 2, k_mix(th.surf, th.text, 72));   /* the cushion: round at the ends */
+-    g_text_box(&cv, x0 + 6, y + 4, cw, h - 8, GF_S, cap, th.ink, 0);
+-    g_text(&cv, x0 + 6 + cw + 8, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, what, th.text);   /* (1 px up: on the cushion's middle) */
++    x0 = (cv.w - w2) / 2; y = cv.h - MARGIN - 6 - h;
++    pop_box(x0, y, w2, h, th.edge, al);
++    g_rrect(&cv, x0 + 6, y + 4, cw, h - 8, (h - 8) / 2, fa(k_mix(th.surf, th.text, 72), al));   /* the cushion: round at the ends */
++    g_text_box(&cv, x0 + 6, y + 4, cw, h - 8, GF_S, cap, fa(th.ink, al), 0);
++    g_text(&cv, x0 + 6 + cw + 8, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, what, fa(th.text, al));   /* (1 px up: on the cushion's middle) */
++}
++/* (MuckeFM) a tip's keys, each drawn as what it is on the device: a button a square cap (HOME, GLO, SAVE), a knob a round one with a
++ * knob in it (K1-K4, SELECT, ALGORITHM, PRESETS), a piano key a white or a black key (a step is a white key); what else a part says
++ * after its cap in plain letters ("held long"), a name of a value (QNT: White) on a cushion as before. Parts "+" or "," apart */
++enum { TK_TEXT, TK_BUTTON, TK_KNOB, TK_WHITE, TK_BLACK };
++typedef struct { int kind; char cap[20], rest[28]; char sep; } TipTok;
++#define TIP_TOKS 6
++static int first_is(const char *w, const char *const *list) { for (; *list; list++) if (!strcmp(w, *list)) return 1; return 0; }
++static void trim_copy(char *dst, int n, const char *s, int len)   /* s's len chars, spaces at the ends off */
++{
++    while (len > 0 && *s == ' ') { s++; len--; }
++    while (len > 0 && s[len - 1] == ' ') len--;
++    if (len > n - 1) len = n - 1;
++    memcpy(dst, s, (size_t)(len > 0 ? len : 0)); dst[len > 0 ? len : 0] = 0;
++}
++static int tip_parse(const char *keys, TipTok *tk)
++{
++    static const char *const BTN[] = {"HOME", "GLO", "SEQ", "REC", "PLAY", "SAVE", "FX", "SEL", "EDIT", "ARP", "ENV", "LFO", 0};
++    static const char *const KNOB[] = {"K1-K4", "K1", "K2", "K3", "K4", "SELECT", "ALGORITHM", "PRESETS", 0};
++    static const char *const STEP[] = {"step", "later", "keys", 0};
++    const char *p = keys;
++    char sep = 0;
++    int n = 0;
++    while (p && *p && n < TIP_TOKS) {
++        const char *e = p, *key;
++        char part[48], first[20], nsep = 0;
++        int len, fl;
++        TipTok *t = &tk[n++];
++        while (*e && !(e[0] == ' ' && e[1] == '+' && e[2] == ' ') && !(e[0] == ',' && e[1] == ' ')) e++;
++        trim_copy(part, sizeof part, p, (int)(e - p));
++        if (*e == ' ') { nsep = '+'; e += 3; } else if (*e == ',') { nsep = ','; e += 2; }
++        for (fl = 0; part[fl] && part[fl] != ' ' && fl < (int)sizeof first - 1; fl++) first[fl] = part[fl];
++        first[fl] = 0;
++        t->sep = sep; t->cap[0] = t->rest[0] = 0;
++        if ((key = strstr(part, "white key")) || (key = strstr(part, "black key"))) {   /* the key drawn; the words round it beside it */
++            char r[48];
++            t->kind = key[0] == 'b' ? TK_BLACK : TK_WHITE;
++            snprintf(r, sizeof r, "%.*s%s", (int)(key - part), part, key + 9);
++            trim_copy(t->rest, sizeof t->rest, r, (int)strlen(r));
++        } else if (first_is(first, STEP)) { t->kind = TK_WHITE; trim_copy(t->rest, sizeof t->rest, part, (int)strlen(part)); }
++        else if (first_is(first, BTN) || first_is(first, KNOB)) {
++            t->kind = first_is(first, BTN) ? TK_BUTTON : TK_KNOB;
++            snprintf(t->cap, sizeof t->cap, "%s", first);
++            trim_copy(t->rest, sizeof t->rest, part + fl, (int)strlen(part + fl));
++        } else if (part[0] >= 'a' && part[0] <= 'z') { t->kind = TK_TEXT; snprintf(t->rest, sizeof t->rest, "%s", part); t->cap[0] = 0; }   /* (words: plain) */
++        else { t->kind = TK_TEXT; snprintf(t->cap, sizeof t->cap, "%s", part); }
++        sep = nsep; p = e;
++    }
++    return n;
+ }
+-/* (MuckeFM) a tip (k_tip_show): as the hint, but from the top (under the header) and two lines: the keys on their cushion, what they do under it, for
+- * K_TIP_MS. Not while the hint shows (a drum track's lanes, SYNTH's rows: the same place) */
++/* draws the keys from x on a 16 tall line at y (draw 0: measures alone); their width */
++static int tip_keys(const char *keys, int x, int y, int draw, int al)
++{
++    TipTok tk[TIP_TOKS];
++    const int n = tip_parse(keys, tk);
++    const uint32_t cush = fa(k_mix(th.surf, th.text, 72), al), ink = fa(th.ink, al), txt = fa(th.text, al), mid = fa(th.mid, al);
++    const int ty = y + (16 - g_text_h(GF_S)) / 2;
++    int i, x0 = x;
++    for (i = 0; i < n; i++) {
++        const TipTok *t = &tk[i];
++        int w;
++        if (t->sep) {   /* + or , between the parts */
++            const char s[2] = {t->sep, 0};
++            x += t->sep == '+' ? 3 : 1;
++            if (draw) g_text(&cv, x, ty, GF_S, s, mid);
++            x += g_text_w(GF_S, s) + 3;
++        }
++        switch (t->kind) {
++        case TK_BUTTON:   /* a square cap */
++            w = g_text_w(GF_S, t->cap) + 10;
++            if (draw) { g_rrect(&cv, x, y, w, 16, 3, cush); g_text_box(&cv, x, y, w, 16, GF_S, t->cap, ink, 0); }
++            x += w;
++            break;
++        case TK_KNOB:   /* a round cap, a knob in it: a ring and its mark */
++            w = 4 + 9 + 3 + g_text_w(GF_S, t->cap) + 6;
++            if (draw) {
++                g_rrect(&cv, x, y, w, 16, 8, cush);
++                g_rrect(&cv, x + 4, y + 3, 10, 10, 5, ink); g_rrect(&cv, x + 5, y + 4, 8, 8, 4, cush);
++                g_fill(&cv, x + 8, y + 4, 2, 4, ink);
++                g_text(&cv, x + 4 + 9 + 3, ty, GF_S, t->cap, ink);
++            }
++            x += w;
++            break;
++        case TK_WHITE: case TK_BLACK:   /* a piano key: a white one tall and light, a black one shorter and dark with a light rim */
++            if (draw) {
++                if (t->kind == TK_WHITE) g_rrect(&cv, x, y, 8, 16, 2, fa(0xE8E8E8, al));
++                else { g_rrect(&cv, x, y, 8, 12, 2, txt); g_rrect(&cv, x + 1, y + 1, 6, 10, 1, fa(0x202020, al)); }
++            }
++            x += 8;
++            break;
++        default:   /* a value's name: on a cushion, as before */
++            if (!t->cap[0]) break;   /* (words alone: no cushion) */
++            w = g_text_w(GF_S, t->cap) + 12;
++            if (draw) { g_rrect(&cv, x, y, w, 16, 8, cush); g_text_box(&cv, x, y, w, 16, GF_S, t->cap, ink, 0); }
++            x += w;
++            break;
++        }
++        if (t->rest[0]) {   /* what else it says, plain */
++            if (t->kind != TK_TEXT) x += 4;   /* (after its cap or key; words alone: none) */
++            if (draw) g_text(&cv, x, ty, GF_S, t->rest, txt);
++            x += g_text_w(GF_S, t->rest);
++        }
++    }
++    return x - x0;
++}
++int ui_tip_keys_w(const char *keys) { return tip_keys(keys, 0, 0, 0, 255); }
++#define TIP_OFF "Tips off: HOME held > Help"
++int ui_tip_w(const char *keys, const char *what)   /* (MuckeFM) a tip's box: its widest line and the margins (ui_test: each fits) */
++{
++    int w = ui_tip_keys_w(keys), ww = g_text_w(GF_M, what), ow = g_text_w(GF_S, TIP_OFF);
++    if (ww > w) w = ww;
++    if (ow > w) w = ow;
++    return 12 + w + 12;
++}
++/* (MuckeFM) a tip (k_tip_show): under the header, fading in and out, three lines: the keys as what they are (tip_keys), what they do,
++ * and how to have no tips; for K_TIP_MS. Not while the hint shows (a drum track's lanes, SYNTH's rows: the same place) */
+ void draw_tip(const KApp *a)
+ {
+     int32_t shown = (int32_t)(now - a->tip.in_ms), held = (int32_t)(now - a->tip.held_ms);
+-    const int lh = g_text_h(GF_M);
+-    int cw, ww, w2, h, x0, rest, y, travel;
+-    uint32_t k;   /* (Q16) */
++    const int lh = g_text_h(GF_M), sh = g_text_h(GF_S);
++    int w2, h, x0, y, al;
+     if (!(prof->input & (K_IN_KNOBS | K_IN_KEYS)) || !k_tip_active(a, now)) return;   /* (the keys it names: a device that has them) */
+     if (a->settings_open || a->save_open || a->save_ask || a->menu_open || a->smenu_open || a->tools_open || a->name_open) return;   /* (MuckeFM: not over a
+                                                  * window: SAVE, the settings, a menu, the step menu, the tools) */
+-    if (a->balloon.kind && a->balloon.kind != K_BALLOON_HINT && k_balloon_active(&a->balloon, now)) return;   /* (a balloon in its place: it says what
+-                                                 * was just done, the tip gives way) */
++    if (a->balloon.kind && a->balloon.kind != K_BALLOON_HINT && a->balloon.kind != K_BALLOON_SCENE && k_balloon_active(&a->balloon, now)) return;   /* (a
++                                                 * balloon in its place: it says what was just done, the tip gives way) */
+     if (shown < 0) shown = 0;
+     if (held < 0) held = 0;
+     if (held >= (int32_t)(K_TIP_MS + K_BALLOON_OUT_MS)) return;
+-    k = ease_in16(shown);
+-    if (held >= (int32_t)K_TIP_MS) k = mul16(k, 65536u - ease_out_sq16(held - (int32_t)(K_TIP_MS - K_BALLOON_HOLD_MS)));
+-    cw = g_text_w(GF_S, a->tip_keys) + 12; ww = g_text_w(GF_M, a->tip_what);
+-    w2 = 12 + (cw > ww ? cw : ww) + 12;
++    al = fade_al(shown, held, (int32_t)K_TIP_MS);
++    w2 = ui_tip_w(a->tip_keys, a->tip_what);
+     if (w2 > cv.w - 2 * MARGIN) w2 = cv.w - 2 * MARGIN;
+-    h = 6 + 16 + 4 + lh + 8;
+-    /* (MuckeFM) at the top, under the header, dropping down from it: the bottom of a page has its cards and strips */
+-    x0 = (cv.w - w2) / 2; rest = LINE_Y + 4; travel = rest + h;
+-    y = rest - (int)(((uint32_t)travel * (65536u - k) + 32768u) >> 16);
+-    g_drop(&cv, x0, y, w2, h, 6, 3, 50);
+-    g_rrect_frame(&cv, x0, y, w2, h, 9, th.accent, th.surf);
+-    g_rrect(&cv, x0 + 10, y + 6, cw, 16, 8, k_mix(th.surf, th.text, 72));   /* the keys: on the cushion */
+-    g_text_box(&cv, x0 + 10, y + 6, cw, 16, GF_S, a->tip_keys, th.ink, 0);
+-    g_text(&cv, x0 + 12, y + 6 + 16 + 4, GF_M, a->tip_what, th.text);
++    h = 6 + 16 + 4 + lh + 3 + sh + 6;
++    x0 = (cv.w - w2) / 2; y = LINE_Y + 4;   /* (at the top, under the header: the bottom of a page has its cards and strips) */
++    pop_box(x0, y, w2, h, th.accent, al);
++    tip_keys(a->tip_keys, x0 + 10, y + 6, 1, al);
++    g_text(&cv, x0 + 12, y + 6 + 16 + 4, GF_M, a->tip_what, fa(th.text, al));
++    g_text(&cv, x0 + 12, y + 6 + 16 + 4 + lh + 3, GF_S, TIP_OFF, fa(th.mid, al));
+ }
+ /* a key of the device drawn as a cap (K1, SAVE, HOME): where the screen would otherwise say which key does what (
+  * no lines of how-to on the screens). lit: the key that does it (accent), else a grey cap. Its width */
+@@ -459,6 +544,35 @@ static void song_mark(const KApp *a, int cx, int cy)
+     if (a->save_wait) draw_wait_ring(cx, cy, 6, K_STEPS, 0, c, c);   /* (waiting: K1's ring, whole: no count, the stop is the player's) */
+     g_rrect(&cv, cx - 2, cy - 2, 5, 5, 2, c);   /* the dot (while a save waits it is in the ring, changed or not) */
+ }
++/* (MuckeFM) in the header after play: the scene sounding and the one to come, "3 > 4": the
++ * one to come orange and pulsing while it waits for the bar (launched by hand), grey where the chain brings it next; a change lights
++ * the pill's rim a moment. Nothing where no scene sounds or comes. Returns where it ends (x: nothing drawn) */
++#define SCENE_LIT_MS 600u
++static int draw_scene_pill(const KApp *a, int x, int cy, int up)
++{
++    const int s = a->scene_now;
++    int waits, nx = k_scene_upcoming(a, &waits), w;
++    char f[4], t[4];
++    if (s < 0 && nx < 0) return x;
++    if (s >= 0) snprintf(f, sizeof f, "%d", s + 1); else snprintf(f, sizeof f, "-");
++    if (nx >= 0) snprintf(t, sizeof t, "%d", nx + 1); else t[0] = 0;
++    w = 6 + g_text_w(GF_S, f) + (t[0] ? 4 + 7 + 3 + g_text_w(GF_S, t) : 0) + 6;
++    {
++        const int lit = a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS;
++        const uint32_t orange = 0xF2A33A, nc = waits ? ((now / 300u) & 1u ? orange : k_mix(th.bg, orange, 45)) : th.mid;
++        int tx = x + 6;
++        const int ty = cy - g_text_h(GF_S) / 2 - up;
++        g_rrect_frame(&cv, x, cy - 7, w, 14, 7, lit ? th.text : k_mix(th.bg, th.text, 30), k_mix(th.bg, 0xFFFFFF, 6));
++        tx = g_text(&cv, tx, ty, GF_S, f, th.text);
++        if (t[0]) { draw_wait_arrow(tx + 4, cy, 7, th.mid); g_text(&cv, tx + 4 + 7 + 3, ty, GF_S, t, nc); }
++    }
++    return x + w;
++}
++static int live_w(void) { return g_text_w(GF_S, "LIVE") + 8; }   /* (MuckeFM) the live mode's mark, in the page icon's place */
++int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting pulses, a change lights it a moment */
++{
++    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u);
++}
+ void draw_header(const KApp *a)
+ {
+     char b[32];
+@@ -499,9 +613,14 @@ void draw_header(const KApp *a)
+         const int sx = a->recording ? x + 18 : x - 3;
+         snprintf(sc, sizeof sc, "%d/%d", a->chain_pos + 1, k_chain_len(a));
+         g_icon(&cv, sx, cy - pi / 2 - (desk ? 0 : 0), desk ? 18 : 16, GI_SONG, th.accent);
+-        left = g_text(&cv, sx + (desk ? 20 : 18), cy - g_text_h(GF_S) / 2 - up, GF_S, sc, th.text) + 4;
++        if (cv.w <= 240 && (a->scene_now >= 0 || k_scene_upcoming(a, 0) >= 0)) left = sx + (desk ? 20 : 18) + 2;   /* (MuckeFM: a small screen, the scene pill beside it: the disc alone, the pill says where) */
++        else left = g_text(&cv, sx + (desk ? 20 : 18), cy - g_text_h(GF_S) / 2 - up, GF_S, sc, th.text) + 4;
+         hdr_part(sx, cy - 8, left - 4 - sx, 16);
+     }
++    {   /* (MuckeFM) after play: LIVE in the live mode, then the scene's pill */
++        const int sx = left > x ? left : x, e = draw_scene_pill(a, sx, cy, up);
++        if (e > sx) { left = e + 4; hdr_part(sx, cy - 7, e - sx, 14); }
++    }
+     snprintf(b, sizeof b, "%d.0", a->bpm);
+     w = g_text_w(GF_M, b);
+     {   /* the tempo with its four beat dots, and the output's meter: a pair, centred as a whole */
+@@ -514,7 +633,7 @@ void draw_header(const KApp *a)
+                                          * has the room after play; a desktop keeps them centred */
+             int rr = cv.w - MARGIN - 4;
+             if (a->battery >= 0) rr = cv.w - MARGIN - (BAT * 438 + 250) / 500 + BAT * 75 / 500 - (HGAP - 1);
+-            rr -= pi + HGAP + 6;
++            rr -= (a->stage ? live_w() : pi) + HGAP + 6;   /* (MuckeFM: the live mode, LIVE in the page icon's place) */
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+             px = rr - (w + dots + gap + gw);
+         }
+@@ -564,7 +683,7 @@ void draw_header(const KApp *a)
+             hdr_part(kx - 9, cy - 9, 18, 18); hdr_target(HT_MASTER, kx - 9, cy - 9, 18, 18);
+         }
+     } }
+-    w = pi;
++    w = a->stage ? live_w() : pi;
+     right = cv.w - MARGIN - 4;
+     if (a->battery >= 0) {   /* the battery, top right: low is the warning colour */
+         GIcon bi = a->charging ? GI_BATTERY_CHARGING : (GIcon)(GI_BATTERY_0 + a->battery);
+@@ -576,7 +695,10 @@ void draw_header(const KApp *a)
+         right -= HGAP - 1;   /* (the page icon's ink stops a pixel inside its box) */
+     }
+     header_page = (KRect){right - w, 0, w, HEAD_H};
+-    g_icon2(&cv, header_page.x, cy - pi / 2, pi, page_icon(a->page), k_mix(th.bg, th.text, 22), a->menu_open ? th.text : th.mid);
++    if (a->stage) {   /* (MuckeFM) the live mode: LIVE in red where the page's icon is, as long as it is on */
++        g_rrect(&cv, header_page.x, cy - 7, w, 14, 3, th.rec);
++        g_text_box(&cv, header_page.x, cy - 7 - up, w, 14, GF_S, "LIVE", th.bg, 0);
++    } else g_icon2(&cv, header_page.x, cy - pi / 2, pi, page_icon(a->page), k_mix(th.bg, th.text, 22), a->menu_open ? th.text : th.mid);
+     hdr_part(header_page.x, cy - pi / 2, pi, pi); hdr_target(HT_PAGE, header_page.x, cy - pi / 2, pi, pi);
+     header_tools = (KRect){0, 0, 0, 0};
+     if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) {   /* a touch screen: the page's tools, a button beside its icon */
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 3b67e1b..139c768 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -203,6 +203,7 @@ void draw_header2(const KApp *a);
+ void draw_balloon(const KApp *a);
+ void draw_hint(const KApp *a);
+ void draw_tip(const KApp *a);   /* (MuckeFM) the page's tip */
++int ui_header_busy(const KApp *a);   /* (MuckeFM) the header's scene pill moves (a scene waiting, just changed) */
+ int keycap(int x, int y, const char *label, int lit);
+ void draw_wait_arrow(int x, int cy, int len, uint32_t col);   /* K1's drawn arrow (draw_header.c) */
+ int keycap_w(const char *label);
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index f4745ce..215d690 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -359,7 +359,7 @@ void pic_stage(KApp *a)
+             const int bw = pic.w / 2 - 8, bx = pic.x + pic.w - bw - 4, wait = a->set_next >= 0, blink = wait && (now / 300u) & 1u;
+             const char *nm = k_save_used(K_STORE_SONG, a->set_sel) ? k_save_name(K_STORE_SONG, a->set_sel) : "";
+             char sb[24];
+-            if (a->snap_on) snprintf(sb, sizeof sb, "REC: ZURUECK");   /* (a mark kept: REC brings the sound back) */
++            if (a->snap_on) snprintf(sb, sizeof sb, "REC: BACK");   /* (a mark kept: REC brings the sound back) */
+             else if (a->recording) snprintf(sb, sizeof sb, "REC");
+             else if (k_save_used(K_STORE_SONG, a->set_sel)) snprintf(sb, sizeof sb, "%sS%d %s", wait ? "> " : "", a->set_sel + 1, nm[0] ? nm : "SONG");
+             else snprintf(sb, sizeof sb, "LIVE");
+diff --git a/tests/audio_test.c b/tests/audio_test.c
+index fd5c80c..f82664c 100644
+--- a/tests/audio_test.c
++++ b/tests/audio_test.c
+@@ -384,7 +384,7 @@ int main(void)
+         k_roll_fill(&g, 0, 2, 0x1111, 67);
+         assert(!k_scene_used(&g, 0) && k_scene_launch(&g, 0, 100) && k_scene_used(&g, 0));   /* empty: the combination now (A everywhere) kept */
+         for(t = 0; t < K_TRACKS; t++) assert(g.scene[0][t] == 0);
+-        assert(g.scene_now == 0 && g.balloon.kind == K_BALLOON_SCENE);
++        assert(g.scene_now == 0 && g.scene_said_ms == 100 && g.balloon.kind != K_BALLOON_SCENE);   /* (MuckeFM: the header's pill says it, no balloon) */
+         for(t = 0; t < K_TRACKS; t++) g.scene[1][t] = 1;   /* scene 2: B everywhere */
+         k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 200});   /* stopped: at once */
+         for(t = 0; t < K_TRACKS; t++) assert(g.pattern[t] == 1);
+@@ -397,7 +397,7 @@ int main(void)
+             if(i == 3) { k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 1300}); assert(g.scene_next == 1 && g.pattern[0] == 0); }
+             if(i == 4) { k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 1400}); assert(g.scene_next < 0); }   /* again: let go */
+             if(i == 5) k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 1500});
+-            if(i == 6) k_tick(&g, 1600), assert(g.balloon.kind == K_BALLOON_SCENE);   /* (it stays up while it waits) */
++            if(i == 6) { int w; k_tick(&g, 1600); assert(g.balloon.kind != K_BALLOON_SCENE && k_scene_upcoming(&g, &w) == 1 && w); }   /* (the pill: 1 > 2, waiting) */
+             if(i == 19) for(t = 0; t < K_TRACKS; t++) before[t] = a.triggers[t];
+             k_audio_sync(&a, &g);
+             k_audio_render(&a, buf, 4410);
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 5a8fa9c..7abb59b 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -93,9 +93,12 @@ int main(void)
+         assert(ui_draw_init(k_profile_find("fm1"), K_THEME_DARK));
+         for (pg = 0; pg < K_PAGE_COUNT; pg++)
+             for (n = k_tips((KPage)pg, &t), i = 0; i < n; i++) {
+-                if (g_text_w(GF_S, t[i].keys) + 12 + 24 > 240 - 2 * 3 || g_text_w(GF_M, t[i].what) + 24 > 240 - 2 * 3)
++                if (ui_tip_w(t[i].keys, t[i].what) > 240 - 2 * 3)
+                     { fprintf(stderr, "tip too wide: %s / %s\n", t[i].keys, t[i].what); assert(0); }
+             }
++        for (n = k_tips_live(&t), i = 0; i < n; i++) if (ui_tip_w(t[i].keys, t[i].what) > 240 - 2 * 3) { fprintf(stderr, "live tip too wide: %s\n", t[i].keys); assert(0); }
++        k_init(&b); b.clock_ms = 100; k_stage(&b, 1); assert(k_tip_active(&b, 100) && !strcmp(b.tip_keys, "HOME"));   /* (MuckeFM) the live mode: first how to leave it */
++        k_stage(&b, 0); assert(!k_tip_active(&b, 100));
+         k_init(&b); b.clock_ms = 100; k_open_page(&b, K_PAGE_STEP); assert(k_tip_active(&b, 100));
+         assert(ui_draw(&b, &c, 200) && ui_draw(&b, &c, 100 + K_TIP_MS + 100));
+         assert(!ui_draw(&b, &c, 100 + K_TIP_MS + K_BALLOON_OUT_MS + 400));
