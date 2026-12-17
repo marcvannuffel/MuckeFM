@@ -1,0 +1,243 @@
+From 7c6299eb6b4e2d29b77add48bd9d3822f65d549b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 13:28:29 +0100
+Subject: [PATCH 119/119] Song changed: the fingerprint leaves out the patterns
+ in play (a chain switching scenes is playing, not a change); the track chip
+ breathes instead of a glow round it
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h         |  4 ++--
+ src/kreisel_save.c    |  4 ++--
+ src/kreisel_song.c    | 11 +++++++++--
+ src/kreisel_song.h    |  3 +++
+ src/ui/draw.c         |  2 +-
+ src/ui/draw_header.c  | 35 +++++++++++++++--------------------
+ src/ui/draw_int.h     |  1 +
+ tests/audio_test.c    |  4 +++-
+ tests/kikubari_test.c |  6 ++++++
+ 9 files changed, 42 insertions(+), 28 deletions(-)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 9279711..8c57a27 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -454,8 +454,8 @@ typedef struct KApp {
+     uint8_t save_wait;      /* K2: a SAVE made while playing waits for the stop: 0 none, 1 + K_STORE_SONG / K_STORE_PRESET (kreisel_save.c) */
+     uint8_t save_wait_slot, save_wait_track;
+     uint32_t save_wait_ms;  /* (the last tick it played: written K_SAVE_SETTLE_MS after the stop) */
+-    uint8_t song_changed;   /* K3: the song differs from what was loaded or saved last (MuckeFM: the glow round the track chip) */
+-    uint32_t song_changed_ms;   /* (MuckeFM) when it began to differ: the glow pulses a moment, then stays still */
++    uint8_t song_changed;   /* K3: the song differs from what was loaded or saved last (MuckeFM: the track chip breathes) */
++    uint32_t song_changed_ms;   /* (MuckeFM) when it began to differ */
+     uint8_t link_mark;      /* linked to another screen that holds this song (the FM-1's console, `link on`: k_link_mark): the header's Link mark.
+                              * Only the screen that makes the sound sets it; the web, desktop and Zero builds never do (their headers unchanged) */
+     uint32_t link_blink_ms; /* the song taken again over the link (k_link_mark_resync): the mark blinks once from then; 0 none */
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 88bfe5f..803151e 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -638,7 +638,7 @@ int k_save_dispatch(KApp *a, KAction e)
+  * afresh" (k_init, a load, a save) */
+ static uint32_t song_print(const KApp *a)
+ {
+-    const size_t n = k_song_save(a, buf, sizeof buf);
++    const size_t n = k_song_print(a, buf, sizeof buf);
+     return n >= 2 ? (uint32_t)n << 16 | (uint32_t)buf[n - 2] | (uint32_t)buf[n - 1] << 8 : 1u;
+ }
+ #define K_SONG_LOOK_MS 500u   /* how often the song is looked at for a change (a song's bytes written to the buffer: a few thousand) */
+@@ -682,6 +682,6 @@ void k_save_tick(KApp *a, uint32_t ms)
+     else if ((uint32_t)(ms - a->song_look_ms) >= K_SONG_LOOK_MS) {
+         const uint8_t was = a->song_changed;
+         a->song_look_ms = ms; a->song_changed = song_print(a) != a->song_sum;
+-        if (a->song_changed && !was) a->song_changed_ms = ms ? ms : 1u;   /* (MuckeFM: the glow pulses from here) */
++        if (a->song_changed && !was) a->song_changed_ms = ms ? ms : 1u;   /* (MuckeFM: when it began to differ) */
+     }
+ }
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 5ac755a..812ba2e 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -53,6 +53,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
+ 
+ /* ---------------------------------------------------------------- writer --- */
+ typedef struct { uint8_t *b; size_t cap, n; int ok; } W;
++static int print_only;   /* (MuckeFM) k_song_print: the patterns in play left out (the chain switches them: playing, not a change) */
+ static void w8(W *w, unsigned v) { if (w->n < w->cap) w->b[w->n] = (uint8_t)v; else w->ok = 0; w->n++; }
+ static void w16(W *w, unsigned v) { w8(w, v & 255u); w8(w, (v >> 8) & 255u); }
+ static void w32(W *w, uint32_t v) { w16(w, v & 0xFFFFu); w16(w, v >> 16); }
+@@ -128,14 +129,14 @@ static void wtrak(W *w, const KApp *a, int t, int as)
+         int m = a->missing[t].n > K_ENGINE_PARAMS ? K_ENGINE_PARAMS : a->missing[t].n;
+         wtag(w, TAG('T', 'R', 'A', 'K')); w16(w, 1 + 4 + 1 + 1 + 1 + 1 + (unsigned)m * 3u + lb);
+         w8(w, (unsigned)as); w32(w, a->missing[t].uid); w8(w, a->missing[t].version);
+-        w8(w, (unsigned)clampi(a->tcolor[t], 0, 255)); w8(w, (unsigned)clampi(a->pattern[t], 0, 255)); w8(w, (unsigned)m);
++        w8(w, (unsigned)clampi(a->tcolor[t], 0, 255)); w8(w, print_only ? 0u : (unsigned)clampi(a->pattern[t], 0, 255)); w8(w, (unsigned)m);
+         for (i = 0; i < m; i++) { w8(w, a->missing[t].raw[i][0]); w8(w, a->missing[t].raw[i][1]); w8(w, a->missing[t].raw[i][2]); }
+         wlanes(w, a, t, lm);
+         return;
+     }
+     wtag(w, TAG('T', 'R', 'A', 'K')); w16(w, 1 + 4 + 1 + 1 + 1 + 1 + (unsigned)e->nparams * 3u + lb);
+     w8(w, (unsigned)as); w32(w, e->uid); w8(w, (unsigned)k_plugin_at(a->sound[t])->version);
+-    w8(w, (unsigned)clampi(a->tcolor[t], 0, 255)); w8(w, (unsigned)clampi(a->pattern[t], 0, 255)); w8(w, e->nparams);
++    w8(w, (unsigned)clampi(a->tcolor[t], 0, 255)); w8(w, print_only ? 0u : (unsigned)clampi(a->pattern[t], 0, 255)); w8(w, e->nparams);
+     for (i = 0; i < e->nparams; i++) { w16(w, k_param_id(e->edit[i].label)); wbias(w, a->params[t][K_PAGE_SOUND][4 + i]); }
+     wlanes(w, a, t, lm);
+ }
+@@ -727,6 +728,12 @@ int k_preset_check(const uint8_t *buf, size_t n)
+     return K_SONG_ERR_TRUNC;
+ }
+ 
++size_t k_song_print(const KApp *a, uint8_t *buf, size_t cap)
++{
++    size_t n;
++    print_only = 1; n = k_song_save(a, buf, cap); print_only = 0;
++    return n;
++}
+ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+ {
+     size_t pos, end;
+diff --git a/src/kreisel_song.h b/src/kreisel_song.h
+index 297bb06..6019d01 100644
+--- a/src/kreisel_song.h
++++ b/src/kreisel_song.h
+@@ -44,6 +44,9 @@ enum { K_SONG_OK = 0, K_SONG_ERR_ARG = -1, K_SONG_ERR_MAGIC = -2, K_SONG_ERR_VER
+ 
+ /* Bytes written for app (0 when cap is too small or an argument is 0). buf may be unaligned. */
+ size_t k_song_save(const KApp *app, uint8_t *buf, size_t cap);
++/* (MuckeFM) The bytes k_song_save would write, but the patterns in play as A: a fingerprint of the song (the chain switching patterns
++ * is playing it, not changing it). Not a file. */
++size_t k_song_print(const KApp *app, uint8_t *buf, size_t cap);
+ /* Reads a song. 0: loaded. Negative: refused before anything was changed (the app is as it was). On success the song part of the app
+  * is replaced and the rest (the UI, the device's settings) is reset to a fresh state: stopped, on HOME. Never crashes on garbage. */
+ int k_song_load(KApp *app, const uint8_t *buf, size_t n);
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index cacfb6d..9948962 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -514,7 +514,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_tempo_pop(a);
+     busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+-    if (!busy && (sk_row_pulsing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
++    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 0c3bf29..563a70c 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -536,21 +536,20 @@ static void mute_strip(const KApp *a)   /* B */
+     }
+ }
+ /* the song's mark (K2, K3): its width, the gap before the tempo included; 0 none. Linked (KApp.link_mark), the Link mark before it */
+-/* (MuckeFM) the song differs from what was saved (K3): no dot before the tempo any more (it took room and few knew it), a glow round
+- * the track chip: it pulses three times when the song begins to differ, then stays still (no frames drawn for it); a SAVE waiting
+- * for the stop: orange, pulsing; the battery low: red (a change would be lost). 0: none */
+-#define GLOW_PULSE_MS 1800u
++/* (MuckeFM) the song differs from what was saved (K3): no dot before the tempo any more (it took room and few knew it); the track
++ * chip itself breathes, its colour toward white and back, slowly (a slow animation, a frame every 100 ms); a SAVE waiting for the
++ * stop: toward orange, faster; the battery low: toward red (a change would be lost). Returns the chip's colour */
++#define BREATHE_MS 2000u
+ #define METER_UP_W 7   /* (MuckeFM) a device's header: the level upright, two lanes of 3 px */
+ #define BAT_UP_W 7     /* (MuckeFM) a device's header: the battery standing, 7 wide, a 1 px case */
+-static int glow_alpha(const KApp *a)
++static int breathing(const KApp *a) { return a->save_wait || a->song_changed; }
++static uint32_t chip_colour(const KApp *a, uint32_t hue)
+ {
++    const uint32_t per = a->save_wait ? 1000u : BREATHE_MS, h = per / 2u;
+     uint32_t t;
+-    if (a->save_wait) { t = now % 1000u; t = t < 500u ? t : 1000u - t; return 70 + (int)(t * 150u / 500u); }
+-    if (!a->song_changed) return 0;
+-    t = now - a->song_changed_ms;
+-    if (!a->song_changed_ms || t >= GLOW_PULSE_MS) return 110;
+-    t %= 600u; t = t < 300u ? t : 600u - t;
+-    return 60 + (int)(t * 170u / 300u);
++    if (!breathing(a)) return hue;
++    t = now % per; t = t < h ? t : per - t;
++    return k_mix(hue, a->save_wait ? 0xF2A33A : k_battery_low(a) ? th.rec : 0xFFFFFF, (int)(t * (a->save_wait ? 70u : 45u) / h));
+ }
+ /* (MuckeFM) in the header after play: the scene sounding and the one to come, "3 > 4": the
+  * one to come orange and pulsing while it waits for the bar (launched by hand), grey where the chain brings it next; a change lights
+@@ -577,11 +576,11 @@ static int draw_scene_pill(const KApp *a, int x, int cy, int up)
+     return x + w;
+ }
+ static int live_w(void) { return g_text_w(GF_S, "LIVE") + 8; }   /* (MuckeFM) the live mode's mark, in the page icon's place */
+-int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting pulses, a change lights it a moment */
++int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting pulses, a change lights it a moment; a SAVE waiting: the chip */
+ {
+-    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) ||
+-           a->save_wait || (a->song_changed && a->song_changed_ms && now - a->song_changed_ms < GLOW_PULSE_MS + 50u);   /* (the glow pulsing) */
++    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) || a->save_wait;
+ }
++int ui_header_breathing(const KApp *a) { return breathing(a); }   /* (MuckeFM) the chip breathing, the song not saved: a slow animation */
+ void draw_header(const KApp *a)
+ {
+     char b[32];
+@@ -595,11 +594,7 @@ void draw_header(const KApp *a)
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+     b[0] = (char)('1' + a->track); b[1] = 0;
+-    {   /* (MuckeFM) the song not saved: a glow round the chip (glow_alpha) */
+-        const int ga = glow_alpha(a);
+-        if (ga) g_rrect_a(&cv, x - 3, cy - 11, 22, 22, 7, a->save_wait ? 0xF2A33A : k_battery_low(a) ? th.rec : th.text, ga);
+-    }
+-    g_colored(&cv, x, cy - 8, 16, 16, 4, track_hue(a->track));   /* the track in hand: its number in its colour (16, the small font: 
++    g_colored(&cv, x, cy - 8, 16, 16, 4, chip_colour(a, track_hue(a->track)));   /* the track in hand: its number in its colour (16, the small font; MuckeFM: it breathes, the song not saved;
+                                                  * header C, mockups/2026-11-12_header_v2.png) */
+     g_text_box(&cv, x, cy - 8, 16, 16, GF_S, b, th.ink, 0);
+     hdr_part(x, cy - 8, 16, 16); hdr_target(HT_TRACK, x - 2, cy - 10, 20, 20);
+@@ -650,7 +645,7 @@ void draw_header(const KApp *a)
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+             px = rr - (w + dots + gap + gw);
+         }
+-        if (px < left) px = left;   /* (the record circle, the song's disc and the scene's pill have their places; MuckeFM: K3's dot is the chip's glow) */
++        if (px < left) px = left;   /* (the record circle, the song's disc and the scene's pill have their places; MuckeFM: K3's dot is the chip breathing) */
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+             const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 139c768..c976061 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -204,6 +204,7 @@ void draw_balloon(const KApp *a);
+ void draw_hint(const KApp *a);
+ void draw_tip(const KApp *a);   /* (MuckeFM) the page's tip */
+ int ui_header_busy(const KApp *a);   /* (MuckeFM) the header's scene pill moves (a scene waiting, just changed) */
++int ui_header_breathing(const KApp *a);   /* (MuckeFM) the track chip breathes (the song not saved): a slow animation */
+ int keycap(int x, int y, const char *label, int lit);
+ void draw_wait_arrow(int x, int cy, int len, uint32_t col);   /* K1's drawn arrow (draw_header.c) */
+ int keycap_w(const char *label);
+diff --git a/tests/audio_test.c b/tests/audio_test.c
+index f82664c..d4a1d1e 100644
+--- a/tests/audio_test.c
++++ b/tests/audio_test.c
+@@ -366,8 +366,10 @@ int main(void)
+         g.chain_loop = 1;   /* End: Loop: on past its end, from its first entry */
+         k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, 9000});
+         k_audio_init(&a, 44100);
+-        for(i = 0; i < 70; i++) { k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g); }
++        g.song_sum = 0; k_tick(&g, 9001); assert(!g.song_changed);   /* (MuckeFM: as loaded; the chain played through, not changed) */
++        for(i = 0; i < 70; i++) { k_audio_sync(&a, &g); k_audio_render(&a, buf, 4410); k_audio_song_follow(&a, &g); k_tick(&g, 9001u + 100u * (uint32_t)(i + 1)); }
+         assert(g.playing && g.chain_play && g.chain_pos == 0 && g.scene_now == 0);
++        assert(!g.song_changed);
+         k_open_page(&g, K_PAGE_HOME); k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, 20000}); k_dispatch(&g, (KAction){K_ACT_PLAY, 0, 0, 20100});   /* elsewhere: no chain */
+         assert(g.playing && !g.chain_play);
+     }
+diff --git a/tests/kikubari_test.c b/tests/kikubari_test.c
+index 4271197..2780102 100644
+--- a/tests/kikubari_test.c
++++ b/tests/kikubari_test.c
+@@ -71,6 +71,12 @@ static void k2_k3(void)
+     tick(a, 600); assert(a->song_changed);
+     /* a load: the dot gone (what was loaded is what is kept) */
+     assert(k_save_load(a, 4) == 0); tick(a, 10); assert(!a->song_changed);
++    /* (MuckeFM) played, not changed: a scene the chain launches switches the tracks' patterns; that is playing, not a change */
++    a->scene[1][0] = 1; a->scene[1][1] = 2;
++    tick(a, 600); assert(a->song_changed);   /* (a scene written: a change) */
++    a->song_sum = 0; tick(a, 10); assert(!a->song_changed);   /* (as if saved) */
++    k_scene_apply(a, 1); tick(a, 600); assert(!a->song_changed);
++    k_scene_apply(a, 0); tick(a, 600); assert(!a->song_changed);
+     /* the quick preset save on a synth page while playing: queued for the stop, written over the slot under its name */
+     k_open_page(a, K_PAGE_SOUND);
+     act(a, K_ACT_SAVE, 0, 0); act(a, K_ACT_SAVE, 0, 0); assert(a->save_open == 2);   /* (no preset in hand: the overlay's SOUND side) */
