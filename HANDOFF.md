@@ -71,6 +71,13 @@ git add -A && git commit && git push origin HEAD:main
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
 Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-27`).
 
+**Alle Verbreitungskanäle mitziehen (Regel seit 17.12.2026):** Nach jedem Release, und wenn sich das Angebot ändert (Songs,
+Instrumente, Film), jeden Kanal auf denselben Stand bringen wie den Firmware Hub. Die Liste mit Stand und Texten steht in
+`docs/internal/ANNOUNCE.md`. Kanäle: Firmware Hub (`fmhub.json`, liest selbst), GitHub-Release und README, FM-1 Resource Hub
+(aroum/fm1-custom-fw, ein Issue «[Fix]: Update entry 83 …»), awesome-fm-1 (cicloid/awesome-fm-1, die Zeile), r/MVaveFM1 und
+Elektronauts (ein Update im eigenen Post bzw. eine Antwort im Thread), später die News-Seiten. Posten geschieht mit dem
+Konto des Benutzers: jeden Text vorher zeigen und erst nach seinem Ja senden.
+
 **MCP:** `cd mcp && ./build-songtool.sh && npm test` (im Container, siehe §7).
 Claude-Desktop-Erweiterung: `tools/build-mcpb.sh` → `build/mcpb/muckefm.mcpb` (Docker, Packer `@anthropic-ai/mcpb` gepinnt);
 `tools/build-web.sh` legt sie nach `site/mcp/`, der Companion (Tab 6) verlinkt sie. Für Claude Code: `mcp/Dockerfile`
