@@ -78,4 +78,6 @@ inbox node mcp/sync-docs.mjs >/dev/null   # (the MCP server's docs, from the sam
 # the MCP server as a Claude Desktop extension (the Companion's tab 6 links it), after the docs above
 sh "$ROOT/tools/build-mcpb.sh" >/dev/null
 mkdir -p "$ROOT/site/mcp" && cp "$ROOT/build/mcpb/muckefm.mcpb" "$ROOT/site/mcp/"
+cp "$ROOT/web/og.png" "$ROOT/site/"   # (the share preview; its source: web/og.html, tools/og-image.sh)
+inbox node tools/seo.mjs site   # (titles, descriptions, share previews, sitemap.xml, llms.txt)
 echo "site/: app/ (MuckeFM in the browser), demo/ (web demo), install/ (installer), archiv/ (transfer), plugins/, demo-set/"

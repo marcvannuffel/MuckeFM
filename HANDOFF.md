@@ -60,6 +60,8 @@ MUCKEFM_AUDIO_PROF=1 tools/build-fm1.sh   # Testimage: stat zeigt p_* (Zeit pro 
 EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – NIE auf ein Gerät; danach wieder ohne EMU bauen
 
 tools/build-web.sh                 # baut Firmware + Website nach site/
+tools/seo.mjs                      # (von build-web.sh) Titel, Beschreibung, Canonical, Vorschau je Seite; sitemap.xml, llms.txt, llms-full.txt (= docs/HELP.md)
+tools/og-image.sh                  # Vorschaubild web/og.png aus web/og.html
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
 OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.6.0.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
