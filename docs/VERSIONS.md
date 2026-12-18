@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.6.1 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000601`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.6.2 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000602`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 7 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,9 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.6.2** (2026-12-18): a calmer top line. The tape reel stands for play and stop (turning or still; green with a song, grey
+  without), instead of the ▶ and ■ signs; a track resting in the scene shows a small hushing face instead of *-*; the FM-1's top line
+  drops the page icon (the lit buttons say the page), so the instrument has more room.
 - **0.6.1** (2026-12-18): the top line says more. While a song or scenes play, the pill after ▶ shows the scene with the pattern
   of the track in hand and what comes (*2A › 3B*); a turning tape reel with the song's step instead of the disc, pulsing while a step loops;
   the live mode turns the whole top line red instead of a LIVE label; the track's instrument in the top line where there is room.

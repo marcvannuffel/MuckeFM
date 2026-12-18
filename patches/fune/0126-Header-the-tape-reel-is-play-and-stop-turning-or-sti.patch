@@ -1,0 +1,194 @@
+From d7259e08725868a55486b05142cd41cb26aba17e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 07:44:00 +0100
+Subject: [PATCH 126/126] Header: the tape reel is play and stop (turning or
+ still, green with a song, grey without), a resting track a hushing face
+ instead of '-', no page icon on the FM-1; reel and face drawn smooth
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw.c        |   2 +-
+ src/ui/draw_header.c | 109 +++++++++++++++++++++++++++++++------------
+ 2 files changed, 81 insertions(+), 30 deletions(-)
+
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 36fe345..ddf55e3 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -514,7 +514,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_tempo_pop(a);
+     busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+-    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || k_song_looping(a) || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
++    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || a->playing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 1c63e5c..c40748d 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -557,19 +557,63 @@ static uint32_t chip_colour(const KApp *a, uint32_t hue)
+     t = now % per; t = t < h ? t : per - t;
+     return k_mix(hue, a->save_wait ? 0xF2A33A : k_battery_low(a) ? th.rec : 0xFFFFFF, (int)(t * (a->save_wait ? 70u : 45u) / h));
+ }
+-/* (MuckeFM) the song playing: a tape reel turning (three spokes, a turn in 1.6 s), in place of the disc; d across, its left edge at x */
+-static void reel_glyph(int x, int cy, int d, uint32_t col)
++/* (MuckeFM) small glyphs drawn smooth: each pixel sampled 4 x 4 (in 1/8 px from the box's centre), its share of the shape its alpha */
++static int sq(int v) { return v * v; }
++static int in_reel(int px, int py, int R, uint32_t turn)   /* a tape reel: a disc with a whole rim, three windows and a hub hole cut out */
+ {
+-    const int rr = d / 2, cx = x + rr, hub = d > 15 ? 2 : 1;
+-    const uint32_t turn = (uint32_t)((uint64_t)(now % 1600u) * 0x100000000ull / 1600u);
++    const int r2 = sq(px) + sq(py), hr = R * 26 / 100, hd = R * 52 / 100;
+     int k;
+-    g_rrect_frame(&cv, x, cy - rr, 2 * rr + 1, 2 * rr + 1, rr, col, k_mix(th.bg, col, 18));   /* (the rim, the wound tape faint inside) */
+-    for (k = 0; k < 3; k++) {   /* (a spoke from the hub to the rim) */
++    if (r2 > sq(R) || r2 < sq(R * 12 / 100)) return 0;
++    if (r2 > sq(R - R * 18 / 100)) return 1;   /* (the rim) */
++    for (k = 0; k < 3; k++) {
+         const uint32_t ph = turn + (uint32_t)k * 0x55555555u;
+-        const int dx = (g_isin(ph) * (rr - 1)) >> 14, dy = (g_isin(ph + 0x40000000u) * (rr - 1)) >> 14;
+-        g_line(&cv, cx, cy, cx + dx, cy - dy, 1, col);
++        const int hx = (g_isin(ph) * hd) >> 14, hy = -((g_isin(ph + 0x40000000u) * hd) >> 14);
++        if (sq(px - hx) + sq(py - hy) < sq(hr)) return 0;
+     }
+-    g_rrect(&cv, cx - hub, cy - hub, 2 * hub + 1, 2 * hub + 1, hub, col);   /* (the hub) */
++    return 1;
++}
++static int in_hush(int px, int py, int R)   /* the hushing face: a filled face, closed eyes and the lips cut out, a finger before the mouth
++                                             * (a gap around it) */
++{
++    const int r2 = sq(px) + sq(py), fw = R * 15 / 100;
++    if (px >= -fw && px <= fw && py >= -R * 5 / 100) return 1;   /* (the finger) */
++    if (r2 > sq(R)) return 0;
++    if (px >= -fw - R * 13 / 100 && px <= fw + R * 13 / 100 && py >= -R * 18 / 100) return 0;   /* (its outline) */
++    if (py >= -R * 40 / 100 && py <= -R * 26 / 100 && ((px >= -R * 62 / 100 && px <= -R * 24 / 100) || (px >= R * 24 / 100 && px <= R * 62 / 100))) return 0;   /* (the eyes, closed) */
++    if (py >= R * 38 / 100 && py <= R * 52 / 100 && px >= -R * 55 / 100 && px <= R * 55 / 100) return 0;   /* (the lips) */
++    return 1;
++}
++static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t turn)   /* kind 0: the reel, 1: the face; d across, left edge x */
++{
++    const int R = d * 4 - 1, y0 = cy - d / 2;
++    int i, j, sx, sy;
++    for (j = 0; j < d; j++)
++        for (i = 0; i < d; i++) {
++            int n = 0;
++            for (sy = 1; sy < 8; sy += 2)
++                for (sx = 1; sx < 8; sx += 2) {
++                    const int px = i * 8 + sx - d * 4, py = j * 8 + sy - d * 4;
++                    n += kind ? in_hush(px, py, R) : in_reel(px, py, R, turn);
++                }
++            if (n) g_hline_a(&cv, x + i, y0 + j, 1, col, n * 255 / 16);
++        }
++}
++/* (MuckeFM) play and stop: a tape reel, turning (a turn in 1.6 s) or standing; d across, its left edge at x */
++static void reel_glyph(int x, int cy, int d, uint32_t col, int spin)
++{
++    smooth_glyph(x, cy, d, col, 0, spin ? (uint32_t)((uint64_t)(now % 1600u) * 0x100000000ull / 1600u) : 0u);
++}
++#define HUSH_D 12
++/* (MuckeFM) a part of the pill: its text, a rest ('-' at its end) the hushing face instead; returns the end x (draw 0: only measures) */
++static int pill_part(int x, int ty, int cy, const char *s, uint32_t col, int draw)
++{
++    char b[6];
++    const size_t n = strlen(s);
++    const int rest = n > 0 && s[n - 1] == '-';
++    snprintf(b, sizeof b, "%.*s", (int)(rest ? n - 1 : n), s);
++    if (b[0]) x = draw ? g_text(&cv, x, ty, GF_S, b, col) : x + g_text_w(GF_S, b);
++    if (rest) { if (b[0]) x += 1; if (draw) smooth_glyph(x, cy, HUSH_D, col, 1, 0); x += HUSH_D; }
++    return x;
+ }
+ /* (MuckeFM) the pill after play (k_pill_pats): the track in hand's pattern and the next. Returns where it ends (x: nothing drawn) */
+ #define SCENE_LIT_MS 600u
+@@ -578,16 +622,16 @@ static int draw_scene_pill(const KApp *a, int x, int cy, int up)
+     int waits, w;
+     const int pd = cv.w <= 240 ? 4 : 6, g1 = cv.w <= 240 ? 3 : 4, g2 = cv.w <= 240 ? 2 : 3;   /* (a small screen: a little tighter, "1A > 2B" fits beside LIVE) */
+     char f[6], t[6];
++    const int ty = cy - g_text_h(GF_S) / 2 - up;
+     if (!k_pill_pats(a, f, t, &waits)) return x;
+-    w = pd + g_text_w(GF_S, f) + (t[0] ? g1 + 7 + g2 + g_text_w(GF_S, t) : 0) + pd;
++    w = pd + pill_part(0, ty, cy, f, 0, 0) + (t[0] ? g1 + 7 + g2 + pill_part(0, ty, cy, t, 0, 0) : 0) + pd;
+     {
+         const int lit = a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS;
+         const uint32_t orange = 0xF2A33A, nc = waits ? ((now / 300u) & 1u ? orange : k_mix(th.bg, orange, 45)) : th.mid;
+         int tx = x + pd;
+-        const int ty = cy - g_text_h(GF_S) / 2 - up;
+         g_rrect_frame(&cv, x, cy - 7, w, 14, 7, lit ? th.text : k_mix(th.bg, th.text, 30), k_mix(th.bg, 0xFFFFFF, 6));
+-        tx = g_text(&cv, tx, ty, GF_S, f, th.text);
+-        if (t[0]) { draw_wait_arrow(tx + g1, cy, 7, th.mid); g_text(&cv, tx + g1 + 7 + g2, ty, GF_S, t, nc); }
++        tx = pill_part(tx, ty, cy, f, th.text, 1);
++        if (t[0]) { draw_wait_arrow(tx + g1, cy, 7, th.mid); pill_part(tx + g1 + 7 + g2, ty, cy, t, nc, 1); }
+     }
+     return x + w;
+ }
+@@ -619,9 +663,24 @@ void draw_header(const KApp *a)
+     /* one gap between the parts of a group (HGAP): chip, play, record | tempo, beat, level | page, battery */
+ #define HGAP 8
+     x += 16 + HGAP;
+-    g_icon(&cv, x - TICON * 6 / 22, cy - TICON / 2, TICON, a->playing ? GI_PLAY : GI_STOP, th.text);   /* the Fill glyphs: solid (its ink 6/22 in from its box, 11/22 wide) */
+-    hdr_part(x - TICON * 6 / 22, cy - TICON / 2, TICON, TICON); hdr_target(HT_PLAY, x - TICON * 6 / 22, cy - TICON / 2, TICON, TICON);
+-    x += TICON * 11 / 22 + HGAP;
++    {   /* (MuckeFM) play and stop: a tape reel, turning while it plays, standing when stopped; green on a song (a chain), grey without one;
++         * while the song plays (or a step of it loops) the chain's step after it, pulsing while it loops */
++        const int tw = desk ? 17 : 15, song = (a->playing && (a->chain_play || k_song_looping(a))) || (!a->playing && k_chain_len(a) > 0);
++        reel_glyph(x, cy, tw, song ? th.accent : th.mid, a->playing);
++        hdr_part(x, cy - tw / 2, tw, tw); hdr_target(HT_PLAY, x - 2, cy - TICON / 2, tw + 4, TICON);
++        x += tw;
++        if (a->playing && (a->chain_play || k_song_looping(a))) {
++            char sc[8];
++            uint32_t nc = th.text;
++            if (cv.w <= 240) snprintf(sc, sizeof sc, "%d", a->chain_pos + 1);   /* (a small screen, the step alone: 3) */
++            else snprintf(sc, sizeof sc, "%d-%d", a->chain_pos + 1, k_chain_len(a));   /* (3-10) */
++            if (!a->chain_play) { const uint32_t ph = now % 1000u, tri = ph < 500u ? ph : 1000u - ph; nc = k_mix(th.accent, th.bg, (int)(tri * 70u / 500u)); }
++            w = g_text(&cv, x + 3, cy - g_text_h(GF_S) / 2 - up, GF_S, sc, nc);
++            hdr_part(x + 3, cy - g_text_h(GF_S) / 2, w - x - 3, g_text_h(GF_S));
++            x = w;
++        }
++        x += HGAP;
++    }
+     if (a->link_mark) {   /* linked (the web app holds this song too): the Link mark in the track's colour, right after play (B) */
+         if (k_link_mark_shown(a, now)) link_glyph(x, cy, track_hue(a->track), 0);   /* (a resync: gone a moment, its place kept) */
+         hdr_part(x, cy - 4, LINK_W, 9);
+@@ -632,18 +691,6 @@ void draw_header(const KApp *a)
+         g_icon(&cv, x - 3, cy - 9, 18, GI_RECORD, th.rec); hdr_part(x - 3, cy - 9, 18, 18);
+         left = x - 3 + 18 + 3;
+     }
+-    if (a->playing && (a->chain_play || k_song_looping(a))) {   /* the chain playing: Fukiai's disc, then the entry of how many (3/8), after the record circle
+-                                                              * (MuckeFM: or a song's step looping, GLO + OCT then PLAY: its number pulses) */
+-        char sc[8];
+-        const int sx = a->recording ? x + 18 : x, loop = !a->chain_play, tw = desk ? 17 : 15;
+-        uint32_t nc = th.text;
+-        if (cv.w <= 240) snprintf(sc, sizeof sc, "%d", a->chain_pos + 1);   /* (MuckeFM: a small screen, the step alone: 3) */
+-        else snprintf(sc, sizeof sc, "%d-%d", a->chain_pos + 1, k_chain_len(a));   /* (MuckeFM: 3-10) */
+-        if (loop) { const uint32_t ph = now % 1000u, tri = ph < 500u ? ph : 1000u - ph; nc = k_mix(th.accent, th.bg, (int)(tri * 70u / 500u)); }
+-        reel_glyph(sx, cy, tw, th.accent);   /* (MuckeFM: a tape reel, turning) */
+-        left = g_text(&cv, sx + tw + 3, cy - g_text_h(GF_S) / 2 - up, GF_S, sc, nc) + 4;
+-        hdr_part(sx, cy - 8, left - 4 - sx, 16);
+-    }
+     {   /* (MuckeFM) after play: LIVE in the live mode, then the scene's pill */
+         const int sx = left > x ? left : x, e = draw_scene_pill(a, sx, cy, up);
+         if (e > sx) { left = e + 4; hdr_part(sx, cy - 7, e - sx, 14); }
+@@ -660,7 +707,8 @@ void draw_header(const KApp *a)
+                                          * has the room after play; a desktop keeps them centred */
+             int rr = cv.w - MARGIN - 4;
+             if (a->battery >= 0) rr = cv.w - MARGIN - BAT_UP_W - (HGAP - 1);   /* (MuckeFM: the slim battery) */
+-            rr -= pi + HGAP + 6;
++            if (prof->input & K_IN_TOUCH) rr -= pi + HGAP + 6;   /* (MuckeFM: the page icon only where it is a button; the FM-1 shows the page by its lit keys) */
++            else rr -= 6;
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+             px = rr - (w + dots + gap + gw);
+         }
+@@ -743,9 +791,12 @@ void draw_header(const KApp *a)
+         hdr_part(bx, cy - BAT / 2, BAT, BAT);
+         right -= HGAP - 1;   /* (the page icon's ink stops a pixel inside its box) */
+     }
++    header_page = (KRect){0, 0, 0, 0};
++    if (desk || (prof->input & K_IN_TOUCH)) {   /* (MuckeFM: the FM-1 has no page icon, its lit keys say the page) */
+     header_page = (KRect){right - w, 0, w, HEAD_H};
+     g_icon2(&cv, header_page.x, cy - pi / 2, pi, page_icon(a->page), k_mix(th.bg, th.text, 22), a->menu_open ? th.text : th.mid);
+     hdr_part(header_page.x, cy - pi / 2, pi, pi); hdr_target(HT_PAGE, header_page.x, cy - pi / 2, pi, pi);
++    }
+     header_tools = (KRect){0, 0, 0, 0};
+     if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) {   /* a touch screen: the page's tools, a button beside its icon */
+         header_tools = (KRect){(int16_t)(header_page.x - HGAP - 4 - pi), 0, (int16_t)pi, HEAD_H};
