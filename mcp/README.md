@@ -52,6 +52,9 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 | `fm1_new_song` | a new song, from empty or from one of your templates |
 | `fm1_slots`, `fm1_load_slot`, `fm1_save_slot` | the six song slots |
 | `fm1_play` | start, stop |
+| `fm1_cue` | changes the FM-1 makes on the beat: the next bar, n bars on, the next scene, the chain's end; a group at once, for n bars, a value gliding |
+| `fm1_cues` | the waiting cues: list, clear |
+| `fm1_live` | live mode on, off |
 | `fm1_diag` | the FM-1's own counters: audio load (`stat`), USB audio (`uac`), USB, key scan, the last crash; optionally measured over some seconds of playing (`prof` first). Changes nothing |
 | `fm1_midi_clock` | the tempo from the FM-1 (it sends clock) or from USB / TRS MIDI clock |
 | `fm1_midi_setup` | the MIDI in one go: notes in to the track in hand or by channel, each track's channel in and out, the clock, each track's instrument and preset; `save_as` keeps it as a template (channels included) |

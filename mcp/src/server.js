@@ -16,6 +16,7 @@ import * as S from "./song.js";
 import { FM1 } from "./fm1.js";
 import { Bridge } from "./bridge.js";
 import * as H from "./help.js";
+import * as C from "./cues.js";
 
 export const SITE = process.env.MUCKEFM_SITE || "https://marcvannuffel.github.io/MuckeFM/";
 export const INSTRUMENTS = [["Mutter", "dfam"], ["Stier", "taurus"], ["Kiesel", "plaits"], ["Mops", "mops"], ["Nebel", "nebel"]];
@@ -196,6 +197,34 @@ export function makeServer(fm1 = new FM1()) {
     }));
   server.registerTool("fm1_play", { title: "Play or stop", description: "Start or stop the FM-1's sequencer.", inputSchema: { play: z.boolean() } },
     tool(async ({ play }) => text((await fm1.play(play)) ? "Playing." : "Stopped.")));
+
+  const change = z.object({
+    track: track.optional(), page: z.enum(Object.keys({ sound: 1, edit: 1, env1: 1, env2: 1, lfo: 1, arp: 1, scale: 1, fx: 1, mixer: 1, clock: 1 })).optional(),
+    card: z.string().optional().describe("a card name on that page (fm1_get_sound lists them), with track, page and value"),
+    value: z.union([z.number(), z.string()]).optional().describe('the new value: a number, "+10" / "-10" from what it is now, a name of its list, on/off'),
+    glide_bars: z.number().int().min(0).max(64).optional().describe("move there over this many bars instead of jumping"),
+    mute: track.optional().describe("mute (or with on: false unmute) this track"), on: z.boolean().optional(),
+    effect: z.enum(C.EFFECTS).optional().describe("a Live FX effect on (drop: the drums and bass out; stop: a tape stop; repeat, roll: stutters; echo, throw: echoes; sweep, low, high: filters; crush, gate, wide, duck, kick, half, fill)"),
+    rate: z.enum(C.RATES).optional(), target: z.enum(C.TARGETS).optional(), depth: z.number().int().min(1).max(100).optional(),
+    scene: z.number().int().min(1).max(16).optional().describe("launch this scene (it starts at the next bar)"),
+    next_song: slot.optional().describe("load this song slot and play on"),
+    play: z.boolean().optional().describe("play (true) or stop (false)"), live: z.boolean().optional().describe("the live mode on or off"),
+  });
+  server.registerTool("fm1_cue", { title: "Change the live song on the beat",
+    description: "Changes the FM-1 makes itself at a musical moment, so they land on the beat although you answer seconds later. One call = one group: " +
+      "every change of a sentence ('the bass duller, the drums harder, the pad wider') goes in one call and fires together. " +
+      "when: 'bar' (bars_from_now 1 = the next bar), 'scene' (when the next scene begins: 'the next drop' if the song has scenes, else the next bar), " +
+      "'end' (the chain's end: 'after the last bar', 'when the song is over'), 'now'. for_bars: put everything back after that many bars " +
+      "('a drop for 2 bars', 'punch in for a bar'); 0 keeps it. glide_bars on a value: 'let the reverb ring out over 2 bars' (then a second call for 'then short'). " +
+      "Read the song first (fm1_read_song, fm1_get_sound) to know which track is the bass or the drums and what the cards are called. A scene launch already waits for the next bar: send it with when 'now'.",
+    inputSchema: { when: z.enum(["now", "bar", "scene", "end"]).default("bar"), bars_from_now: z.number().int().min(1).max(64).default(1),
+      for_bars: z.number().int().min(0).max(64).default(0), changes: z.array(change).min(1).max(16) } },
+    tool(async (a) => { const r = await C.addCue(fm1, a); return text(`Cue id ${r.id} waits on the FM-1 (${r.line.replace(/^cue add /, "")}).`); }));
+  server.registerTool("fm1_cues", { title: "The waiting cues", description: "The cues waiting on the FM-1 (list), or take them away (clear: all, or the one with id).",
+    inputSchema: { action: z.enum(["list", "clear"]), id: z.number().int().min(1).optional() } },
+    tool(async ({ action, id }) => action === "list" ? text((await C.listCues(fm1)) || []) : text(`${await C.clearCues(fm1, id || 0)} change(s) taken away.`)));
+  server.registerTool("fm1_live", { title: "Live mode", description: "The FM-1's live mode on or off (as HOME held + GLO).", inputSchema: { on: z.boolean() } },
+    tool(async ({ on }) => { await C.live(fm1, on); return text(`Live mode ${on ? "on" : "off"}.`); }));
 
   server.registerTool("fm1_midi_clock", { title: "MIDI clock", description: "Where the song's tempo comes from: internal (the FM-1 leads and sends MIDI clock with start/stop), usb or trs (it follows that MIDI clock). Notes in: USB and TRS, to the track in hand or by channel; out: a channel a track, drums as General MIDI notes (fm1_midi_setup sets the channels). CC on the FM-1: 100 opens page N, 102 play/stop.",
     inputSchema: { clock: z.enum(["internal", "usb", "trs"]), save_to: slot.optional(), overwrite: z.boolean().default(false) } },

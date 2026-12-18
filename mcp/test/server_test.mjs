@@ -38,6 +38,8 @@ function answer(cmd) {
     case "load": { const s = dev.slots[+w[1] - 1]; if (!s) return "err load 2"; dev.current = s; return `ok slot=${w[1]}`; }
     case "play": dev.playing ^= 1; return "ok";
     case "prof": dev.prof = (dev.prof || 0) + 1; return "ok";
+    case "cue": if (w[1] === "add") { dev.cues = (dev.cues || 0) + 1; return `ok id=${dev.cues}`; } if (w[1] === "list") return dev.cues ? "ok id=1 when=bar n=1 bars=2 kinds=param" : "ok "; if (w[1] === "clear") { const n = dev.cues ? 1 : 0; dev.cues = 0; return `ok n=${n}`; } return "err cue bad";
+    case "live": return w[1] === "on" || w[1] === "off" ? "ok" : "err live on|off";
     case "uac": return "uac alt=1 r48=0 go=1 flowing=1 feed=0 starts=1 pkts=900 frames=14400 underruns=2 overruns=0 missed=0 stalls=0 rate_sets=1";
     case "plugs": return "plugs n=0 live=0 free=299008 ram=0 pool=40960 boot=none";
     case "midi": {   // (as fm1_console.c's midi: notes hand|channel, in T CH, out T CH|off; then the state)
@@ -171,6 +173,29 @@ const srv = new URL("../src/server.js", import.meta.url);
 check(isEntry(srv.href, fileURLToPath(srv)) && isEntry(srv.href, "src/../src/server.js") && !isEntry(srv.href, fileURLToPath(import.meta.url)) && !isEntry(srv.href, undefined), "run as a program: the paths compared as files");
 const res = (await client.listResources()).resources.map((x) => x.uri);
 check(res.includes("muckefm://docs/help.md") && res.includes("muckefm://docs/manual.md"), `resources: ${res.length}`);
+// ---- live cues (src/cues.js; the console's cue and live, kreisel_cue.h)
+{
+  const C = await import("../src/cues.js");
+  const fake = { readCurrent: async () => nacht };
+  const lvl = (await S.open(nacht)).params(2, "mixer").find((p) => p.label === "LEVEL");
+  const line = await C.cueLine(fake, { when: "bar", bars_from_now: 1, for_bars: 2, changes: [{ track: 2, page: "mixer", card: "level", value: 30 }, { mute: 3, on: true }] });
+  check(line === "cue add bar 1 2 param 2 10 0 30 ; mute 3 1", `cue: a group as one line (${line})`);
+  const rel = await C.cueLine(fake, { when: "now", changes: [{ track: 2, page: "mixer", card: "LEVEL", value: "+5", glide_bars: 2 }] });
+  check(rel === `cue add now 0 0 param 2 10 0 ${Math.min(lvl.max, lvl.value + 5)} 2`, `cue: a value relative to the current one, gliding (${rel})`);
+  const fx = await C.cueLine(fake, { when: "scene", changes: [{ effect: "drop", rate: "1/8", target: "all", depth: 90 }, { scene: 3 }, { next_song: 2 }, { play: false }, { live: true }] });
+  check(fx === "cue add scene 0 0 lfx 10 1 0 90 ; scene 3 ; song 2 ; stop ; live 1", `cue: effect, scene, song, stop, live (${fx})`);
+  let thrown = "";
+  try { await C.cueLine(fake, { when: "bar", changes: [{ track: 2, page: "mixer", card: "WOBBLE", value: 1 }] }); } catch (e) { thrown = e.message; }
+  check(/WOBBLE/.test(thrown) && /LEVEL/.test(thrown), `cue: an unknown card names the ones there (${thrown})`);
+  const r1 = await call("fm1_cue", { when: "bar", bars_from_now: 1, for_bars: 2, changes: [{ track: 2, page: "mixer", card: "LEVEL", value: 30 }] });
+  check(!r1.err && /id 1/.test(r1.t) && dev.log.includes("cue add bar 1 2 param 2 10 0 30"), `fm1_cue sends the line and says its id (${r1.t})`);
+  const r2 = await call("fm1_cues", { action: "list" });
+  check(!r2.err && /"id": 1/.test(r2.t) && /"bars": 2/.test(r2.t), `fm1_cues list (${r2.t})`);
+  const r3 = await call("fm1_cues", { action: "clear" });
+  check(!r3.err && /1/.test(r3.t) && dev.log.includes("cue clear 0"), `fm1_cues clear (${r3.t})`);
+  const r4 = await call("fm1_live", { on: true });
+  check(!r4.err && dev.log.includes("live on"), "fm1_live on");
+}
 const man = await client.readResource({ uri: "muckefm://docs/manual.md" });
 check(!/## Ableton Link|## On the Cardputer/.test(man.contents[0].text) && /## Live mode/.test(man.contents[0].text), "the manual: only the FM-1's sections");
 await client.close();
