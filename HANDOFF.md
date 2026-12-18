@@ -1,4 +1,4 @@
-# MuckeFM – Übergabe (Stand 17.12.2026, Release 0.6.0)
+# MuckeFM – Übergabe (Stand 18.12.2026, Release 0.6.1)
 
 Dieses Dokument ist der Einstieg für die Weiterarbeit, lokal am eigenen Computer mit dem FM-1 am Kabel. Es beschreibt, wo was
 liegt, wie gebaut und veröffentlicht wird, was zuletzt passiert ist und was offen ist. Alles hier Beschriebene ist auf `main`
@@ -45,7 +45,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 | `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
 | `tools/demo/*.c` | die Demo-Songs (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
 | `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
-| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.6.0.md` Release-Text, `docs/VERSIONS.md` |
+| `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.6.1.md` Release-Text, `docs/VERSIONS.md` |
 | `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
 
 ## 3. Bauen, prüfen, veröffentlichen
@@ -64,14 +64,14 @@ tools/seo.mjs                      # (von build-web.sh) Titel, Beschreibung, Can
 tools/og-image.sh                  # Vorschaubild web/og.png aus web/og.html
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
-OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.6.0.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
-sed -i "s/$OLD/$NEW/" docs/RELEASE-0.6.0.md
+OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.6.1.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
+sed -i "s/$OLD/$NEW/" docs/RELEASE-0.6.1.md
 git add -A && git commit && git push origin HEAD:main
 ```
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-30`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-31`).
 
 **Alle Verbreitungskanäle mitziehen (Regel seit 17.12.2026):** Nach jedem Release, und wenn sich das Angebot ändert (Songs,
 Instrumente, Film), jeden Kanal auf denselben Stand bringen wie den Firmware Hub. Die Liste mit Stand und Texten steht in

@@ -39,8 +39,8 @@ Not tried by us; follow their instructions.
 - **Buses (GLO twice: BUS 1 reverb, three times: BUS 2 delay)**: a bus only sounds for a track that sends to it. SELECT goes to the
   page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
   the page says so.
-- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, a red **LIVE** stands at the
-  right of the header, where the page icon is, and its first tip says how to leave it.
+- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, the whole top line of the
+  screen turns red, and its first tip says how to leave it.
 - **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under
   its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
 - **Walk through the song to edit it**: hold GLO + OCT+ / OCT-: the song's next or previous step, on any page; the header says
@@ -54,8 +54,12 @@ Not tried by us; follow their instructions.
   *Rests here*; all eight patterns of the track in use: *No free pattern*.
 - **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
   A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
-- **The scene in the header**: after ▶ a small pill says the scene that sounds and the one to come, *3 › 4*: the next one orange and
-  blinking while it waits for the bar, grey where the song chain brings it next. A change lights the pill a moment: no box drops in.
+- **The top line while a song plays**: after ▶ a tape reel turns, with the song chain's step (*3*); while one step loops (GLO + OCT,
+  then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the track in hand plays there, and what comes,
+  *2A › 3B* (*3-*: the track rests there, *3* alone: the scene leaves it as it is, no arrow: nothing changes). What comes is orange and
+  blinking while it waits for the bar, grey where the chain brings it next. Pick another track: the letters are that track's.
+- **The instrument in the top line**: where there is room (ARP, SEQ and most pages), the track in hand's instrument stands small in its
+  colour after the pill, *Stier*.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
   its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is two upright
   bars, the battery a slim upright case.
@@ -344,7 +348,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.6.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.6.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.1-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

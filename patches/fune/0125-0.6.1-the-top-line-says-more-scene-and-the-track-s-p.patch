@@ -1,0 +1,257 @@
+From e01c7ebb572b9e731b6d024252aa0cfc564ed558 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 01:37:45 +0100
+Subject: [PATCH 125/125] 0.6.1: the top line says more: scene and the track's
+ pattern now > next (2A > 3B), a turning tape reel with the song's step
+ (pulsing while a step loops), the live mode turns the top line red instead of
+ a LIVE label, the track's instrument where there is room
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h        |  2 ++
+ src/kreisel_scene.c  | 37 ++++++++++++++++++++++++
+ src/ui/draw.c        |  2 +-
+ src/ui/draw_header.c | 69 +++++++++++++++++++++++++++-----------------
+ tests/audio_test.c   |  4 +++
+ 5 files changed, 86 insertions(+), 28 deletions(-)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index deadb76..4d21872 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -635,6 +635,8 @@ void k_scene_find(KApp *app);                /* scene_now: the first scene that
+ int k_chain_len(const KApp *app);            /* the chain's entries (to the first of 0 bars) */
+ void k_scene_said(KApp *app, uint32_t ms);   /* (MuckeFM) a scene launched, let go or begun: the header pill lights a moment (no balloon) */
+ int k_scene_upcoming(const KApp *app, int *waits);   /* (MuckeFM) the scene to come (waits: launched, waiting for the bar), or the chain's next; -1 none */
++int k_pill_pats(const KApp *app, char *from, char *to, int *waits);   /* (MuckeFM) the header pill: the track in hand's pattern and the next ("-" a rest); 0: no pill */
++int k_song_looping(const KApp *app);   /* (MuckeFM) a song's step looping (GLO + OCT, PLAY): the header's step pulses */
+ int k_chain_entry(const KApp *app);          /* SONG: the entry in hand (its column; the end's column: k_chain_len) */
+ int k_chain_insert(KApp *app, int at, int scene, int bars);   /* an entry put in at `at` (0..len), the later ones on; 1 done (not full) */
+ int k_chain_delete(KApp *app, int at);       /* 1 done */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 3c52550..a5de0ee 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -5,6 +5,7 @@
+  * tool Take makes the chain. Launching while playing waits for the next bar (KApp.scene_next, taken by the audio: kreisel_audio.c). */
+ #include "kreisel.h"
+ #include <string.h>
++#include <stdio.h>
+ 
+ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+ 
+@@ -248,6 +249,42 @@ int k_scene_upcoming(const KApp *a, int *waits)
+     return a->chain[p].scene < K_SCENES ? a->chain[p].scene : -1;
+ }
+ 
++/* (MuckeFM) a song's step looping (GLO + OCT, then PLAY: the chain left, its entry's scene sounding or waiting for the bar): the header's
++ * step pulses */
++int k_song_looping(const KApp *a)
++{
++    const int len = k_chain_len(a), e = a->chain_pos;
++    int s;
++    if (!a->playing || a->chain_play || !len || e < 0 || e >= len) return 0;
++    s = a->chain[e].scene;
++    return s < K_SCENES && (a->scene_now == s || a->scene_next == s);
++}
++
++/* (MuckeFM) the pill after play: the scene that sounds with the pattern the track in hand plays there, and what comes, "1A > 2B": a pattern
++ * asked for by hand (pat_next) its letter alone, else the scene to come (launched, or the chain's next) with the track's cell there ("2-" a
++ * rest, "2" a free cell: the track goes on). No scene sounding: the letter alone. Nothing after the arrow where nothing changes.
++ * waits: what comes waits for the bar (it pulses orange). 0: no pill (stopped, no scene). f and t: 6 bytes each */
++int k_pill_pats(const KApp *a, char *f, char *t, int *waits)
++{
++    const int tr = a->track;
++    int nx, w = 0, c;
++    char cur;
++    f[0] = t[0] = 0; *waits = 0;
++    if ((unsigned)tr >= K_TRACKS) return 0;
++    if (!a->playing && a->scene_now < 0) return 0;
++    cur = (a->rest >> tr & 1) ? '-' : (char)('A' + (a->pattern[tr] & K_PAT_M));
++    if (a->scene_now >= 0 && a->scene_now < K_SCENES) snprintf(f, 6, "%d%c", a->scene_now + 1, cur); else { f[0] = cur; f[1] = 0; }
++    if (a->playing && a->pat_next[tr]) { t[0] = (char)('A' + ((a->pat_next[tr] - 1) & K_PAT_M)); t[1] = 0; *waits = 1; return 1; }
++    nx = k_scene_upcoming(a, &w);
++    if (nx < 0 || nx >= K_SCENES) return 1;
++    c = a->scene[nx][tr];
++    if (c == K_SCENE_FREE) snprintf(t, 6, "%d", nx + 1);
++    else snprintf(t, 6, "%d%c", nx + 1, c < K_PATTERNS ? 'A' + c : '-');
++    if (!strcmp(t, f)) t[0] = 0;   /* (the same scene and pattern after: the pill alone) */
++    else *waits = w;
++    return 1;
++}
++
+ /* (MuckeFM) GLO + SAVE: the song's entry in hand gets its own pattern on track t: the pattern its scene gives the track copied whole (notes and
+  * their timing, a drum track's lanes and strengths, the conditions, the locks, the hits' timing) into an empty pattern no scene uses, and the
+  * scene points there; a scene other entries play too is copied first into a free one, the entry onto it. So what is edited after changes
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index d24a5b9..36fe345 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -514,7 +514,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_tempo_pop(a);
+     busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+-    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
++    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || k_song_looping(a) || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 40457ac..1c63e5c 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -557,34 +557,43 @@ static uint32_t chip_colour(const KApp *a, uint32_t hue)
+     t = now % per; t = t < h ? t : per - t;
+     return k_mix(hue, a->save_wait ? 0xF2A33A : k_battery_low(a) ? th.rec : 0xFFFFFF, (int)(t * (a->save_wait ? 70u : 45u) / h));
+ }
+-/* (MuckeFM) in the header after play: the scene sounding and the one to come, "3 > 4": the
+- * one to come orange and pulsing while it waits for the bar (launched by hand), grey where the chain brings it next; a change lights
+- * the pill's rim a moment. Nothing where no scene sounds or comes. Returns where it ends (x: nothing drawn) */
++/* (MuckeFM) the song playing: a tape reel turning (three spokes, a turn in 1.6 s), in place of the disc; d across, its left edge at x */
++static void reel_glyph(int x, int cy, int d, uint32_t col)
++{
++    const int rr = d / 2, cx = x + rr, hub = d > 15 ? 2 : 1;
++    const uint32_t turn = (uint32_t)((uint64_t)(now % 1600u) * 0x100000000ull / 1600u);
++    int k;
++    g_rrect_frame(&cv, x, cy - rr, 2 * rr + 1, 2 * rr + 1, rr, col, k_mix(th.bg, col, 18));   /* (the rim, the wound tape faint inside) */
++    for (k = 0; k < 3; k++) {   /* (a spoke from the hub to the rim) */
++        const uint32_t ph = turn + (uint32_t)k * 0x55555555u;
++        const int dx = (g_isin(ph) * (rr - 1)) >> 14, dy = (g_isin(ph + 0x40000000u) * (rr - 1)) >> 14;
++        g_line(&cv, cx, cy, cx + dx, cy - dy, 1, col);
++    }
++    g_rrect(&cv, cx - hub, cy - hub, 2 * hub + 1, 2 * hub + 1, hub, col);   /* (the hub) */
++}
++/* (MuckeFM) the pill after play (k_pill_pats): the track in hand's pattern and the next. Returns where it ends (x: nothing drawn) */
+ #define SCENE_LIT_MS 600u
+ static int draw_scene_pill(const KApp *a, int x, int cy, int up)
+ {
+-    const int s = a->scene_now;
+-    int waits, nx = k_scene_upcoming(a, &waits), w;
+-    char f[4], t[4];
+-    if (s < 0 && nx < 0) return x;
+-    if (s >= 0) snprintf(f, sizeof f, "%d", s + 1); else snprintf(f, sizeof f, "-");
+-    if (nx >= 0) snprintf(t, sizeof t, "%d", nx + 1); else t[0] = 0;
+-    w = 6 + g_text_w(GF_S, f) + (t[0] ? 4 + 7 + 3 + g_text_w(GF_S, t) : 0) + 6;
++    int waits, w;
++    const int pd = cv.w <= 240 ? 4 : 6, g1 = cv.w <= 240 ? 3 : 4, g2 = cv.w <= 240 ? 2 : 3;   /* (a small screen: a little tighter, "1A > 2B" fits beside LIVE) */
++    char f[6], t[6];
++    if (!k_pill_pats(a, f, t, &waits)) return x;
++    w = pd + g_text_w(GF_S, f) + (t[0] ? g1 + 7 + g2 + g_text_w(GF_S, t) : 0) + pd;
+     {
+         const int lit = a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS;
+         const uint32_t orange = 0xF2A33A, nc = waits ? ((now / 300u) & 1u ? orange : k_mix(th.bg, orange, 45)) : th.mid;
+-        int tx = x + 6;
++        int tx = x + pd;
+         const int ty = cy - g_text_h(GF_S) / 2 - up;
+         g_rrect_frame(&cv, x, cy - 7, w, 14, 7, lit ? th.text : k_mix(th.bg, th.text, 30), k_mix(th.bg, 0xFFFFFF, 6));
+         tx = g_text(&cv, tx, ty, GF_S, f, th.text);
+-        if (t[0]) { draw_wait_arrow(tx + 4, cy, 7, th.mid); g_text(&cv, tx + 4 + 7 + 3, ty, GF_S, t, nc); }
++        if (t[0]) { draw_wait_arrow(tx + g1, cy, 7, th.mid); g_text(&cv, tx + g1 + 7 + g2, ty, GF_S, t, nc); }
+     }
+     return x + w;
+ }
+-static int live_w(void) { return g_text_w(GF_S, "LIVE") + 8; }   /* (MuckeFM) the live mode's mark, in the page icon's place */
+ int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting pulses, a change lights it a moment; a SAVE waiting: the chip */
+ {
+-    return (a->scene_next >= 0 && a->playing) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) || a->save_wait;
++    return (a->scene_next >= 0 && a->playing) || (a->playing && (unsigned)a->track < K_TRACKS && a->pat_next[a->track]) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) || a->save_wait;
+ }
+ int ui_header_breathing(const KApp *a) { return breathing(a); }   /* (MuckeFM) the chip breathing, the song not saved: a slow animation */
+ void draw_header(const KApp *a)
+@@ -595,7 +604,8 @@ void draw_header(const KApp *a)
+     const int pi = desk ? 18 : PICON;
+     int x = MARGIN, cy = desk ? (HEAD_H + 2) / 2 : HEAD_H / 2, w, d, right;
+     hdr_n = 0; hdr_tn = 0;
+-    g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
++    if (a->stage) g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, th.rec, 42), k_mix(th.bg, th.rec, 28));   /* (MuckeFM) the live mode: the bar red, as long as it is on */
++    else g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
+     g_hline_a(&cv, 0, HEAD_H + 2, cv.w, 0x000000, 150);
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+@@ -622,13 +632,16 @@ void draw_header(const KApp *a)
+         g_icon(&cv, x - 3, cy - 9, 18, GI_RECORD, th.rec); hdr_part(x - 3, cy - 9, 18, 18);
+         left = x - 3 + 18 + 3;
+     }
+-    if (a->chain_play && a->playing) {   /* the chain playing: Fukiai's disc, then the entry of how many (3/8), after the record circle */
++    if (a->playing && (a->chain_play || k_song_looping(a))) {   /* the chain playing: Fukiai's disc, then the entry of how many (3/8), after the record circle
++                                                              * (MuckeFM: or a song's step looping, GLO + OCT then PLAY: its number pulses) */
+         char sc[8];
+-        const int sx = a->recording ? x + 18 : x - 3;
+-        snprintf(sc, sizeof sc, "%d/%d", a->chain_pos + 1, k_chain_len(a));
+-        g_icon(&cv, sx, cy - pi / 2 - (desk ? 0 : 0), desk ? 18 : 16, GI_SONG, th.accent);
+-        if (cv.w <= 240 && (a->scene_now >= 0 || k_scene_upcoming(a, 0) >= 0)) left = sx + (desk ? 20 : 18) + 2;   /* (MuckeFM: a small screen, the scene pill beside it: the disc alone, the pill says where) */
+-        else left = g_text(&cv, sx + (desk ? 20 : 18), cy - g_text_h(GF_S) / 2 - up, GF_S, sc, th.text) + 4;
++        const int sx = a->recording ? x + 18 : x, loop = !a->chain_play, tw = desk ? 17 : 15;
++        uint32_t nc = th.text;
++        if (cv.w <= 240) snprintf(sc, sizeof sc, "%d", a->chain_pos + 1);   /* (MuckeFM: a small screen, the step alone: 3) */
++        else snprintf(sc, sizeof sc, "%d-%d", a->chain_pos + 1, k_chain_len(a));   /* (MuckeFM: 3-10) */
++        if (loop) { const uint32_t ph = now % 1000u, tri = ph < 500u ? ph : 1000u - ph; nc = k_mix(th.accent, th.bg, (int)(tri * 70u / 500u)); }
++        reel_glyph(sx, cy, tw, th.accent);   /* (MuckeFM: a tape reel, turning) */
++        left = g_text(&cv, sx + tw + 3, cy - g_text_h(GF_S) / 2 - up, GF_S, sc, nc) + 4;
+         hdr_part(sx, cy - 8, left - 4 - sx, 16);
+     }
+     {   /* (MuckeFM) after play: LIVE in the live mode, then the scene's pill */
+@@ -647,7 +660,7 @@ void draw_header(const KApp *a)
+                                          * has the room after play; a desktop keeps them centred */
+             int rr = cv.w - MARGIN - 4;
+             if (a->battery >= 0) rr = cv.w - MARGIN - BAT_UP_W - (HGAP - 1);   /* (MuckeFM: the slim battery) */
+-            rr -= (a->stage ? live_w() : pi) + HGAP + 6;   /* (MuckeFM: the live mode, LIVE in the page icon's place) */
++            rr -= pi + HGAP + 6;
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+             px = rr - (w + dots + gap + gw);
+         }
+@@ -662,6 +675,11 @@ void draw_header(const KApp *a)
+                 header_preset = (KRect){(int16_t)(sx - 5), 1, (int16_t)(iw + shown + 10), (int16_t)HEAD_H};   /* (a click: the presets; lit as the bar's other buttons) */
+                 hdr_part(sx, cy - 9, 18, 18); hdr_part(sx + iw, cy - g_text_h(GF_S) / 2, shown, g_text_h(GF_S));
+                 hdr_target(HT_PRESET, sx, cy - 9, iw + shown, 18);
++            } else if ((a->lay & K_LAY_PRESET_POP) && !a->stage && !k_track_missing(a, a->track)) {   /* (MuckeFM) the FM-1: the track in hand's
++                                                 * instrument in the room left, whole or not at all (the live page names them itself) */
++                const char *nm = k_engine_at(a->sound[a->track])->name;
++                const int tw = g_text_w(GF_S, nm);
++                if (tw <= avail) { g_text(&cv, sx, cy - g_text_h(GF_S) / 2 - up, GF_S, nm, k_mix(th.bg, track_hue(a->track), 75)); hdr_part(sx, cy - g_text_h(GF_S) / 2, tw, g_text_h(GF_S)); }
+             }
+         }
+         hdr_part(px, cy - g_text_h(GF_M) / 2 - up, w, g_text_h(GF_M)); hdr_target(HT_TEMPO, px - 2, cy - g_text_h(GF_M) / 2 - up, w + 4, g_text_h(GF_M)); hdr_part(px + w + HGAP, cy - 5, dots - HGAP, 10); hdr_part(px + w + dots + gap, cy - 3, gw, 5);
+@@ -703,7 +721,7 @@ void draw_header(const KApp *a)
+             hdr_part(kx - 9, cy - 9, 18, 18); hdr_target(HT_MASTER, kx - 9, cy - 9, 18, 18);
+         }
+     } }
+-    w = a->stage ? live_w() : pi;
++    w = pi;
+     right = cv.w - MARGIN - 4;
+     if (a->battery >= 0 && !desk) {   /* (MuckeFM) a device: a slim battery standing up, a 1 px case and its nub, filled from the bottom (0..4):
+                                      * low red, charging green */
+@@ -726,10 +744,7 @@ void draw_header(const KApp *a)
+         right -= HGAP - 1;   /* (the page icon's ink stops a pixel inside its box) */
+     }
+     header_page = (KRect){right - w, 0, w, HEAD_H};
+-    if (a->stage) {   /* (MuckeFM) the live mode: LIVE in red where the page's icon is, as long as it is on */
+-        g_rrect(&cv, header_page.x, cy - 7, w, 14, 3, th.rec);
+-        g_text_box(&cv, header_page.x, cy - 7 - up, w, 14, GF_S, "LIVE", th.bg, 0);
+-    } else g_icon2(&cv, header_page.x, cy - pi / 2, pi, page_icon(a->page), k_mix(th.bg, th.text, 22), a->menu_open ? th.text : th.mid);
++    g_icon2(&cv, header_page.x, cy - pi / 2, pi, page_icon(a->page), k_mix(th.bg, th.text, 22), a->menu_open ? th.text : th.mid);
+     hdr_part(header_page.x, cy - pi / 2, pi, pi); hdr_target(HT_PAGE, header_page.x, cy - pi / 2, pi, pi);
+     header_tools = (KRect){0, 0, 0, 0};
+     if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) {   /* a touch screen: the page's tools, a button beside its icon */
+diff --git a/tests/audio_test.c b/tests/audio_test.c
+index 36e3305..80fa1e1 100644
+--- a/tests/audio_test.c
++++ b/tests/audio_test.c
+@@ -439,6 +439,7 @@ int main(void)
+             if(i == 4) { k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 1400}); assert(g.scene_next < 0); }   /* again: let go */
+             if(i == 5) k_dispatch(&g, (KAction){K_ACT_SCENE, 1, 0, 1500});
+             if(i == 6) { int w; k_tick(&g, 1600); assert(g.balloon.kind != K_BALLOON_SCENE && k_scene_upcoming(&g, &w) == 1 && w); }   /* (the pill: 1 > 2, waiting) */
++            if(i == 6) { char pf[6], pt[6]; int w; assert(k_pill_pats(&g, pf, pt, &w) && pf[strlen(pf) - 1] == 'A' && !strcmp(pt, "2B") && w); }   /* (MuckeFM: the pill, track 1: A > 2B, waiting) */
+             if(i == 19) for(t = 0; t < K_TRACKS; t++) before[t] = a.triggers[t];
+             k_audio_sync(&a, &g);
+             k_audio_render(&a, buf, 4410);
+@@ -447,6 +448,9 @@ int main(void)
+         }
+         printf("scene launch: taken in block %d\n", at);
+         assert(at >= 19 && at <= 21 && g.scene_now == 1 && g.scene_next < 0);
++        { char pf[6], pt[6]; int w; assert(k_pill_pats(&g, pf, pt, &w) && !strcmp(pf, "2B") && !pt[0] && !w);   /* (taken: the letter alone) */
++          g.rest |= 1; assert(k_pill_pats(&g, pf, pt, &w) && !strcmp(pf, "2-")); g.rest &= (uint8_t)~1u;   /* (a rest: "-") */
++          g.pat_next[0] = 3; assert(k_pill_pats(&g, pf, pt, &w) && !strcmp(pt, "C") && w); g.pat_next[0] = 0; }   /* (a pattern asked for: B > C, waiting) */
+         for(t = 0; t < K_TRACKS; t++) assert(a.triggers[t] - before[t] == 2);   /* bar 2: B's two notes on every track, none of A's */
+     }
+     {   /* a rest: silent, not muted; the track's pattern changed by hand lifts it (at the bar), the scene no longer the one sounding */

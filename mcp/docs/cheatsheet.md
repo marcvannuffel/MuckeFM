@@ -34,7 +34,7 @@ SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
 - PLAY: Start / stop. HOME+ = continue.
 - REC: Arm recording. Live mode: snapshot (see below).
 ## Hold + press
-- HOME+GLO: Live mode on / off: LIVE in the header. HOME alone: out.
+- HOME+GLO: Live mode on / off: the top line turns red. HOME alone: out.
 - HOME+SAVE: Quick save: the song into its own slot, from any page (playing: at the stop).
 - HOME+REC: Undo (hold 0.6 s: redo).
 - HOME+K1–4: That value back to default.
