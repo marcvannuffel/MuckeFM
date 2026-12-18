@@ -1,83 +1,82 @@
 # Cheatsheet (MuckeFM)
 
-# Mucke FM / Cheatsheet← back
-1
-Page key = its page. Again = its next page.
-2
-Hold page key + turn SELECT = its tools. SAVE do it · HOME cancel.
-3
-K1–K4 = the four values on screen. HOME+K = back to default.
-4
-SAVE = yes / store. HOME = no / back. HOME+REC = undo. Always.
-## Page keys
-- SEQ: Roll → Step → Tracker (drums: Drum → Tracker). Hold alone = tools.
-- SEL: Sound: ALGORITHM picks the engine, PRESETS the preset. Scope on top.
-- EDIT: The engine's other values.
-- ENV: Env 1 → Env 2 (where they go: lower row).
-- LFO: Rate, wave, phase, fade; lower row: where it goes.
-- FX: Insert 1 + 2. ALGORITHM picks the effect. K4 = mix (KANL: High). Insert 2: Kanalzug.
-- ARP: Arp → Scale (root, scale, quantise, transpose; SELECT: K1 LEN, K2 SPD = the track at 1x, 1/2, 1/4, 1/8).
-- GLO: Scenes & song → Bus 1 → Bus 2 (shared reverb / delay; SELECT: the tracks' sends to it).
-- HOME: Mixer, four tracks. Hold long = settings.
-- SAVE: Songs: save, load, name; Sounds: a song's sounds alone, all or one onto your track. On a sound page: your presets (24, for every song). ALGORITHM: Song / Sound.
-- not saved: The track number top left breathes: the song has changes not saved yet (just playing it does not count). Orange: a save waits for the stop. Red: battery low, save now.
-## Encoders & keys
-- MASTER: Volume.
-- SELECT: Rows, steps, lanes. HOME+ = track.
-- PRESETS: Next / previous sound: MuckeFM's instruments, then yours. SEL+ = Fune's sounds (bin). HOME+ = octave.
-- ALGORITHM: Engine (sound pages: MuckeFM's five, round) · effect (FX) · pattern A–H (SEQ).
-- SEL+ALGORITHM: The bin: Fune's engines and other plugins. ALGORITHM alone: back to ours.
-- OCT−OCT+: Octave, everywhere.
-- 16 white: The steps of the track. Held, a step shows alone, its length lit. On ROLL: they play notes.
-- 11 black: Synth tracks: notes; the last one: white keys steps / notes (ROLL, STEP: swaps the two). Drums: 1–8 pick / play a lane.
-- HOME+SEQ: White keys: steps or notes, every page.
-- PLAY: Start / stop. HOME+ = continue.
-- REC: Arm recording. Live mode: snapshot (see below).
-## Hold + press
-- HOME+GLO: Live mode on / off: the top line turns red. HOME alone: out.
-- HOME+SAVE: Quick save: the song into its own slot, from any page (playing: at the stop).
-- HOME+REC: Undo (hold 0.6 s: redo).
-- HOME+K1–4: That value back to default.
-- SEQ+white N: Track length = N steps (1–16).
-- SEQ+black: Drums: mute that lane.
-- SEQ+PLAY: Tap tempo.
-- GLO+white: Launch scene.
-- GLO+black 1–4 / 6–9: Mute / solo track.
-- GLO+OCT±: The song's next / previous step to edit; PLAY loops it (playing: from the bar).
-- GLO+PLAY: The song goes on from that step.
-- GLO+SAVE: This step its own pattern (a copy: only it changes).
-- FX+white 1–16: Live FX while held, tap twice = lock: Low · High · Swp · Rpt · Roll · Stop · Gate · Crsh · Thrw · Echo · Drop · Kick · Half · Fill · Wide · Duck (the pump). Also in live mode.
-- FX+black 1–5: Rate: 1/4 · 1/8 · 1/16 · 1/32 · triplet (Duck on the kick: 1/4).
-- FX+black 6–11: Which tracks: all · track 1 · 2 · 3 · 4 · all but the drums (Duck: all but the drums).
-- FX+K1–4: The newest effect's depth · rate · colour · mix.
-- locked FX+GLO+empty white: Keep them in a scene (used scene: SONG's Store): they play whenever the scene does. REC does not record Live FX.
-- hold a step+K: Lock a value on that step. ALGORITHM = ratchet. SELECT = nudge.
-- hold a step+later step: The note lasts up to there (every page). Tap it twice = copy there. An earlier step = copy. Drums: any other step = copy.
-- hold a step long: Step menu: K1 condition (%, 1:2, 1:4 …), K2 velocity, K3 length, K4 ratchet. Another step = length up to it, an earlier one round the end (synth tracks). SAVE closes.
-## Live mode
-- white 1–16: Scenes (playing: at the next bar).
-- black 1–4: Mute track 1–4.
-- black 5–8: Pick track 1–4.
-- black 9 / 10 / 11: Set: song − / song + / load (at the stop).
-- K1–K4: The track's four macros.
-- ALGORITHM: Pattern A–H. SELECT: track.
-- REC: Snapshot. Schrauben. REC again: everything back.
-- HOME or a page key: Out.
-## Würfel & Vorlagen
-- SEL+SELECT → Style: A sound in a style. K1 how far, K2 style.
-- ALGORITHM: Roll again – heard at once, as often as you like. SAVE keep it · HOME back to before.
-- SEQ+SELECT → Groove: K1 style, K2 what: A-D = this track as Intro / Main / Break / Build · This = pattern in hand · Song = all tracks, scenes 1–4, chain, tempo.
-- styles: Techno · DnB · Prog · Goa · Dub · Jungle · Ambient · Balearic
-- song: Intro 8 → Main 16 → Break 8 → Build 4 → Main 16 → Intro 8. Build = the transition: roll, kick out, bass running up.
-- HOME+REC: Takes any of it back – the whole song too.
-## Record & chance
-- step by step: ROLL, stopped: REC, then a key (or chord) a step. SELECT = rest. REC = done.
-- notes: ROLL page · REC + PLAY · play.
-- knob moves: REC on, playing, turn: kept on the steps.
-- chance: STEP page, K4 (Prob): 100/75/50/25 %, 1:2, 1:4, 1st, !1st, Fill.
-- count-in, metro: Settings (hold HOME) → Metro.
-- midi channels: Settings (hold HOME) → MIDI: notes in hand or by channel, each track in / out.
-- midi cc: 74 cutoff · 71 reso · 73 attack · 72 release · 75 decay · 5 glide · 7 level · 10 pan · 91 / 93 sends · 1, 16–19 macros · 76 / 77 LFO.
+# Mucke FM / Cheatsheetthe full guide marcvannuffel.github.io /MuckeFM/guide
+← back
+ MASTERvolume
+ SELECTrows · steps
+ PRESETSnext sound
+ ALGORITHMinstrument · pattern
+ OCT−octaveOCT+octave
+ screen
+ K1value 1K2value 2K3value 3K4value 4
+ FXeffectsSELsoundENVenvelopesLFOLFOEDITmore soundGLOscenes · song
+ HOMEmixer · hold: settingsSAVEsongs · presetsARParp · scaleSEQroll · step · trackerPLAYstart · stopRECrecord
+ 11 blacknotes · drum lanes · mutes
+ 16 whitesteps · notes · scenes
+### Play & recordany page
+PLAY start · stop
+REC+PLAY record notes
+REC on, turn a knob: kept
+SEQ+PLAY tap tempo
+HOME+PLAY continue
+### Soundpress SEL
+ALGORITHM instrument
+PRESETS preset
+K1–K4 the 4 values
+HOME+K value to default
+FX effects
+### Stepspress SEQ
+white step on · off
+step+K lock a value
+step+later note length
+step long step menu
+SEQ+white N N steps long
+ALGORITHM pattern A–H
+### Scenes & songhold GLO
+GLO+white launch scene
+GLO+empty keep as scene
+GLO+black mute · solo
+GLO+OCT± song step
+GLO+PLAY song from here
+GLO+SAVE own pattern
+### Livein: HOME + GLO · out: HOME
+white scenes
+black 1–4 mute
+black 5–8 pick track
+K1–K4 macros
+FX+white live FX
+REC snapshot · back
+### Save & undopress SAVE
+SAVE yes · store
+HOME no · back
+HOME+SAVE quick save
+HOME+REC undo
+HOME long settings
+### AYour first song
+New: hold HOME → System → Clear all
+Track 1, the drums: SEQ, white keys = the beat
+HOME+SELECT track 2 · SEQ · REC+PLAY, play a bass
+GLO+empty white = scene 1 · change it, keep scene 2
+GLO = SONG: K1 scene, K2 bars · PLAY · SAVEguide → your first song
+### BEdit the song
+Listen: SONG page, PLAY · stop where to change
+GLO+OCT± to that step
+Only this step? GLO+SAVE = its own pattern
+PLAY loops it: change it, REC into it
+GLO+PLAY the song goes on · HOME+SAVEguide → edit a song
+### CLive FX
+PLAY · hold FX+white 1–16 = an effect while held
+Tap twice = locked · tap once more = off
+FX+black 1–5 rate · 6–11 which tracks
+FX+K1–K4 depth · rate · colour · mix
+Keep them: GLO+empty white = a scene with themguide → live fx
+### DA page's tools
+Hold a page key, e.g. SEQ
+Turn SELECT: pick a tool (fill, euclid, random …)
+K1–K4 set it, heard at once
+SAVE do it · HOME cancel
+Changed your mind: HOME+REC undoguide → tools, dice and undo
+dark key = hold it · light key = press · page 2: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder
@@ -186,19 +185,6 @@ Stereo image: Settings › Stereo (Normal, Wide, Mono).
 - Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS past MuckeFM's.
 - Name: SAVE · the slot · SAVE · Name · K1 cursor, K2 letter · SAVE
 - Change: your preset on the track: SAVE asks, SAVE overwrites. Another slot: HOME, a SEQ page, SAVE, ALGORITHM to Sound.
+- Fune: hold SEL + ALGORITHM: Fune's engines (the bin) · hold SEL + PRESETS: its 77 factory sounds.
 * after the name = changed. Holds SEL, EDIT, ENV, LFO and FX, not the steps. Songs keep their own copy. A used slot asks first: SAVE overwrites, HOME keeps it.
-### Fune built-in · hold SEL + ALGORITHM
-- Retro: 2 OSC, sub, noise into a filter.
-- Phase: phase distortion: two lines, each DCO, DCW, DCA env.
-- Trio: three chip-style OSCs and a filter.
-- Lofi: a pulse with motion (sweep, vibrato, arp) and noise.
-- Organ: nine drawbars, rotary, percussion, click. Plays as a gate: no ENV pages.
-- Digital: two FM operators.
-- Formant: a sung vowel: three formants, glide vowel → vowel.
-- Drum: eight lanes of synthesised pieces (+ three samples).
-- plugins · if the installer had room
-- Acid: a 303.
-- Macro: eight models after Plaits: stabs, chords, FM, noise.
-- Vector: moving wavetable pads.
-77 factory sounds: hold SEL + PRESETS.
 Every engine keeps its own values per track: turn ALGORITHM back, the sound comes back. · MUCKE FM / Instruments.
