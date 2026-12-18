@@ -1,0 +1,73 @@
+From 5876cba9993ddd9a30fbda66a055b2bf5367b110 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 18:13:52 +0100
+Subject: [PATCH 133/133] Header: a line at the bar's foot while playing: the
+ steps of the scene that sounds (the song's chain; a gap a bar, the empty rest
+ the time to the next scene), else the steps of the track's pattern
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h        |  1 +
+ src/kreisel_audio.c  |  1 +
+ src/ui/draw_header.c | 24 ++++++++++++++++++++++++
+ 3 files changed, 26 insertions(+)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index df47f46..1414e48 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -527,6 +527,7 @@ typedef struct KApp {
+     uint8_t cue_next, cue_go;   /* a next song (slot 1..6) to load once stopped; then to play on (k_cue_tick) */
+     uint8_t cue_play;       /* playing, as it saw it: a new play's first bar is not "the next bar" */
+     uint8_t chain_ends;     /* (MuckeFM) the audio's count of the chain's ends (KAudio.chain_gen, k_audio_song_follow) */
++    uint8_t chain_left;     /* (MuckeFM) the audio's bars left of the chain's entry that sounds, this one counted (0: no chain playing) */
+     KClock clk;             /* the external clock follower (clock_src USB or TRS) */
+ #if K_WITH_CONNECT
+     uint8_t learn;          /* MIDI learn (kreisel_io.h): 0 off, 1 waiting for a control on the page, 2 for a MIDI control, 3 bound (the platform
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 989a3ee..5c4b31b 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -773,6 +773,7 @@ void k_audio_song_follow(const KAudio *a, KApp *p)
+     }
+     if(p->playing) { p->bars_played = a->bar_n; k_hist_bars(p, a->bar_n); }
+     p->chain_ends = a->chain_gen;   /* (MuckeFM) the live cues' END, taken before an end stops the transport */
++    p->chain_left = a->chain_on ? a->chain_left : 0;   /* (MuckeFM) the bars left of the entry that sounds, this one counted (the header's line) */
+     if(!p->chain_play) return;
+     if(a->chain_end || (!a->chain_on && !a->chain_join && p->chain_join == a->chain_join_seen && p->playing && a->playing)) {   /* (MuckeFM: a join
+                                                  * asked or waiting for its bar: not stopped) */
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 5f73b6e..a3e4624 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -665,6 +665,30 @@ void draw_header(const KApp *a)
+     hdr_n = 0; hdr_tn = 0;
+     g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
+     g_hline_a(&cv, 0, HEAD_H + 2, cv.w, 0x000000, 150);
++    if (a->playing && (unsigned)a->track < K_TRACKS) {   /* (MuckeFM) playing: a line along the bar's foot in the track in hand's colour.
++                                                           * The song's chain playing: the steps of the scene that sounds (16 a bar, its
++                                                           * bars the audio's chain_left), filled up to the step that plays, a gap between
++                                                           * its bars: the empty rest, the time to the next scene. Else the steps of the
++                                                           * track's pattern (16, or its length), a piece each */
++        const int bars = a->chain_pos >= 0 && a->chain_pos < K_CHAIN ? a->chain[a->chain_pos].bars : 0;
++        const uint32_t fg = track_hue(a->track), bgc = k_mix(th.bg, 0xFFFFFF, 14);
++        int k;
++        if (a->chain_play && a->chain_left && bars) {
++            const int left = a->chain_left > bars ? bars : a->chain_left, done = (bars - left) * 16 + (a->step >= 0 ? a->step + 1 : 0);
++            const int fill = cv.w * done / (bars * 16), gap = bars > 1 && cv.w / bars > 6 ? 2 : 0;
++            g_fill(&cv, 0, HEAD_H, fill, 2, fg);
++            g_fill(&cv, fill, HEAD_H, cv.w - fill, 2, bgc);
++            for (k = 1; k < bars && gap; k++) g_fill(&cv, cv.w * k / bars - gap, HEAD_H, gap, 2, k_mix(th.bg, 0xFFFFFF, 6));
++        } else {
++            int in, of;
++            const int len = k_track_len(a, a->track), s = k_track_pos(a, a->track, &in, &of), gap = len > 1 && cv.w / len > 6 ? 2 : 0;
++            if (len > 0 && s >= 0)
++                for (k = 0; k < len; k++) {
++                    const int x0 = cv.w * k / len, x1 = cv.w * (k + 1) / len - (k + 1 < len ? gap : 0);
++                    g_fill(&cv, x0, HEAD_H, x1 - x0, 2, k <= s ? fg : bgc);
++                }
++        }
++    }
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+     b[0] = (char)('1' + a->track); b[1] = 0;
