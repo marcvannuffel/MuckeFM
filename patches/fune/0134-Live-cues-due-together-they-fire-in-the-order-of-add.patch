@@ -1,0 +1,268 @@
+From e4dc4f9ba0e93cd04134ea5f0591fe59cf5b2acd Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 18:23:53 +0100
+Subject: [PATCH 134/134] Live cues: due together they fire in the order of
+ adding; an effect's rate, target and depth go back with it; at the stop what
+ a cue holds goes back; play only now; the list whole (16 groups)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c |  2 +-
+ src/kreisel.h                 |  1 +
+ src/kreisel_cue.c             | 55 ++++++++++++++++++++++-------
+ src/kreisel_cue.h             |  3 ++
+ tests/cue_test.c              | 66 ++++++++++++++++++++++++++++++++++-
+ 5 files changed, 112 insertions(+), 15 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 75312b1..2769feb 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -714,7 +714,7 @@ static void con_exec(const char *p)
+         else { con_err("live on|off"); return; }
+         con_ok();
+     } else if (con_word(&p, "cue")) {                   /* (MuckeFM) cue add WHEN N BARS CHANGE [; CHANGE ...] | list | clear [G] (kreisel_cue.h) */
+-        static char rep[600];
++        static char rep[1100];   /* (cue list: 16 groups, ~60 characters each) */
+         char *q = rep, *nl;
+         k_cue_parse(&app, con_skip(p), rep, (int)sizeof rep);
+         while ((nl = strchr(q, '\n')) != NULL) { *nl = 0; con_puts(q); con_end(); q = nl + 1; }   /* (list: a line a group, then ok) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 1414e48..afbbedc 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -522,6 +522,7 @@ typedef struct KApp {
+     KLive live;             /* Live FX (kreisel_live.c): FX held, the keys are effects; never saved */
+     KCueSlot cue[K_CUES];   /* (MuckeFM) live cues (kreisel_cue.c): changes waiting for their moment; never saved */
+     uint8_t cue_group;      /* the last group's id */
++    uint16_t cue_seq;       /* counts the changes added (KCueSlot.seq) */
+     uint8_t cue_scene, cue_ends;   /* scene_seen and chain_ends as k_cue_tick saw them last (its SCENE and END) */
+     uint16_t cue_bars;      /* bars_played as it saw it last (its bars, the audio's) */
+     uint8_t cue_next, cue_go;   /* a next song (slot 1..6) to load once stopped; then to play on (k_cue_tick) */
+diff --git a/src/kreisel_cue.c b/src/kreisel_cue.c
+index 6b4ef7c..1ea8e79 100644
+--- a/src/kreisel_cue.c
++++ b/src/kreisel_cue.c
+@@ -64,10 +64,13 @@ static void fire(KApp *a, int i)
+         for (j = 0; j < K_CUES; j++) {
+             KCueSlot *o = &a->cue[j];
+             if (j == i || !o->group || !o->fired || !same_target(&o->ch, &c)) continue;
+-            if (o->left && !took) { s->back = o->back; took = 1; }
++            if (o->left && !took) { s->back = o->back; s->back_rate = o->back_rate; s->back_target = o->back_target; s->back_depth = o->back_depth; took = 1; }
+             free_slot(o);
+         }
+-        if (!took) s->back = (int16_t)now_of(a, &c);
++        if (!took) {
++            s->back = (int16_t)now_of(a, &c);
++            if (c.kind == K_CUE_LFX) { s->back_rate = a->live.rate; s->back_target = a->live.target; s->back_depth = a->live.depth[c.a]; }
++        }
+     }
+     switch (c.kind) {
+     case K_CUE_PARAM:
+@@ -103,13 +106,31 @@ static void fire(KApp *a, int i)
+     }
+     if (!s->left && !s->gliding) free_slot(s);
+ }
+-static void put_back(KApp *a, int i) { put(a, &a->cue[i].ch, a->cue[i].back); free_slot(&a->cue[i]); }
++static void put_back(KApp *a, int i)
++{
++    const KCueSlot *s = &a->cue[i];
++    if (s->ch.kind == K_CUE_LFX) { a->live.rate = s->back_rate; k_live_target(a, s->back_target); a->live.depth[s->ch.a] = s->back_depth; }   /* (the effect as it was) */
++    put(a, &s->ch, s->back);
++    free_slot(&a->cue[i]);
++}
++static uint32_t waiting(const KApp *a, int when) { uint32_t m = 0; int i; for (i = 0; i < K_CUES; i++) if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == when) m |= 1u << i; return m; }
++/* the slots marked fire, the earliest added first (due together: the later wins) */
++static void fire_marked(KApp *a, uint32_t due)
++{
++    while (due) {
++        int i, best = -1;
++        for (i = 0; i < K_CUES; i++)
++            if (due >> i & 1u && (best < 0 || (int16_t)(a->cue[i].seq - a->cue[best].seq) < 0)) best = i;
++        due &= ~(1u << best);
++        if (a->cue[best].group && !a->cue[best].fired) fire(a, best);   /* (a load may have cleared it) */
++    }
++}
+ 
+ int k_cue_add(KApp *a, KCueWhen when, int n, const KCueChange *ch, int count, int bars)
+ {
+     int i, k, freec = 0, g;
+     if (!ch || count < 1 || count > K_CUES || when >= K_CUE_WHENS || bars < 0 || bars > 255 || n < 0 || n > 255) return -2;
+-    for (k = 0; k < count; k++) if (!ok_change(&ch[k]) || ch[k].glide > 64) return -2;
++    for (k = 0; k < count; k++) if (!ok_change(&ch[k]) || ch[k].glide > 64 || (ch[k].kind == K_CUE_PLAY && when != K_CUE_NOW)) return -2;   /* (play: now only, stopped no bars come) */
+     for (i = 0; i < K_CUES; i++) if (!a->cue[i].group) freec++;
+     if (freec < count) return -1;
+     g = a->cue_group = (uint8_t)(a->cue_group >= 255 ? 1 : a->cue_group + 1);
+@@ -119,9 +140,10 @@ int k_cue_add(KApp *a, KCueWhen when, int n, const KCueChange *ch, int count, in
+         free_slot(s);
+         s->ch = ch[k++]; s->group = (uint8_t)g; s->when = (uint8_t)when; s->bars = (uint8_t)bars;
+         s->left = (uint8_t)(when == K_CUE_BAR ? (n < 1 ? 1 : n) : 0);
++        s->seq = ++a->cue_seq;
+     }
+     if (when == K_CUE_NOW)
+-        for (i = 0; i < K_CUES; i++) if (a->cue[i].group == g && !a->cue[i].fired) fire(a, i);
++    {   uint32_t due = 0; for (i = 0; i < K_CUES; i++) if (a->cue[i].group == g && !a->cue[i].fired) due |= 1u << i; fire_marked(a, due); }
+     return g;
+ }
+ /* taken away: what already fired puts back first (a "for n bars" never stays for good), a glide stops where it is */
+@@ -149,12 +171,12 @@ int k_cue_list(const KApp *a, char *out, int max)
+         if (!s->group) continue;
+         for (j = 0; j < i; j++) seen |= a->cue[j].group == s->group;
+         if (seen) continue;
+-        len += snprintf(out + len, len < max ? (size_t)(max - len) : 0u, "id=%d when=%s left=%d bars=%d fired=%d kinds=", s->group,
++        len += snprintf(out + (len < max ? len : max - 1), len < max ? (size_t)(max - len) : 0u, "id=%d when=%s left=%d bars=%d fired=%d kinds=", s->group,
+                         WHEN[s->when], s->left, s->bars, s->fired);
+         for (j = i; j < K_CUES; j++)
+             if (a->cue[j].group == s->group)
+-                len += snprintf(out + len, len < max ? (size_t)(max - len) : 0u, "%s%s", j == i ? "" : ",", KIND[a->cue[j].ch.kind]);
+-        len += snprintf(out + len, len < max ? (size_t)(max - len) : 0u, "\n");
++                len += snprintf(out + (len < max ? len : max - 1), len < max ? (size_t)(max - len) : 0u, "%s%s", j == i ? "" : ",", KIND[a->cue[j].ch.kind]);
++        len += snprintf(out + (len < max ? len : max - 1), len < max ? (size_t)(max - len) : 0u, "\n");
+     }
+     return len < max ? len : max - 1;
+ }
+@@ -174,9 +196,15 @@ void k_cue_tick(KApp *a, int new16)
+     if (a->cue_go && !a->playing) { a->cue_go = 0; k_song_go(a, a->clock_ms); return; }
+     if (a->cue_play && a->chain_ends != a->cue_ends) {   /* (before the stop below: an end that stopped it) */
+         a->cue_ends = a->chain_ends;
+-        for (i = 0; i < K_CUES; i++) if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == K_CUE_END) fire(a, i);
++        fire_marked(a, waiting(a, K_CUE_END));
++    }
++    if (!a->playing) {   /* stopped: what a cue holds for some bars goes back, a glide stops where it is (a save at the stop keeps the
++                          * song's own values); what waits for a moment stays */
++        if (a->cue_play)
++            for (i = 0; i < K_CUES; i++) if (a->cue[i].group && a->cue[i].fired) { if (a->cue[i].left) put_back(a, i); else free_slot(&a->cue[i]); }
++        a->cue_play = 0;
++        return;
+     }
+-    if (!a->playing) { a->cue_play = 0; return; }
+     if (!a->cue_play) {
+         a->cue_play = 1; a->cue_scene = a->scene_seen; a->cue_ends = a->chain_ends;
+         a->cue_bars = a->bars_played > 1 ? a->bars_played : 1;
+@@ -186,12 +214,13 @@ void k_cue_tick(KApp *a, int new16)
+         a->cue_bars++;
+         for (i = 0; i < K_CUES; i++)
+             if (a->cue[i].group && a->cue[i].fired && a->cue[i].left && !--a->cue[i].left) put_back(a, i);
+-        for (i = 0; i < K_CUES; i++)
+-            if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == K_CUE_BAR && !--a->cue[i].left) fire(a, i);
++        {   uint32_t due = 0;   /* (due at this bar: fired in the order of adding) */
++            for (i = 0; i < K_CUES; i++) if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == K_CUE_BAR && !--a->cue[i].left) due |= 1u << i;
++            fire_marked(a, due); }
+     }
+     if (a->scene_seen != a->cue_scene) {
+         a->cue_scene = a->scene_seen;
+-        for (i = 0; i < K_CUES; i++) if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == K_CUE_SCENE) fire(a, i);
++        fire_marked(a, waiting(a, K_CUE_SCENE));
+     }
+     if (new16)
+         for (i = 0; i < K_CUES; i++) {
+diff --git a/src/kreisel_cue.h b/src/kreisel_cue.h
+index f3ac9ca..c66b9b5 100644
+--- a/src/kreisel_cue.h
++++ b/src/kreisel_cue.h
+@@ -26,6 +26,9 @@ typedef struct {
+     uint8_t gliding;  /* PARAM with glide, fired: moving from `from` to ch.d over gl_total 16ths */
+     int16_t from;
+     uint16_t gl_done, gl_total;
++    uint16_t seq;     /* the order of adding (due together: the earlier first, the later wins) */
++    int8_t back_rate, back_target;   /* LFX: what was there besides the lock (put back with it) */
++    uint8_t back_depth;
+ } KCueSlot;
+ 
+ struct KApp;
+diff --git a/tests/cue_test.c b/tests/cue_test.c
+index f160490..f2be681 100644
+--- a/tests/cue_test.c
++++ b/tests/cue_test.c
+@@ -168,7 +168,7 @@ static void test_parse(void)
+     k_cue_parse(&A, "list", r, sizeof r); assert(!strncmp(r, "ok id=1 ", 8) && !strchr(r, '\n'));
+     k_cue_parse(&A, "clear", r, sizeof r); assert(!strcmp(r, "ok n=2"));
+     assert(k_cue_count(&A) == 0);
+-    k_cue_parse(&A, "add bar 9 0 lfx 10 -1 -1 80 ; scene 3 ; song 2 ; live 1 ; stop ; play", r, sizeof r); assert(!strncmp(r, "ok id=", 6));
++    k_cue_parse(&A, "add bar 9 0 lfx 10 -1 -1 80 ; scene 3 ; song 2 ; live 1 ; stop", r, sizeof r); assert(!strncmp(r, "ok id=", 6));
+ }
+ 
+ /* a store in memory: six song slots (the save test's way) */
+@@ -240,6 +240,64 @@ static void test_scene_unused_left_alone(void)
+     assert(!k_scene_used(&A, 9) && A.scene_next != 9);
+ }
+ 
++/* (minors) due together: the order of adding, not of the slots (a freed low slot reused by a later group) */
++static void test_order_of_adding(void)
++{
++    KCueChange c;
++    fresh(); set(&A, 1, PG, IT, 0);
++    play_from(0); run(0, 100);
++    c = param(1, PG, IT, 5, 0); k_cue_add(&A, K_CUE_BAR, 9, &c, 1, 0);   /* slot 0 */
++    c = param(1, PG, IT, 10, 0); k_cue_add(&A, K_CUE_BAR, 1, &c, 1, 0);  /* slot 1: added first of the two due at bar 2 */
++    k_cue_clear(&A, 1);                                                   /* slot 0 free */
++    c = param(1, PG, IT, 20, 0); k_cue_add(&A, K_CUE_BAR, 1, &c, 1, 0);  /* slot 0 again: added later */
++    run(125, 2050);
++    assert(get(&A, 1, PG, IT) == 20);   /* the later one wins */
++}
++/* (minors) an effect's rate, target and depth go back with its lock */
++static void test_lfx_puts_back_all(void)
++{
++    KCueChange c = {K_CUE_LFX, LFX_ECHO, LFX_R32, LFX_T2, 30, 0};
++    fresh();
++    A.live.rate = LFX_R8; A.live.target = LFX_T_ALL; A.live.depth[LFX_ECHO] = 77;
++    play_from(0); run(0, 100);
++    k_cue_add(&A, K_CUE_NOW, 0, &c, 1, 1);
++    assert(A.live.rate == LFX_R32 && A.live.target == LFX_T2 && A.live.depth[LFX_ECHO] == 30);
++    run(125, 4050);
++    assert(A.live.rate == LFX_R8 && A.live.target == LFX_T_ALL && A.live.depth[LFX_ECHO] == 77);
++    assert(!(A.live.locked >> LFX_ECHO & 1));
++}
++/* (minors) play waiting for a bar can never come (stopped, no bars): only now */
++static void test_play_only_now(void)
++{
++    KCueChange c = {K_CUE_PLAY, 0, 0, 0, 0, 0};
++    fresh();
++    assert(k_cue_add(&A, K_CUE_BAR, 1, &c, 1, 0) == -2);
++    assert(k_cue_add(&A, K_CUE_NOW, 0, &c, 1, 0) >= 1);
++}
++/* (minors) the list of 16 groups whole */
++static void test_list_whole(void)
++{
++    char r[1024];
++    int i;
++    fresh();
++    for (i = 0; i < 16; i++) { KCueChange c = param(1, PG, IT, i, 0); k_cue_add(&A, K_CUE_BAR, 9, &c, 1, 2); }
++    k_cue_parse(&A, "list", r, sizeof r);
++    assert(strstr(r, "id=16 ") != NULL);
++}
++/* (minors) stopped: what a cue holds for some bars goes back, a glide stops (a save at the stop keeps the song's own values) */
++static void test_stop_puts_back(void)
++{
++    KCueChange c[2];
++    fresh(); set(&A, 1, PG, IT, 3);
++    play_from(0); run(0, 100);
++    c[0] = param(1, PG, IT, 40, 0); c[1] = (KCueChange){K_CUE_MUTE, 2, 1, 0, 0, 0};
++    k_cue_add(&A, K_CUE_NOW, 0, c, 2, 8);
++    assert(get(&A, 1, PG, IT) == 40 && (A.mute >> 2 & 1));
++    A.playing = 0; run(200, 300);
++    assert(get(&A, 1, PG, IT) == 3 && !(A.mute >> 2 & 1));
++    assert(k_cue_count(&A) == 0);
++}
++
+ int main(void)
+ {
+     test_bar_fires_on_next_bar();
+@@ -253,11 +311,17 @@ int main(void)
+     test_song_load_clears();
+     test_lfx_on_for_bars();
+     test_parse();
++    { char r[64]; fresh(); k_cue_parse(&A, "add bar 1 0 play", r, sizeof r); assert(!strncmp(r, "err cue bad", 11)); }
+     test_end_at_stop_and_next_song();
+     test_bars_crossed_at_once();
+     test_overlap_puts_back_once();
+     test_clear_puts_back();
+     test_scene_unused_left_alone();
++    test_order_of_adding();
++    test_lfx_puts_back_all();
++    test_play_only_now();
++    test_list_whole();
++    test_stop_puts_back();
+     printf("cue_test: ok\n");
+     return 0;
+ }

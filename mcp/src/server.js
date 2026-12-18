@@ -173,6 +173,7 @@ export function makeServer(fm1 = new FM1()) {
     tool(async ({ slot }) => text(`${await fm1.load(slot)}\n${summary((await S.open(await fm1.readCurrent())).describe())}`)));
   server.registerTool("fm1_save_slot", { title: "Save to a slot", description: "Save what the FM-1 has now into song slot N. A used slot only with overwrite (ask the user first).", inputSchema: { slot, overwrite: z.boolean().default(false) } },
     tool(async ({ slot, overwrite }) => {
+      if (await C.holding(fm1)) return fail({ user: true, message: "A cue holds values on the FM-1 for some bars: saving now would keep them in the song. Wait for them to go back (or stop: they go back at the stop), or fm1_cues clear, then save." });
       const used = (await fm1.slots()).song[slot - 1];
       if (used !== null && !overwrite) return fail({ user: true, message: `Slot ${slot} holds "${used || "unnamed"}". Ask the user; then again with overwrite: true.` });
       return text(await fm1.save(slot));
@@ -202,7 +203,7 @@ export function makeServer(fm1 = new FM1()) {
   const change = z.object({
     track: track.optional(), page: z.enum(Object.keys({ sound: 1, edit: 1, env1: 1, env2: 1, lfo: 1, arp: 1, scale: 1, fx: 1, mixer: 1, clock: 1 })).optional(),
     card: z.string().optional().describe("a card name on that page (fm1_get_sound lists them), with track, page and value"),
-    value: z.union([z.number(), z.string()]).optional().describe('the new value: a number, "+10" / "-10" from what it is now, a name of its list, on/off'),
+    value: z.union([z.number(), z.string()]).optional().describe('the new value: a number is the value itself (a negative one too); a string "+10" / "-10" is that much more / less than now; or a name of its list, on/off'),
     glide_bars: z.number().int().min(0).max(64).optional().describe("move there over this many bars instead of jumping"),
     mute: track.optional().describe("mute (or with on: false unmute) this track"), on: z.boolean().optional(),
     effect: z.enum(C.EFFECTS).optional().describe("a Live FX effect on (drop: the drums and bass out; stop: a tape stop; repeat, roll: stutters; echo, throw: echoes; sweep, low, high: filters; crush, gate, wide, duck, kick, half, fill)"),

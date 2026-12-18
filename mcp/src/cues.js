@@ -54,7 +54,10 @@ export async function cueLine(fm1, { when = "bar", bars_from_now = 1, for_bars =
     else if (c.effect !== undefined) parts.push(`lfx ${pick(EFFECTS, c.effect, "effect")} ${pick(RATES, c.rate, "rate")} ${pick(TARGETS, c.target, "target")} ${c.depth ?? 80}`);
     else if (c.scene !== undefined) parts.push(`scene ${c.scene}`);
     else if (c.next_song !== undefined) parts.push(`song ${c.next_song}`);
-    else if (c.play !== undefined) parts.push(c.play ? "play" : "stop");
+    else if (c.play !== undefined) {
+      if (c.play && when !== "now") throw err("play can only be a cue with when 'now': stopped, no bars come to wait for");
+      parts.push(c.play ? "play" : "stop");
+    }
     else if (c.live !== undefined) parts.push(`live ${c.live ? 1 : 0}`);
     else throw err(`a change needs card (with track, page, value), mute, effect, scene, next_song, play or live: ${JSON.stringify(c)}`);
   }

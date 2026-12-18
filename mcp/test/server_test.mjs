@@ -208,6 +208,12 @@ check(res.includes("muckefm://docs/help.md") && res.includes("muckefm://docs/man
   const r5 = await call("fm1_edit_song", { changes: [{ op: "tempo", bpm: 125 }] });
   check(r5.err && /cue/i.test(r5.t), `a song edit while a cue holds values is refused (${r5.t.slice(0, 80)})`);
   dev.held = false;
+  // (minors) play waits for nothing: only now; a save while a cue holds values refused
+  check(/now/.test(await refused({ when: "bar", changes: [{ play: true }] })), "cue: play only now");
+  dev.held = true;
+  const r6 = await call("fm1_save_slot", { slot: 3, overwrite: true });
+  check(r6.err && /cue/i.test(r6.t), `a save while a cue holds values is refused (${r6.t.slice(0, 60)})`);
+  dev.held = false;
 }
 const man = await client.readResource({ uri: "muckefm://docs/manual.md" });
 check(!/## Ableton Link|## On the Cardputer/.test(man.contents[0].text) && /## Live mode/.test(man.contents[0].text), "the manual: only the FM-1's sections");
