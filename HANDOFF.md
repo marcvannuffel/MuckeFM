@@ -208,4 +208,4 @@ eingetragen in `.mcp.json` (lokal, nicht in git), erreicht das FM-1 über den Co
 CPU-Last und Zähler liest das Werkzeug `fm1_diag` (`stat`, `uac`, `usb`, … ; `measure_s` setzt vorher mit `prof` zurück).
 Befehle (`help`): `stat page track play key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev
 ping link songinfo songclear plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot`, dazu
-`ver`, `uac` (USB-Audio-Zähler), `usbaudio`.
+`ver`, `uac` (USB-Audio-Zähler), `usbaudio`, `live on|off` (Live-Modus) und `cue` (Aufträge im Takt: `cue add WHEN N BARS CHANGE ; CHANGE …`, `cue list`, `cue clear [G]`; Grammatik in `fm1_console.c` und `kreisel_cue.h`, MCP-Werkzeuge `fm1_cue`, `fm1_cues`, `fm1_live`).
