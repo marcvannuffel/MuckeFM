@@ -1,0 +1,59 @@
+From de263a12fd5613cd4104d06a2dc8185c0ecbe3d4 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 16:55:08 +0100
+Subject: [PATCH 129/129] Console: cue add/list/clear (live cues); a line may
+ be 512 characters (a cue's group of changes is one line)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 8bda05c..80ebd0c 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -15,6 +15,10 @@
+  *   track N                  select track N (1..4)
+  *   play                     toggle play
+  *   live on|off              (MuckeFM) the live mode on or off (k_stage), as HOME held + GLO does on the panel
++ *   cue add WHEN N BARS CHANGE [; CHANGE ...]   (MuckeFM) a live cue (kreisel_cue.h): WHEN now|bar|scene|end, N the bars ahead for
++ *                            bar (1 the next), BARS 0 or how long before it puts back; CHANGE param T PAGE ITEM VALUE [GLIDE] | mute T 0|1
++ *                            | lfx FX RATE TARGET DEPTH | scene S | song SLOT | play | stop | live 0|1 (tracks, scenes, slots 1..):
++ *                            ok id=G; cue list: a line a group, then ok; cue clear [G]: ok n=K
+  *   key ID down|up           K_ACT_KEY, ID 0..26 (the key bed: 0..15 white keys, 16..26 black ones)
+  *   knob K DELTA             turn encoder K by DELTA detents as the panel does: 0 select, 1 algo, 2..5 K1..K4, 6 presets
+  *                            (names too: sel algo k1 k2 k3 k4 presets)
+@@ -69,7 +73,8 @@
+  * Kreisel's own sectors (fm1_store.c). */
+ #include "kreisel_link.h"
+ #include "kreisel_song.h"
+-#define CON_LINE 64u
++#include <string.h>
++#define CON_LINE 512u   /* (MuckeFM: 512, not 64: a live cue's group of changes is one line) */
+ 
+ static struct {
+     char line[CON_LINE];
+@@ -708,6 +713,13 @@ static void con_exec(const char *p)
+         else if (con_word(&p, "off")) k_stage(&app, 0);
+         else { con_err("live on|off"); return; }
+         con_ok();
++    } else if (con_word(&p, "cue")) {                   /* (MuckeFM) cue add WHEN N BARS CHANGE [; CHANGE ...] | list | clear [G] (kreisel_cue.h) */
++        static char rep[600];
++        char *q = rep, *nl;
++        k_cue_parse(&app, con_skip(p), rep, (int)sizeof rep);
++        while ((nl = strchr(q, '\n')) != NULL) { *nl = 0; con_puts(q); con_end(); q = nl + 1; }   /* (list: a line a group, then ok) */
++        con_puts(q);
++        con_end();
+     } else if (con_word(&p, "ver")) {                   /* ver: Kreisel's version (kreisel_version.h) */
+ #ifdef MUCKEFM_BUILD
+         con_puts("ver " KREISEL_VERSION " muckefm=" MUCKEFM_BUILD);   /* (MuckeFM: the build, as the website's version.json says it) */
+@@ -1154,7 +1166,7 @@ static void con_exec(const char *p)
+         con_ok();
+     }
+     else if (con_word(&p, "help") || con_word(&p, "?"))
+-        con_puts("stat page track play live key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev ping link songinfo songclear "
++        con_puts("stat page track play live cue key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev ping link songinfo songclear "
+                  "plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot reboot usbaudio midi\r\n");
+     else if (*p)
+         con_err("? (help)");
