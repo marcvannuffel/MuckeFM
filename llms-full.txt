@@ -54,9 +54,12 @@ Not tried by us; follow their instructions.
   *Rests here*; all eight patterns of the track in use: *No free pattern*.
 - **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
   A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
-- **The top line while a song plays**: after ▶ a tape reel turns, with the song chain's step (*3*); while one step loops (GLO + OCT,
-  then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the track in hand plays there, and what comes,
-  *2A › 3B* (*3-*: the track rests there, *3* alone: the scene leaves it as it is, no arrow: nothing changes). What comes is orange and
+- **The top line while a song plays**: after the track's number a tape reel stands for play and stop: it turns while the FM-1 plays and
+  stands still when stopped; green when a song (a song chain) is there, grey without one. While the song plays its chain's step stands after
+  it (*3*); while one step loops (GLO + OCT, then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the
+  track in hand plays there, and what comes, *2A › 3B* (a small face with a finger before its mouth after the number, *3🤫*: the track
+  rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). On the FM-1 the top line has no page icon: the lit
+  buttons say the page. What comes is orange and
   blinking while it waits for the bar, grey where the chain brings it next. Pick another track: the letters are that track's.
 - **The instrument in the top line**: where there is room (ARP, SEQ and most pages), the track in hand's instrument stands small in its
   colour after the pill, *Stier*.
@@ -348,7 +351,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.6.1 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.1-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.6.2 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.2-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
