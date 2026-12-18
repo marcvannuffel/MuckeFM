@@ -61,6 +61,9 @@ Not tried by us; follow their instructions.
   rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). On the FM-1 the top line has no page icon: the lit
   buttons say the page. What comes is orange and
   blinking while it waits for the bar, grey where the chain brings it next. Pick another track: the letters are that track's.
+- **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
+  song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
+  scene. Otherwise it shows the steps of the track in hand's pattern (16, or its length), lit up to the step that plays.
 - **The instrument in the top line**: where there is room (ARP, SEQ and most pages), the track in hand's instrument stands small in its
   colour after the pill, *Stier*.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
@@ -351,7 +354,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.6.2 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.6.2-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.7.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.7.0-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
@@ -371,4 +374,5 @@ reel while something waits). Examples:
 - *"After the last bar, the next song"*: when the chain ends, the next slot loads and plays on.
 - *"Live mode on"*, *"What is waiting?"*, *"Forget it"* (the waiting changes cleared).
 
-Cues are never saved with the song; loading another song clears them. Up to 16 changes wait at once.
+Cues are never saved with the song; loading another song clears them, and at the stop whatever a cue holds for some bars goes back
+(so a save then keeps the song's own values). Up to 16 changes wait at once. "Play" can only be a cue for now.
