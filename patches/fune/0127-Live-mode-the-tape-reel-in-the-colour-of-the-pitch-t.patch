@@ -1,0 +1,228 @@
+From c61bb30d2591bb4c8a9ef238644d21de7a4bc69e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 16:46:38 +0100
+Subject: [PATCH 127/128] Live mode: the tape reel in the colour of the pitch
+ the track in hand sounded last (KApp.tone); the red bar gone; the
+ instrument's name lighter; a resting track as the half rest of notation;
+ console: live on|off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c |  8 +++++-
+ src/kreisel.c                 | 22 ++++++++++++++--
+ src/kreisel.h                 |  1 +
+ src/ui/draw_header.c          | 48 ++++++++++++++++++++++-------------
+ 4 files changed, 59 insertions(+), 20 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index fc0510c..8bda05c 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -14,6 +14,7 @@
+  *   page N|NAME              open page N (0..16, the KPage numbers) or by name (home, mixer, roll, "env 1", ...)
+  *   track N                  select track N (1..4)
+  *   play                     toggle play
++ *   live on|off              (MuckeFM) the live mode on or off (k_stage), as HOME held + GLO does on the panel
+  *   key ID down|up           K_ACT_KEY, ID 0..26 (the key bed: 0..15 white keys, 16..26 black ones)
+  *   knob K DELTA             turn encoder K by DELTA detents as the panel does: 0 select, 1 algo, 2..5 K1..K4, 6 presets
+  *                            (names too: sel algo k1 k2 k3 k4 presets)
+@@ -702,6 +703,11 @@ static void con_exec(const char *p)
+         btn_event((uint32_t)i, 1, ms);
+         btn_event((uint32_t)i, 0, ms);
+         con_ok();
++    } else if (con_word(&p, "live")) {                  /* (MuckeFM) live on | off: the live mode */
++        if (con_word(&p, "on")) k_stage(&app, 1);
++        else if (con_word(&p, "off")) k_stage(&app, 0);
++        else { con_err("live on|off"); return; }
++        con_ok();
+     } else if (con_word(&p, "ver")) {                   /* ver: Kreisel's version (kreisel_version.h) */
+ #ifdef MUCKEFM_BUILD
+         con_puts("ver " KREISEL_VERSION " muckefm=" MUCKEFM_BUILD);   /* (MuckeFM: the build, as the website's version.json says it) */
+@@ -1148,7 +1154,7 @@ static void con_exec(const char *p)
+         con_ok();
+     }
+     else if (con_word(&p, "help") || con_word(&p, "?"))
+-        con_puts("stat page track play key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev ping link songinfo songclear "
++        con_puts("stat page track play live key knob btn note save load slots slotget slotdata slotput songget seqput seqload act ev ping link songinfo songclear "
+                  "plugs plugput plugdata plugend plugoff plugon plugerase ledx prof usb crash memr uboot reboot usbaudio midi\r\n");
+     else if (*p)
+         con_err("? (help)");
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 2c064f7..d183905 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -474,6 +474,21 @@ int k_step_on(const KApp *a, int t, int s) {
+     for (l = 0; l < K_LANES; l++) if ((a->lane_on[t][l] >> s) & 1) return 1;
+     return 0;
+ }
++/* (MuckeFM) a drum lane's place as a pitch, for the live bar's colour: the kick low, the hats high (36 .. 85) */
++static uint8_t lane_tone(int l) { return (uint8_t)(36 + l * 7); }
++/* (MuckeFM) the pitch track t sounds on step s (k_step_on said it does): a synth track's note there (the highest), a drum track's
++ * highest lane hit there */
++static void step_tone(KApp *a, int t, int s)
++{
++    int i, best = -1;
++    if (k_is_drum(a, t)) {
++        for (i = 0; i < K_LANES; i++) if ((a->lane_on[t][i] >> s) & 1) best = lane_tone(i);
++    } else {
++        const uint8_t at = (uint8_t)((a->pattern[t] & K_PAT_M) << 4 | s);
++        for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == at && a->roll[t][i].note > best) best = a->roll[t][i].note;
++    }
++    if (best >= 0) a->tone[t] = (uint8_t)best;
++}
+ /* the keys of the bed in the order of pitch: 16 white and 11 black make 27 semitones from F: a white key's place is its index, a
+  * black key follows the white key given in BLACK_AFTER (the FM-1's bed, as Felucca's: key k plays 53 + k) */
+ static const int WHITE_SEMI[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+@@ -1246,7 +1261,7 @@ static int peak_level(int p) {
+ }
+ void k_arp_note(KApp *a,int t,int note,uint32_t ms) {
+     if((unsigned)t>=K_TRACKS||note<0||note>127)return;
+-    a->arp_hist[t][a->arp_n[t]&7]=(uint8_t)note;a->arp_n[t]=(uint8_t)(a->arp_n[t]==255?248:a->arp_n[t]+1);   /* (never back to 0, "none yet": 248 is 256 mod 8) */a->arp_ms[t]=ms;
++    a->arp_hist[t][a->arp_n[t]&7]=(uint8_t)note;a->arp_n[t]=(uint8_t)(a->arp_n[t]==255?248:a->arp_n[t]+1);   /* (never back to 0, "none yet": 248 is 256 mod 8) */a->arp_ms[t]=ms;a->tone[t]=(uint8_t)note;
+ }
+ void k_set_track_peaks(KApp *a,const uint16_t *pk,uint32_t ms) {   /* (up at once, down ~77 dB a second: a hit gone in ~0.6 s; at ~30 dB
+                                                  * a second, as the output's, it seemed to hold) */
+@@ -1794,6 +1809,7 @@ void k_tick(KApp *a,uint32_t time_ms) {
+                 const int s=k_track_pos(a,t,&in,&of);
+                 if(!in&&k_step_on(a,t,s)) {
+                     a->hit_ms[t]=time_ms;a->hit_v[t]=(uint8_t)(a->params[t][K_PAGE_MIXER][0]*9/10);   /* as hard as its fader is up */
++                    step_tone(a,t,s);
+                 }
+             }
+         }
+@@ -1942,6 +1958,7 @@ void k_lane_hit(KApp *a,int lane,int vel){
+     const int t=a->track;
+     if(lane<0||lane>=K_LANES)return;
+     k_link_emit(a,K_LINK_LANE,lane,vel<0?0:vel);
++    if(vel>0)a->tone[t]=lane_tone(lane);   /* (MuckeFM) the live bar's colour */
+     if(vel<=0){if(lane_hit_t[lane]){note_push(a,lane_hit_t[lane]-1,lane,0);lane_hit_t[lane]=0;}return;}
+     if(!k_is_drum(a,t))return;
+     if(lane_hit_t[lane])note_push(a,lane_hit_t[lane]-1,lane,0);
+@@ -1967,11 +1984,12 @@ void k_note_in(KApp *a,int note,int vel){
+         if(a->midi_on[note]){const int t0=a->midi_on[note]-1;note_push(a,t0,a->midi_lane[note],0);a->midi_on[note]=0;if(!k_is_drum(a,t0)){rec_release(a,t0,a->midi_lane[note]);entry_done(a,t0);}}
+         return;
+     }
++    if(!k_is_drum(a,t))a->tone[t]=(uint8_t)note;   /* (MuckeFM) the live bar's colour: the key's pitch */
+     if(k_is_drum(a,t)){   /* a drum track: the GM drum notes hit the lanes */
+         static const int8_t GM[12]={0,-1,1,4,1,5,2,5,2,6,3,7};   /* 36 BD .. 47: BD - SD CP SD LT CH LT CH MT OH MT */
+         int l=note>=36&&note<48?GM[note-36]:note==48||note==50?7:note==49||note==57?9:note==51||note==59?8:-1;
+         if(l>=K_LANES)l=-1;   /* (the cymbals: no lane of the eight) */
+-        if(l>=0){if(a->midi_on[note])note_push(a,a->midi_on[note]-1,a->midi_lane[note],0);   /* (that note held before, maybe on a synth track: let go first) */
++        if(l>=0){a->tone[t]=lane_tone(l);if(a->midi_on[note])note_push(a,a->midi_on[note]-1,a->midi_lane[note],0);   /* (that note held before, maybe on a synth track: let go first) */
+             note_push(a,t,l,clamp(vel,1,127));a->midi_on[note]=(uint8_t)(t+1);a->midi_lane[note]=(uint8_t)l;
+             if(a->recording&&!counting_in(a))rec_lane(a,t,l,vel>=K_STRONG_VEL);}
+         return;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 4d21872..1321268 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -278,6 +278,7 @@ typedef struct KApp {
+     int last_idx;           /* how many 16ths have been counted since play (-1: none yet) */
+     uint32_t hit_ms[K_TRACKS];   /* when a track last sounded a step, and how hard: what the level meter shows until there is audio */
+     uint8_t hit_v[K_TRACKS];
++    uint8_t tone[K_TRACKS];      /* (MuckeFM) the pitch a track sounded last (a step's note, a drum lane's place, a key, the arp's): the live bar's colour */
+     uint8_t trk_lv[K_TRACKS], trk_live;   /* the tracks' meters from the audio (0..100 over 48 dB, falling), once it reports (k_set_track_peaks) */
+     uint32_t trk_ms;
+     int beat;               /* 0..3 while playing (the beat in the bar, from k_tick), -1 when stopped. */
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index c40748d..105ee84 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -572,18 +572,12 @@ static int in_reel(int px, int py, int R, uint32_t turn)   /* a tape reel: a dis
+     }
+     return 1;
+ }
+-static int in_hush(int px, int py, int R)   /* the hushing face: a filled face, closed eyes and the lips cut out, a finger before the mouth
+-                                             * (a gap around it) */
+-{
+-    const int r2 = sq(px) + sq(py), fw = R * 15 / 100;
+-    if (px >= -fw && px <= fw && py >= -R * 5 / 100) return 1;   /* (the finger) */
+-    if (r2 > sq(R)) return 0;
+-    if (px >= -fw - R * 13 / 100 && px <= fw + R * 13 / 100 && py >= -R * 18 / 100) return 0;   /* (its outline) */
+-    if (py >= -R * 40 / 100 && py <= -R * 26 / 100 && ((px >= -R * 62 / 100 && px <= -R * 24 / 100) || (px >= R * 24 / 100 && px <= R * 62 / 100))) return 0;   /* (the eyes, closed) */
+-    if (py >= R * 38 / 100 && py <= R * 52 / 100 && px >= -R * 55 / 100 && px <= R * 55 / 100) return 0;   /* (the lips) */
+-    return 1;
++static int in_rest(int px, int py, int R)   /* a resting track: the half rest of notation, a block sitting on a line */
++{
++    if (py >= R * 14 / 100 && py <= R * 30 / 100 && px >= -R * 92 / 100 && px <= R * 92 / 100) return 1;   /* (the line) */
++    return py >= -R * 40 / 100 && py < R * 14 / 100 && px >= -R * 52 / 100 && px <= R * 52 / 100;   /* (the block on it) */
+ }
+-static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t turn)   /* kind 0: the reel, 1: the face; d across, left edge x */
++static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t turn)   /* kind 0: the reel, 1: the rest; d across, left edge x */
+ {
+     const int R = d * 4 - 1, y0 = cy - d / 2;
+     int i, j, sx, sy;
+@@ -593,7 +587,7 @@ static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t
+             for (sy = 1; sy < 8; sy += 2)
+                 for (sx = 1; sx < 8; sx += 2) {
+                     const int px = i * 8 + sx - d * 4, py = j * 8 + sy - d * 4;
+-                    n += kind ? in_hush(px, py, R) : in_reel(px, py, R, turn);
++                    n += kind ? in_rest(px, py, R) : in_reel(px, py, R, turn);
+                 }
+             if (n) g_hline_a(&cv, x + i, y0 + j, 1, col, n * 255 / 16);
+         }
+@@ -604,7 +598,7 @@ static void reel_glyph(int x, int cy, int d, uint32_t col, int spin)
+     smooth_glyph(x, cy, d, col, 0, spin ? (uint32_t)((uint64_t)(now % 1600u) * 0x100000000ull / 1600u) : 0u);
+ }
+ #define HUSH_D 12
+-/* (MuckeFM) a part of the pill: its text, a rest ('-' at its end) the hushing face instead; returns the end x (draw 0: only measures) */
++/* (MuckeFM) a part of the pill: its text, a rest ('-' at its end) the half rest of notation instead; returns the end x (draw 0: only measures) */
+ static int pill_part(int x, int ty, int cy, const char *s, uint32_t col, int draw)
+ {
+     char b[6];
+@@ -639,6 +633,27 @@ int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting
+ {
+     return (a->scene_next >= 0 && a->playing) || (a->playing && (unsigned)a->track < K_TRACKS && a->pat_next[a->track]) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) || a->save_wait;
+ }
++/* (MuckeFM) the live mode's tape reel: in the colour of the pitch the track in hand sounded last, low warm, high cold (red at C2 and
++ * under, through orange, yellow, green, cyan, blue to purple at C6 and over); it glides to a new one over a few frames. Nothing sounded
++ * yet: the track's colour. (A wave over the whole bar was tried: it cost the FM-1 ~10 ms a frame, the screen stuttered) */
++static uint32_t tone_hue(int pitch16)   /* the pitch in 16ths of a semitone */
++{
++    static const uint32_t STOP[7] = {0xFF0000, 0xFF7300, 0xFFDC00, 0x00FF46, 0x00AFFF, 0x006EFF, 0xCD00FF};
++    int p = pitch16 - 36 * 16, i;
++    if (p < 0) p = 0;
++    if (p > 48 * 16) p = 48 * 16;
++    p = p * 6 * 100 / (48 * 16);   /* (0..600: the stop and how far past it, in percent) */
++    i = p / 100;
++    return i >= 6 ? STOP[6] : k_mix(STOP[i], STOP[i + 1], p % 100);
++}
++static uint32_t live_reel(const KApp *a)
++{
++    static int glide = -1;   /* the colour's pitch now, in 16ths of a semitone */
++    const int tone = (unsigned)a->track < K_TRACKS ? a->tone[a->track] : 0;
++    if (!tone) { glide = -1; return track_hue(a->track); }
++    glide = glide < 0 ? tone * 16 : glide + (tone * 16 - glide) / 3;
++    return tone_hue(glide);
++}
+ int ui_header_breathing(const KApp *a) { return breathing(a); }   /* (MuckeFM) the chip breathing, the song not saved: a slow animation */
+ void draw_header(const KApp *a)
+ {
+@@ -648,8 +663,7 @@ void draw_header(const KApp *a)
+     const int pi = desk ? 18 : PICON;
+     int x = MARGIN, cy = desk ? (HEAD_H + 2) / 2 : HEAD_H / 2, w, d, right;
+     hdr_n = 0; hdr_tn = 0;
+-    if (a->stage) g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, th.rec, 42), k_mix(th.bg, th.rec, 28));   /* (MuckeFM) the live mode: the bar red, as long as it is on */
+-    else g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
++    g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
+     g_hline_a(&cv, 0, HEAD_H + 2, cv.w, 0x000000, 150);
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+@@ -666,7 +680,7 @@ void draw_header(const KApp *a)
+     {   /* (MuckeFM) play and stop: a tape reel, turning while it plays, standing when stopped; green on a song (a chain), grey without one;
+          * while the song plays (or a step of it loops) the chain's step after it, pulsing while it loops */
+         const int tw = desk ? 17 : 15, song = (a->playing && (a->chain_play || k_song_looping(a))) || (!a->playing && k_chain_len(a) > 0);
+-        reel_glyph(x, cy, tw, song ? th.accent : th.mid, a->playing);
++        reel_glyph(x, cy, tw, a->stage ? live_reel(a) : song ? th.accent : th.mid, a->playing);   /* (the live mode: the pitch's colour) */
+         hdr_part(x, cy - tw / 2, tw, tw); hdr_target(HT_PLAY, x - 2, cy - TICON / 2, tw + 4, TICON);
+         x += tw;
+         if (a->playing && (a->chain_play || k_song_looping(a))) {
+@@ -727,7 +741,7 @@ void draw_header(const KApp *a)
+                                                  * instrument in the room left, whole or not at all (the live page names them itself) */
+                 const char *nm = k_engine_at(a->sound[a->track])->name;
+                 const int tw = g_text_w(GF_S, nm);
+-                if (tw <= avail) { g_text(&cv, sx, cy - g_text_h(GF_S) / 2 - up, GF_S, nm, k_mix(th.bg, track_hue(a->track), 75)); hdr_part(sx, cy - g_text_h(GF_S) / 2, tw, g_text_h(GF_S)); }
++                if (tw <= avail) { g_text(&cv, sx, cy - g_text_h(GF_S) / 2 - up, GF_S, nm, k_mix(th.bg, k_mix(track_hue(a->track), 0xFFFFFF, 40), 85)); hdr_part(sx, cy - g_text_h(GF_S) / 2, tw, g_text_h(GF_S)); }   /* (the colour lightened: red and blue read badly on the bar) */
+             }
+         }
+         hdr_part(px, cy - g_text_h(GF_M) / 2 - up, w, g_text_h(GF_M)); hdr_target(HT_TEMPO, px - 2, cy - g_text_h(GF_M) / 2 - up, w + 4, g_text_h(GF_M)); hdr_part(px + w + HGAP, cy - 5, dots - HGAP, 10); hdr_part(px + w + dots + gap, cy - 3, gw, 5);
