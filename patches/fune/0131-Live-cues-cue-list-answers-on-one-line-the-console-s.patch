@@ -1,0 +1,58 @@
+From 9db55849cda785cc754e3c9102c68dd62010edcc Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 16:57:47 +0100
+Subject: [PATCH 131/132] Live cues: cue list answers on one line (the
+ console's readers take a line a reply)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c | 2 +-
+ src/kreisel_cue.c             | 8 +++++---
+ tests/cue_test.c              | 2 +-
+ 3 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 80ebd0c..75312b1 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -18,7 +18,7 @@
+  *   cue add WHEN N BARS CHANGE [; CHANGE ...]   (MuckeFM) a live cue (kreisel_cue.h): WHEN now|bar|scene|end, N the bars ahead for
+  *                            bar (1 the next), BARS 0 or how long before it puts back; CHANGE param T PAGE ITEM VALUE [GLIDE] | mute T 0|1
+  *                            | lfx FX RATE TARGET DEPTH | scene S | song SLOT | play | stop | live 0|1 (tracks, scenes, slots 1..):
+- *                            ok id=G; cue list: a line a group, then ok; cue clear [G]: ok n=K
++ *                            ok id=G; cue list: ok and the groups on one line, '|' between; cue clear [G]: ok n=K
+  *   key ID down|up           K_ACT_KEY, ID 0..26 (the key bed: 0..15 white keys, 16..26 black ones)
+  *   knob K DELTA             turn encoder K by DELTA detents as the panel does: 0 select, 1 algo, 2..5 K1..K4, 6 presets
+  *                            (names too: sel algo k1 k2 k3 k4 presets)
+diff --git a/src/kreisel_cue.c b/src/kreisel_cue.c
+index 718527a..4b37a49 100644
+--- a/src/kreisel_cue.c
++++ b/src/kreisel_cue.c
+@@ -198,9 +198,11 @@ int k_cue_parse(KApp *a, const char *p, char *reply, int max)
+     KCueChange ch[K_CUES];
+     long w = -1, n, bars, x[5];
+     int count = 0, k, r;
+-    if (word(&p, "list")) {
+-        const int len = k_cue_list(a, reply, max);
+-        return len + snprintf(reply + len, max > len ? (size_t)(max - len) : 0u, "ok");
++    if (word(&p, "list")) {   /* one line (the console's readers take a line a reply): "ok" and the groups, " | " between */
++        int len = snprintf(reply, (size_t)max, "ok "), j;
++        if (len < max) len += k_cue_list(a, reply + len, max - len);
++        for (j = 3; j < len && reply[j]; j++) if (reply[j] == '\n') reply[j] = j + 1 < len && reply[j + 1] ? '|' : 0;
++        return (int)strlen(reply);
+     }
+     if (word(&p, "clear")) { long g = 0; (void)num(&p, &g); return snprintf(reply, (size_t)max, "ok n=%d", k_cue_clear(a, (int)g)); }
+     if (!word(&p, "add")) return snprintf(reply, (size_t)max, "err cue bad");
+diff --git a/tests/cue_test.c b/tests/cue_test.c
+index 3ea5351..ba55c0e 100644
+--- a/tests/cue_test.c
++++ b/tests/cue_test.c
+@@ -163,7 +163,7 @@ static void test_parse(void)
+                     "param 1 6 0 7 ; param 1 6 0 8 ; param 1 6 0 9 ; param 1 6 0 10 ; param 1 6 0 11 ; param 1 6 0 12 ; param 1 6 0 13 ; "
+                     "param 1 6 0 14 ; param 1 6 0 15", r, sizeof r);
+     assert(!strcmp(r, "err cue full"));
+-    k_cue_parse(&A, "list", r, sizeof r); assert(strstr(r, "id=1") != NULL);
++    k_cue_parse(&A, "list", r, sizeof r); assert(!strncmp(r, "ok id=1 ", 8) && !strchr(r, '\n'));
+     k_cue_parse(&A, "clear", r, sizeof r); assert(!strcmp(r, "ok n=2"));
+     assert(k_cue_count(&A) == 0);
+     k_cue_parse(&A, "add bar 9 0 lfx 10 -1 -1 80 ; scene 3 ; song 2 ; live 1 ; stop ; play", r, sizeof r); assert(!strncmp(r, "ok id=", 6));

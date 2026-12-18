@@ -38,7 +38,7 @@ function answer(cmd) {
     case "load": { const s = dev.slots[+w[1] - 1]; if (!s) return "err load 2"; dev.current = s; return `ok slot=${w[1]}`; }
     case "play": dev.playing ^= 1; return "ok";
     case "prof": dev.prof = (dev.prof || 0) + 1; return "ok";
-    case "cue": if (w[1] === "add") { dev.cues = (dev.cues || 0) + 1; return `ok id=${dev.cues}`; } if (w[1] === "list") return dev.cues ? "ok id=1 when=bar n=1 bars=2 kinds=param" : "ok "; if (w[1] === "clear") { const n = dev.cues ? 1 : 0; dev.cues = 0; return `ok n=${n}`; } return "err cue bad";
+    case "cue": if (w[1] === "add") { dev.cues = (dev.cues || 0) + 1; return `ok id=${dev.cues}`; } if (w[1] === "list") return dev.held ? "ok id=4 when=bar left=2 bars=2 fired=1 kinds=mute" : dev.cues ? "ok id=1 when=bar left=1 bars=2 fired=0 kinds=param" : "ok "; if (w[1] === "clear") { const n = dev.cues ? 1 : 0; dev.cues = 0; return `ok n=${n}`; } return "err cue bad";
     case "live": return w[1] === "on" || w[1] === "off" ? "ok" : "err live on|off";
     case "uac": return "uac alt=1 r48=0 go=1 flowing=1 feed=0 starts=1 pkts=900 frames=14400 underruns=2 overruns=0 missed=0 stalls=0 rate_sets=1";
     case "plugs": return "plugs n=0 live=0 free=299008 ram=0 pool=40960 boot=none";
@@ -195,6 +195,19 @@ check(res.includes("muckefm://docs/help.md") && res.includes("muckefm://docs/man
   check(!r3.err && /1/.test(r3.t) && dev.log.includes("cue clear 0"), `fm1_cues clear (${r3.t})`);
   const r4 = await call("fm1_live", { on: true });
   check(!r4.err && dev.log.includes("live on"), "fm1_live on");
+  // (review) refused: the fx page (its items differ on the FM-1), a drum track's sound pages (a lane's), a glide on a list or on/off card,
+  // the clock page; an edit of the song while a cue holds a value for some bars
+  const drumT = (await S.open(nacht)).describe().tracks.findIndex((t) => t.drum) + 1;
+  const refused = async (req) => { try { await C.cueLine(fake, req); return ""; } catch (e) { return e.message; } };
+  check(/fx/.test(await refused({ when: "bar", changes: [{ track: 2, page: "fx", card: "P1", value: 3 }] })), "cue: the fx page refused");
+  check(drumT > 0 && /drum/.test(await refused({ when: "bar", changes: [{ track: drumT, page: "sound", card: "x", value: 3 }] })), "cue: a drum track's sound refused");
+  check(/clock/.test(await refused({ when: "bar", changes: [{ track: 2, page: "clock", card: "BPM", value: 3 }] })), "cue: the clock page refused");
+  const lst = (await S.open(nacht)).params(2, "sound").find((p) => p.names || p.onoff);
+  check(!lst || /glide/.test(await refused({ when: "bar", changes: [{ track: 2, page: "sound", card: lst.label, value: 0, glide_bars: 1 }] })), "cue: no glide on a list or on/off card");
+  dev.held = true;
+  const r5 = await call("fm1_edit_song", { changes: [{ op: "tempo", bpm: 125 }] });
+  check(r5.err && /cue/i.test(r5.t), `a song edit while a cue holds values is refused (${r5.t.slice(0, 80)})`);
+  dev.held = false;
 }
 const man = await client.readResource({ uri: "muckefm://docs/manual.md" });
 check(!/## Ableton Link|## On the Cardputer/.test(man.contents[0].text) && /## Live mode/.test(man.contents[0].text), "the manual: only the FM-1's sections");

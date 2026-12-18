@@ -133,6 +133,7 @@ export function makeServer(fm1 = new FM1()) {
     tool(async ({ track, page, lane, source }) => text((await S.open(await readBytes(source))).params(track, page, lane))));
 
   async function deliver(song, save_to, overwrite, startedFrom) {
+    if (await C.holding(fm1)) throw Object.assign(new Error("A cue holds values on the FM-1 for some bars: sending the song now would keep them for good. Wait for them to go back, or fm1_cues clear (it puts them back), then again."), { user: true });
     const bytes = song.bytes(), out = [];
     await fm1.writeCurrent(bytes);
     out.push("Loaded into the FM-1 (it plays the change now; not saved yet).");
@@ -213,14 +214,14 @@ export function makeServer(fm1 = new FM1()) {
   server.registerTool("fm1_cue", { title: "Change the live song on the beat",
     description: "Changes the FM-1 makes itself at a musical moment, so they land on the beat although you answer seconds later. One call = one group: " +
       "every change of a sentence ('the bass duller, the drums harder, the pad wider') goes in one call and fires together. " +
-      "when: 'bar' (bars_from_now 1 = the next bar), 'scene' (when the next scene begins: 'the next drop' if the song has scenes, else the next bar), " +
-      "'end' (the chain's end: 'after the last bar', 'when the song is over'), 'now'. for_bars: put everything back after that many bars " +
+      "when: 'bar' (bars_from_now 1 = the next bar), 'scene' (when the next scene begins, 'the next drop': only while the song's chain plays or a scene launch waits, else use 'bar'), " +
+      "'end' (the chain's end, while the song plays: 'after the last bar', 'when the song is over'), 'now'. for_bars: put everything back after that many bars " +
       "('a drop for 2 bars', 'punch in for a bar'); 0 keeps it. glide_bars on a value: 'let the reverb ring out over 2 bars' (then a second call for 'then short'). " +
       "Read the song first (fm1_read_song, fm1_get_sound) to know which track is the bass or the drums and what the cards are called. A scene launch already waits for the next bar: send it with when 'now'.",
     inputSchema: { when: z.enum(["now", "bar", "scene", "end"]).default("bar"), bars_from_now: z.number().int().min(1).max(64).default(1),
       for_bars: z.number().int().min(0).max(64).default(0), changes: z.array(change).min(1).max(16) } },
     tool(async (a) => { const r = await C.addCue(fm1, a); return text(`Cue id ${r.id} waits on the FM-1 (${r.line.replace(/^cue add /, "")}).`); }));
-  server.registerTool("fm1_cues", { title: "The waiting cues", description: "The cues waiting on the FM-1 (list), or take them away (clear: all, or the one with id).",
+  server.registerTool("fm1_cues", { title: "The waiting cues", description: "The cues waiting on the FM-1 (list), or take them away (clear: all, or the one with id; what already fired for some bars goes back at once).",
     inputSchema: { action: z.enum(["list", "clear"]), id: z.number().int().min(1).optional() } },
     tool(async ({ action, id }) => action === "list" ? text((await C.listCues(fm1)) || []) : text(`${await C.clearCues(fm1, id || 0)} change(s) taken away.`)));
   server.registerTool("fm1_live", { title: "Live mode", description: "The FM-1's live mode on or off (as HOME held + GLO).", inputSchema: { on: z.boolean() } },
