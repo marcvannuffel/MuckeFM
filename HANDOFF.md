@@ -32,7 +32,9 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
   `tools/check.sh tools/check/hold.py build/check/hold` (ein gehaltener Step auf jeder Seite, gestoppt und laufend) und
   `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`) und
   `tools/check/plugin_room.sh` (Installer Schritt 2, `web/install/pass.js`, auf einem simulierten Plugin-Flash mit First-Fit:
-  jede Installations-Geschichte der veröffentlichten Sets, kein „no room“, solange Platz gemacht werden kann; nach `tools/build-kpl.sh`).
+  jede Installations-Geschichte der veröffentlichten Sets, kein „no room“, solange Platz gemacht werden kann; nach `tools/build-kpl.sh`) und
+  `tools/check/install_all.sh` (Installer „Install everything“, `web/install/all.js`: Schritte 1–3 nacheinander, Schritt 1 übersprungen
+  wenn die Firmware schon drauf ist, Stopp mit Schritt und Grund, erneut drücken macht weiter; Schritte als Stand-ins).
 
 ## 2. Wo was liegt
 

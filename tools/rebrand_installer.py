@@ -16,6 +16,15 @@ for a, b in [
     ('<p class="lead">Install Fune</p>', '<img class="mlogo" src="logo.svg" alt="MUCKE FM" width="470" height="90"><h1 class="lead">Install.<span>Four steps.</span>One cable.</h1><p class="hw"><b>For the old and the new M-VAVE FM-1</b> – both hardware versions. Chrome or Edge, a USB data cable, about five minutes.</p>'
      '<p class="topnav"><a href="../">Website</a> · <a href="./" aria-current="page">Installer</a> · <a href="../companion/">Companion</a> · <a href="../archiv/">Archiv</a> · '
      '<a href="../cheatsheet.html">Cheatsheet</a> · <a href="https://github.com/marcvannuffel/MuckeFM">GitHub</a></p>'),
+    # (Install everything: steps 1 to 3 in one go, web/install/all.js; the steps one by one stay below)
+    ('<ol class="steps" id="steps">',
+     '<section class="panel" id="sall">\n    <h2><i>1–3</i>Everything at once</h2>\n'
+     '    <p>The firmware (skipped when the FM-1 already runs it), the instruments, the first songs ticked in step 3: one button, about five minutes. '
+     'Leave the FM-1 plugged in and not playing; between the steps it restarts by itself. Stopped? Press it again: it goes on where it stopped. The steps one by one are below.</p>\n'
+     '    <label class="agree"><input type="checkbox" id="agreeall"><span>At my own risk</span></label>\n'
+     '    <p><button class="primary" id="all" disabled>Install everything</button></p>\n'
+     '    <progress id="barall" max="100" value="0" hidden></progress>\n    <div id="statusall" role="status" aria-live="polite"></div>\n  </section>\n'
+     '  <ol class="steps" id="steps">'),
     ('<p><a href="transfer/">Songs and presets</a>',
      '<p><a href="../companion/#songs">Songs</a> (the Companion) · <a href="../archiv/">presets</a>'),
     ('<div id="status" role="status" aria-live="polite"></div>\n    </div>\n  </section>',
@@ -44,8 +53,8 @@ for a, b in [
     ('<section class="panel" id="s1">\n    <p><button', '<section class="panel" id="s1">\n    <h2><i>01</i>The firmware</h2>\n    <p><button'),
     ("</body>", '<script src="next.js"></script>\n<script src="../app/mfm_plugins.js"></script>\n<script type="module" src="instruments.js"></script>\n</body>'),
     ("<p>© 2026 HÜGELTON INSTRUMENTS</p>", "<p>The installer is Fune's, © 2026 Hügelton Instruments, MPL-2.0. MuckeFM is not made or endorsed by Hügelton Instruments or M-VAVE.</p>"),
-    ("#status { margin-top: 10px;", "#status, #status2, #status3 { margin-top: 10px;"),
-    ("#status.ok { color: var(--go); } #status.bad { color: var(--stop); }", "#status.ok, #status2.ok, #status3.ok { color: var(--go); } #status.bad, #status2.bad, #status3.bad { color: var(--stop); } .golink { display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; } #s3.now, #s4.now, #s5.now { border-color: var(--go); box-shadow: 0 0 0 2px var(--go); }"),
+    ("#status { margin-top: 10px;", "#status, #status2, #status3, #statusall { margin-top: 10px;"),
+    ("#status.ok { color: var(--go); } #status.bad { color: var(--stop); }", "#status.ok, #status2.ok, #status3.ok, #statusall.ok { color: var(--go); } #status.bad, #status2.bad, #status3.bad, #statusall.bad { color: var(--stop); } .golink { display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; } #s3.now, #s4.now, #s5.now { border-color: var(--go); box-shadow: 0 0 0 2px var(--go); }"),
     ("<p>Fune is custom firmware (CFW).", "<p>MuckeFM is custom firmware (CFW), based on Fune by Hügelton Instruments; it is not made or endorsed by them."),
 ]:
     if a not in s:
@@ -57,7 +66,7 @@ open(os.path.join(d, "next.js"), "w").write("""// MuckeFM: once the firmware is 
 (function () {
   var st = document.getElementById("status"), bar = document.getElementById("bar");
   new MutationObserver(function () {
-    if (st.className === "ok" && bar && +bar.value >= +bar.max) {
+    if (st.className === "ok" && bar && !document.documentElement.classList.contains("allrun") && +bar.value >= +bar.max) {
       var s3 = document.getElementById("s3"); s3.classList.add("now"); s3.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }).observe(st, { childList: true, characterData: true, subtree: true, attributes: true });
@@ -76,6 +85,8 @@ ps = ps.replace(b, b + """
     const s = document.createElement("small"); s.className = "nowfw";
     s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
       : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
+    $("found").dataset.fw = chosen && now === chosen.product.split("_").pop() ? "current" : "other";   /* (Install everything skips step 1) */
+    $("found").dataset.name = chosen ? mf(chosen.product.split("_").pop()) || "" : "";
     $("found").append(s); }""", 1)
 c = '"No device. Check the cable, close other MIDI apps, Connect again."'
 if c not in ps: sys.exit("rebrand: page.js notfound line not found")
