@@ -20,9 +20,9 @@ REC on, turn a knob: kept
 SEQ+PLAY tap tempo
 HOME+PLAY continue
 ### Soundpress SEL
-ALGORITHM instrument
+ALGORITHM instrument · SEL+ALGORITHM the bin
 PRESETS preset
-K1–K4 the 4 values
+K1–K4 the 4 values · SELECT next row (the dots)
 HOME+K value to default
 FX effects
 ### Stepspress SEQ
@@ -77,7 +77,7 @@ Turn SELECT: pick a tool (fill, euclid, random …)
 K1–K4 set it, heard at once
 SAVE do it · HOME cancel
 Changed your mind: HOME+REC undoguide → tools, dice and undo
-dark key = hold it · light key = press · the screen's footer says what SELECT and PRESETS do on each page · tips: settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
+dark key = hold it · light key = press · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder

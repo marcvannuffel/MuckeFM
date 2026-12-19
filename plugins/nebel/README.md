@@ -49,7 +49,7 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 | EDIT 2 Mix | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
 | ENV 1 | A (Filter-Attack) | D (Filter-Decay) | S (Filter-Sustain) | R (Filter-Release) |
 
-Seit 0.8.0 (der Rahmen des FM-1) oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SEL: Filter, Env, Ensemble; EDIT: Osc, Mix), unten K1–K4: das Filterband (LOW, BRIT), die Hüllkurve, die drei Stimmen des Ensembles, die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter). Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
+Seit 0.8.5 (der Rahmen des FM-1) ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand) (SEL: Filter, Env, Ensemble; EDIT: Osc, Mix), unten K1–K4: das Filterband (LOW, BRIT), die Hüllkurve, die drei Stimmen des Ensembles, die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter). Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 **Live-Modus (Makros K1 … K4):** BRIT, ENS, ATK, REL.
 

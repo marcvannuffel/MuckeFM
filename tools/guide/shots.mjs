@@ -1,6 +1,6 @@
 // The user guide's screens (web/guide/img/*.png): the web app (build/webapp, tools/build-webapp.sh) in a headless browser, in its
 // FM-1 view with Licht loaded (#demo), driven page by page through its own actions; each shot is the FM-1's 240 x 240 screen.
-// Run by tools/guide-shots.sh (Docker, Playwright). Each page waits out its tip (4 s) before the shot.
+// Run by tools/guide-shots.sh (Docker, Playwright). Each page waits out its statuses and a knob's glow (4.6 s) before the shot.
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, extname } from 'node:path';
@@ -33,7 +33,7 @@ await page.evaluate(() => {
     home: () => { act(A(23), 0, 0); act(A(24), 0, 0); }, homeDown: () => act(A(23), 0, 0), homeUp: () => act(A(24), 0, 0),
     key: (id, on) => act(A(22), id, on ? 1 | 100 << 8 : 0),
     track: d => act(A(9), d, 0), select: d => act(A(26), d, 0), algo: d => act(A(27), d, 0), knob: (k, d) => act(A(11), k, d),
-    play: () => act(A(8), 0, 0), save: () => act(A(19), 0, 0), stage: on => { f.stage(on); window.fune.draw(); }, page: () => f.page(),
+    play: () => act(A(8), 0, 0), save: () => act(A(19), 0, 0), oct: d => act(A(17), d, 0), stage: on => { f.stage(on); window.fune.draw(); }, page: () => f.page(),
   };
 });
 const run = js => page.evaluate(js);
@@ -42,6 +42,17 @@ const shot = async name => {
   const data = await page.evaluate(() => document.querySelector('#fm1 canvas').toDataURL('image/png'));
   writeFileSync(join(out, name + '.png'), Buffer.from(data.split(',')[1], 'base64'));
   console.log('shot', name, await run(() => G.page()));
+};
+// a part of the screen (x, y, w, h in the screen's 240 units) twice as large, its pixels kept sharp
+const crop = async (name, x, y, w, h) => {
+  const data = await page.evaluate(([x, y, w, h]) => {
+    const src = document.querySelector('#fm1 canvas'), s = src.width / 240, c = document.createElement('canvas');
+    c.width = w * s * 2; c.height = h * s * 2;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, x * s, y * s, w * s, h * s, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }, [x, y, w, h]);
+  writeFileSync(join(out, name + '.png'), Buffer.from(data.split(',')[1], 'base64'));
+  console.log('crop', name);
 };
 const TIP = 4600;
 
@@ -65,11 +76,16 @@ await run(() => G.key(2, 1)); await wait(1800); await shot('stepmenu'); await ru
 await seqTo(1); await run(() => G.press(0)); await wait(TIP); await shot('tracker');
 await wait(400);
 // the sound pages of Stier
-await run(() => G.press(2)); await wait(TIP); await shot('sound');
+await run(() => G.press(2)); await wait(TIP); await shot('sound'); await crop('chain', 146, 30, 94, 158);
+// (chain: its right side close up, the signal chain and the stage's name with the row dots)
+// what is what: the same page with K1 just turned (its glow) and a status above the band (OCT+: Oct +1); then all back
+await run(() => { G.knob(0, 3); G.oct(1); }); await wait(250); await shot('anatomy');
+await run(() => { G.oct(-1); G.knob(0, -3); }); await wait(TIP);
 await run(() => G.press(5)); await wait(TIP); await shot('edit');
 await run(() => G.press(3)); await wait(TIP); await shot('env');
 await run(() => G.press(6)); await wait(TIP); await shot('lfo');
-await run(() => G.press(4)); await wait(TIP); await shot('fx');
+// FX: its second slot (KANL, the channel strip) chosen, then back to the first
+await run(() => { G.press(4); G.select(1); }); await wait(TIP); await shot('fx'); await run(() => G.select(-1));
 await run(() => G.press(7)); await wait(TIP); await shot('arp');
 await run(() => G.press(7)); await wait(TIP); await shot('scl');
 // its second row: LEN, SPD (at 1/4 for the picture, then back)

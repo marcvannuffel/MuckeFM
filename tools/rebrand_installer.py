@@ -7,6 +7,7 @@ p = os.path.join(d, "index.html")
 s = open(p, encoding="utf-8").read()
 for a, b in [
     ("<title>Fune Installer</title>", "<title>MuckeFM Installer</title>"),
+    ('<link rel="icon" href="icon-192.png">', '<link rel="icon" href="../icon-192.png">'),   # (Fune's mark goes, below: the site's own icon)
     ("</head>", '<link rel="stylesheet" href="mucke.css">\n</head>'),   # (MuckeFM's look: web/install/mucke.css, after Fune's own styles)
     ('content="Install Fune, a small music studio for multiple platforms, on an M-VAVE FM-1 or SMK-37 over USB."',
      'content="Install MuckeFM, a live firmware based on Fune, on an M-VAVE FM-1 over USB."'),

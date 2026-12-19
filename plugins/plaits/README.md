@@ -35,7 +35,7 @@ CHAR heisst je Modell: BD/LT Attack-FM, Self-FM und ab der Hälfte Overdrive; B2
 SD/RS und S2 „Snappy“ (Rauschanteil); CH/OH Rauschanteil. Live-Makros: TONE, DCAY, CHAR, TUNE.
 Kein Kit-Parameter (die EDIT-Seite ist leer).
 
-Seit 0.8.0 (der Rahmen des FM-1): auf SEL oben die acht Lanes als Pillen (die in der Hand gefüllt; die schwarzen Tasten wählen
+Seit 0.8.5 (der Rahmen des FM-1): auf SEL oben die acht Lanes als Pillen (die in der Hand gefüllt; die schwarzen Tasten wählen
 sie), darunter die Reihen Tone und Level, als Bild die Form des Schlags der Lane, unten K1–K4 als Regler statt Textspalten. Die
 Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gelten weiter).
 
@@ -91,7 +91,7 @@ Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gel
 
 - **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
-- Eigene DRUM-Seite: auf dem FM-1 (der Rahmen seit 0.8.0) die Lanes als Pillen, darunter die Reihen Tone und Level; das Bild ist der Schlag der Lane in der Hand (Bassdrum: fallender Sinus, Snare: Ton und Rauschen, Hats: Rauschen), auf der Reihe Level sein Umriss und 16 Schritte nach DENS. Auf anderen Bildschirmen das Oszilloskop über den Lane-Reglern.
+- Eigene DRUM-Seite: auf dem FM-1 (der Rahmen seit 0.8.5) die Lanes als Pillen, darunter die Reihen Tone und Level; das Bild ist der Schlag der Lane in der Hand (Bassdrum: fallender Sinus, Snare: Ton und Rauschen, Hats: Rauschen), auf der Reihe Level sein Umriss und 16 Schritte nach DENS. Auf anderen Bildschirmen das Oszilloskop über den Lane-Reglern.
 
 ## Stand 13.12.2026 (Kiesel 4)
 

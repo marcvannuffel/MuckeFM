@@ -64,10 +64,12 @@ All of them on one page: [listen on the website](https://marcvannuffel.github.io
 - **Live mode**: scenes, mutes, macros and song sets on fixed keys. One key remembers the sound, the same key brings it back.
 - **Dice**: a new sound or a whole groove in the style of techno, dub, jungle, goa, ambient and more.
 - **USB sound card**: the FM-1 records into any program on your computer.
+- **One calm screen on every page**: one top line, the page's picture with the sound's signal chain, four knobs that glow when turned.
 
 - **Borrow a sound**: take only the sounds out of a song, all four or one, and keep your own notes.
 
 <p align="center">
+<img src="web/guide/img/sound.png" width="180" alt="SEL: the sound, its signal chain at the right">
 <img src="web/guide/img/song.png" width="180" alt="SONG: a chain of scenes">
 <img src="web/guide/img/drum.png" width="180" alt="DRUM: eight lanes">
 <img src="web/guide/img/livefx.png" width="180" alt="Live FX held">
@@ -77,7 +79,9 @@ All of them on one page: [listen on the website](https://marcvannuffel.github.io
 ## Install
 
 Open the [installer](https://marcvannuffel.github.io/MuckeFM/install/) in Chrome or Edge, on a computer or an Android phone, with
-a USB data cable. It puts on the firmware, the instruments and first songs to pick.
+a USB data cable. **Install everything** puts on the firmware, the instruments and the first songs in one go (it makes room for the
+instruments and finds the FM-1 again after each restart). An FM-1 without our instruments says so when it starts: *Add the instruments*,
+with a QR code to the installer.
 
 The firmware file alone (`muckefm-fm1.fwsc`) is in the [releases](https://github.com/marcvannuffel/MuckeFM/releases); it works with
 other FM-1 installers too. Both hardware versions of the FM-1 are supported.
