@@ -127,6 +127,8 @@ $("find").onclick = async () => {
     const s = document.createElement("small"); s.className = "nowfw";
     s.textContent = chosen && now === chosen.product.split("_").pop() ? "This FM-1 already runs it: install again only to repair."
       : mf(now) ? `This FM-1 runs ${mf(now)} – an update.` : `This FM-1 runs another firmware (${dev.id.text || "unknown"}).`;
+    $("found").dataset.fw = chosen && now === chosen.product.split("_").pop() ? "current" : "other";   /* (Install everything skips step 1) */
+    $("found").dataset.name = chosen ? mf(chosen.product.split("_").pop()) || "" : "";
     $("found").append(s); }
   if (chosen && chosen.alpha) { const a = document.createElement("span"); a.className = "badge"; a.textContent = "ALPHA"; $("found").append(" ", a); }
   $("s2").hidden = false;

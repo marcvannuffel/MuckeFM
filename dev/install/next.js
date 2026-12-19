@@ -2,7 +2,7 @@
 (function () {
   var st = document.getElementById("status"), bar = document.getElementById("bar");
   new MutationObserver(function () {
-    if (st.className === "ok" && bar && +bar.value >= +bar.max) {
+    if (st.className === "ok" && bar && !document.documentElement.classList.contains("allrun") && +bar.value >= +bar.max) {
       var s3 = document.getElementById("s3"); s3.classList.add("now"); s3.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }).observe(st, { childList: true, characterData: true, subtree: true, attributes: true });
