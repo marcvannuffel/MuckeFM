@@ -1,0 +1,618 @@
+From 0fa0786bb19c92e0f75ed1affd00a745e02e4609 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 11:42:30 +0100
+Subject: [PATCH 141/179] draw_frame: title bar, knob band, rows and map,
+ footer; Fune's knob shared
+
+The display frame's drawers for the FM-1's 240 x 240 screen (src/ui/draw_frame.c): the title bar
+under the header (page in the track colour, sub text, page index), the knob band (four cells, the
+engines' FM-1 knob as the shared ui_knob, label dim above, value below, an inactive knob grey with
+"-", no knobs while K1..K4 are Live FX's, the live mode's macros or a held step's), the rows' pills
+(2..4 rows) or map (5 and more), and the footer (surface ground, SELECT / PRESETS, a short status in
+white). layout_for gives the frame's rects on the 240 x 240 screen; a per-page table (all 0 for now)
+says which pages are drawn in the frame: their picture between title and band, title and footer
+after the page, no cards, no second header, and their footer kinds of balloon in the footer.
+Nothing visible changes until pages move onto the frame.
+
+Tests: ui_test frame_rects_fm1 and knob_bipolar_arc; kreisel_frame_draw_test (G_RECORD) for the
+title's words, the footer status instead of a balloon, the band and the rows.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt           |  14 ++++
+ platforms/platforms.toml |   2 +-
+ src/ui/draw.c            |  42 +++++++++--
+ src/ui/draw_frame.c      | 155 +++++++++++++++++++++++++++++++++++++++
+ src/ui/draw_header.c     |   1 +
+ src/ui/draw_int.h        |  17 +++++
+ src/ui/draw_skin.c       |   8 +-
+ tests/frame_draw_test.c  | 140 +++++++++++++++++++++++++++++++++++
+ tests/ui_test.c          |  44 +++++++++++
+ 9 files changed, 413 insertions(+), 10 deletions(-)
+ create mode 100644 src/ui/draw_frame.c
+ create mode 100644 tests/frame_draw_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8b5bdff..f99f3ca 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -420,6 +420,20 @@ if(KREISEL_BUILD_UI)
+     target_link_libraries(kreisel_plug_list_test PRIVATE m)
+   endif()
+   add_test(NAME kreisel_plug_list_test COMMAND kreisel_plug_list_test)
++  # (MuckeFM) the display frame as drawn (tests/frame_draw_test.c): the UI built again with G_RECORD, its drawing read as shapes
++  add_executable(kreisel_frame_draw_test tests/frame_draw_test.c ${K_SRC_core} ${K_SRC_audio} ${K_SRC_fx} ${K_SRC_ui})
++  add_dependencies(kreisel_frame_draw_test kreisel_fonts kreisel_fx_tables)
++  target_compile_definitions(kreisel_frame_draw_test PRIVATE G_RECORD)
++  target_include_directories(kreisel_frame_draw_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/ui" "${KREISEL_GEN_DIR}"
++                             "${K_FX_GEN_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pendel-dsp")
++  if(KREISEL_SAMPLES)
++    target_compile_definitions(kreisel_frame_draw_test PRIVATE K_WITH_SAMPLES=1)
++    target_link_libraries(kreisel_frame_draw_test PRIVATE kreisel_sample)
++  endif()
++  if(UNIX AND NOT APPLE)
++    target_link_libraries(kreisel_frame_draw_test PRIVATE m)
++  endif()
++  add_test(NAME kreisel_frame_draw_test COMMAND kreisel_frame_draw_test)
+   # the synth plugins' slots (tests/plugin_slots_test.c): this build's count (16: the desktop, the Zero), and the FM-1's from its
+   # target file (platforms/targets/fm1.toml: 8), the core built again with it
+   execute_process(COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tools/kbuild.py" fm1 defines
+diff --git a/platforms/platforms.toml b/platforms/platforms.toml
+index 846fd29..5c5a743 100644
+--- a/platforms/platforms.toml
++++ b/platforms/platforms.toml
+@@ -26,7 +26,7 @@ fx = ["src/kreisel_fx.c", "src/fx_kanal.c", "third_party/pendel-dsp/pd_core.c",
+       "third_party/pendel-dsp/pd_modules.c", "third_party/pendel-dsp/pd_effects.c"]
+ ui = ["src/ui/gfx.c", "src/ui/draw.c", "src/ui/draw_input.c", "src/ui/draw_labels.c", "src/ui/draw_header.c",
+       "src/ui/draw_cards.c", "src/ui/draw_seq.c", "src/ui/draw_synth.c", "src/ui/draw_skin.c", "src/ui/draw_wide.c",
+-      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c",
++      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c", "src/ui/draw_frame.c",
+       "src/ui/pixfont.c", "src/ui/pixfont8.c"]
+ store_file = ["src/kreisel_store_file.c", "src/kreisel_ctl.c"]
+ plugin_load = ["src/kreisel_plugin_load.c"]
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 5375104..a8b925e 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -160,8 +160,33 @@ static int fx_own(const KApp *a)   /* the FX page: no cards on any device (): it
+ }
+ KRect rail;
+ int tools_rail(const KApp *a) { return a && PW >= 600 && (a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || a->page == K_PAGE_ROLL) && !panel_page(a); }
++/* (MuckeFM) the display frame (draw_frame.c): its parts on the 240 x 240 screen, and the pages whose drawers are on it. None yet: a
++ * page moves onto the frame when its drawer draws into pic and its band (draw_band, draw_rows); until then it is drawn as before,
++ * its short messages balloons as before */
++KRect frame_title, frame_band, frame_foot;
++uint8_t ui_page_frame[K_PAGE_COUNT];
++int ui_framed(void) { return cv.w == 240 && cv.h == 240; }
++int ui_page_framed(const KApp *a)
++{
++    return a && ui_framed() && (unsigned)a->page < K_PAGE_COUNT && ui_page_frame[a->page] && !a->save_open && !a->menu_open;   /* (the sheets
++                                                 * that replace the page: not on the frame) */
++}
+ static void layout_for(const KApp *a)
+ {
++    frame_title = frame_band = frame_foot = (KRect){0, 0, 0, 0};
++    if (ui_framed()) {   /* title 16 under the header's line, footer 13 at the bottom, the band 58 over it (the canvas: 2x 32, 26, 116) */
++        frame_title = (KRect){0, LINE_Y, (int16_t)PW, FRAME_TITLE_H};
++        frame_foot = (KRect){0, (int16_t)(PH - FRAME_FOOT_H), (int16_t)PW, FRAME_FOOT_H};
++        frame_band = (KRect){0, (int16_t)(frame_foot.y - FRAME_BAND_H), (int16_t)PW, FRAME_BAND_H};
++        if (ui_page_framed(a)) {   /* the picture between them (no second header, no cards, no rail on this screen) */
++            const int y0 = frame_title.y + frame_title.h + 2;
++            line_y = LINE_Y;
++            cards_area = (KRect){MARGIN, PH - MARGIN - CARD_H, PW - 2 * MARGIN, CARD_H};
++            whole = pic = (KRect){MARGIN, (int16_t)y0, (int16_t)(PW - 2 * MARGIN), (int16_t)(frame_band.y - 2 - y0)};
++            rail = (KRect){0, 0, 0, 0};
++            return;
++        }
++    }
+     line_y = LINE_Y + (has_head2(a) ? HEAD2_H : 0);
+     whole = (KRect){MARGIN, line_y + 3, PW - 2 * MARGIN, PH - (line_y + 3) - MARGIN};
+     cards_area = (KRect){MARGIN, PH - MARGIN - CARD_H, PW - 2 * MARGIN, CARD_H};
+@@ -397,7 +422,7 @@ static void pic_unused(KApp *a)
+ void (*ui_mark)(int section);
+ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+ {
+-    int busy;
++    int busy, framed;
+     sk_row_pulsing = 0;
+     plug_scope_on = 0;
+     now = now_ms;
+@@ -406,6 +431,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     tint_theme(a);
+     busy = cards_step(a) | (a->playing != 0);   /* the beat dots move while playing */
+     layout_for(a);
++    framed = ui_page_framed(a);   /* (MuckeFM) the page on the display frame: its title and footer after it, no cards */
+     {   /* the ground: charcoal, a little lighter at the top (flat: the gradients are off). Not under the picture where the page
+          * covers it opaquely (a panel; a well, but for its rounded corners, which blend over the ground): a full-screen fill saved */
+         const uint32_t g0 = k_mix(th.bg, 0xFFFFFF, 3), g1 = k_mix(th.bg, 0x000000, 22);
+@@ -416,8 +442,8 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     if (ui_mark) ui_mark(1);
+     draw_header(a);
+     if (ui_mark) ui_mark(2);
+-    if (has_head2(a)) draw_header2(a);
+-    if (has_head2(a)) g_fill(&cv, MARGIN, line_y, cv.w - 2 * MARGIN, 1, th.line);   /* and one under the second header (the synth's boxes need no line) */
++    if (has_head2(a) && !framed) draw_header2(a);   /* (MuckeFM: on the frame its title says it) */
++    if (has_head2(a) && !framed) g_fill(&cv, MARGIN, line_y, cv.w - 2 * MARGIN, 1, th.line);   /* and one under the second header (the synth's boxes need no line) */
+     menu_rows_n = 0;
+     if (a->save_open) {
+         page_save(a);
+@@ -429,7 +455,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         default: well(pic); break;
+         }
+         sk_c = cv.w == 240 && cv.h == 240 && (a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT || a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 ||
+-                                               a->page == K_PAGE_LFO);   /* (header C: the panel lifted into the preset line's room) */
++                                               a->page == K_PAGE_LFO) && !framed;   /* (header C: the panel lifted into the preset line's room) */
+         if (sk_c) { whole.y -= 14; whole.h += 14; }
+         sk_cw = 56; sk_kr = 10; sk_gap = 1; sk_side = 0;   /* (the FM-1's sizes; sk_geom lays them to another screen) */
+         if (k_page_unused(a, a->page)) pic_unused(a); else
+@@ -474,7 +500,13 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         }
+         if (sk_c) { whole.y += 14; whole.h -= 14; sk_c = 0; }
+         if (ui_mark) ui_mark(3);
+-        if (a->page != K_PAGE_SOUND && a->page != K_PAGE_EDIT && !panel_page(a) && !k_page_unused(a, a->page) && !no_cards(a) && !fx_own(a)) cards(a);   /* (the mixer's cards are the selected track's LEVEL, PAN and sends; SYNTH's are its rows) */
++        if (framed) {   /* (MuckeFM) the frame over the page: its title and footer (the band is the page's own: draw_band) */
++            KFrame f;
++            k_frame(a, &f);
++            draw_title(a, &f, frame_title);
++            draw_footer(a, &f, frame_foot);
++        }
++        if (a->page != K_PAGE_SOUND && a->page != K_PAGE_EDIT && !panel_page(a) && !k_page_unused(a, a->page) && !no_cards(a) && !fx_own(a) && !framed) cards(a);   /* (the mixer's cards are the selected track's LEVEL, PAN and sends; SYNTH's are its rows) */
+     }
+     if (ui_mark) ui_mark(4);
+ #ifndef KREISEL_BITMAP_FONT
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+new file mode 100644
+index 0000000..9390ec5
+--- /dev/null
++++ b/src/ui/draw_frame.c
+@@ -0,0 +1,155 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
++/* (MuckeFM) The display frame on the FM-1's 240 x 240 screen (the design canvas, board "Regeln"; the words: kreisel_frame.h): the
++ * title bar under the header, the knob band over the footer, the rows' pills or map at the picture's top, the footer. Flat and
++ * cheap: fills, text and four knobs (the engines' FM-1 knob, ui_knob, its disc copied on a flat ground), nothing that moves.
++ *
++ * At 1x (the canvas is drawn at 2x):
++ *   title  y 27..42: the page in the track's colour, 6 from the left; what it is about in white after it, cut with "..." where it
++ *          meets the index; the index (2/3) right, dim; a line along its foot
++ *   picture: its rows first (draw_rows): pills 13 tall (2..4 rows), or the map (5 and more: a row 11 tall, its name 44 wide, four
++ *          bars 4 tall), then the page's picture
++ *   band   y 169..226: a line along its top; four cells 60 wide; in each the label (dim) at the top, the knob (radius 10, its ring
++ *          12) centred 26 down, the value (white) under it; a knob that does nothing here grey, its value "-"
++ *   footer y 227..239: the surface; what SELECT and PRESETS do, the key's word lighter; a short status (Saved ...) white at the right */
++#include "draw_int.h"
++
++/* K1..K4 mean something else than the page's items now: the band would show values they do not set (the spec's anti-goal), so it
++ * shows no knobs then. FX held: Live FX's four (kreisel_live.h); the live mode: the macros, whatever page (stage_dispatch); a step held
++ * on STEP or DRUM: that step's values (hold_dispatch). HOME held is not one: HOME + K resets the same items the band shows */
++static int band_borrowed(const KApp *a)
++{
++    if (a->group_held == K_GROUP_FX) return 1;
++    if (a->stage && !(a->page == K_PAGE_HOME && a->win == 0)) return 1;
++    return a->hold_step >= 0 && (a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM) && !a->rows_view;
++}
++/* a label as wide as its cell at most: as it is; else without its vowels after the first letter (FILTER: FLTR); else cut */
++static const char *band_label(const char *s, char *out, size_t n, int maxw)
++{
++    size_t i, w = 0;
++    if (g_text_w(GF_S, s) <= maxw) return s;
++    for (i = 0; s[i] && w + 1 < n; i++) {
++        const char ch = s[i];
++        if (i && strchr("AEIOUaeiou", ch)) continue;
++        out[w++] = ch;
++    }
++    out[w] = 0;
++    while (w > 1 && g_text_w(GF_S, out) > maxw) out[--w] = 0;
++    return out;
++}
++void draw_title(const KApp *a, const KFrame *f, KRect r)
++{
++    const int ty = r.y, xl = r.x + PAD;
++    int x, xr = r.x + r.w - PAD;
++    char ix[8];
++    g_fill(&cv, r.x, r.y, r.w, r.h - 1, th.bg);
++    g_fill(&cv, r.x, r.y + r.h - 1, r.w, 1, th.line);
++    if (f->of) {
++        snprintf(ix, sizeof ix, "%d/%d", f->idx, f->of);
++        xr -= g_text_w(GF_S, ix);
++        g_text(&cv, xr, ty, GF_S, ix, th.mid);
++        xr -= PAD;
++    }
++    x = g_text(&cv, xl, ty, GF_S, f->page, track_hue(a->track)) + PAD;
++    if (f->sub[0] && xr - x > 12) text_fit(x, ty, GF_S, f->sub, xr - x, th.text);
++}
++void draw_band(const KApp *a, const KBand *b, KRect r)
++{
++    const KSkin keep = sk;
++    const int keep_kr = sk_kr, cy = r.y + 26;
++    const uint32_t hue = track_hue(a->track);
++    int i;
++    g_fill(&cv, r.x, r.y, r.w, r.h, th.bg);
++    g_fill(&cv, r.x, r.y, r.w, 1, th.line);
++    if (band_borrowed(a)) return;
++    /* the engines' knob (a dark disc in a grey rim, a white mark) on the frame's ground, its arc in the track's colour */
++    memset(&sk, 0, sizeof sk);
++    sk.panel = th.bg; sk.face = 0x1E1E1E; sk.edge = 0x4A4A4A; sk.ring = 0x3A3F46; sk.mark = 0xF5F5F7; sk.ink = th.text;
++    sk_kr = 10;
++    for (i = 0; i < 4; i++) {
++        const KBandKnob *k = &b->k[i];
++        const int x0 = r.x + r.w * i / 4, cw = r.x + r.w * (i + 1) / 4 - x0;
++        char lab[8];
++        if (k->active) {
++            g_text_box(&cv, x0, r.y + 2, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), th.mid, 0);
++            sk.arc = hue;
++            ui_knob(x0 + cw / 2, cy, k->pct, k->bip, 1, 0);
++            g_text_box(&cv, x0, r.y + 41, cw, 15, GF_S, k->value, th.text, 0);
++        } else {   /* (nothing here: grey, no arc, "-") */
++            sk.arc = sk.ring;
++            ui_knob(x0 + cw / 2, cy, 0, 0, 0, 0);
++            g_text_box(&cv, x0, r.y + 41, cw, 15, GF_S, "-", th.dim, 0);
++        }
++    }
++    sk = keep; sk_kr = keep_kr;
++}
++/* a row's name: its own, or its number */
++static const char *row_word(const KBand *b, int i, char *num, size_t n)
++{
++    if (b->row_name[i][0]) return b->row_name[i];
++    snprintf(num, n, "%d", i + 1);
++    return num;
++}
++KRect draw_rows(const KApp *a, const KBand *b, KRect p)
++{
++    const uint32_t hue = track_hue(a->track);
++    const int rows = b->rows > K_BAND_ROWS ? K_BAND_ROWS : b->rows;
++    char num[4];
++    int i;
++    if (rows <= 1) return p;
++    if (rows <= 4) {   /* pills: the row in hand filled in the track's colour, the others outlined */
++        int x = p.x + 2;
++        g_fill(&cv, p.x, p.y, p.w, 17, th.bg);
++        for (i = 0; i < rows; i++) {
++            const char *s = row_word(b, i, num, sizeof num);
++            const int w = g_text_w(GF_S, s) + 12;
++            if (x + w > p.x + p.w) break;
++            if (i == b->row) g_rrect(&cv, x, p.y, w, 13, 6, hue);
++            else g_rrect_frame(&cv, x, p.y, w, 13, 6, th.line, th.bg);
++            g_text_box(&cv, x, p.y, w, 13, GF_S, s, i == b->row ? th.ink : th.mid, 0);
++            x += w + 4;
++        }
++        return (KRect){p.x, (int16_t)(p.y + 17), p.w, (int16_t)(p.h - 17)};
++    }
++    {   /* the map: a line a row, its name, then its four values as thin bars; the row in hand in the track's colour */
++        const int lw = 44, gap = 4, bx = p.x + 2 + lw, bw = (p.x + p.w - 2 - bx - 3 * gap) / 4, pitch = 11;
++        const uint32_t well_c = k_mix(th.bg, th.text, 8), off = k_mix(th.bg, th.text, 24);
++        g_fill(&cv, p.x, p.y, p.w, rows * pitch + 4, th.bg);
++        for (i = 0; i < rows; i++) {
++            const int y = p.y + i * pitch, on = i == b->row;
++            int j;
++            text_fit(p.x + 2, y + (pitch - g_text_h(GF_S)) / 2, GF_S, row_word(b, i, num, sizeof num), lw - 4, on ? hue : th.dim);
++            for (j = 0; j < 4; j++) {
++                const int x = bx + j * (bw + gap), v = b->map[i][j] > 100 ? 100 : b->map[i][j], fw = bw * v / 100;
++                g_rrect(&cv, x, y + 4, bw, 4, 2, well_c);
++                if (fw > 0) g_rrect(&cv, x, y + 4, fw, 4, 2, on ? hue : off);
++            }
++        }
++        return (KRect){p.x, (int16_t)(p.y + rows * pitch + 4), p.w, (int16_t)(p.h - rows * pitch - 4)};
++    }
++}
++void draw_footer(const KApp *a, const KFrame *f, KRect r)
++{
++    const int ty = r.y + (r.h - g_text_h(GF_S)) / 2;
++    int x = r.x + PAD, xr = r.x + r.w - PAD, k;
++    (void)a;
++    g_fill(&cv, r.x, r.y, r.w, r.h, th.surf);
++    if (f->status) {   /* the short message, white, for its moment */
++        xr -= g_text_w(GF_S, f->status);
++        g_text(&cv, xr, ty, GF_S, f->status, th.text);
++        xr -= 2 * PAD;
++    }
++    for (k = 0; k < 2; k++) {   /* "SELECT row": the key's word lighter, what it does dim; one that does not fit is left out */
++        const char *s = f->foot[k], *sp = strchr(s, ' ');
++        char key[12];
++        size_t kl;
++        if (!s[0]) continue;
++        if (x + g_text_w(GF_S, s) > xr) break;
++        kl = sp ? (size_t)(sp - s) : strlen(s);
++        if (kl >= sizeof key) kl = sizeof key - 1;
++        memcpy(key, s, kl); key[kl] = 0;
++        x = g_text(&cv, x, ty, GF_S, key, k_mix(th.mid, th.text, 50));
++        if (sp) x = g_text(&cv, x, ty, GF_S, sp, th.mid);
++        x += 2 * PAD;
++    }
++}
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 6d5158a..4d33978 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -90,6 +90,7 @@ void draw_balloon(const KApp *a)
+     int h = 26, w, x0, y, tw, ic, shake = 0, al;
+     if (!a->balloon.kind || a->balloon.kind == K_BALLOON_MASTER || a->balloon.kind == K_BALLOON_HINT) return;
+     if (a->balloon.kind == K_BALLOON_SCENE) return;   /* (MuckeFM: a scene is the header's pill, draw_scene_pill) */
++    if (ui_page_framed(a) && k_status_in_footer(a->balloon.kind)) return;   /* (MuckeFM: a page on the display frame says it in its footer) */
+     if (!k_balloon_active(&a->balloon, now)) return;
+     if ((a->balloon.kind == K_BALLOON_PRESET || a->balloon.kind == K_BALLOON_NO_PRESET) && !(a->lay & K_LAY_PRESET_POP) &&
+         (a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT || a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 ||
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 39c6403..e9f5df3 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -19,6 +19,7 @@
+ #include "kreisel_mul.h"   /* (the FM-1: no 64-bit multiply inlined beside a 16-bit load, as the values are now) */
+ #include "kreisel_level.h"
+ #include "kreisel_engine_names.h"
++#include "kreisel_frame.h"
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -352,6 +353,22 @@ extern KRect strip_sq[16], strip_bk[11];   /* the strip's scenes and black keys
+ int strip_h(void);
+ void draw_strip_at(const KApp *a, KRect box);
+ void draw_strip(const KApp *a);   /* GLO held: the strip of scenes and mutes (k_strip_rise) */
++/* draw_frame.c (MuckeFM): the display frame on the FM-1's 240 x 240 screen (kreisel_frame.h's words): under the header a title bar
++ * (the page in the track's colour, what it is about, the page index), the page's picture, the knob band (K1..K4 as four knobs, the
++ * engines' own FM-1 knob), and a quiet footer (what SELECT and PRESETS do; a short status for a moment instead of a balloon) */
++#define FRAME_TITLE_H 16
++#define FRAME_BAND_H 58
++#define FRAME_FOOT_H 13
++extern KRect frame_title, frame_band, frame_foot;   /* (draw.c: layout_for) on the 240 x 240 screen; 0 wide on any other */
++extern uint8_t ui_page_frame[K_PAGE_COUNT];   /* (draw.c) a page whose drawer is on the frame: its picture between the title and the band,
++                                               * the title and the footer drawn after it, no cards, its short messages in the footer */
++int ui_framed(void);                          /* 1 on the 240 x 240 screen */
++int ui_page_framed(const KApp *a);            /* this page is drawn in the frame now */
++void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot);   /* the FM-1 engines' knob, in the skin sk (draw_skin.c) */
++void draw_title(const KApp *a, const KFrame *f, KRect r);
++void draw_band(const KApp *a, const KBand *b, KRect r);
++KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* pills (rows 2..4) or the map (>= 5) at the picture's top; the picture left */
++void draw_footer(const KApp *a, const KFrame *f, KRect r);
+ /* draw_sheets.c */
+ void page_save(const KApp *a);
+ void page_settings(const KApp *a);
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index eadbe11..a7b1bdb 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -33,7 +33,7 @@ int sg_x0 = 33, sg_cw = 56, sg_y0 = 49, sg_rp = 52, sg_kd = 27, sg_wd = 16, sg_w
+     sg_lane_h = 26, sg_fm1 = 1;
+ int sk_gap = 1;   /* from the knob's foot to its value */
+ uint32_t ui_knob_stat[3];   /* knobs drawn, on flat ground, copied (a platform's diagnostics) */
+-static void sk_knob(int cx, int cy, int pct, int bip, int lit, int hot)
++void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot)
+ {
+     const int r = sk_kr, x0 = cx - r, y0 = cy - r, w = 2 * r + 1, h = 2 * r + 3;   /* (odd: centred on cx + .5, as its ring and mark; even, it sat
+                                                                                    * half a pixel up and left of its gauge) */
+@@ -166,7 +166,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+         } else {
+             if (d) { pct = k_desc_pct(d, v); bip = k_desc_bip(d); }
+             else { pct = v < 0 ? 0 : v > 100 ? 100 : v; bip = 0; }
+-            sk_knob(kx, ky, pct, bip, lit, hot);
++            ui_knob(kx, ky, pct, bip, lit, hot);
+             sk_ghost(a, ti, d, kx, ky);
+             g_text_box(&cv, tx, vy, tw, 15, GF_S, vu, ink, -1);
+         }
+@@ -197,7 +197,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+     if (ui_mark) ui_mark(21);
+     if (sk_side) {   /* the knob at the left of the column, its value at its right */
+         const int kx = cx - sk_cw / 2 + 4 + sk_kr, vx = kx + sk_kr + 5;
+-        sk_knob(kx, ky, pct, bip, lit, hot);
++        ui_knob(kx, ky, pct, bip, lit, hot);
+         sk_ghost(a, ti, d, kx, ky);
+         for (q = 0; q < places; q++) {
+             const uint32_t ph = (uint32_t)((135 * (places - 1) + 270 * q) * 46603 / (places - 1)) << 8;
+@@ -208,7 +208,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+         k_set_bounds(a, K_NODE_PARAM, ti, (KRect){cx - sk_cw / 2, ly, sk_cw, ky + sk_kr + 2 - ly});
+         return;
+     }
+-    sk_knob(cx, ky, pct, bip, lit, hot);
++    ui_knob(cx, ky, pct, bip, lit, hot);
+     sk_ghost(a, ti, d, cx, ky);
+     if (ui_mark) ui_mark(22);
+     for (q = 0; q < places; q++) {   /* a rotary switch's places */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+new file mode 100644
+index 0000000..b373b72
+--- /dev/null
++++ b/tests/frame_draw_test.c
+@@ -0,0 +1,140 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
++/* (MuckeFM) The display frame as drawn on the FM-1 (src/ui/draw_frame.c), read from the draw recorder (G_RECORD, gfx_rec.h): the
++ * title bar's words, the footer's status instead of a balloon, the knob band's four knobs, the rows' pills and map. The UI is built
++ * again with G_RECORD for this test (CMakeLists: kreisel_frame_draw_test). */
++#include "kreisel.h"
++#include "kreisel_frame.h"
++#include "kreisel_engine.h"
++#include "draw.h"
++#include "draw_int.h"
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++FILE *g_rec_out;
++int g_rec_depth;
++void g_rec(const char *kind, const int *iv, int ni, const uint32_t *cv_, int nc, const char *s)
++{
++    int i;
++    (void)cv_; (void)nc;
++    fprintf(g_rec_out, "%s", kind);
++    for (i = 0; i < ni; i++) fprintf(g_rec_out, " %d", iv[i]);
++    fprintf(g_rec_out, "|%s\n", s ? s : "");
++}
++void g_rec_curve16(const int *p16, int n, int th16, uint32_t col, int base) { (void)p16; (void)n; (void)th16; (void)col; (void)base; fprintf(g_rec_out, "curve|\n"); }
++
++/* the records of one drawing, one a line: "kind i0 i1 ...|text" */
++static char recs[1 << 20];
++static void rec_begin(void) { g_rec_out = tmpfile(); assert(g_rec_out); }
++static void rec_end(void)
++{
++    size_t n;
++    rewind(g_rec_out);
++    n = fread(recs, 1, sizeof recs - 1, g_rec_out);
++    recs[n] = 0;
++    fclose(g_rec_out); g_rec_out = 0;
++}
++/* how many records of this kind whose text contains s (s 0: any), and whose y (i[1]) is in y0..y1 */
++static int count(const char *kind, const char *s, int y0, int y1)
++{
++    int n = 0;
++    const char *p = recs;
++    while (*p) {
++        const char *e = strchr(p, '\n'), *bar = strchr(p, '|');
++        size_t kl = strlen(kind);
++        if (!e) break;
++        if (!strncmp(p, kind, kl) && p[kl] == ' ' && bar && bar < e) {
++            int x = 0, y = -1;
++            char txt[128];
++            size_t tl = (size_t)(e - bar - 1) < sizeof txt - 1 ? (size_t)(e - bar - 1) : sizeof txt - 1;
++            memcpy(txt, bar + 1, tl); txt[tl] = 0;
++            sscanf(p + kl, " %d %d", &x, &y);
++            if ((!s || strstr(txt, s)) && y >= y0 && y <= y1) n++;
++        }
++        p = e + 1;
++    }
++    return n;
++}
++static int texts(const char *s, int y0, int y1) { return count("text", s, y0, y1) + count("textbox", s, y0, y1); }
++
++int main(void)
++{
++    static KApp a;
++    KCursorVisual c = {0};
++    const KProfile *fm1 = k_profile_find("fm1");
++    assert(fm1 && ui_draw_init(fm1, K_THEME_DARK));
++    {   /* title_strings: SOUND (its title SEL) on the frame: the page, the index, the instrument */
++        const char *name;
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        k_open_page(&a, K_PAGE_SOUND);
++        name = k_engine_at(a.sound[a.track])->name;
++        ui_page_frame[K_PAGE_SOUND] = 1;
++        rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++        assert(texts("SEL", frame_title.y, frame_title.y + frame_title.h) == 1);
++        assert(texts("1/1", frame_title.y, frame_title.y + frame_title.h) == 1);
++        assert(texts(name, frame_title.y, frame_title.y + frame_title.h) >= 1);
++        assert(texts("SELECT", frame_foot.y - 2, 240) == 1);   /* (the footer: what SELECT does) */
++        ui_page_frame[K_PAGE_SOUND] = 0;
++        rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++        assert(texts("1/1", 0, 240) == 0 && texts("SELECT", 0, 240) == 0);   /* (not converted: no frame) */
++    }
++    {   /* footer_status: Saved, on a page in the frame, in the footer and no balloon; on a page not yet in it the balloon as before */
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        k_open_page(&a, K_PAGE_STEP);
++        a.balloon.kind = 0; a.tip.kind = 0;
++        ui_page_frame[K_PAGE_STEP] = 1;
++        k_balloon_show(&a.balloon, K_BALLOON_SAVED, 2000); a.clock_ms = 2300;
++        rec_begin(); ui_draw(&a, &c, 2300); rec_end();
++        assert(texts("Saved", frame_foot.y - 2, 240) == 1);
++        assert(texts("Saved", 0, frame_foot.y - 3) == 0);
++        assert(count("frame", 0, HEAD_H + 6, HEAD_H + 6) == 0 && count("rect", 0, HEAD_H + 6, HEAD_H + 6) == 0);   /* (no balloon's box) */
++        ui_page_frame[K_PAGE_STEP] = 0;
++        rec_begin(); ui_draw(&a, &c, 2300); rec_end();
++        assert(texts("Saved", 0, 240) == 1 && texts("Saved", frame_foot.y - 2, 240) == 0);   /* (the balloon, under the header) */
++        assert(count("frame", 0, HEAD_H + 6, HEAD_H + 6) + count("rect", 0, HEAD_H + 6, HEAD_H + 6) >= 1);
++    }
++    {   /* the band: four knobs, an inactive one grey with "-"; none while K1..K4 are Live FX's (FX held) */
++        KBand b;
++        int i;
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        memset(&b, 0, sizeof b);
++        for (i = 0; i < 3; i++) { snprintf(b.k[i].label, sizeof b.k[i].label, "K%d", i + 1); snprintf(b.k[i].value, sizeof b.k[i].value, "%d", 10 * i); b.k[i].pct = (int16_t)(30 * i); b.k[i].active = 1; }
++        rec_begin(); draw_band(&a, &b, frame_band); rec_end();
++        assert(count("knob", 0, frame_band.y, frame_band.y + frame_band.h) == 4);
++        assert(texts("K1", frame_band.y, frame_band.y + 20) == 1 && texts("K3", frame_band.y, frame_band.y + 20) == 1);
++        assert(texts("20", frame_band.y + 20, frame_band.y + frame_band.h) == 1);
++        assert(texts("-", frame_band.y + 20, frame_band.y + frame_band.h) == 1);   /* (K4: does nothing here) */
++        snprintf(b.k[0].label, sizeof b.k[0].label, "WWWWW");   /* (a label wider than its cell: shortened, not over the next) */
++        rec_begin(); draw_band(&a, &b, frame_band); rec_end();
++        assert(texts("WWWWW", frame_band.y, frame_band.y + 20) == 0 || g_text_w(GF_S, "WWWWW") <= frame_band.w / 4 - 4);
++        a.group_held = K_GROUP_FX;
++        rec_begin(); draw_band(&a, &b, frame_band); rec_end();
++        assert(count("knob", 0, 0, 240) == 0 && texts("K1", 0, 240) == 0);
++        a.group_held = -1;
++    }
++    {   /* the rows: one row nothing; 2..4 pills (the one in hand filled); 5 and more the map; each leaves the picture below it */
++        KBand b;
++        KRect p = {3, 45, 234, 120}, left;
++        int i;
++        k_init(&a);
++        memset(&b, 0, sizeof b);
++        b.rows = 1;
++        rec_begin(); left = draw_rows(&a, &b, p); rec_end();
++        assert(left.y == p.y && left.h == p.h && recs[0] == 0);
++        b.rows = 3; b.row = 1;
++        snprintf(b.row_name[0], sizeof b.row_name[0], "Filter"); snprintf(b.row_name[1], sizeof b.row_name[1], "Osc");   /* (row 3 unnamed: numbered) */
++        rec_begin(); left = draw_rows(&a, &b, p); rec_end();
++        assert(texts("Filter", p.y, p.y + 16) == 1 && texts("Osc", p.y, p.y + 16) == 1 && texts("3", p.y, p.y + 16) == 1);
++        assert(left.y > p.y && left.y + left.h == p.y + p.h);
++        b.rows = 6; b.row = 4;
++        for (i = 0; i < 6; i++) { b.map[i][0] = (uint8_t)(i * 15); b.map[i][3] = 100; }
++        rec_begin(); left = draw_rows(&a, &b, p); rec_end();
++        assert(texts("Filter", p.y - 3, p.y + 60) == 1 && texts("5", p.y - 3, p.y + 60) == 1);   /* (the map: each row's name) */
++        assert(left.y > p.y + 6 * 4 && left.y + left.h == p.y + p.h && left.h > 40);
++    }
++    ui_draw_shutdown();
++    puts("kreisel frame draw tests: OK");
++    return 0;
++}
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index fbfadf1..8ffc94e 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -2,6 +2,7 @@
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+ /* The UI library draws every profile without SDL, and the dp sizes and tiers come out as designed. */
+ #include "draw.h"
++#include "draw_int.h"   /* (MuckeFM: the frame's rects and the shared knob, drawn here) */
+ #include "kreisel_engine.h"
+ #include "kreisel_plugin.h"
+ #include "kreisel_level.h"
+@@ -690,6 +691,49 @@ int main(void)
+         assert(memcmp(before, cv->px, sizeof before) == 0);
+         ui_draw_shutdown();
+     }
++    {   /* (MuckeFM) frame_rects_fm1: the display frame's parts on the FM-1, the title under the header, the knob band over the footer;
++         * a page not moved onto the frame keeps its picture where it was; other screens have no frame */
++        KApp b; KCursorVisual c = {0};
++        for (i = 0; i < k_profile_count(); i++) {
++            const KProfile *p = k_profile_at(i);
++            k_profile_size(p, &w, &h);
++            k_init(&b); k_set_shown(&b, p->shown); k_open_page(&b, K_PAGE_STEP);
++            assert(ui_draw_init(p, K_THEME_DARK));
++            ui_draw(&b, &c, 0);
++            if (w == 240 && h == 240) {
++                assert(ui_framed());
++                assert(frame_title.y == 27 && frame_title.h == 16 && frame_title.w == 240);
++                assert(frame_foot.h == 13 && frame_foot.y + frame_foot.h == 240);
++                assert(frame_band.h == 58 && frame_band.y + frame_band.h == 240 - 13);
++                assert(!ui_page_framed(&b) && pic.y == LINE_Y + 3);   /* (not converted: as it was) */
++                ui_page_frame[K_PAGE_STEP] = 1;
++                ui_draw(&b, &c, 0);
++                assert(ui_page_framed(&b) && pic.y >= frame_title.y + frame_title.h && pic.y + pic.h <= frame_band.y && pic.h > 80);
++                ui_page_frame[K_PAGE_STEP] = 0;
++                ui_draw(&b, &c, 0);
++                assert(pic.y == LINE_Y + 3);
++            } else assert(!ui_framed() && !frame_title.w && !frame_band.w && !frame_foot.w);
++            ui_draw_shutdown();
++        }
++    }
++    {   /* (MuckeFM) knob_bipolar_arc: the shared knob (Fune's FM-1 knob), bipolar at 50, draws no arc left of its centre; at 20 it does */
++        int pass, x, y, left;
++        assert(ui_draw_init(k_profile_find("fm1"), K_THEME_DARK));
++        for (pass = 0; pass < 2; pass++) {
++            memset(&sk, 0, sizeof sk);
++            sk.panel = 0x000000; sk.face = 0x202020; sk.edge = 0x404040; sk.ring = 0x0000FF; sk.arc = 0xFF0000; sk.mark = 0x00FF00; sk.ink = 0xFFFFFF;
++            g_clear(&cv, 0x000000);
++            ui_knob(120, 120, pass ? 20 : 50, 1, 1, 0);
++            for (left = 0, y = 100; y < 140; y++)
++                for (x = 95; x < 120; x++) {
++                    const uint32_t px = GPIX_RGB(cv.px[y * cv.w + x]);
++                    const int r = (int)(px >> 16 & 255), g = (int)(px >> 8 & 255), bl = (int)(px & 255);
++                    if (r > g + 60 && r > bl + 60) left++;
++                }
++            if (pass) assert(left > 5); else assert(left == 0);
++        }
++        ui_draw_shutdown();
++    }
+     puts("kreisel ui tests: OK");
+     return 0;
+ }

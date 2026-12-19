@@ -18,11 +18,11 @@ Die Velocity skaliert ausserdem die Lautstärke (über Fune).
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) | VDCY (VCO-EG-Decay) | FRQ1 | EG1 |
-| SOUND 2 | FRQ2 | EG2 | FM | SYNC |
-| SOUND 3 | WAVE | LV1 | LV2 | NOIS |
-| EDIT 1 | CUT | RES | MODE (LP/HP) | VEG |
-| EDIT 2 | FDCY | NMOD | ATK (Fast/Slow) | ADCY |
+| SEL 1 Osc | FRQ1 | EG1 | FRQ2 | EG2 |
+| SEL 2 Tone | VDCY (VCO-EG-Decay) | FM | SYNC | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) |
+| SEL 3 Mix | WAVE | LV1 | LV2 | NOIS |
+| SEL 4 Filter | CUT | RES | MODE (LP/HP) | FDCY |
+| SEL 5 Env | VEG | NMOD | ATK (Fast/Slow) | ADCY |
 
 Live-Modus (Makros): CUT, VEG, FM, ADCY.
 
@@ -50,7 +50,7 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.5 liegen alle zwanzig Werte auf SEL, fünf Reihen (Osc, Tone, Mix, Filter, Env); EDIT hat Mutter keine. Auf dem FM-1 (der Rahmen) zeigt eine Karte über dem Bild alle fünf Reihen, das Bild folgt der Reihe in der Hand: die beiden VCOs, wie ihre Hüllkurve den Ton fallen lässt; der Fall der VCO-Hüllkurve; die Pegel; die Filterkurve; der Schlag des VCA. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 ## Steps: 8 oder 16 (oder jede Länge)
 
@@ -72,3 +72,22 @@ Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N**
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Mutter 14): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, RES und VEG laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert. Jeder Schlag nimmt
+  die Werte sofort, Step-Locks und geladene Sounds klingen also wie gespeichert; geglättet wird nur innerhalb eines Schlags
+  (lange Ausklänge, Drones); ein Sprung um mehr als 24 kommt auch dort sofort. Gespeicherte Werte ändern sich nicht
+  (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher bei tiefem Cutoff ein
+  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und kleine hängende Reste (~−80 dB) nach dem Abschalten des Mixers. Die Presets
+  klingen gleich (±0,1 dB). Test: `tools/check/plugin_dsp.c`.
+- **CPU:** auf fm1-emu (Seq Bass, gehaltene Tasten, Auswahl am Bildschirm geprüft) ~22,6 k Instruktionen pro Block, ≥ 71 µs, alt und
+  neu gleich. Die deklarierten Kosten steigen darum von 45 auf 80 µs (Reserve: die Messung ist eine Untergrenze;
+  die ~11,5 k von früher stammten von einem älteren Image).
+
+## Stand 19.12.2026 (Mutter 15): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.

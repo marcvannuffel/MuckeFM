@@ -1,0 +1,101 @@
+From 4f720d5f0db0930ab5e0e647c7cec18f85f91d28 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:48:09 +0100
+Subject: [PATCH 176/179] Frame: drop the unused k_frame_preset_cut and
+ k_chain_icon_force hooks
+
+k_frame_preset_cut was written but never read (the PRESET toast shows
+the preset whole whether or not the foot cut it; frame_draw_test checks
+it); k_chain_icon_force had no user. foot_preset's cut-at-space test
+loses its always-true and repeated conditions.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c  | 1 -
+ src/kreisel_frame.h  | 1 -
+ src/ui/draw_frame.c  | 5 +----
+ src/ui/draw_header.c | 1 -
+ src/ui/draw_int.h    | 1 -
+ 5 files changed, 1 insertion(+), 8 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index eea88e6..c544c4a 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -65,7 +65,6 @@ static void engine_preset(const KApp *a, KFrame *f)
+     else { snprintf(f->sub, sizeof f->sub, "%s", k_engine_at(a->sound[t])->name); snprintf(f->inst, sizeof f->inst, "%s", k_engine_at(a->sound[t])->name); }   /* (the header: the
+                                                  * instrument alone, always; the preset at the picture's foot) */
+ }
+-int k_frame_preset_cut;
+ static int pill_shows(const KApp *a) { char fr[6], to[6]; int w; return k_pill_pats(a, fr, to, &w); }   /* (the header's pill: the pattern said there) */
+ static void tracker_sub(const KApp *a, KFrame *f)   /* the scene sounding, then the pattern (not when the header's pill says it) */
+ {
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index c810200..b53bf47 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -19,7 +19,6 @@ typedef struct KFrame {
+ } KFrame;
+ 
+ void k_frame(const KApp *a, KFrame *f);
+-extern int k_frame_preset_cut;   /* (MuckeFM) the picture's foot could not show the preset whole (set by the UI each frame) */
+ int k_status_in_footer(int balloon_kind);   /* 1: this balloon kind is shown in the footer, not as a balloon */
+ int k_status_text(const KApp *a, int balloon_kind, char *buf, size_t n);   /* the short message's words, shared with the balloon (draw_balloon); 1: written */
+ 
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 6bab59a..d381454 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -207,7 +207,6 @@ static int chain_icon_kind(const char *n)
+  * a sine). In a short column smaller in steps (12, 9, 7 px: its whole points rounded to whole pixels' centres). The halo: the same
+  * strokes 2 px wider in the ground, drawn first */
+ #define G16(v) ((v) * 16)
+-int k_chain_icon_force;   /* (draw_int.h) */
+ static int ci_stroke = 20;   /* (the stroke in 1/16 px: 20, 1.25 px; 17 for a glyph that would look heavier: long straight runs, lines meeting) */
+ static int chain_px(int v)   /* a grid position (1/16 px of the 12 grid) at the size now: a whole point to a whole pixel, rounded */
+ {
+@@ -441,7 +440,6 @@ static void chain_column(const KApp *a, const KChain *c, KRect col, int wkind, c
+         ci_sz = pitch >= 12 ? 9 : 7;
+         pitch = (h - ci_sz) / (c->n - 1);
+     }
+-    if (k_chain_icon_force) { ci_sz = k_chain_icon_force; pitch = ci_sz + 3; }   /* (a render's check of a short column) */
+     if (pitch > 26) pitch = 26;   /* (few: not too far apart, the column centred) */
+     y0 = col.y + 3 + (h - ci_sz - pitch * (c->n - 1)) / 2;
+     x = col.x + (col.w - ci_sz) / 2;   /* (on the column's axis) */
+@@ -488,11 +486,10 @@ static void foot_preset(const KApp *a, int y, int xr)
+     fpre_done = 1;
+     snprintf(s, sizeof s, "%s", trk_preset(a, a->track));
+     if (g_text_w(GF_S, s) <= xr - x) { frame_halo_text(x, y, s, col); return; }
+-    k_frame_preset_cut = 1;
+     n = strlen(s);
+     while (n && g_text_w(GF_S, s) + 2 > xr - x) s[--n] = 0;
+     while (n && s[n - 1] == ' ') s[--n] = 0;   /* (cut at a space: a letter more off) */
+-    if (n && s[n] == 0 && trk_preset(a, a->track)[n] == ' ' && n) s[--n] = 0;
++    if (n && trk_preset(a, a->track)[n] == ' ') s[--n] = 0;
+     if (n < 2) return;
+     {
+         static const uint8_t fade[4] = {70, 130, 185, 235};
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 3d2640b..a67935e 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -778,7 +778,6 @@ void draw_header(const KApp *a)
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+             const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
+-            k_frame_preset_cut = 0;
+             if (ui_framed() && ui_page_framed(a)) header_title(a, sx, px - 8, cy - g_text_h(GF_S) / 2 - up);   /* (MuckeFM) the frame: the page, the instrument and its preset, here */
+             else if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
+                 const int iw = 0, tw = g_text_w(GF_S, trk_preset(a, a->track));   /* (the name alone: no library icon before it) */
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index f42d240..8927f2e 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -374,7 +374,6 @@ int frame_chain_on(void);   /* (chain) the page drawn shows its chain (frame_ope
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind);   /* (chain) its icons, and the lit names at label_y (-1 none; wave: the oscillators' words, 0: read here) */
+ void frame_chain_own(const char *s, uint32_t col);   /* (chain) the page's own line (ENV's "Amp, Filter") at the picture's foot, right, before the dots, in place of the names */
+ void frame_halo_text(int x, int y, const char *s, uint32_t col);   /* a word in a 1 px halo of the ground */
+-extern int k_chain_icon_force;   /* (chain) a render's check of a short column: the icons' size (9, 7), 0 as the column gives it */
+ void draw_toast(const char *s, KRect band);   /* (MuckeFM) a status over the band's foot, where no footer carries it */
+ void frame_hint(const KFrame *f, char *out, size_t n);   /* (MuckeFM) the page's key hint for its toast: the foot's parts not the common pair; "" none */
+ void frame_chrome(const KApp *a);   /* the title and the footer (k_frame) over the page or sheet drawn */

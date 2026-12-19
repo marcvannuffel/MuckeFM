@@ -24,11 +24,11 @@ des Tracks werden nicht gebraucht. Die Cutoff-Modulation des Hosts (LFO → FLT)
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
-| SOUND 2 | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
-| EDIT 1 | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
-| EDIT 2 | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
-| EDIT 3 | LATK | LDCY | LSUS | VEL |
+| SEL 1 Filter | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
+| SEL 2 Filt Env | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
+| SEL 3 VCO | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
+| EDIT 1 Drive | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
+| EDIT 2 Amp Env | LATK | LDCY | LSUS | VEL |
 
 Live-Modus (Makros): CUT, EMPH, CAMT, GLID.
 
@@ -76,7 +76,7 @@ Quellen:
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.5 (der Rahmen des FM-1): ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand) (SEL: Filter, Filt Env, VCO; EDIT: Drive, Amp Env), unten K1–K4. Das Bild: die Filterkurve, die Hüllkurven, die beiden VCOs, die Welle in der Sättigung. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 ## Stand 13.12.2026 (Stier 4)
 
@@ -89,3 +89,22 @@ SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Re
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Stier 9): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CAMT laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, statt pro Klick zu
+  springen. Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert),
+  ebenso ein Sprung um mehr als 24 von einem Block zum nächsten (Step-Lock auch auf einem Slide). Kleinere Schritte gleiten:
+  der Encoder (beschleunigt bis 8 pro Klick, 16 bei zwei Klicks zusammen), MIDI-CC, kleine Locks; eine aufgenommene Fahrt in
+  kleinen Schritten klingt leicht geglättet.
+  Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher erzeugte das Abrunden bei
+  tiefem Cutoff einen Gleichanteil, der grösser war als der Ton (bis CUT ~25 bei einer tiefen Note fast nur Gleichanteil), am
+  Ausgang als Wummern bei jedem Ein- und Ausschwingen. Am meisten betroffen: «Jungle Sub» (1 dB leiser, Spitze −4,6 dB; LVL dafür
+  120 → 127, sauberer Sub), «Dub Sub» −0,2 dB; alle anderen Presets ±0,1 dB. Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Stier 10): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Stier 9 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.

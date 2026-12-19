@@ -30,7 +30,11 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
   unter http://localhost:8137, Befehle über `tools/check/serve.sh cli press:SEQ shot:x …`.
   Dazu: `tools/check.sh tools/check/qr.py build/check/qr` (QR-Code beim Start und in den Einstellungen, mit zbarimg gelesen) und
   `tools/check.sh tools/check/hold.py build/check/hold` (ein gehaltener Step auf jeder Seite, gestoppt und laufend) und
-  `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`).
+  `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`) und
+  `tools/check/plugin_room.sh` (Installer Schritt 2, `web/install/pass.js`, auf einem simulierten Plugin-Flash mit First-Fit:
+  jede Installations-Geschichte der veröffentlichten Sets, kein „no room“, solange Platz gemacht werden kann; nach `tools/build-kpl.sh`) und
+  `tools/check/install_all.sh` (Installer „Install everything“, `web/install/all.js`: Schritte 1–3 nacheinander, Schritt 1 übersprungen
+  wenn die Firmware schon drauf ist, Stopp mit Schritt und Grund, erneut drücken macht weiter; Schritte als Stand-ins).
 
 ## 2. Wo was liegt
 
@@ -62,6 +66,8 @@ EMU=1 tools/build-fm1.sh           # nur für den Emulator (Boot-Check aus) – 
 tools/build-web.sh                 # baut Firmware + Website nach site/
 tools/seo.mjs                      # (von build-web.sh) Titel, Beschreibung, Canonical, Vorschau je Seite; sitemap.xml, llms.txt, llms-full.txt (= docs/HELP.md)
 tools/og-image.sh                  # Vorschaubild web/og.png aus web/og.html
+tools/guide-shots.sh               # die Bilder der Anleitung (web/guide/img, 33): Web-App (tools/build-webapp.sh vorher) + Startbildschirme nativ (tools/guide/boot.c)
+tools/hub/card.sh                  # das Bild des Firmware Hub, docs/hub/card.png, aus tools/hub/card.html und drei Bildern der Anleitung
 rm -f site/plugins/kanal.kpl       # (KANAL ist eingebaut, die .kpl gehört nicht auf die Seite)
 # Prüfsumme im Release-Text nachführen:
 OLD=$(grep -o 'SHA-256 `[0-9a-f]*' docs/RELEASE-0.7.0.md | cut -c10-); NEW=$(sha256sum site/install/muckefm-fm1.fwsc|cut -d' ' -f1)
@@ -71,7 +77,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-33`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-34`).
 
 **Alle Verbreitungskanäle mitziehen (Regel seit 17.12.2026):** Nach jedem Release, und wenn sich das Angebot ändert (Songs,
 Instrumente, Film), jeden Kanal auf denselben Stand bringen wie den Firmware Hub. Die Liste mit Stand und Texten steht in
@@ -118,13 +124,13 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
   `K_FX_POOL_BYTES`. Vorher stand es auf 40 KB, und Reverb, Delay und sogar KANAL als Track-Insert bekamen «NO ROOM».
   **Am Gerät prüfen.**
 - Platz (FM-1): die Busse ~35 KB (Delay 24, Room 10,5). Insert-Delay 24 KB, Insert-Room 10,5, Pitch 8, der Rest unter 2.
-- Gemessene Kosten pro Block (725 µs) in `kreisel_fx.c` `cost_us`. Budget pro Spur 120 µs. Eine Gesamt-CPU-Grenze gibt es nicht.
+- Gemessene Kosten pro Block (725 µs) in `kreisel_fx.c` `cost_us`. Budget pro Spur 120 µs. Dazu die Gesamtgrenze für Inserts (`K_FX_INSERT_COST`, unten).
 - Live FX: Rechenzeit 15–38 µs je Effekt. Knackser beim Ein- und Ausschalten behoben (Rampen pro Sample, Filter starten auf dem
   Eingangspegel) – `src/kreisel_live_dsp.c`.
 
 **Weiteres**
 - 27 Genre-Presets (Stier, Mutter, Mops, Nebel).
-- Tipps pro Seite (Einstellungen → Help).
+- Tipps pro Seite (Einstellungen → Display → Tips; seit 0.8.5 ab Werk aus; keine Fusszeile mehr: mit Tips On zeigen die Seiten ihre Tasten als kurzen Status über dem Knopfband, z. B. FX «ALGORITHM picks the effect»).
 - Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
 - Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite).
 - Die App im Browser (`app/`, die Play-Taste auf dem Firmware Hub) hat oben alle acht Demo-Songs als Knöpfe, unten die Links zu Installer, Companion und MCP; Prüfung `tools/check/webapp_songs.sh`.
@@ -155,7 +161,7 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
      nie), Mutter +1,32, Mops +1,16, Nebel +1,09, Stier +0,81. Busse und eingebaute Inserts schlafen schon bei Stille.
    - `cost_us` in `kreisel_fx.c` stimmt mit dem Gerät (Reverb 0,42 geschätzt / 0,37 gemessen pro Halbblock, Delay 0,18 / 0,16),
      aber 120 µs pro Spur erlauben zusammen bis 3,8 ms. Darum gibt es jetzt eine **Gesamtgrenze für Inserts**
-     (`K_FX_INSERT_COST`, FM-1 120 µs pro Block; was nicht mehr passt, zeigt «NO CPU»). Mit zwei Kernen neu einstellen.
+     (`K_FX_INSERT_COST` in `platforms/targets/fm1.toml`, FM-1 seit 0.8.5 104 µs pro Block, vorher 120; was nicht mehr passt, zeigt «NO CPU»; Platzierung nach Spur und Slot wie in 0.7.0). Ein KANAL in Ruhe zählt 4 µs, gedreht 14: in einem neuen Song passen Reverb + Filter + Distortion (101), ein zweiter Reverb-Raum zeigt NO CPU, ein KANAL-Band daneben gedreht kann für diesen KANAL NO CPU zeigen (zurück auf 50: er kommt wieder).
    - **`-O2` statt `-Os` geprüft und verworfen:** am Gerät langsamer (ganzer Song 5,71 ms mit Aussetzern). Der Code läuft aus dem
      Flash; grösserer Code heisst mehr Cache-Fehlgriffe. Bleibt `-Os`.
    - **Takt:** Der M-VAVE-Bootloader stellt 360 MHz ein (PLL1 540 × 2/3), m-bootloader 1.2 320 MHz (PLL0 480 × 2/3). Der Chip ist

@@ -1,0 +1,597 @@
+From 0a794863ac9c9ec459827bd0e579127c2f1bdd53 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 13:16:29 +0100
+Subject: [PATCH 147/179] FX, ARP, SCL, SONG and the buses in the frame
+
+FX, ARP, SCL and GLO's SONG, BUS 1 and BUS 2 are flagged onto the display
+frame on the 240 x 240 screen (title bar, knob band, footer).
+
+- FX (fx_framed): both inserts as a two-line list (FX 1, FX 2: the
+  effect; at the right its mix, the row of its values the knobs hold, or
+  NO CPU / NO ROOM), the one in hand framed in the track's colour; under
+  it that insert's picture: its table's own pictures (plug_pictures, now
+  shared with the plugin tables of SEL/EDIT), else its icon; an empty one
+  says how to put one in. Its knobs are the band's (MIX last). The title
+  says the insert: "FX 2 - KANL".
+- ARP, SCL: their pictures kept, drawn into the frame's picture in the
+  track's colour; SCL's rows named Scale, Length.
+- SONG: the lanes kept, on the frame's ground (no well); the band K1 the
+  entry's scene, K2 its bars, K3 K4 nothing.
+- BUS 1, BUS 2: the rows' pills (Reverb/Delay, Sends: SELECT as before),
+  the bus's picture in the track's colour, the sends at a glance under
+  it; the band replaces the knob stacks. The title names the effect.
+- On a bitmap-font build (FM-1) these pages call their framed drawers
+  alone: page_song, pic_bus, pic_fx (its rows and rack), pic_arp,
+  pic_scl and the knob stacks are no longer linked there (app -4376 B).
+  Other profiles keep them.
+
+Tests: frame_draw_test effects_and_glo_framed; ui_test checks the flags.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c     |  10 +++-
+ src/ui/draw.c           |  24 ++++++---
+ src/ui/draw_fx.c        | 117 ++++++++++++++++++++++++++++++++++------
+ src/ui/draw_int.h       |   6 +++
+ src/ui/draw_mixer.c     |  75 ++++++++++++++++----------
+ src/ui/draw_song.c      |  20 +++++--
+ src/ui/draw_synth.c     |  35 ++++++++----
+ tests/frame_draw_test.c |  55 +++++++++++++++++++
+ tests/ui_test.c         |   5 +-
+ 9 files changed, 280 insertions(+), 67 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 34aa71a..bec9375 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -100,10 +100,10 @@ void k_frame(const KApp *a, KFrame *f)
+         const KPlugin *pl;
+         k_fx_item(a, a->win, &slot, 0);
+         pl = k_effect_at(a->params[a->track][K_PAGE_FX][slot * 4]);
+-        snprintf(f->sub, sizeof f->sub, "%s", pl && pl->desc ? pl->desc->name : "No effect");
++        snprintf(f->sub, sizeof f->sub, "FX %d" SEP "%s", slot + 1, pl && pl->desc ? pl->desc->name : "No effect");   /* (the insert in hand, as the canvas) */
+     } break;
+     case K_PAGE_SONG: snprintf(f->sub, sizeof f->sub, "Scenes" SEP "%d steps", k_chain_len(a)); break;
+-    case K_PAGE_BUS1: case K_PAGE_BUS2: snprintf(f->sub, sizeof f->sub, "Effect bus"); break;
++    case K_PAGE_BUS1: case K_PAGE_BUS2: snprintf(f->sub, sizeof f->sub, "%s", a->page == K_PAGE_BUS1 ? "Reverb" : "Delay"); break;   /* (the bus's effect, as the canvas) */
+     case K_PAGE_MIXER: snprintf(f->sub, sizeof f->sub, "Levels" SEP "pans"); break;
+     case K_PAGE_ARP: snprintf(f->sub, sizeof f->sub, "Arpeggiator"); break;
+     case K_PAGE_SCL: snprintf(f->sub, sizeof f->sub, "Scale"); break;
+@@ -199,6 +199,12 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         }
+         return;
+     }
++    if (pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2 || pg == K_PAGE_SCL) {   /* the bus, then the tracks' sends to it; the scale, then the length (LEN, SPD) */
++        const char *const n0 = pg == K_PAGE_BUS1 ? "Reverb" : pg == K_PAGE_BUS2 ? "Delay" : "Scale", *const n1 = pg == K_PAGE_SCL ? "Length" : "Sends";
++        if (b->rows > 0) snprintf(b->row_name[0], sizeof b->row_name[0], "%s", n0);
++        if (b->rows > 1) snprintf(b->row_name[1], sizeof b->row_name[1], "%s", n1);
++        return;
++    }
+     if (pg == K_PAGE_ENV1 && phase_env_track(a)) {   /* PHASE's three envelopes, a row each (its page says DCO DCW DCA) */
+         static const char *const N[3] = {"DCO", "DCW", "DCA"};
+         for (r = 0; r < b->rows && r < 3; r++) snprintf(b->row_name[r], sizeof b->row_name[r], "%s", N[r]);
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index a022e04..7d3f77f 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -161,11 +161,12 @@ static int fx_own(const KApp *a)   /* the FX page: no cards on any device (): it
+ KRect rail;
+ int tools_rail(const KApp *a) { return a && PW >= 600 && (a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || a->page == K_PAGE_ROLL) && !panel_page(a); }
+ /* (MuckeFM) the display frame (draw_frame.c): its parts on the 240 x 240 screen, and the pages whose drawers are on it (the sound pages: SEL,
+- * EDIT, ENV 1, ENV 2, LFO; the others follow). A
++ * EDIT, ENV 1, ENV 2, LFO; the effects FX, ARP, SCL; GLO's SONG, BUS 1, BUS 2; the others follow). A
+  * page moves onto the frame when its drawer draws into pic and its band (draw_band, draw_rows); until then it is drawn as before,
+  * its short messages balloons as before */
+ KRect frame_title, frame_band, frame_foot;
+-uint8_t ui_page_frame[K_PAGE_COUNT] = {[K_PAGE_SOUND] = 1, [K_PAGE_EDIT] = 1, [K_PAGE_ENV1] = 1, [K_PAGE_ENV2] = 1, [K_PAGE_LFO] = 1};
++uint8_t ui_page_frame[K_PAGE_COUNT] = {[K_PAGE_SOUND] = 1, [K_PAGE_EDIT] = 1, [K_PAGE_ENV1] = 1, [K_PAGE_ENV2] = 1, [K_PAGE_LFO] = 1,
++                                      [K_PAGE_FX] = 1, [K_PAGE_ARP] = 1, [K_PAGE_SCL] = 1, [K_PAGE_SONG] = 1, [K_PAGE_BUS1] = 1, [K_PAGE_BUS2] = 1};
+ int ui_framed(void) { return cv.w == 240 && cv.h == 240; }
+ /* (SEL and EDIT: every engine's on the frame, Fune's own too, their pictures kept: fune_picture) */
+ int ui_page_framed(const KApp *a)
+@@ -470,7 +471,20 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         if (k_page_unused(a, a->page)) pic_unused(a); else
+         switch (a->page) {
+         case K_PAGE_HOME: if (a->stage) pic_stage(a); else pic_home(a); break;
+-        case K_PAGE_SONG: page_song(a); break;
++#ifdef KREISEL_BITMAP_FONT   /* (the FM-1's 240 x 240: SONG, the buses, FX, ARP, SCL always on the frame; their old drawers, page_song ...
++                                                 * pic_scl and their knob stacks, not linked) */
++        case K_PAGE_SONG: song_framed(a); break;
++        case K_PAGE_BUS1: case K_PAGE_BUS2: bus_framed(a); break;
++        case K_PAGE_FX: fx_framed(a); break;
++        case K_PAGE_ARP: arp_framed(a); busy |= a->arp_n[a->track] && now - a->arp_ms[a->track] < 2100u; break;   /* (the arp playing: drawn as it plays) */
++        case K_PAGE_SCL: scl_framed(a); break;
++#else
++        case K_PAGE_SONG: if (framed) song_framed(a); else page_song(a); break;
++        case K_PAGE_BUS1: case K_PAGE_BUS2: if (framed) bus_framed(a); else if (no_cards(a)) pic_levels(a, 0); else pic_bus(a); break;
++        case K_PAGE_FX: if (framed) fx_framed(a); else pic_fx(a); break;
++        case K_PAGE_ARP: if (framed) arp_framed(a); else pic_arp(a); busy |= a->arp_n[a->track] && now - a->arp_ms[a->track] < 2100u; break;
++        case K_PAGE_SCL: if (framed) scl_framed(a); else pic_scl(a); break;
++#endif
+         case K_PAGE_TRACKS: pic_tracks(a); break;
+         case K_PAGE_STEP: if (a->rows_view) pic_rows(a); else pic_step(a); notes_left(a); break;
+         case K_PAGE_DRUM: if (a->rows_view) pic_rows(a); else pic_drum(a); break;
+@@ -513,10 +527,6 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         case K_PAGE_LFO: if (framed) lfo_framed(a); else if (!wide_panel_view(a) && !lfo_view(a)) pic_lfo(a); break;
+ #endif
+         case K_PAGE_MIXER: pic_mixer(a); break;
+-        case K_PAGE_BUS1: case K_PAGE_BUS2: if (no_cards(a)) pic_levels(a, 0); else pic_bus(a); break;
+-        case K_PAGE_FX: pic_fx(a); break;
+-        case K_PAGE_ARP: pic_arp(a); busy |= a->arp_n[a->track] && now - a->arp_ms[a->track] < 2100u; break;   /* (the arp playing: drawn as it plays) */
+-        case K_PAGE_SCL: pic_scl(a); break;
+         default: pic_levels(a, 1); break;
+         }
+         if (sk_c) { whole.y += 14; whole.h -= 14; sk_c = 0; }
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index a30a4cf..61e3fe2 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -175,6 +175,75 @@ void pic_fx(KApp *a)
+         }
+     }
+ }
++/* (MuckeFM) FX on the display frame (the canvas's board "Effekte"): both inserts as a two-line list (FX 1, FX 2: the effect; at the right
++ * its mix, the row of its values the knobs hold, or why it is silent), the one in hand framed in the track's colour; under it that
++ * insert's picture (its table's own pictures, else its icon); its values the band's (k_band: the row in hand, MIX last) */
++static int fx_mix_item(const KApp *a, int slot)   /* the FX page's item of a slot's MIX, or -1 */
++{
++    int item;
++    for (item = 0; item < 8; item++) {
++        int s = -1, p = -3;
++        k_fx_item(a, item, &s, &p);
++        if (s == slot && p == -2) return item;
++    }
++    return -1;
++}
++void fx_framed(KApp *a)
++{
++    KBand b;
++    const uint32_t hue = track_hue(a->track);
++    const int lh = 17, fh = g_text_h(GF_S), algo = (a->lay & K_LAY_FX_ALGO) != 0;
++    int sel = 0, slot, type;
++    KRect r;
++    k_band(a, &b);
++    g_fill(&cv, pic.x, pic.y, pic.w, pic.h, th.bg);
++    k_fx_item(a, a->win, &sel, 0);
++    for (slot = 0; slot < K_FX_SLOTS; slot++) {
++        const int y = pic.y + slot * (lh + 3), on = slot == sel, ty = y + (lh - fh) / 2, ti = fx_type_item(a, slot);
++        const char nm[5] = {'F', 'X', ' ', (char)('1' + slot), 0};
++        char rt[20];
++        uint32_t rc = th.mid;
++        int x, n = 0, at = 0, k;
++        type = fx_type(a, slot * 4);
++        rt[0] = 0;
++        if (on) g_rrect_frame(&cv, pic.x + 1, y, pic.w - 2, lh, 5, hue, th.bg);
++        x = g_text(&cv, pic.x + 7, ty, GF_S, nm, on ? hue : th.dim) + 10;
++        fx_arrows[slot][0] = fx_arrows[slot][1] = (KRect){0, 0, 0, 0};
++        for (k = 0; k < b.rows; k++) { int s = -1; k_fx_item(a, k * 4, &s, 0); if (s == slot) { n++; at += k < b.row; } }
++        if (type && !k_fx_slot_runs((unsigned)a->track, (unsigned)slot, type)) {   /* (left out for want of room: said, not silent) */
++            snprintf(rt, sizeof rt, "%s", k_fx_slot_nocpu((unsigned)a->track, (unsigned)slot, type) ? "NO CPU" : "NO ROOM");
++            rc = th.rec;
++        } else if (on && n > 1) snprintf(rt, sizeof rt, "Row %d/%d", at + 1, n);   /* (more values than four: SELECT walks them) */
++        else if (type && fx_mix_item(a, slot) >= 0) {
++            char v[12];
++            const char *unit = "";
++            ui_item_value(a, K_PAGE_FX, fx_mix_item(a, slot), v, sizeof v, &unit);
++            snprintf(rt, sizeof rt, "Mix %s%s", v, unit);
++        }
++        {   const int rw = rt[0] ? g_text_w(GF_S, rt) : 0, xr = pic.x + pic.w - 8 - rw;
++            if (rw) g_text(&cv, xr, ty, GF_S, rt, rc);
++            text_fit(x, ty, GF_S, fx_name(type), xr - 8 - x, type ? (on ? th.text : th.mid) : th.dim); }
++        if (on && ti >= 0) k_set_bounds(a, K_NODE_PARAM, ti, (KRect){pic.x, (int16_t)y, pic.w, (int16_t)lh});   /* (no ALGORITHM: the effect is an item) */
++    }
++    type = fx_type(a, sel * 4);
++    r = (KRect){pic.x, (int16_t)(pic.y + 2 * (lh + 3) + 2), pic.w, (int16_t)(pic.h - 2 * (lh + 3) - 2)};
++    if (!type) g_text_box(&cv, r.x, r.y, r.w, r.h, GF_S, algo ? "Empty: ALGORITHM picks an effect" : "Empty", th.mid, 0);
++    else {
++        const KLayout *L = k_effect_layout(type, k_screen_kind(cv.w, cv.h));
++        const int ic = fx_icon(type);
++        int drawn = 0;
++        if (L) {
++            plug_fx = sel; plug_fx_lit = 1;
++            drawn = plug_pictures(a, L, frame_inner(r));
++            plug_fx = -1;
++        }
++        if (!drawn && ic >= 0 && r.h >= 40) {   /* (no picture of its own: its icon, lit in the track's colour) */
++            g_rrect_a(&cv, r.x + r.w / 2 - 40, r.y + r.h / 2 - 22, 80, 44, 20, hue, 28);
++            g_icon(&cv, r.x + (r.w - 36) / 2, r.y + (r.h - 36) / 2, 36, (GIcon)ic, hue);
++        }
++    }
++    frame_close(a, &b);
++}
+ 
+ /* the LFO: its wave over the cycles RATE gives, shifted by PHS, faded in over FADE (as Felucca 2.0's LFO page draws it) */
+ void pic_lfo(KApp *a) { lfo_graph(a, pic.x + 4, pic.y + 6, pic.w - 8, pic.h - 12, k_mix(th.theme, 0xFFFFFF, 30), k_mix(th.bg, th.line, 70), 0xFFFFFF); }
+@@ -225,11 +294,11 @@ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t f
+ /* ARP. While it plays (a note in the last two seconds): what it really plays, its last eight notes as bars by their pitch, the
+  * newest at the right, lit as it sounds and fading, its name over it. Quiet: the pattern its MODE makes of a triad (the same
+  * selection rules as the audio's), eight notes with GATE shown by the bar's width. */
+-static int arp_live_view(KApp *a)
++static int arp_live_view(KApp *a, KRect P, uint32_t hue)
+ {
+     static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+-    const int t = a->track, n = a->arp_n[t] < 8 ? a->arp_n[t] : 8, gx = pic.x + 6, gy = pic.y + 8 + 16, gw = pic.w - 12, gh = pic.h - 16 - 16, bw = gw / 8;
+-    const uint32_t age = now - a->arp_ms[t], hue = th.accent;
++    const int t = a->track, n = a->arp_n[t] < 8 ? a->arp_n[t] : 8, gx = P.x + 6, gy = P.y + 8 + 16, gw = P.w - 12, gh = P.h - 16 - 16, bw = gw / 8;
++    const uint32_t age = now - a->arp_ms[t];
+     int i, lo = 127, hi = 0;
+     char b[8];
+     if (!a->arp_n[t] || age >= 2000u || k_is_drum(a, t)) return 0;
+@@ -247,15 +316,15 @@ static int arp_live_view(KApp *a)
+     }
+     {   const int p = a->arp_hist[t][(a->arp_n[t] - 1) & 7];
+         snprintf(b, sizeof b, "%s%d", NN[p % 12], p / 12 - 1);
+-        g_text_box(&cv, pic.x, pic.y + 4, pic.w - 8, 16, GF_M, b, age < 300u ? k_mix(th.text, hue, 50) : th.mid, 1); }
++        g_text_box(&cv, P.x, P.y + 4, P.w - 8, 16, GF_M, b, age < 300u ? k_mix(th.text, hue, 50) : th.mid, 1); }
+     return 1;
+ }
+-void pic_arp(KApp *a)
++static void arp_picture(KApp *a, KRect P, uint32_t hue, uint32_t ink)   /* (in P: its live bars lit in hue, the pattern's in ink) */
+ {
+-    if (arp_live_view(a)) return;
++    if (arp_live_view(a, P, hue)) return;
+     const int mode = table_val(a, K_PAGE_ARP, 0), oct = table_val(a, K_PAGE_ARP, 2);   /* (their ranges: the values' table's) */
+-    const int span = 3 * oct, n = 8, gx = pic.x + 6, gy = pic.y + 8;
+-    const int gw = pic.w - 12, gh = pic.h - 16, bw = gw / n;
++    const int span = 3 * oct, n = 8, gx = P.x + 6, gy = P.y + 8;
++    const int gw = P.w - 12, gh = P.h - 16, bw = gw / n;
+     const int gate = (bw - 2) * table_val(a, K_PAGE_ARP, 3) / 127;
+     uint32_t rng = 0x9E3779B9u;
+     unsigned walk = 0;
+@@ -271,26 +340,44 @@ void pic_arp(KApp *a)
+             /* CHORD draws simultaneous notes as horizontal stripes. */
+             for (p = 0; p < span; p++) {
+                 int y = gy + gh - 3 - p * (gh - 7) / span;
+-                g_colored(&cv, bx + 1, y, width, 2, 1, th.text);
++                g_colored(&cv, bx + 1, y, width, 2, 1, ink);
+             }
+         } else if (k >= 0) {
+             int bh = gh * (k + 1 + (int)extra * 3) / (span + 3);
+             if (bh < 3) bh = 3;
+-            g_colored(&cv, bx + 1, gy + gh - bh, width, bh, 2, th.text);
++            g_colored(&cv, bx + 1, gy + gh - bh, width, bh, 2, ink);
+         } else {
+             g_colored(&cv, bx + 1, gy + gh - 3, width, 3, 1, th.dim);
+         }
+     }
+ }
+-/* the scale: the twelve notes as bars, those of the scale tall, the root in the accent (the scales' semitones are Felucca 2.0's) */
+-void pic_scl(KApp *a)
++void pic_arp(KApp *a) { arp_picture(a, pic, th.accent, th.text); }
++/* the scale in P: the twelve notes as bars, those of the scale tall, the root in hue (the scales' semitones are Felucca 2.0's) */
++static void scl_picture(KApp *a, KRect P, uint32_t hue)
+ {
+     static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+     const int root0 = table_val(a, K_PAGE_SCL, 0), scl = table_val(a, K_PAGE_SCL, 1);   /* (MASK's index: within the table's 0..15) */
+-    int i, gx = pic.x + 4, gw = pic.w - 8, bw = gw / 12, gy = pic.y + 6, gh = pic.h - 30;
++    int i, gx = P.x + 4, gw = P.w - 8, bw = gw / 12, gy = P.y + 6, gh = P.h - 30;
+     for (i = 0; i < 12; i++) {
+         int note = (root0 + i) % 12, in = (MASK[scl & 15] >> i) & 1, root = i == 0, bx = gx + i * bw, bh = in ? gh : gh / 3;
+-        g_colored(&cv, bx + 2, gy + gh - bh, bw - 4, bh, 3, root ? th.accent : in ? th.text : th.line);
+-        g_text_box(&cv, bx, gy + gh + 4, bw, 15, GF_S, NN[note], root ? th.accent : in ? th.mid : th.dim, 0);
++        g_colored(&cv, bx + 2, gy + gh - bh, bw - 4, bh, 3, root ? hue : in ? th.text : th.line);
++        g_text_box(&cv, bx, gy + gh + 4, bw, 15, GF_S, NN[note], root ? hue : in ? th.mid : th.dim, 0);
+     }
+ }
++void pic_scl(KApp *a) { scl_picture(a, pic, th.accent); }
++/* (MuckeFM) ARP and SCL on the display frame: the same pictures in the track's colour (lime is the play's and Live FX's), the band
++ * their knobs (SCL's rows: the scale, the length) */
++void arp_framed(KApp *a)
++{
++    KBand b;
++    const KRect r = frame_open(a, &b);
++    arp_picture(a, r, track_hue(a->track), k_mix(th.bg, track_hue(a->track), 80));
++    frame_close(a, &b);
++}
++void scl_framed(KApp *a)
++{
++    KBand b;
++    const KRect r = frame_open(a, &b);
++    scl_picture(a, r, track_hue(a->track));
++    frame_close(a, &b);
++}
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 1c45d75..3037bcc 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -390,6 +390,12 @@ void frame_waves(KApp *a, KRect r, const int *it, const char *const *lb, int n,
+ int frame_head(const KApp *a, KRect r, const char *left, const char *right);   /* a picture's heading line: left in the track's colour, right dim; its height */
+ void env_framed(KApp *a, int second);   /* ENV 1, ENV 2 on the frame (draw_engines.c) */
+ void lfo_framed(KApp *a);               /* LFO on the frame (draw_fx.c) */
++void fx_framed(KApp *a);                /* FX on the frame (draw_fx.c): the inserts as a list, the chosen one's picture */
++void arp_framed(KApp *a);               /* ARP, SCL on the frame (draw_fx.c) */
++void scl_framed(KApp *a);
++void bus_framed(KApp *a);               /* BUS 1, BUS 2 on the frame (draw_mixer.c) */
++void song_framed(KApp *a);              /* SONG on the frame (draw_song.c) */
++int plug_pictures(KApp *a, const KLayout *L, KRect r);   /* a table's own pictures side by side in r, else its scopes (draw_synth.c; an insert's: plug_fx); the count drawn */
+ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t faint, uint32_t dot);   /* the LFO's wave as it acts (draw_fx.c) */
+ /* draw_sheets.c */
+ void page_save(const KApp *a);
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index a3187c8..71fbea4 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -655,19 +655,13 @@ void knob_stack(const KnobText *k, int x, int w, int lh, int ly, int cy, int r,
+ /* BUS 1 and BUS 2 (): what the bus is (Bus 1 Reverb, Bus 2 Delay), a picture of what it
+  * does (the reverb's tail as SIZE and DCY shape it, the delay's echoes as TIME and FB space and fade them, TONE their brightness), its
+  * four values as knobs (their targets: no cards, as FX), and the tracks sending to it, each its send in its colour */
+-void pic_bus(KApp *a)
++/* the bus's picture in gx gy gw gh, hue its colour: on a dark screen, time left to right */
++static void bus_graph(const KApp *a, int gx, int gy, int gw, int gh, uint32_t hue)
+ {
+-    const int b2 = a->page == K_PAGE_BUS2, n = 4, fh = g_text_h(GF_S);
+-    const uint32_t hue = fx_accent(b2 ? 3 : 4);
++    const int b2 = a->page == K_PAGE_BUS2, base = gy + gh - 6;
+     const int v0 = k_param_get(a, a->page, 0), v1 = k_param_get(a, a->page, 1), v2 = k_param_get(a, a->page, 2);
+-    const KRect p = pic;
+-    const int sh = p.h * 2 / 5 < 60 ? 60 : p.h * 2 / 5, sy = p.y + fh + 8;
+-    int i, x;
+-    panel_box(p);
+-    x = g_text(&cv, p.x + 8, p.y + 4, GF_S, b2 ? "Bus 2" : "Bus 1", hue);
+-    g_text(&cv, x + 8, p.y + 4, GF_S, b2 ? "Delay" : "Reverb", th.text);
+-    {   /* the picture: on a dark screen, time left to right */
+-        const int gx = p.x + 8, gw = p.w - 16, gy = sy, gh = sh, base = gy + gh - 6;
++    int i;
++    {
+         const uint32_t line = k_mix(k_mix(th.bg, hue, 55), th.text, v2 * 60 / 100);   /* TONE: duller .. brighter */
+         g_rrect(&cv, gx, gy, gw, gh, 4, k_mix(th.bg, 0x000000, 40));
+         g_fill(&cv, gx + 4, base, gw - 8, 1, k_mix(th.bg, th.text, 14));
+@@ -691,10 +685,37 @@ void pic_bus(KApp *a)
+             }
+         }
+     }
++}
++/* under the knobs: no track sends here (the bus is silent), or the sends at a glance and where to set them; at x, ry, w wide */
++static void bus_sends(const KApp *a, int x, int ry, int w, uint32_t say)
++{
++    const int b2 = a->page == K_PAGE_BUS2, row = a->win >= 4, fh = g_text_h(GF_S), bw = (w - 48) / K_TRACKS;
++    int i, sends = 0;
++    for (i = 0; i < K_TRACKS; i++) sends += a->params[i][K_PAGE_MIXER][b2 ? 3 : 2] > 0;
++    if (!sends) g_text_box(&cv, x, ry, w, fh, GF_S, row ? "No track sends here: turn one up" : "Silent: no track sends. SELECT: sends", say, 0);
++    else if (row) g_text_box(&cv, x, ry, w, fh, GF_S, "SELECT back: the bus", th.dim, 0);
++    else {
++        g_text(&cv, x, ry, GF_S, "Sends", th.mid);
++        for (i = 0; i < K_TRACKS; i++) {
++            const int s = a->params[i][K_PAGE_MIXER][b2 ? 3 : 2], bx = x + 48 + i * bw, by = ry + fh / 2 - 3;
++            g_rrect(&cv, bx, by, bw - 4, 6, 3, k_mix(th.bg, th.text, 14));
++            if (s > 0) g_rrect(&cv, bx, by, (bw - 4) * (s > 100 ? 100 : s) / 100, 6, 3, track_hue(i));
++        }
++    }
++}
++void pic_bus(KApp *a)
++{
++    const int b2 = a->page == K_PAGE_BUS2, n = 4, fh = g_text_h(GF_S);
++    const uint32_t hue = fx_accent(b2 ? 3 : 4);
++    const KRect p = pic;
++    const int sh = p.h * 2 / 5 < 60 ? 60 : p.h * 2 / 5, sy = p.y + fh + 8;
++    int i, x;
++    panel_box(p);
++    x = g_text(&cv, p.x + 8, p.y + 4, GF_S, b2 ? "Bus 2" : "Bus 1", hue);
++    g_text(&cv, x + 8, p.y + 4, GF_S, b2 ? "Delay" : "Reverb", th.text);
++    bus_graph(a, p.x + 8, sy, p.w - 16, sh, hue);
+     {   /* the row in hand as knobs, their own targets: the bus's four, or (SELECT, its second row) each track's send to it */
+         const int row = a->win >= 4, ky = sy + sh + 4, kw = (p.w - 16) / n, r = 11, cy = ky + fh + 2 + r;
+-        int sends = 0;
+-        for (i = 0; i < K_TRACKS; i++) sends += a->params[i][K_PAGE_MIXER][b2 ? 3 : 2] > 0;
+         g_text_box(&cv, p.x + p.w - 8 - 60, p.y + 4, 60, fh, GF_S, row ? "Sends 2/2" : "1/2", row ? hue : th.dim, 1);   /* (which row: SELECT moves) */
+         for (i = 0; i < n; i++) {
+             KnobText kt;
+@@ -710,20 +731,18 @@ void pic_bus(KApp *a)
+             } else knob_stack(&kt, kx, kw, fh + 1, ky, cy, r, cy + r + 2, hue, 1, hot ? th.text : th.mid, hot ? th.text : hue);
+             k_set_bounds(a, K_NODE_PARAM, it, (KRect){kx, ky - 2, kw, cy + r + 4 + fh - ky});
+         }
+-        {   /* under them: no track sends here (the bus is silent), or the sends at a glance and where to set them */
+-            const int ry = cy + r + fh + 8, bw = (p.w - 16 - 48) / K_TRACKS;
+-            if (ry + fh + 4 <= p.y + p.h) {
+-                if (!sends) g_text_box(&cv, p.x + 8, ry, p.w - 16, fh, GF_S, row ? "No track sends here: turn one up" : "Silent: no track sends. SELECT: sends", th.accent, 0);
+-                else if (row) g_text_box(&cv, p.x + 8, ry, p.w - 16, fh, GF_S, "SELECT back: the bus", th.dim, 0);
+-                else {
+-                    g_text(&cv, p.x + 8, ry, GF_S, "Sends", th.mid);
+-                    for (i = 0; i < K_TRACKS; i++) {
+-                        const int s = a->params[i][K_PAGE_MIXER][b2 ? 3 : 2], bx = p.x + 56 + i * bw, by = ry + fh / 2 - 3;
+-                        g_rrect(&cv, bx, by, bw - 4, 6, 3, k_mix(th.bg, th.text, 14));
+-                        if (s > 0) g_rrect(&cv, bx, by, (bw - 4) * (s > 100 ? 100 : s) / 100, 6, 3, track_hue(i));
+-                    }
+-                }
+-            }
+-        }
++        {   const int ry = cy + r + fh + 8;
++            if (ry + fh + 4 <= p.y + p.h) bus_sends(a, p.x + 8, ry, p.w - 16, th.accent); }
+     }
+ }
++/* (MuckeFM) BUS 1 and BUS 2 on the display frame (the canvas's boards "Effekte", "Weitere"): the rows' pills (the bus, the sends: SELECT),
++ * the bus's picture in the track's colour, the sends at a glance under it; the band the row in hand's knobs */
++void bus_framed(KApp *a)
++{
++    KBand b;
++    const KRect r = frame_open(a, &b);
++    const int fh = g_text_h(GF_S), gh = r.h - fh - 12;
++    if (gh >= 24) bus_graph(a, r.x + 4, r.y + 2, r.w - 8, gh, track_hue(a->track));
++    bus_sends(a, r.x + 6, r.y + r.h - fh - 4, r.w - 12, th.text);
++    frame_close(a, &b);
++}
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index dc37b2f..9d44e6e 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -33,10 +33,10 @@ static void song_mini(const KApp *a, int t, int pat, int x, int y, int w, int h,
+     }
+ }
+ static int strip_docked;   /* SONG drew the strip at its foot this frame (a device with a pointer) */
++static void song_lanes(KApp *a, KRect w, int framed);
+ void page_song(KApp *a)
+ {
+-    const int desk = (prof->input & K_IN_MOUSE) != 0, dock = (prof->input & (K_IN_MOUSE | K_IN_TOUCH)) != 0;
+-    int r, c, hw = desk ? 22 : 4, ruler = g_text_h(GF_S) + 2;   /* (no names, no line: the regions are in the track's colour; a desktop: a chip a track) */
++    const int dock = (prof->input & (K_IN_MOUSE | K_IN_TOUCH)) != 0;
+     KRect w = pic;
+     if (dock) {   /* a pointer: the strip at the foot, its squares to tap (the scenes, the mutes, the solos) */
+         const int sh = strip_h();
+@@ -44,12 +44,26 @@ void page_song(KApp *a)
+         draw_strip_at(a, (KRect){w.x, (int16_t)(w.y + w.h + 4), w.w, (int16_t)sh});
+         strip_docked = 1;
+     }
++    song_lanes(a, w, 0);
++}
++/* (MuckeFM) SONG on the display frame (its look kept): the lanes on the frame's ground, no well; the band K1 the entry's scene, K2 its bars */
++void song_framed(KApp *a)
++{
++    KBand b;
++    const KRect r = frame_open(a, &b);
++    song_lanes(a, r, 1);
++    frame_close(a, &b);
++}
++static void song_lanes(KApp *a, KRect w, int framed)
++{
++    const int desk = (prof->input & K_IN_MOUSE) != 0;
++    int r, c, hw = desk ? 22 : 4, ruler = g_text_h(GF_S) + 2;   /* (no names, no line: the regions are in the track's colour; a desktop: a chip a track) */
+     int rx = w.x + hw, rw = w.w - hw - 4, top = w.y + 2 + ruler, lh = (w.y + w.h - 3 - top) / K_TRACKS;
+     const int len = k_chain_len(a), foc = a->focused < a->focus_count && a->focus[a->focused].kind == K_NODE_SCENE ? a->focus[a->focused].index : -1;
+     const int off = a->song_off, end = off + K_SONG_VIS;   /* the window: entries off .. end - 1 (the chain's end: column len) */
+     const int playing = a->chain_play && a->playing && a->chain_pos >= 0 && a->chain_pos < len;
+     char b[12];
+-    well(w);
++    if (!framed) well(w);
+ #define SX(c) (rx + ((c) - off) * rw / K_SONG_VIS)
+     for (c = off; c < end; c++) {   /* the ruler: the scenes' numbers and bars; the entries' boundaries faint across the lanes */
+         const int x0 = SX(c), x1 = SX(c + 1), sel = k_selected(a, K_SEL_SCENE) == c, lit = playing && c == a->chain_pos;
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 0db25ac..ac259ed 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -619,20 +619,23 @@ static void sound_picture(KApp *a, KRect r)
+         g_text_box(&cv, r.x, r.y + r.h / 2, r.w, lh, GF_S, trk_preset(a, t), th.mid, 0);
+     }
+ }
+-/* a plugin's table on the frame: its knobs, sliders and switches are the band's. Its own pictures (an envelope, a picture) side by
+- * side in the picture, in the track's colour; a table with a scope alone: the row in hand's curve where its labels give one (the
+- * filter, the envelope, a drum's hit: the canvas's pictures), else the scope */
+-static void plug_framed(KApp *a, const KLayout *L, KRect r)
++static int plug_own(const KLayout *L, int *any)   /* a table's own pictures (an envelope, a picture); any: and its scopes */
+ {
+-    const uint32_t keep = th.accent;
+-    int k, n = 0, own = 0, j = 0;
++    int k, own = 0;
++    *any = 0;
+     for (k = 0; k < L->n; k++) {
+         if (L->w[k].kind == K_W_PICTURE || L->w[k].kind == K_W_ENV) own++;
+-        if (L->w[k].kind == K_W_SCOPE || L->w[k].kind == K_W_PICTURE || L->w[k].kind == K_W_ENV) n++;
++        if (L->w[k].kind == K_W_SCOPE || L->w[k].kind == K_W_PICTURE || L->w[k].kind == K_W_ENV) (*any)++;
+     }
+-    if (!n) { sound_picture(a, r); return; }
+-    if (!own) { if (row_graph(a, r, 0)) return; }
+-    else n = own;
++    return own;
++}
++/* a table's own pictures side by side in r, else its scopes, in the track's colour (an insert's: plug_fx its slot); the count drawn */
++int plug_pictures(KApp *a, const KLayout *L, KRect r)
++{
++    const uint32_t keep = th.accent;
++    int k, any, j = 0;
++    const int own = plug_own(L, &any), n = own ? own : any;
++    if (!n) return 0;
+     th.accent = track_hue(a->track);   /* (the widgets' accent: lime is the play's and Live FX's alone) */
+     for (k = 0; k < L->n; k++) {
+         const KWidget *w = &L->w[k];
+@@ -641,6 +644,18 @@ static void plug_framed(KApp *a, const KLayout *L, KRect r)
+         j++;
+     }
+     th.accent = keep;
++    return n;
++}
++/* a plugin's table on the frame: its knobs, sliders and switches are the band's. Its own pictures (an envelope, a picture) side by
++ * side in the picture, in the track's colour; a table with a scope alone: the row in hand's curve where its labels give one (the
++ * filter, the envelope, a drum's hit: the canvas's pictures), else the scope */
++static void plug_framed(KApp *a, const KLayout *L, KRect r)
++{
++    int any;
++    const int own = plug_own(L, &any);
++    if (!any) { sound_picture(a, r); return; }
++    if (!own && row_graph(a, r, 0)) return;
++    plug_pictures(a, L, r);
+ }
+ void sound_framed(KApp *a)
+ {
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 4b3444f..c266012 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -272,6 +272,61 @@ int main(void)
+         assert(count("line", 0, frame_band.y, 240) == 0 && count("line", 0, 0, frame_title.y + frame_title.h) == 0);
+         assert(!band_strays());
+     }
++    {   /* effects_and_glo_framed: FX, ARP, SCL, SONG, BUS 1, BUS 2 on the frame (as shipped: their flags on): the title and the page
++         * index, the band's labels and nothing else in it, no knob outside it (the old knob stacks gone), nothing out of the picture */
++        static const KPage PG[7] = {K_PAGE_FX, K_PAGE_ARP, K_PAGE_SCL, K_PAGE_SONG, K_PAGE_BUS1, K_PAGE_BUS2, K_PAGE_BUS2};
++        static const char *const TITLE[7] = {"FX", "ARP", "SCL", "SONG", "BUS 1", "BUS 2", "BUS 2"};
++        static const char *const IDX[7] = {"1/1", "1/2", "2/2", "1/3", "2/3", "3/3", "3/3"};
++        static const int WIN[7] = {4, 0, 0, 0, 0, 0, 4};
++        const int fx0 = 1, fx1 = k_effect_count() > 1 ? 2 : 1;
++        int p, i;
++        assert(k_effect_count() >= 1);
++        for (p = 0; p < 7; p++) {
++            KBand b;
++            int act = 0;
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.track = 0;
++            a.params[0][K_PAGE_FX][0] = (KVal)fx0; a.params[0][K_PAGE_FX][4] = (KVal)fx1;   /* (both inserts hold an effect) */
++            a.chain[0].scene = 1; a.chain[0].bars = 4; a.chain[1].bars = 0;   /* (SONG: an entry, then the end) */
++            k_open_page(&a, PG[p]);
++            if (PG[p] == K_PAGE_BUS2 && a.page != K_PAGE_BUS2) k_open_page(&a, K_PAGE_BUS2);
++            a.win = WIN[p];
++            assert(a.page == PG[p]);
++            if (!ui_page_framed(&a)) { fprintf(stderr, "%s: not on the frame\n", TITLE[p]); assert(0); }
++            k_band(&a, &b);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            if (texts(TITLE[p], frame_title.y, frame_title.y + frame_title.h) < 1 || texts(IDX[p], frame_title.y, frame_title.y + frame_title.h) != 1) {
++                fprintf(stderr, "%s: title or index wrong\n%s", TITLE[p], recs); assert(0); }
++            for (i = 0; i < 4; i++) if (b.k[i].active) { const char pre[2] = {b.k[i].label[0], 0}; act++; assert(texts(pre, frame_band.y + 2, frame_band.y + 2) >= 1); }
++            assert(act >= 2 && texts(0, frame_band.y + 2, frame_band.y + 2) == act);
++            assert(count("knob", 0, frame_band.y, frame_band.y + frame_band.h) == 4);
++            if (count("knob", 0, 0, frame_band.y - 1) || band_strays() || out_of_pic()) {
++                fprintf(stderr, "%s: knobs %d, strays %d, outside the picture %d\n%s", TITLE[p], count("knob", 0, 0, frame_band.y - 1), band_strays(), out_of_pic(), recs);
++                assert(0);
++            }
++            switch (PG[p]) {
++            case K_PAGE_FX: {   /* both inserts named, a line each; the band the chosen one's (FX 2: its knobs, MIX last) */
++                int s = -1;
++                k_fx_item(&a, a.win, &s, 0);
++                assert(s == 1 && !strcmp(b.k[3].label, "MIX"));
++                for (i = 0; i < 4; i++) if (b.k[i].active) { int s2 = -1; k_fx_item(&a, a.win + i, &s2, 0); assert(s2 == 1); }
++                assert(texts("FX 1", pic.y, frame_band.y - 1) == 1 && texts("FX 2", pic.y, frame_band.y - 1) == 1);
++                assert(texts(fx_name(fx0), pic.y, frame_band.y - 1) >= 1 && texts(fx_name(fx1), pic.y, frame_band.y - 1) >= 1);
++                break; }
++            case K_PAGE_SONG:   /* K1 the entry's scene, K2 its bars, K3 K4 nothing */
++                assert(b.k[0].active && b.k[1].active && !b.k[2].active && !b.k[3].active);
++                assert(texts("SCENE", frame_band.y, frame_band.y + 20) == 1 && texts("BARS", frame_band.y, frame_band.y + 20) == 1);
++                assert(texts("-", frame_band.y + 20, frame_band.y + frame_band.h) == 2);
++                break;
++            case K_PAGE_BUS1: case K_PAGE_BUS2:   /* the bus's four, or (SELECT: its second row) the tracks' sends; the rows named */
++                assert(b.rows == 2 && b.row == (a.win >= 4));
++                assert(texts("Sends", pic.y, pic.y + 16) == 1 && texts(PG[p] == K_PAGE_BUS1 ? "Reverb" : "Delay", pic.y, pic.y + 16) == 1);
++                if (a.win >= 4) assert(!strcmp(b.k[0].label, "T1") && texts("T1", frame_band.y + 2, frame_band.y + 2) == 1);
++                break;
++            default: break;
++            }
++        }
++    }
+     {   /* footer_status: Saved, on a page in the frame, in the footer and no balloon; on a page not yet in it the balloon as before */
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+         k_open_page(&a, K_PAGE_STEP);
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index d6edeff..f777873 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -715,9 +715,10 @@ int main(void)
+             } else assert(!ui_framed() && !frame_title.w && !frame_band.w && !frame_foot.w);
+             ui_draw_shutdown();
+         }
+-        /* the sound pages are on the frame (SEL, EDIT, ENV 1, ENV 2, LFO); the others not yet */
++        /* the sound pages are on the frame (SEL, EDIT, ENV 1, ENV 2, LFO), the effects and GLO pages (FX, ARP, SCL, SONG, BUS 1, BUS 2); the others not yet */
+         assert(ui_page_frame[K_PAGE_SOUND] && ui_page_frame[K_PAGE_EDIT] && ui_page_frame[K_PAGE_ENV1] && ui_page_frame[K_PAGE_ENV2] && ui_page_frame[K_PAGE_LFO]);
+-        assert(!ui_page_frame[K_PAGE_STEP] && !ui_page_frame[K_PAGE_HOME] && !ui_page_frame[K_PAGE_FX]);
++        assert(ui_page_frame[K_PAGE_FX] && ui_page_frame[K_PAGE_ARP] && ui_page_frame[K_PAGE_SCL] && ui_page_frame[K_PAGE_SONG] && ui_page_frame[K_PAGE_BUS1] && ui_page_frame[K_PAGE_BUS2]);
++        assert(!ui_page_frame[K_PAGE_STEP] && !ui_page_frame[K_PAGE_HOME] && !ui_page_frame[K_PAGE_MIXER]);
+     }
+     {   /* (MuckeFM) knob_bipolar_arc: the shared knob (Fune's FM-1 knob), bipolar at 50, draws no arc left of its centre; at 20 it does */
+         int pass, x, y, left;

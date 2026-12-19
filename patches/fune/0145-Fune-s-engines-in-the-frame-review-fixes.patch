@@ -1,0 +1,242 @@
+From 3cb8963e8de570146605cb5002429e1d20b421d9 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:23:07 +0100
+Subject: [PATCH 145/179] Fune's engines in the frame: review fixes
+
+- k_band names DRUM's TONE after what it moves for the lane's piece
+  (SNAP, METAL ...) and greys it where it moves nothing; drum_tone_name
+  moved into the core (kreisel_label.c).
+- Distinct row names for Fune's engines on the frame (ORGAN ROTOR /
+  BARS 1 / BARS 2, PERC / OUTPUT; DRUM LANE / HIT / PITCH; ANALOG, TRIO
+  FILTER / OUTPUT; PHASE COLOR / OUTPUT).
+- ORGAN's first row shows the 16' bar its K4 turns.
+- The Formant's EDIT marks VOWEL 2's target when it does not move.
+- draw_header.c: an unused variable gone.
+- Tests: rows named and distinct, DRUM's TONE label and grey state; the
+  picture's counts limited to the picture.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c     | 27 +++++++++++++++++++++++++++
+ src/kreisel_label.c     | 13 +++++++++++++
+ src/kreisel_label.h     |  1 +
+ src/ui/draw_engines.c   | 13 +------------
+ src/ui/draw_formant.c   |  2 +-
+ src/ui/draw_header.c    |  2 +-
+ src/ui/draw_skin.c      | 16 +++++++++++-----
+ tests/frame_draw_test.c | 30 +++++++++++++++++++++++++++++-
+ 8 files changed, 84 insertions(+), 20 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 52ca565..34aa71a 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -212,6 +212,19 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         return;
+     }
+     if ((pg != K_PAGE_SOUND && pg != K_PAGE_EDIT) || k_track_missing(a, t)) return;
++    {   /* Fune's own engines: each row named, none twice (their page_title names SOUND's rows only, ORGAN's "" BARS BARS, DRUM's LANE KIT) */
++        static const struct { uint32_t uid; uint8_t edit; const char *n[3]; } FR[] = {
++            {K_UID('K', 'A', 'N', 'L'), 1, {"FILTER", "OUTPUT", 0}}, {K_UID('K', 'P', 'H', 'S'), 1, {"COLOR", "OUTPUT", 0}},
++            {K_UID('K', 'T', 'R', 'I'), 1, {"FILTER", "OUTPUT", 0}}, {K_UID('K', 'O', 'G', 'N'), 0, {"ROTOR", "BARS 1", "BARS 2"}},
++            {K_UID('K', 'O', 'G', 'N'), 1, {"PERC", "OUTPUT", 0}}, {K_UID('D', 'R', 'U', 'M'), 0, {"LANE", "HIT", "PITCH"}}};
++        const uint32_t uid = k_engine_uid(e);
++        unsigned k;
++        for (k = 0; k < sizeof FR / sizeof FR[0]; k++)
++            if (FR[k].uid == uid && FR[k].edit == (pg == K_PAGE_EDIT)) {
++                for (r = 0; r < b->rows && r < 3; r++) snprintf(b->row_name[r], sizeof b->row_name[r], "%s", FR[k].n[r] ? FR[k].n[r] : "");
++                return;
++            }
++    }
+     {
+         const int base = pg == K_PAGE_EDIT ? en->page2 : 0;   /* (edit[]'s index of the page's item 0) */
+         const KLayout *L = pg == K_PAGE_SOUND && k_is_drum(a, t) ? k_plugin_layout(e, K_LPAGE_DRUM, K_SCR_SQUARE) : 0;
+@@ -307,6 +320,20 @@ void k_band(const KApp *a, KBand *b)
+         for (r = 0; r < b->rows; r++)
+             for (c = 0; c < 4 && c < vis; c++) { int pct = 0; if (band_item(a, pg, r * vis + c, items, 0, &pct)) b->map[r][c] = (uint8_t)pct; }
+     else for (c = 0; c < 4; c++) b->map[0][c] = (uint8_t)b->k[c].pct;
++    if (pg == K_PAGE_SOUND && !k_track_missing(a, a->track) && k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M')) {   /* DRUM's TONE (item
++                                                 * 4): named by what it moves for the lane's piece (Snappy, Metal ...), grey where it moves nothing */
++        const KEngine *en = k_engine_at(a->sound[a->track]);
++        const int c4 = 4 - a->win;
++        if (c4 >= 0 && c4 < 4 && c4 < vis && b->k[c4].active && en->edit[0].names) {
++            const char *tn = drum_tone_name(en->edit[0].names[k_param_clamp(&en->edit[0], a->lane_p[a->track][a->cur_lane[a->track] & (K_LANES - 1)][0])]);
++            if (!tn) memset(&b->k[c4], 0, sizeof b->k[c4]);
++            else {
++                int q;
++                snprintf(b->k[c4].label, sizeof b->k[c4].label, "%s", !strcmp(tn, "Snappy") ? "SNAP" : tn);   /* (the band's five letters, capitals) */
++                for (q = 0; b->k[c4].label[q]; q++) if (b->k[c4].label[q] >= 'a' && b->k[c4].label[q] <= 'z') b->k[c4].label[q] = (char)(b->k[c4].label[q] - 32);
++            }
++        }
++    }
+     band_names(a, pg, b);
+     if ((pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && k_is_drum(a, a->track) && !k_track_missing(a, a->track)) {   /* a drum track: its lanes, the one in hand the keys' */
+         b->lanes = K_LANES;
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 63ec4a2..6fb846b 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -237,3 +237,16 @@ const char *lane_label(const KApp *a, int t, int l)
+     b[l][2] = 0;
+     return b[l];
+ }
++
++/* what DRUM's TONE moves for a piece (src/drum_kreisel.c: each piece's TK_*; moved from ui/draw_engines.c: the band names its knob so) */
++const char *drum_tone_name(const char *piece)
++{
++    static const struct { const char *p, *n; } T[] = {
++        {"T8 BD", "Tone"}, {"T9 BD", "Click"}, {"K5 BD", "Click"}, {"T8 SD", "Snappy"}, {"T9 SD", "Snappy"}, {"K7 SD", "Snappy"},
++        {"T8 TOM", "Noise"}, {"T9 TOM", "Stick"}, {"K7 TOM", "Sweep"}, {"T8 CNG", "Tone"}, {"T8 CP", "Band"}, {"K7 CP", "Band"},
++        {"T8 CH", "Metal"}, {"T8 OH", "Metal"}, {"K5 CH", "Metal"}, {"K5 OH", "Metal"}, {"K7 CH", "Metal"}, {"K7 OH", "Metal"},
++        {"K5 CY", "Metal"}, {"K7 CY", "Metal"}};
++    unsigned i;
++    for (i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(T[i].p, piece)) return T[i].n;
++    return 0;   /* (TONE does nothing for it) */
++}
+diff --git a/src/kreisel_label.h b/src/kreisel_label.h
+index 6e77b15..4e48160 100644
+--- a/src/kreisel_label.h
++++ b/src/kreisel_label.h
+@@ -28,5 +28,6 @@ int k_desc_pct(const KParamDesc *d, int v);     /* where v sits in d's range, 0.
+ int k_desc_bip(const KParamDesc *d);            /* its arc from the top centre: either side of 0 (LFO targets, TRN), the host's ENV -> filter, a centred value (a pan, DRUM's TUNE) */
+ const char *k_hit_name(int v);                  /* a drum step's hit strength, 0..2: Soft Mid Hard (a held step's K1) */
+ const char *lane_label(const KApp *a, int t, int l);   /* a drum lane's two letters: its piece's (DRUM: "T8 TOM" -> "TM", toms LT MT HT), else the engine's lanes[] ("-") */
++const char *drum_tone_name(const char *piece);   /* what DRUM's TONE moves for a piece ("Snappy", "Metal" ...; src/drum_kreisel.c: its TK_*), 0: nothing (moved from ui/draw_engines.c: the band too) */
+ 
+ #endif
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index b755c92..acb3593 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -47,19 +47,8 @@ int edit_view_korgan(KApp *a)
+     return 1;
+ }
+ /* DRUM's SOUND, in ANALOG's black and white (no wood): the lane in hand. The engine's bar; its PIECE on a little screen (the
+- * piece large, the lane's number), TUNE, TONE (named by what the piece's TONE moves); then DCAY, LVL, and the eight lanes as pads
++ * piece large, the lane's number), TUNE, TONE (named by what the piece's TONE moves: drum_tone_name, kreisel_label.c); then DCAY, LVL, and the eight lanes as pads
+  * (the lane in hand outlined, a lane lit on its step while playing) */
+-static const char *drum_tone_name(const char *piece)   /* what TONE moves (src/drum_kreisel.c: each piece's TK_*) */
+-{
+-    static const struct { const char *p, *n; } T[] = {
+-        {"T8 BD", "Tone"}, {"T9 BD", "Click"}, {"K5 BD", "Click"}, {"T8 SD", "Snappy"}, {"T9 SD", "Snappy"}, {"K7 SD", "Snappy"},
+-        {"T8 TOM", "Noise"}, {"T9 TOM", "Stick"}, {"K7 TOM", "Sweep"}, {"T8 CNG", "Tone"}, {"T8 CP", "Band"}, {"K7 CP", "Band"},
+-        {"T8 CH", "Metal"}, {"T8 OH", "Metal"}, {"K5 CH", "Metal"}, {"K5 OH", "Metal"}, {"K7 CH", "Metal"}, {"K7 OH", "Metal"},
+-        {"K5 CY", "Metal"}, {"K7 CY", "Metal"}};
+-    unsigned i;
+-    for (i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(T[i].p, piece)) return T[i].n;
+-    return 0;   /* (TONE does nothing for it) */
+-}
+ int drum_view_sel(KApp *a)
+ {
+     const int row = a->win / 4, t = a->track, ln = a->cur_lane[t];
+diff --git a/src/ui/draw_formant.c b/src/ui/draw_formant.c
+index a8520c1..be09852 100644
+--- a/src/ui/draw_formant.c
++++ b/src/ui/draw_formant.c
+@@ -418,7 +418,7 @@ int formant_picture(KApp *a, KRect r)
+             const int dir = x1 > x0 ? 1 : -1;
+             g_fill(&cv, x0 < x1 ? x0 : x1, ly - 1, (x0 < x1 ? x1 - x0 : x0 - x1) + 1, 3, lit);
+             for (k = 1; k <= 4; k++) g_fill(&cv, x1 - dir * k, ly - 1 - k, 1, 2 * k + 3, lit);
+-        }
++        } else g_rrect_frame(&cv, x1 - 3, ly - 3, 7, 7, 1, dim, th.bg);   /* (no move: where VOWEL 2 would take it, dim) */
+         g_fill(&cv, x0 - 4, ly - 4, 9, 9, lit);   /* where it starts */
+         g_fill(&cv, x0 - 2, ly - 2, 5, 5, th.bg);
+         g_fill(&cv, x0 - 1, ly - 1, 3, 3, lit);
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 4d33978..7b3a850 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -251,7 +251,7 @@ static int tip_parse(const char *keys, TipTok *tk)
+     while (p && *p && n < TIP_TOKS) {
+         const char *e = p, *key;
+         char part[48], first[20], nsep = 0;
+-        int len, fl;
++        int fl;
+         TipTok *t = &tk[n++];
+         while (*e && !(e[0] == ' ' && e[1] == '+' && e[2] == ' ') && !(e[0] == ',' && e[1] == ' ')) e++;
+         trim_copy(part, sizeof part, p, (int)(e - p));
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index 453f934..a47db8d 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -1046,11 +1046,17 @@ static void frame_organ(KApp *a, KRect r)
+     static const char *const PRC[3] = {"0", "2", "3"};
+     const int edit = a->page == K_PAGE_EDIT;
+     sk_skin(a);
+-    if (!edit && a->win < 4 && r.h >= 56) {
+-        const int gap = (r.w - 156) / 4, px = r.x + r.w - gap - 52, ly = r.y + (r.h - 54) / 2;
+-        ko_rotary_at(a, 0, -1, ly, r.x + gap + 26, ly + 51, 34);
+-        ko_vibknob_at(a, 1, -1, ly, r.x + (r.w - 52) / 2 - 1, ly + 15);
+-        sk_switch_at(a, K_PAGE_SOUND, 2, px + 24 - g_text_w(GF_S, "Perc") / 2, ly, px, ly + 20, 52, "Perc", PRC, 1);
++    if (!edit && a->win < 4 && r.h >= 95 && r.w >= 228) {   /* (K4 of this row is the 16' bar: a small one at the right) */
++        const int ly = r.y + (r.h - 54) / 2, bx = r.x + r.w - 20, keep = ko_pitch;
++        int bh, by;
++        ko_rotary_at(a, 0, -1, ly, r.x + 38, ly + 51, 34);
++        ko_vibknob_at(a, 1, -1, ly, r.x + 80, ly + 15);
++        sk_switch_at(a, K_PAGE_SOUND, 2, r.x + 168 - g_text_w(GF_S, "Perc") / 2, ly, r.x + 144, ly + 20, 52, "Perc", PRC, 1);
++        ko_pitch = (r.h - 39) / 8 < 8 ? (r.h - 39) / 8 : 8; bh = ko_bar_h(); by = r.y + (r.h - bh) / 2 + 1;   /* (8: as the bars of the other rows, its numbers clear of each other) */
++        ko_frame = 1;
++        g_rrect_frame(&cv, bx - 12, by - 3, 24, bh + 4, 5, 0x0B0806, KO_WELL);
++        ko_drawbar(a, 3, bx, by, 1);
++        ko_frame = 0; ko_pitch = keep;
+         return;
+     }
+     {
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 3eeeb50..4b3444f 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -5,6 +5,7 @@
+  * again with G_RECORD for this test (CMakeLists: kreisel_frame_draw_test). */
+ #include "kreisel.h"
+ #include "kreisel_frame.h"
++#include "kreisel_label.h"
+ #include "kreisel_engine.h"
+ #include "draw.h"
+ #include "draw_int.h"
+@@ -211,6 +212,13 @@ int main(void)
+                     if (!ui_page_framed(&a)) { fprintf(stderr, "%s %s: not on the frame\n", nm, pw); assert(0); }
+                     k_band(&a, &b);
+                     rows = b.rows;
++                    if (b.rows > 1) {   /* (the pills name their rows: each a word, none twice) */
++                        int j, k;
++                        for (j = 0; j < b.rows; j++) {
++                            if (!b.row_name[j][0]) { fprintf(stderr, "%s %s: row %d unnamed\n", nm, pw, j + 1); assert(0); }
++                            for (k = 0; k < j; k++) if (!strcmp(b.row_name[j], b.row_name[k])) { fprintf(stderr, "%s %s: %s twice\n", nm, pw, b.row_name[j]); assert(0); }
++                        }
++                    }
+                     rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+                     if (texts(pw, frame_title.y, frame_title.y + frame_title.h) != 1 || texts(nm, frame_title.y, frame_title.y + frame_title.h) < 1) {
+                         fprintf(stderr, "%s %s row %d: no title\n%s", nm, pw, r, recs); assert(0); }
+@@ -224,10 +232,30 @@ int main(void)
+                         assert(0);
+                     }
+                     for (i = 0; i < 7; i++) drawn += count(KD[i], 0, pic.y + 1, frame_band.y - 1);
+-                    if (drawn < 3 || count("curve", 0, 0, 240) + count("line", 0, 0, 240) + count("pix", 0, 0, 240) + count("rect", 0, pic.y + 36, frame_band.y - 1) + (texts(0, pic.y + 36, frame_band.y - 1) >= 4) < 1) {
++                    if (drawn < 3 || count("curve", 0, pic.y, frame_band.y - 1) + count("line", 0, pic.y, frame_band.y - 1) + count("pix", 0, pic.y, frame_band.y - 1) + count("rect", 0, pic.y + 36, frame_band.y - 1) + (texts(0, pic.y + 36, frame_band.y - 1) >= 4) < 1) {
+                         fprintf(stderr, "%s %s row %d: no picture (%d)\n%s", nm, pw, r, drawn, recs); assert(0); }   /* (not the engine's name alone: the vanilla's last resort) */
+                 }
+             }
++        {   /* DRUM's TONE (its row 2's K1): named by what it moves for the lane's piece, grey ("-") for a piece it moves nothing for */
++            const int e = k_engine_find(K_UID('D', 'R', 'U', 'M'));
++            const KParamDesc *pd = &k_engine_at(e)->edit[0];
++            int sd = -1, rs = -1;
++            KBand b;
++            for (i = 0; pd->names[i]; i++) { if (!strcmp(pd->names[i], "T8 SD")) sd = i + pd->min; if (!strcmp(pd->names[i], "T8 RS")) rs = i + pd->min; }
++            assert(sd >= 0 && rs >= 0 && drum_tone_name("T8 SD") && !drum_tone_name("T8 RS"));
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.track = 0; a.sound[0] = e;
++            k_open_page(&a, K_PAGE_SOUND);
++            a.win = 4;
++            a.lane_p[0][a.cur_lane[0]][0] = (KVal)sd;
++            k_band(&a, &b);
++            assert(b.k[0].active && !strcmp(b.k[0].label, "SNAP"));
++            a.lane_p[0][a.cur_lane[0]][0] = (KVal)rs;
++            k_band(&a, &b);
++            assert(!b.k[0].active && b.k[1].active);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            assert(texts("-", frame_band.y + 20, frame_band.y + frame_band.h) == 1 && texts("TONE", frame_band.y, frame_band.y + 20) == 0);
++        }
+     }
+     {   /* plugin_layout_in_band: a table of eight knobs and a scope: two rows on the band, the scope in the picture */
+         KBand b;

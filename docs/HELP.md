@@ -3,7 +3,10 @@
 ## Install MuckeFM (firmware, instruments, first songs)
 
 Open https://marcvannuffel.github.io/MuckeFM/install/ in Chrome or Edge, on a computer or an Android phone, with a USB data
-cable (not a charging-only one). Four steps on one page:
+cable (not a charging-only one). **Install everything** at the top does it all in one go: the firmware (skipped when it is
+current), the instruments, the first songs; it finds the FM-1 again after each restart (at most about two), makes room for the
+instruments itself (other plugins may be switched off and erased), and pressed again after a stop it goes on where it stopped. Or the
+four steps below it, one by one:
 
 1. **The firmware.** Connect, tick "At my own risk", Install. Do not unplug while it writes.
 2. **The instruments**: Mutter, Stier, Kiesel, Mops, Nebel, all at once, about a minute. Older versions go out first; ours have
@@ -18,6 +21,14 @@ On Android a list of devices opens at the top of the screen: tap **MuckeFM** in 
 up. Android may also ask which app should handle "MuckeFM" (for example an audio app): Cancel.
 
 The installer supports the old and the new FM-1 (both hardware versions).
+
+**The FM-1 says when its instruments are missing or old.** After the boot logo, with none of MuckeFM's five on it, it shows
+**ADD THE INSTRUMENTS** with a QR code to the installer (scan it with a phone: the five instruments and the demo songs, about a
+minute); with one missing or older than this firmware wants, **UPDATE THE INSTRUMENTS** (every start until they are current, also
+when you removed one on purpose). A key
+closes it. With none installed, SEL and HOME show *No instruments – Scan to add MuckeFM's five* with the same code, and ALGORITHM
+alone does nothing; Fune's built-in engines and other plugins stay on **SEL held + ALGORITHM** (the bin). With ours installed,
+ALGORITHM alone goes round our five. The Companion shows a banner too: *Add the instruments*, or *Update* naming which (*Mops 8 → 9*).
 
 ## Back to the original (stock) firmware
 
@@ -58,17 +69,19 @@ Not tried by us; follow their instructions.
   stands still when stopped; green when a song (a song chain) is there, grey without one. While the song plays its chain's step stands after
   it (*3*); while one step loops (GLO + OCT, then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the
   track in hand plays there, and what comes, *2A › 3B* (a rest sign after the number, the half rest of notation, a little block on a line: the track
-  rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). On the FM-1 the top line has no page icon: the lit
-  buttons say the page. What comes is orange and
+  rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). The top line has no page name on the sound pages:
+  the lit page button says the page. What comes is orange and
   blinking while it waits for the bar, grey where the chain brings it next. Pick another track: the letters are that track's.
 - **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
   song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
   scene. Otherwise it shows the steps of the track in hand's pattern (16, or its length), lit up to the step that plays.
-- **The instrument in the top line**: where there is room (ARP, SEQ and most pages), the track in hand's instrument stands small in its
-  colour after the pill, *Stier*.
+- **What the top line names**: on SEL, EDIT, ENV and LFO only the track's instrument (*Stier*); elsewhere a short subtitle (FX
+  *Insert 1*, the mixer *Levels*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
+  SAVE, the settings, PAGES and the live mode keep their name. A page with two or three presses of its button (SEQ, GLO, ENV, ARP)
+  shows them as small stacked bars left of the tempo, the one shown white.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
-  its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is two upright
-  bars, the battery a slim upright case.
+  its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is a
+  slim upright bar, the battery a slim upright case.
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
@@ -85,7 +98,8 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Track length** (1–16 steps): hold SEQ + white key N.
+- **Track length** (1–16 steps): hold SEQ + white key N. On STEP and DRUM K3 (*LEN*) turns it too; K1 is the tempo (BPM), K2 the swing
+  (SWG), K4 the step's condition (PROB).
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
   K3 (LEN), 1–16 steps. A step key switches when you let go of it (a tap); a step that plays, held a moment to see its
@@ -105,17 +119,58 @@ Not tried by us; follow their instructions.
   length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it. (Synth tracks: on a
   drum track there is no length, and any step key closes it.)
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
+  While the step is held the knob band shows its values: the locked ones bright, the others dim.
+- **The tracker** (SEQ, its third page; a drum track: the second): all four tracks as a table, a row per step. SELECT moves the row,
+  **PRESETS picks the column** (the track; since 0.8.5, before it was K1), K1–K4 are what the band says: BPM, SWG, LEN, PROB.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
+## The screen: one frame on every page (0.8.5)
+
+Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the guide has a picture with each part marked):
+
+1. **The top line**, one line: the track's number in its colour, the tape reel (play and stop, the song's step), the scene pill
+   (*2A › 3B*), then the page's words: on SEL, EDIT, ENV and LFO **only the instrument** (*Stier*; the lit page button says which page),
+   elsewhere a short subtitle (*Insert 1*, *Levels*, *Scale*, *Reverb*, a pattern's letter); SAVE, the settings, PAGES and the live
+   mode keep their name. Left of the tempo, small **stacked bars** where a page button has two or three pages (SEQ: ROLL, STEP, the
+   tracker; GLO: SONG, BUS 1, BUS 2; ENV 1 and 2; ARP and SCL), the one shown white. Then the tempo, a slim **level meter** and the
+   battery.
+2. **The picture**: the page's own (the filter curve, the envelope, the LFO's wave, the steps, the roll, the scenes, the organ's
+   drawbars …). On the sound pages (SEL, EDIT, ENV, LFO):
+   - the **signal chain** as small icons in a column at the right edge, top to bottom (the oscillators with their wave, the filter,
+     the envelopes, the amp …); the stage the knobs set now is lit in the track's colour;
+   - bottom left the **preset**: its name, *INIT* when there is none (a fresh instrument), a `*` after it when it was changed;
+   - bottom right the **lit stage's name** (*FILTER*, *DRIVE*, *FILTER + ENV*) with **row dots**: one a row of four values, the
+     filled one the row in hand, rings the others. SELECT goes to the next row.
+   ENV shows where the envelope goes at the foot, right (*PITCH*, *FILTER*, no arrow), and the segments' times inside the graph.
+   Oscillator waves are drawn without frames. Pages without a chain keep pills over the picture for their rows (a bus: *Reverb* and
+   *Sends*; SCL: *Scale* and *Length*; Kiesel's lanes *BD … RS*); Mutter's five rows are a small **map** (a line a row, a bar a value).
+3. **The knob band**: four knobs for K1–K4, left to right, each with its name, a ring in the track's colour and the value. A knob
+   that does nothing on this page is grey with *-*. **A knob you turn glows**: its name and value light in the track's colour for a
+   second, then fade. While it plays, a knob whose value a step lock, a recorded knob move or a recall changes glows softer (half as
+   bright), and the band shows the value the playing step locks. A step held on STEP or DRUM: the band shows that step's values,
+   the locked ones bright, the others dim.
+
+There is **no footer**. Short statuses show for a moment just above the knob band, over the picture's foot: *Saved*, errors,
+*Preset: FAT SAW*, the instrument and where it comes from (*Mops · MuckeFM*, *Retro · Fune*, *… · Plugin*), the octave (*Oct +1*),
+the tempo, *Pattern B*, *Undo*. **Questions stay** until you answer them (*Erase song 3?* HOME Cancel / SAVE OK). What SELECT and
+PRESETS do on a page: the cheatsheet; or switch on Tips (below).
+
+Lime is only for play and Live FX; everything else is drawn in the track's colour.
+
 ## Tips on the screen
 
-Each page you open shows one of its hidden key combinations under the header for four seconds, fading in and out (SYNTH: *SEL +
-PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
-the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
-fades away. The keys are drawn as what they are: a **button** square (HOME, GLO), a **knob** round with a knob in it (K1–K4, SELECT,
-ALGORITHM, PRESETS), a **piano key** white or black (a step is a white key). Every tip says at its foot how to have none: **To switch
-them off**: settings (hold HOME) → Display → **Help: Off**. The other boxes (octave, preset, Saved …) fade in and out too.
+**Off out of the box** (also after the update). To have them: settings (hold HOME) → Display → **Tips: On**. Then:
+
+- each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + PRESETS* Fune's factory sounds; STEP:
+  *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
+  time, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it fades away. The keys are drawn as
+  what they are: a **button** square, a **knob** round, a **piano key** white or black (a step is a white key);
+- the pages' key hints show as a status: FX *ALGORITHM picks the effect*, the tracker *PRESETS picks the column*, a held step
+  *K1-4 lock step · SELECT nudge*, and the drum lanes' hint.
+
+With Tips Off none of these show; statuses and questions always do. Every tip says at its foot how to switch them off again
+(*Tips off: HOME held > Tips*).
 
 ## "INIT" after picking another instrument
 
@@ -123,7 +178,7 @@ INIT is no fault: the new engine starts from its plain default sound (no preset 
 - turn **PRESETS**: the presets of MuckeFM's five instruments (Mutter, Stier, Mops, Nebel have their own sounds; Kiesel's are its
   lanes), then your own saved ones, round. **SEL held + PRESETS**: Fune's factory sounds (the bin, as SEL + ALGORITHM), or
 - shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
-A changed sound shows a `*` after its name. To keep it: *Your own presets*, below.
+A changed sound shows a `*` after the preset's name (bottom left of the picture). To keep it: *Your own presets*, below.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
 
 ## Your own presets: a sound for every song
@@ -157,7 +212,10 @@ The effects share one store in the FM-1 (80 KB since 14 Dec; it was 44 KB). The 
 sends to them (BUS 1's room 10.5 KB, BUS 2's delay 24 KB); an insert DLY takes 24 KB, a REV 10.5, a PITCH 8, the others little.
 An insert that finds no room, or would take a track past its share of the FM-1's time, is left out: its FX page says so,
 NO ROOM in red under its name (before, it was left out silently). Take another effect, or one out elsewhere. **NO CPU** there: the inserts
-of all four tracks together take too much of the FM-1's time; take one out.
+of all four tracks together take too much of the FM-1's time; take one out. Since 0.8.5 a KANAL at rest (as in a new song) counts
+only a little, so a reverb, a filter and a distortion fit in a new song; a second reverb room then shows NO CPU, and turning a
+KANAL band next to those three can show NO CPU for that KANAL (set it back and it returns). Inserts get their place track by track,
+slot by slot.
 
 ## ALGORITHM and PRESETS
 
@@ -243,7 +301,8 @@ inputs); the Companion stream does not.
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
 go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
 "Add the demo sets" brings Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
-and the five instruments are current (with the way to the installer when not).
+and the five instruments are current (with the way to the installer when not); a big banner when the instruments are missing
+(*Add the instruments*) or old (*Update*, naming which and from what to what, *Mops 8 → 9*).
 
 ## Claude in the Companion (tab 6)
 
@@ -265,11 +324,28 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 1 to 16 steps (8 as the original) | 12 |
-| Stier | bass voice after a 1970s bass-pedal synth | 7 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 6 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 6 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 1 to 16 steps (8 as the original) | 15 |
+| Stier | bass voice after a 1970s bass-pedal synth | 10 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 6 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 9 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 9 |
+
+Their rows of four (SELECT walks them; the most used first):
+
+| Instrument | SEL | EDIT |
+| --- | --- | --- |
+| Mutter | Osc (FRQ1 EG1 FRQ2 EG2), Tone (VDCY FM SYNC SEQP), Mix (WAVE LV1 LV2 NOIS), Filter (CUT RES MODE FDCY), Env (VEG NMOD ATK ADCY): all twenty, the map over the picture | – |
+| Mops | Filter (CUT EMPH CONT KTRK), Contour (FATK FDCY FSUS GLID), Mixer (LV2 LV3 NOIS MOD) | Osc 1+2 (OCT1 WAV1 OCT2 WAV2), Osc 3 (DET2 OCT3 WAV3 DET3) |
+| Stier | Filter (CUT EMPH CAMT KTRK), Filt Env (FATK FDCY FSUS REL), VCO (OCT INTV BEAT BAL) | Drive (WAVE DRV GLID LVL), Amp Env (LATK LDCY LSUS VEL) |
+| Nebel | Filter (BRIT KTRK FENV LOW), Env (ATK DCY SUS REL), Ensemble (ENS RATE MODE VEL) | Osc (OCT WAV2 INTV DTUN), Mix (LV2 SUB PWM DRFT) |
+| Kiesel | the lanes as pills, then Tone (TONE DCAY CHAR TUNE), Level (LVL DENS) | – |
+
+Since 0.8.5 (this order): songs, presets and step locks keep their values (they find a value by its name); a track's own MIDI
+CCs set before 0.8.5 on Mutter, Mops, Nebel or Stier point elsewhere: set them again (MIDI learn or `fm1_midi_setup`).
+
+Since 0.8.5 Mutter, Stier, Mops and Nebel glide a turned knob over about 120 ms instead of stepping (no zipper noise on a filter
+sweep; a fast flick glides too); a jump larger than 24 (a stored value, a lock, a preset) lands at once. Their ladder filters round correctly at a low
+cutoff: no faint tail or DC left hanging after a note.
 
 Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
@@ -286,8 +362,9 @@ samples or artwork. Kiesel's drum models are integer ports of the open-source Mu
 licence, see `plugins/plaits/LICENSE`). Product names that appear anywhere only describe what a sound is modelled on; they are
 trademarks of their owners.
 
-Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (marked *MuckeFM* in green), after Nebel
-Mutter again. **The bin** (Fune's built-in engines, other plugins; marked *Fune* / *Plugin*): hold SEL + turn ALGORITHM, round too.
+Pick one on a track: SYNTH page (SEL), turn ALGORITHM: it goes round MuckeFM's five (a status names each with where it comes
+from, *Mops · MuckeFM*), after Nebel
+Mutter again. **The bin** (Fune's built-in engines, other plugins; *· Fune* / *· Plugin*): hold SEL + turn ALGORITHM, round too.
 From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own engine.
 
 **What the LFO and the envelopes do on our instruments** (from the instruments' December versions):
@@ -333,7 +410,8 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## MIDI
 
-The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Control change on
+The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (set from a computer: the MCP server's `fm1_midi_clock`; the FM-1's
+own knobs reach the tempo and the swing, not the clock source). Control change on
 the FM-1: CC 100 opens page N, CC 102 plays and stops; the other CCs onto the values (below).
 
 **The channels** (settings: hold HOME, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):
@@ -354,7 +432,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.7.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.7.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.5 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.5-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

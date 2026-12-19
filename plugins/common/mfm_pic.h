@@ -1,0 +1,143 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+/* The pictures of MuckeFM's instruments on the FM-1's display frame (KDraw, the host's lent pen): a curve in the picture's frame,
+ * a filter's curve, an envelope, a few cycles of a wave, a level's bars, a drum's hit. Integers only, no 64-bit, a few dozen calls
+ * a picture (the host allows 400 a frame), nothing kept between frames (no RAM). The frame's inner box as the host draws its
+ * own engines' pictures (draw_frame.c frame_inner): 8 px in at the sides, 6 at the top, 4 at the bottom; x counts 0 .. 1000
+ * across it, y 0 .. 100 up it. The curve in the picture's accent (the host lends the track's colour), the rest faint. */
+#ifndef MFM_PIC_H
+#define MFM_PIC_H
+#include "kreisel_sdk.h"
+
+typedef struct { const KDraw *g; int x, y, w, h, px, py, on; } MfmPen;
+
+/* the row the knobs hold (0 when the host does not say: KDraw version < 3) and the drum's lane in hand (0 when none) */
+static inline int mfm_row(const KDraw *g) { return g->size >= sizeof(KDraw) && g->row > 0 ? g->row : 0; }
+static inline int mfm_lane(const KDraw *g) { return g->size >= sizeof(KDraw) && g->lane > 0 ? g->lane & 7 : 0; }
+/* a stored value 0 .. max as 0 .. 100 */
+static inline int mfm_pct(int v, int max) { return v <= 0 ? 0 : v >= max ? 100 : v * 100 / max; }
+
+static inline int mfm_pen(MfmPen *p, const KDraw *g)
+{
+    p->g = g; p->x = 8; p->y = 6; p->w = g->w - 16; p->h = g->h - 10; p->on = 0;
+    return p->w >= 24 && p->h >= 16;
+}
+static inline int mfm_px(const MfmPen *p, int x) { x = x < 0 ? 0 : x > 1000 ? 1000 : x; return p->x + x * (p->w - 1) / 1000; }
+static inline int mfm_py(const MfmPen *p, int y) { y = y < 0 ? 0 : y > 100 ? 100 : y; return p->y + p->h - 1 - y * (p->h - 1) / 100; }
+/* three faint lines across (the host's own pictures have them) */
+static inline void mfm_grid(const MfmPen *p)
+{
+    int k;
+    for (k = 1; k < 4; k++) p->g->line(p->g, p->x, p->y + p->h * k / 4, p->x + p->w - 1, p->y + p->h * k / 4, K_COL_FAINT);
+}
+/* the middle line (a wave's zero) */
+static inline void mfm_mid(const MfmPen *p, int y) { p->g->line(p->g, p->x, mfm_py(p, y), p->x + p->w - 1, mfm_py(p, y), K_COL_FAINT); }
+/* the curve: a point (thick: drawn twice, a pixel apart) or a break (mfm_lift) */
+static inline void mfm_to(MfmPen *p, int x, int y, int col, int thick)
+{
+    const int X = mfm_px(p, x), Y = mfm_py(p, y);
+    if (p->on) {
+        p->g->line(p->g, p->px, p->py, X, Y, col);
+        if (thick) p->g->line(p->g, p->px, p->py - 1, X, Y - 1, col);
+    }
+    p->px = X; p->py = Y; p->on = 1;
+}
+static inline void mfm_lift(MfmPen *p) { p->on = 0; }
+static inline void mfm_dot(const MfmPen *p, int x, int y, int col) { p->g->fill(p->g, mfm_px(p, x) - 1, mfm_py(p, y) - 1, 3, 3, col); }
+
+/* a low-pass (hp: a high-pass) at cut 0 .. 100 with its resonance res 0 .. 100: flat, a bump at the cutoff, then the fall (the host's
+ * curve for its own engines); lo > 0: a low cut too, at lo 0 .. 100 */
+static inline void mfm_filter(MfmPen *p, int cut, int res, int hp, int lo)
+{
+    const int fc = 60 + cut * 8, lc = lo > 0 ? lo * 6 : -1;
+    int q;
+    mfm_grid(p);
+    for (q = 0; q <= 40; q++) {
+        const int x = q * 25, d = hp ? fc - x : x - fc, ad = d < 0 ? -d : d;
+        int y = 55 + (res > 0 && ad < 120 ? res * 4 / 10 * (14400 - ad * ad) / 14400 : 0);
+        if (d > 0) y -= d * d / 400 + d / 6;
+        if (lc >= 0 && x < lc) y -= (lc - x) * (lc - x) / 300;
+        mfm_to(p, x, y, K_COL_ACCENT, 1);
+    }
+    mfm_lift(p);
+    mfm_dot(p, fc < 0 ? 0 : fc > 1000 ? 1000 : fc, 55 + res * 4 / 10, K_COL_ACCENT);
+}
+/* an envelope: attack, decay to a sustain, held, then the release (each 0 .. 100; rel < 0: none, sus < 0: an AD shape) */
+static inline void mfm_env(MfmPen *p, int atk, int dcy, int sus, int rel)
+{
+    const int A = 4 + atk, D = 4 + dcy, H = sus >= 0 ? 40 : 0, R = rel >= 0 ? 4 + rel : 0, T = A + D + H + R, S = sus > 0 ? sus : 0;
+    const int X[5] = {0, A, A + D, A + D + H, T}, Y[5] = {0, 100, S, S, 0};
+    int k;
+    mfm_grid(p);
+    for (k = 0; k < 5; k++) {
+        if ((k == 3 && !H) || (k == 4 && !R)) continue;
+        mfm_to(p, X[k] * 1000 / T, Y[k], K_COL_ACCENT, 1);
+    }
+    mfm_lift(p);
+    for (k = 1; k < 4; k++) if (k != 3 || H) mfm_dot(p, X[k] * 1000 / T, Y[k], K_COL_ACCENT);
+}
+/* the waves */
+enum { MFM_TRI, MFM_SAW, MFM_RSAW, MFM_SQR, MFM_PLS, MFM_SINE };
+/* one wave's value at a phase 0 .. 255, -100 .. 100 (MFM_PLS: its width pw 1 .. 255) */
+static inline int mfm_wave_at(int kind, int ph, int pw)
+{
+    ph &= 255;
+    switch (kind) {
+    case MFM_TRI: return ph < 128 ? -100 + ph * 200 / 128 : 100 - (ph - 128) * 200 / 128;
+    case MFM_SAW: return 100 - ph * 200 / 255;
+    case MFM_RSAW: return -100 + ph * 200 / 255;
+    case MFM_SQR: return ph < 128 ? 100 : -100;
+    case MFM_PLS: return ph < pw ? 100 : -100;
+    default: {   /* (a sine from a parabola a half: close enough to look at) */
+        const int h = ph & 127, s = h * (128 - h) * 100 / 4096;
+        return ph < 128 ? s : -s; }
+    }
+}
+/* cycles of a wave from x0 to x1 (0 .. 1000), around y mid, amp 0 .. 50 of the height; edges drawn upright */
+static inline void mfm_wave(MfmPen *p, int kind, int cycles, int x0, int x1, int mid, int amp, int pw, int col)
+{
+    const int per = kind == MFM_SINE ? 12 : kind == MFM_TRI ? 4 : 8, n = cycles * per;
+    int k;
+    if (n <= 0) return;
+    for (k = 0; k <= n; k++) {
+        const int ph = k % per * 256 / per, x = x0 + (x1 - x0) * k / n;
+        int v = mfm_wave_at(kind, k == n ? 255 : ph, pw);
+        if (k && (kind == MFM_SAW || kind == MFM_RSAW) && ph == 0) mfm_to(p, x, mid + mfm_wave_at(kind, 255, pw) * amp / 100, col, 1);   /* (the saw's drop) */
+        if (kind == MFM_SQR || kind == MFM_PLS) {   /* (the edges: the level before, at the same x) */
+            const int prev = mfm_wave_at(kind, (ph + 255) & 255, pw);
+            if (k && prev != v) mfm_to(p, x, mid + prev * amp / 100, col, 1);
+        }
+        mfm_to(p, x, mid + v * amp / 100, col, 1);
+    }
+    mfm_lift(p);
+}
+/* bars, n of them across, each 0 .. 100 high, a name under each */
+static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *name)
+{
+    const KDraw *g = p->g;
+    const int th = g->text_h > 0 ? g->text_h : 8, base = p->y + p->h - th - 2, top = p->y + 2;
+    int k;
+    if (n < 1 || base - top < 8) return;
+    g->line(g, p->x, base, p->x + p->w - 1, base, K_COL_FAINT);
+    for (k = 0; k < n; k++) {
+        const int cx = p->x + p->w * (2 * k + 1) / (2 * n), bw = p->w / (3 * n) < 6 ? 6 : p->w / (3 * n);
+        const int vv = v[k] < 0 ? 0 : v[k] > 100 ? 100 : v[k], bh = (base - top) * vv / 100;
+        g->fill(g, cx - bw / 2, top, bw, base - top, K_COL_FAINT);
+        if (bh > 0) g->fill(g, cx - bw / 2, base - bh, bw, bh, K_COL_ACCENT);
+        if (name && name[k]) {
+            const int tw = g->text_w(g, name[k]);
+            g->text(g, cx - tw / 2, base + 2, name[k], K_COL_MID);
+        }
+    }
+}
+/* the frame's tables (K_SCR_SQUARE): the picture over the rows, each row its name (a label before its first knob: the host's pill)
+ * and its four knobs, in edit[]'s order (the knob band takes them so); a grid of 5 columns, the picture 5 x 2 at the top */
+#define MFM_KN(k, x, y) {K_W_KNOB, 0, (k), (x), (y), 1, 1, 0}
+#define MFM_ROW(name, y, k) {K_W_LABEL, 0, -1, 0, (y), 1, 1, (name)}, MFM_KN((k), 1, (y)), MFM_KN((k) + 1, 2, (y)), \
+                            MFM_KN((k) + 2, 3, (y)), MFM_KN((k) + 3, 4, (y))
+#define MFM_PICW(id) {K_W_PICTURE, K_ST_FLAT, (id), 0, 0, 5, 2, 0}
+/* other screens: a row of four knobs, no name (a grid of 4 columns, under a scope 4 x 2) */
+#define MFM_SROW(y, k) MFM_KN((k), 0, (y)), MFM_KN((k) + 1, 1, (y)), MFM_KN((k) + 2, 2, (y)), MFM_KN((k) + 3, 3, (y))
+/* a small word at the top left of the picture (what it shows: "LFO", "HP") */
+static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
+#endif

@@ -28,7 +28,7 @@ beide Raten (× 0,33 … 3), ENS den Nass-Anteil und die Tiefe (0: trocken). Mon
 Nach der letzten Stimme klingt die Stufe 20 Blöcke nach (länger als die Leitung), dann ruht sie.
 
 **Hüllkurven-Wahl:** Lautstärke und Filter haben je eine eigene Hüllkurve, beide einmal je Block im Amp-Hook gerechnet:
-- **Lautstärke:** ATK DCY SUS REL auf EDIT (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
+- **Lautstärke:** ATK DCY SUS REL auf SEL (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
   RC-Glied, das auf 1,3 lädt und bei 1,0 abgeschnitten wird (2 ms … 12 s), Decay auf SUS 5 ms … 20 s, Release 8 ms … 25 s
   (Zeiten bis −60 dB). Der Amp-Hook hält die Hüllkurve des Hosts offen, solange die Stimme klingt (wie bei Mops), und gibt
   die Kurve zurück: ENV DEST des Tracks (Pitch, Filter) folgt damit dieser Kurve.
@@ -42,14 +42,14 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
-| SOUND 2 | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
-| SOUND 3 | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
-| EDIT 1 | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
-| EDIT 2 | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 1 Filter | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
+| SEL 2 Env | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 3 Ensemble | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
+| EDIT 1 Osc | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
+| EDIT 2 Mix | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
 | ENV 1 | A (Filter-Attack) | D (Filter-Decay) | S (Filter-Sustain) | R (Filter-Release) |
 
-Beide Seiten zeigen das Oszilloskop über den Reglern (wie Mutter).
+Seit 0.8.5 (der Rahmen des FM-1) ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand) (SEL: Filter, Env, Ensemble; EDIT: Osc, Mix), unten K1–K4: das Filterband (LOW, BRIT), die Hüllkurve, die drei Stimmen des Ensembles, die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter). Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 **Live-Modus (Makros K1 … K4):** BRIT, ENS, ATK, REL.
 
@@ -91,7 +91,7 @@ für Techno: schneller Attack, Decay auf mittleren Sustain) und „Schwebe“ (P
   ist ohne Erweiterung des SDK nicht möglich.
 - Kein Resonanz-Regler: das Filter ist ein sanfter 12-dB-Tiefpass ohne Rückkopplung (Absicht, String-Maschinen hatten keinen).
 - Die Velocity-Kompensation (VEL < 127) rechnet in `render`; die Velocity des Hosts bleibt in `m->amp*`.
-- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf EDIT 2.
+- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf SEL, Reihe 2 (Env).
 - Die Taps lesen linear interpoliert; bei sehr hohen Tönen und RATE weit oben dämpft das die Höhen des Nass-Signals leicht.
 - Zeiten, Raten und Tiefen des Ensembles sind eigene Wahl nach Gehör und veröffentlichten Beschreibungen solcher Ensembles,
   nicht nachgemessen an einem Original.
@@ -117,3 +117,19 @@ Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Nebel 8): Knob-Glättung
+
+- BRIT und LOW laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, einmal pro Spur (nicht pro Stimme;
+  BRIT im `block`-Hook, LOW in der Post-Stufe), zwischen den Tabellenpunkten interpoliert: Filterfahrten auf dem Pad ohne
+  Treppen. Jede neue Note nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert), ebenso ein Sprung um mehr
+  als 24 zwischen zwei Blöcken (kleinere, auch eine aufgenommene Fahrt, gleiten). Weil die Werte pro Spur gelten, springen sie auch für die klingenden Stimmen, wenn während einer
+  Knob-Fahrt eine neue Stimme einsetzt (ein Pad, auf dem man spielt, folgt dann in kleinen Schritten). Gespeicherte Werte ändern
+  sich nicht. Der Zustand liegt im Speicher der Spur (`Part`). Nebel hat keine Ladder, die Rundungskorrektur betrifft es nicht.
+  Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Nebel 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.

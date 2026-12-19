@@ -36,10 +36,23 @@ Rules that hold everywhere:
   while something asks, HOME only cancels it.
 - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
 
-**Tips (MuckeFM).** Opening a page shows one of its hidden key combinations for four seconds at the top of the screen
-(SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the note's length ...), the next one each time,
-round. The same page opened again within 20 s shows none; turning a knob drops it out of the way. Settings > Display > Help
-Off: no tips.
+**The frame (MuckeFM 0.8.5).** On the FM-1 every page is built the same, top to bottom: the top line, one line (below); the page's
+picture; a knob band of four knobs for K1–K4 (name, ring, value; grey with *-* where the knob does nothing here). A knob just
+turned glows in the track's colour for a second, then fades; while it plays, a knob whose value a lock, a recorded move or a recall
+changes glows softer, and the band shows the playing step's lock. On the sound pages (SEL, EDIT, ENV, LFO) the picture carries the
+signal chain as small icons in a column at the right (the stage the knobs set lit in the track's colour), bottom left the preset
+(*INIT* when none, *\** when changed), bottom right the lit stage's name with a dot a row of four values (filled: the row in hand;
+SELECT goes to the next). ENV says at the foot where the envelope goes and writes the segments' times in the graph. Pages without a
+chain name their rows with pills (a bus, SCL, Kiesel's lanes); Mutter's five rows are a small map (a line a row, a bar a value).
+There is no footer: short statuses (Saved, errors, *Preset: <name>*, *<Instrument> · MuckeFM / Fune / Plugin*, *Oct +1*, the
+tempo, the pattern, Undo) show for a moment just above the knob band; questions (*Erase song 3?* HOME Cancel / SAVE OK) stay
+until answered. Lime is only for play and Live FX; the rest is in the track's colour.
+
+**Tips (MuckeFM).** Off out of the box since 0.8.5 (also after the update). Settings > Display > Tips On: opening a page shows one
+of its hidden key combinations for four seconds (SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the
+note's length ...), the next one each time, round, and the pages' key hints show as a status (FX: *ALGORITHM picks the effect*;
+the tracker: *PRESETS picks the column*; a step held: *K1-4 lock step · SELECT nudge*; the drum lanes). The same page opened again
+within 20 s shows none; turning a knob drops it out of the way. Off: none of these; statuses and questions always show.
 
 ## First start
 
@@ -53,7 +66,7 @@ The top line of the screen shows:
 - the preset's name
 - the tempo
 - the meters
-- the page
+- the page (MuckeFM: on the FM-1 the sound pages show only the instrument, the lit page button says the page; other pages a short subtitle, *Insert 1*, *Levels*, *Scale*; SAVE, the settings, PAGES and the live mode their name; where a page button has two or three pages, small stacked bars left of the tempo, the one shown white)
 
 ## Tracks and the mixer
 
@@ -97,7 +110,7 @@ turn is DRUM, then the tracker view.
   chord's other notes and the length stay; HOME held + REC takes the turn back. A note's length stops at the next note.
 - **STEP** shows the steps of the track.
 - **DRUM** (on a drum track) has eight lanes. The black keys pick a lane, the white keys set its steps.
-- **Patterns**: ALGORITHM picks pattern A, B, C or D of the track. While the music plays the change waits for the next bar (the balloon shows a ring counting down the beats left, 4 3 2 1, and *A→B*; ALGORITHM again goes on from the one that waits, turning back to the one playing lets the wish go); stopped, it changes at once. Playing the chain, it leaves the chain; a track resting in a scene sounds again.
+- **Patterns**: ALGORITHM picks pattern A, B, C or D of the track. While the music plays the change waits for the next bar (the balloon shows a ring counting down the beats left, 4 3 2 1, and *A→B*; MuckeFM 0.8.5 on the FM-1: a status says *Pattern B* and the top line's pill shows *A▸B* blinking until the bar; ALGORITHM again goes on from the one that waits, turning back to the one playing lets the wish go); stopped, it changes at once. Playing the chain, it leaves the chain; a track resting in a scene sounds again.
 - **Condition** (the Prob card): the fourth card on STEP and DRUM, for the step in hand. A step can play 100, 75, 50 or 25 % of
   the time (drawn faint), or on some passes of its pattern: *1:2* and *2:2* every other pass, *1:4* .. *4:4* one pass in four,
   *1st* only the first pass, *!1st* every pass but the first. Passes count from when the pattern starts playing or is switched
@@ -131,7 +144,8 @@ turn is DRUM, then the tracker view.
   when you let go of the step; SAVE, HOME or the step's own key closes it. On a synth track another step's key sets the
   length up to it (an earlier one: over the pattern's end and on from its start) and the box stays; on a drum track any step key closes it.
 - **The tracker view** shows the same notes as a table: a row per step, a column per track.
-  - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
+  - SELECT moves through the rows (steps), as on ROLL. (MuckeFM 0.8.5) PRESETS moves between columns (tracks), on the same row;
+    K1–K4 set what the knob band shows, as on the page under it (STEP, DRUM: BPM, SWG, LEN, PROB).
   - The keys write a note into the row.
   - On a drum column the white keys are the lanes' pads.
 
@@ -169,7 +183,9 @@ scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
 SONG's tools (GLO held + SELECT): Insert (the scene playing, before the entry in hand), Duplicate, Delete, Take, Store (what
 plays now, into the entry's scene), Dynamite (the chain, or the chain and every scene) and Undo.
 
-The tempo, swing and clock source are on the cards of the SEQ and SONG pages.
+The tempo and swing are K1 and K2 on STEP, DRUM and the tracker (MuckeFM: K3 there is the track's length, LEN; K4 the step's
+condition). On the FM-1 the clock source (internal or a MIDI clock in) is set from a computer (the MCP server's
+`fm1_midi_clock`); on a computer it is on the Connect tab.
 
 **Tap tempo**: hold SEQ and tap PLAY in time (the music keeps playing or stays stopped). From the second tap the tempo follows;
 it is the mean of the last four taps, and a pause of two seconds starts again. The balloon shows the tempo and, as dots, the
@@ -203,9 +219,10 @@ Turning a knob shows a faint mark where the value stood before you touched it (o
 mixer's fader), until you let go for a moment. PRESETS over a sound you changed still refuses the first turn (it shakes);
 the second turn lets the changes go, but HOME held + REC brings them back once.
 
-The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, ENV 1 / ENV 2 and LFO.
+The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.5) On the FM-1
+they are rows of four, a dot each at the lit stage's name (bottom right); SELECT walks the rows, the knob band shows the row in hand.
 
-- **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (marked *MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (marked *Fune* / *Plugin*), round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound
+- **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (a status names it: *Mops · MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (*· Fune* / *· Plugin*); with none of MuckeFM's installed, SEL and HOME show *No instruments* and a QR code to the installer, and ALGORITHM alone does nothing, round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound
   back.
 - **PRESETS** steps through the sounds, round: MuckeFM's own instruments' presets (in ALGORITHM's order), then your own (MuckeFM).
   SEL held + PRESETS: the bin's, Fune's factory sounds and other plugins' presets, round too; PRESETS alone from there: back to
@@ -328,10 +345,10 @@ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSF
 
 | Tab | Rows |
 | --- | --- |
-| Display | the LEDs (the FM-1), screen off, help (MuckeFM: *Help* also shows the tips: each page opened shows one of its hidden key combinations, the next one each time; Off: none); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
+| Display | the LEDs (the FM-1), screen off, (MuckeFM) *Tips* (Off out of the box; On: each page opened shows one of its hidden key combinations, the next one each time; the row was called Help before 0.8.5); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
 | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
 | Metro | the metronome, its sound, count-in |
-| Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock is the SEQ card *Clk*): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
+| Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock source is set from a computer): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
 
 ## MIDI
 

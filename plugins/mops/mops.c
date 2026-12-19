@@ -22,7 +22,7 @@
  * a square law: fine vibrato at the start), once a block, ramped across the block.
  * The original has no velocity: the amp hook undoes the host's.
  *
- * State: ph[0] ph[1] ph[2] the three oscillators' phases (OSC 3's is the LFO's in LO); s[0] s[1] s[4] s[5] the ladder's stages,
+ * State: ph[0] ph[1] ph[2] the three oscillators' phases (OSC 3's is the LFO's in LO); s[0] s[1] s[4] s[5] the ladder's stages (MFM_LQ bits under the signal),
  * s[6] the filter contour, s[7] the loudness contour (Q24), all kept over a retrigger (keep). The host restores ph[] and the kept
  * s[] after note_on, never s[2] s[3]; note_on sees them as they were and keeps them: s[2] the pink noise's filter, s[3] the
  * glided pitch (1/16 semitone, Q16, 28 bits; 0: none yet) with the attack flags in bits 28 (filter contour) and 29 (loudness).
@@ -30,14 +30,18 @@
  * held or the loudness contour sounds: the amp hook holds the host's envelope open meanwhile (as Stier does). */
 #include "kreisel_sdk.h"
 #include "../common/mfm_drift.h"
+#include "../common/mfm_ladder.h"
+#include "../common/mfm_smooth.h"
 #include "mops_tables.h"
 
-enum { M_OCT1, M_WAV1, M_OCT2, M_WAV2, M_DET2, M_OCT3, M_WAV3, M_DET3, M_LV2, M_LV3, M_NOIS, M_MOD,
-       M_CUT, M_EMPH, M_CAMT, M_KTRK, M_FATK, M_FDCY, M_FSUS, M_GLID, M_N };
+/* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, its contour, the mixer; EDIT the oscillators (songs and presets
+ * find a value by its label: a new order loads them as they were; edit[] is written by these names) */
+enum { M_CUT, M_EMPH, M_CAMT, M_KTRK, M_FATK, M_FDCY, M_FSUS, M_GLID, M_LV2, M_LV3, M_NOIS, M_MOD,
+       M_OCT1, M_WAV1, M_OCT2, M_WAV2, M_DET2, M_OCT3, M_WAV3, M_DET3, M_N };
 enum { W_TRI, W_SAW, W_RSAW, W_SQR, W_PLS, W_OFF };     /* the waveforms, as the DSP knows them */
 #define P(k) (t->p[P_E0 + (k)])
 #define MOPS_ONE (1 << 24)
-#define MOPS_Y (1 << 17)                   /* a guard on the ladder's stages */
+#define MOPS_Y (1 << (17 + MFM_LQ))        /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #define MOPS_IN 14                         /* the ladder's input at a quarter of the mix: headroom for the resonance in the tanh */
 #define MOPS_PW 0x20000000u                /* the narrow pulse: 12.5 % */
 #define MOPS_OCT_MAX ((MOPS_G_N - 2) * 16)
@@ -139,12 +143,15 @@ static int32_t mops_env(int32_t e, int32_t *fl, int32_t bit, uint32_t atk, uint3
 static void mops_note_on(track_t *t, voice_t *v)
 {
     if (!v->env_out) {   /* a voice from silence: the filter, the contours and the glide from rest (a retrigger keeps them) */
-        v->s[0] = P(M_EMPH) >= 100 ? 8192 : 0;   /* (a grain in the ladder: near full emphasis it sings with no input) */
+        v->s[0] = P(M_EMPH) >= 100 ? 8192 << MFM_LQ : 0;  /* (a grain in the ladder: near full emphasis it sings with no input) */
         v->s[1] = v->s[4] = v->s[5] = 0;
         v->s[6] = v->s[7] = 0;
         v->s[2] = v->s[3] = 0;
     }
-    if (!v->legato) v->s[3] |= F_FATK | F_LATK;   /* single triggering: a legato note restarts no contour */
+    if (!v->legato) {   /* single triggering: a legato note restarts no contour */
+        v->s[3] |= F_FATK | F_LATK;
+        mfm_sm_snap(t);   /* (MuckeFM, Mops 8) and takes CUT EMPH CONT at once: a recalled sound, a step's lock (mfm_smooth.h) */
+    }
 }
 
 /* the host's envelope: held at full while a key is held or the loudness contour sounds (the voice stays), then the voice is
@@ -172,10 +179,14 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t l2 = clamp(P(M_LV2), 0, 127) * 258, l3 = lo ? 0 : clamp(P(M_LV3), 0, 127) * 258;   /* Q15 */
     const int32_t nois = clamp(P(M_NOIS), -63, 63), ln = (nois < 0 ? -nois : nois) * 520, pink = nois < 0;   /* Q15 */
     const int on1 = w1 != W_OFF, on2 = l2 != 0, on3 = l3 != 0;
-    const uint32_t k0 = (uint32_t)D127(clamp(P(M_EMPH), 0, 127) * 20480);      /* feedback 0 .. 5, Q12 (self-oscillation from ~4) */
+    /* (MuckeFM, Mops 8) CUT EMPH CONT as the DSP reads them: they glide to the stored values (~120 ms), a new note has them at once */
+    const int32_t sv[MFM_SM_N] = {clamp(P(M_CUT), 0, 127), clamp(P(M_EMPH), 0, 127), clamp(P(M_CAMT), 0, 127)};
+    int32_t zb[MFM_SM_N];
+    const int32_t *z = mfm_sm_step(t, sv, zb, MFM_SM_N);
+    const uint32_t k0 = (uint32_t)(mfm_d127(z[1], 20480) >> 8);              /* feedback 0 .. 5, Q12 (self-oscillation from ~4) */
     const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the bass thins as the emphasis rises, as on the original */
-    const int32_t base = D127(clamp(P(M_CUT), 0, 127) * 2432);                /* 20 Hz .. 14.5 kHz, octaves Q8 */
-    const int32_t camt = D127(clamp(P(M_CAMT), 0, 127) * 1536);               /* the contour: up to +6 octaves */
+    const int32_t base = mfm_d127(z[0], 2432) >> 8;                           /* 20 Hz .. 14.5 kHz, octaves Q8 */
+    const int32_t camt = mfm_d127(z[2], 1536) >> 8;                           /* the contour: up to +6 octaves */
     const int32_t mod = clamp(P(M_MOD), -63, 63);
     const int32_t *dr = mfm_drift(t);                                           /* (MuckeFM) each oscillator's drift, ~1.8 ct RMS */
     const int32_t o1 = (clamp(P(M_OCT1), 0, 4) - 2) * (192 << 16) + dr[0];     /* the ranges: 8' the note, in 1/16 semitone Q16 */
@@ -250,14 +261,14 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
                 mix += mulq15(pink ? pk * 6 + (wn >> 2) : wn, ln);
             }
             ph1 += u1; ph2 += u2; ph3 += u3;
-            x = softclip(mulsh_32(softclip(mix >> 1), gin, MOPS_IN) - mulsh_32(y4, k, 12));   /* the mixer's clip, the loop's */
-            y1 += mulsh_32(x - y1, (uint32_t)g, 16);
-            y2 += mulsh_32(y1 - y2, (uint32_t)g, 16);
-            y3 += mulsh_32(y2 - y3, (uint32_t)g, 16);
-            y4 += mulsh_32(y3 - y4, (uint32_t)g, 16);
+            x = softclip(mulsh_32(softclip(mix >> 1), gin, MOPS_IN) - mulsh_32(y4 >> MFM_LQ, k, 12));   /* the mixer's clip, the loop's */
+            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)g);
+            y2 += mfm_lad(y1 - y2, (uint32_t)g);
+            y3 += mfm_lad(y2 - y3, (uint32_t)g);
+            y4 += mfm_lad(y3 - y4, (uint32_t)g);
             y1 = clamp(y1, -MOPS_Y, MOPS_Y); y2 = clamp(y2, -MOPS_Y, MOPS_Y);
             y3 = clamp(y3, -MOPS_Y, MOPS_Y); y4 = clamp(y4, -MOPS_Y, MOPS_Y);
-            acc += y4;
+            acc += y4 >> MFM_LQ;
         }
         s = soft_knee(acc << 1, 49152);                                    /* (x 2 the two samples' sum: back from the quarter in) */
         s = clamp(s, -65535, 65535);
@@ -277,6 +288,7 @@ static const engine_t MOPS_DSP = {
     .amp = mops_amp,
     .poly = 1,               /* mono: every note on one voice, legato and glide */
     .keep = 0xF3,            /* s[0] s[1] s[4] s[5] the ladder, s[6] s[7] the contours */
+    .mem = sizeof(MfmSmooth),   /* (Mops 8) the part's smoothed CUT EMPH CONT (mfm_smooth.h) */
 };
 
 static const char *const RNG_N[] = {"32'", "16'", "8'", "4'", "2'", 0};
@@ -290,43 +302,83 @@ static const KEngine MOPS_DESC = {
     .uid = K_UID('m', 'o', 'p', 's'),
     .page_title = {"", "", ""},
     .edit = {
-        {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
-        {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
-        {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
-        {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
-        {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
-        {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
-        {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
-        {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
-        {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
-        {"LV3", KF_PCT, 0, 127, 0, 0, 0},
-        {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
-        {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
-        {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
-        {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
-        {"CONT", KF_PCT, 0, 127, 40, 0, 0},        /* the filter contour, up to +6 octaves */
-        {"KTRK", KF_ENUM, 0, 3, 2, KTRK_N, 0},     /* the cutoff follows the note */
-        {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 10 s */
-        {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 4 ms .. 30 s */
-        {"FSUS", KF_PCT, 0, 127, 50, 0, 0},
-        {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 3 ms .. 3 s, 0 off */
+        [M_OCT1] = {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
+        [M_WAV1] = {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
+        [M_OCT2] = {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
+        [M_WAV2] = {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
+        [M_DET2] = {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
+        [M_OCT3] = {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
+        [M_WAV3] = {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
+        [M_DET3] = {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
+        [M_LV2] = {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
+        [M_LV3] = {"LV3", KF_PCT, 0, 127, 0, 0, 0},
+        [M_NOIS] = {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
+        [M_MOD] = {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
+        [M_CUT] = {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
+        [M_EMPH] = {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
+        [M_CAMT] = {"CONT", KF_PCT, 0, 127, 40, 0, 0},        /* the filter contour, up to +6 octaves */
+        [M_KTRK] = {"KTRK", KF_ENUM, 0, 3, 2, KTRK_N, 0},     /* the cutoff follows the note */
+        [M_FATK] = {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 10 s */
+        [M_FDCY] = {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 4 ms .. 30 s */
+        [M_FSUS] = {"FSUS", KF_PCT, 0, 127, 50, 0, 0},
+        [M_GLID] = {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 3 ms .. 3 s, 0 off */
     },
     .macro = {M_CUT, M_EMPH, M_CAMT, M_GLID},      /* K1..K4 in the live mode: CUT EMPH CONT GLID */
     .nparams = M_N,
-    .page2 = M_CUT,                                /* the oscillators and the mixer on SOUND, the filter on EDIT */
+    .page2 = M_OCT1,                               /* (MuckeFM 0.8.0) the filter, its contour, the mixer on SEL; the oscillators on EDIT */
     .nomod = K_NOMOD_SHAPE | K_LFO_FREE,           /* (it reads the host's cutoff modulation; the LFO runs free across notes) */
 };
 
 #include "mops_presets.h"
+#include "../common/mfm_pic.h"
+
+/* (MuckeFM) its pages on the FM-1's frame: the picture over the knob band's rows, each row named. SEL: the filter, its contour,
+ * the mixer; EDIT: OSC 1 and 2, OSC 3. The picture follows the row the knobs hold (KDraw.row): the filter's curve from CUT and
+ * EMPH, the contour from FATK FDCY FSUS, the mixer's levels, the oscillators' waves. Other screens: the host's vanilla view */
+static const KWidget MOPS_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Filter", 2, M_CUT), MFM_ROW("Contour", 3, M_FATK), MFM_ROW("Mixer", 4, M_LV2)};
+static const KWidget MOPS_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Osc 1+2", 2, M_OCT1), MFM_ROW("Osc 3", 3, M_DET2)};
+static const KLayout MOPS_LAYOUTS[] = {
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof MOPS_SOUND_W / sizeof MOPS_SOUND_W[0]), MOPS_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof MOPS_EDIT_W / sizeof MOPS_EDIT_W[0]), MOPS_EDIT_W},
+};
+static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    static const uint8_t W1[4] = {MFM_TRI, MFM_SAW, MFM_SQR, MFM_PLS}, W3[5] = {MFM_TRI, MFM_SAW, MFM_RSAW, MFM_SQR, MFM_PLS};
+    const int row = mfm_row(g);
+    MfmPen p;
+    if (n < M_N || !mfm_pen(&p, g)) return;
+    if (id == 0) {
+        if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
+        else if (row == 1) mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+        else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
+            static const char *const NM[4] = {"1", "2", "3", "N"};
+            const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
+            mfm_bars(&p, 4, L, NM);
+        }
+        return;
+    }
+    if (row == 0) {   /* OSC 1 over OSC 2, each its range's cycles (32' one .. 2' five); OSC 1 Off: its line flat */
+        mfm_mid(&p, 75); mfm_mid(&p, 25);
+        if (v[M_WAV1] >= 0 && v[M_WAV1] < 4) mfm_wave(&p, W1[v[M_WAV1]], 1 + (v[M_OCT1] & 7) % 5, 0, 1000, 75, 20, 32, K_COL_ACCENT);
+        mfm_wave(&p, W1[v[M_WAV2] & 3], 1 + (v[M_OCT2] & 7) % 5, 0, 1000, 25, 20, 32, K_COL_ACCENT);
+    } else {   /* OSC 3: heard, or in Lo the modulation's slow wave */
+        const int lo = v[M_OCT3] <= 0;
+        mfm_mid(&p, 50);
+        mfm_wave(&p, W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], lo ? 1 : 1 + (v[M_OCT3] - 1) % 5, 0, 1000, 50, 40, 32, K_COL_ACCENT);
+        if (lo) mfm_word(&p, "LFO");
+    }
+}
 
 static const KPluginExt MOPS_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
+    .attach = mfm_attach,
+    .layouts = MOPS_LAYOUTS, .nlayouts = (uint8_t)(sizeof MOPS_LAYOUTS / sizeof MOPS_LAYOUTS[0]), .draw = mops_draw,
     .presets = MOPS_PRESETS, .npresets = (uint8_t)(sizeof MOPS_PRESETS / sizeof MOPS_PRESETS[0]),
     .long_name = "Mops",
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
-                             FS, 4 + MFM_DRIFT_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 9, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+                             FS, 4 + MFM_DRIFT_RAM + MFM_SM_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table, the host's pointer. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */
 

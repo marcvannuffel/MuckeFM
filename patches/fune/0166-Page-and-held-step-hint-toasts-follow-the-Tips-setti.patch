@@ -1,0 +1,78 @@
+From 34cff17a7e53ede5c4e7f4ef8e6b21fb62386b5e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 19:30:16 +0100
+Subject: [PATCH 166/179] Page and held-step hint toasts follow the Tips
+ setting (Off: none; statuses and questions always shown)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_frame.c     |  1 +
+ tests/frame_draw_test.c | 23 ++++++++++++++++++++---
+ 2 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 9a8a613..5f1e074 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -606,6 +606,7 @@ void frame_chrome(const KApp *a)
+                        (uint32_t)(a->smenu_open != 0) << 10 | (uint32_t)(a->tools_open != 0) << 11 | (uint32_t)(a->rows_view != 0) << 12;
+     k_frame(a, &f);
+     frame_hint(&f, hint, sizeof hint);
++    if (a->set_v[K_SET_HELP]) hint[0] = 0;   /* (Tips Off: no page hint, no held-step hint; a status or a question always) */
+     if (k != key) { key = k; since = a->clock_ms; }
+     if (held) since = a->clock_ms - HINT_MS;   /* (let go: the page's hint not back) */
+     if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER)) return;   /* (a SAVE question: its own dialog says it and its answers, until answered: no toast under it) */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 58d3569..f658d33 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -500,14 +500,14 @@ int main(void)
+     {   /* (MuckeFM) hint_toast: no footer; a page whose key does what the common pair (SELECT row, PRESETS preset) does not say shows it
+          * as a toast for 2 s once opened (FX: ALGORITHM effect), then not; SEL shows none. ENV's destination line not the title again */
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+-        a.balloon.kind = 0; a.tip.kind = 0;
++        a.balloon.kind = 0; a.tip.kind = 0; a.set_v[K_SET_HELP] = 0;   /* Tips On */
+         k_open_page(&a, K_PAGE_FX); a.clock_ms = 9000;
+         rec_begin(); ui_draw(&a, &c, 9000); rec_end();
+         if (texts("ALGORITHM effect", frame_band.y - 20, frame_band.y - 1) != 1) { fprintf(stderr, "FX: no hint toast\n%s", recs); assert(0); }
+         a.clock_ms = 9000 + 2100;
+         rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
+         if (texts("ALGORITHM effect", 0, 240)) { fprintf(stderr, "FX: the hint toast stays\n%s", recs); assert(0); }
+-        k_open_page(&a, K_PAGE_SOUND); a.clock_ms = 12000;
++        k_open_page(&a, K_PAGE_SOUND); a.clock_ms = 12000; a.tip.kind = 0; a.balloon.kind = 0;   /* (Tips On opens its own tip: not the frame's hint) */
+         rec_begin(); ui_draw(&a, &c, 12000); rec_end();
+         if (texts("SELECT", 0, 240) || texts("PRESETS", 0, 240)) { fprintf(stderr, "SEL: a hint\n%s", recs); assert(0); }
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+@@ -586,7 +586,7 @@ int main(void)
+     {   /* (MuckeFM) step_hint_held: STEP's hint once the page opens (2 s); a step key held: its own (lock, nudge) as long as it is held, the
+          * page's not again on release, nor on the next step key */
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+-        a.balloon.kind = 0; a.tip.kind = 0; a.track = 0; a.sound[0] = test_engine(0);
++        a.balloon.kind = 0; a.tip.kind = 0; a.set_v[K_SET_HELP] = 0; a.track = 0; a.sound[0] = test_engine(0);   /* Tips On */
+         k_open_page(&a, K_PAGE_STEP); a.clock_ms = 40000;
+         rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
+         assert(texts("ALGORITHM pattern", frame_band.y - 20, frame_band.y - 1) == 1);
+@@ -603,6 +603,23 @@ int main(void)
+         a.hold_step = -1; a.clock_ms = 52300; rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
+         assert(!texts("ALGORITHM pattern", 0, 240));
+     }
++    {   /* (MuckeFM) hints_follow_tips: Tips Off (the default): no page hint on FX, no held-step hint; a status (Saved) still shows */
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        assert(a.set_v[K_SET_HELP] == 1);
++        a.balloon.kind = 0; a.tip.kind = 0; a.track = 0; a.sound[0] = test_engine(0);
++        k_open_page(&a, K_PAGE_FX); a.clock_ms = 70000;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        if (texts("ALGORITHM effect", 0, 240)) { fprintf(stderr, "Tips Off: FX hint\n%s", recs); assert(0); }
++        k_open_page(&a, K_PAGE_STEP); a.clock_ms = 71000;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        a.hold_step = 3; a.clock_ms = 72000;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        if (texts("K1-4 lock step", 0, 240) || texts("ALGORITHM pattern", 0, 240)) { fprintf(stderr, "Tips Off: held hint\n%s", recs); assert(0); }
++        a.hold_step = -1;
++        k_balloon_show(&a.balloon, K_BALLOON_SAVED, 73000); a.clock_ms = 73300;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(texts("Saved", frame_band.y - 20, frame_band.y - 1) == 1);
++    }
+     {   /* (MuckeFM) save_question: Erase 3? (k_frame's status: the question and its answers) held until answered, over a balloon (Saved);
+          * on the screen its own dialog says it, no toast under it */
+         KFrame fq;

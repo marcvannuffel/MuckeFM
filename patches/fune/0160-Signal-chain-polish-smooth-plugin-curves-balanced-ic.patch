@@ -1,0 +1,199 @@
+From ff04e95687e69f7908e8c64ba46246b6c575bf34 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:53:16 +0100
+Subject: [PATCH 160/179] Signal chain polish: smooth plugin curves, balanced
+ icons, one dot place
+
+- A plugin picture's lines are anti-aliased (g_curve16 round the pixels'
+  centres): a filter's steep fall no longer steps.
+- Icons: the ensemble two one-cycle waves 3 px apart, the back one dimmer;
+  the rotor a ring with its hub and a horn out past it; the mixer, the
+  filter, the pulse and the crusher a little lighter (their straight runs),
+  one weight with the saw.
+- The names and the row dots end 4 px clear of the icons; on ENV the dots
+  follow the page's own line ("ENV 1 > ..."), else the names.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_engines.c |  4 +++-
+ src/ui/draw_frame.c   | 44 ++++++++++++++++++++++++-------------------
+ src/ui/draw_int.h     |  1 +
+ src/ui/draw_synth.c   |  6 +++++-
+ 4 files changed, 34 insertions(+), 21 deletions(-)
+
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 7ea9d90..21d3746 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -591,7 +591,9 @@ void env_framed(KApp *a, int second)
+         char d[48];
+         frame_chain_names(0);   /* (chain: its dots alone, this line names where it goes) */
+         snprintf(d, sizeof d, "%s %s", second ? "ENV 2 >" : "ENV 1 >", et.dest);
+-        text_fit(g.x, r.y + 2, GF_S, d, g.w - frame_chain_label_w(a, 0), !second && b.row == 1 ? hue : th.mid);   /* (the chain's names at its right) */
++        {   const int mw = g.w - frame_chain_label_w(a, 0), tw = g_text_w(GF_S, d) < mw ? g_text_w(GF_S, d) : mw;
++            text_fit(g.x, r.y + 2, GF_S, d, mw, !second && b.row == 1 ? hue : th.mid);   /* (the chain's dots right after it) */
++            frame_chain_dots_at(g.x + tw + 6); }
+         g.y = (int16_t)(g.y + lh); g.h = (int16_t)(g.h - lh);
+     } else if (frame_chain_on()) { g.y = (int16_t)(g.y + lh); g.h = (int16_t)(g.h - lh); }   /* (chain: its names at the top right, the graph under them) */
+     g.h = (int16_t)(g.h - lh - 2);   /* (the times under the stages) */
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index d8c0d40..3ffd704 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -180,6 +180,7 @@ static int chain_icon_kind(const char *n)
+  * strokes 2 px wider in the ground, drawn first */
+ #define G16(v) ((v) * 16)
+ int k_chain_icon_force;   /* (draw_int.h) */
++static int ci_stroke = 20;   /* (the stroke in 1/16 px: 20, 1.25 px; 17 for a glyph that would look heavier: long straight runs, lines meeting) */
+ static int chain_px(int v)   /* a grid position (1/16 px of the 12 grid) at the size now: a whole point to a whole pixel, rounded */
+ {
+     if (ci_sz >= 12) return v;
+@@ -189,7 +190,7 @@ static int chain_px(int v)   /* a grid position (1/16 px of the 12 grid) at the
+ static void chain_poly(int x, int y, const int16_t *p, int n, uint32_t col, int halo)   /* p: n points, x y in 1/16 px of the 12 grid */
+ {
+     int p16[2 * 26], q;
+-    const int stroke = 20;   /* (1.25 px) */
++    const int stroke = ci_stroke;   /* (1.25 px; a glyph of long straight runs or meeting lines a little less: one optical weight) */
+     if (n > 26) n = 26;
+     for (q = 0; q < n; q++) { p16[2 * q] = x * 16 + 8 + chain_px(p[2 * q]); p16[2 * q + 1] = y * 16 + 8 + chain_px(p[2 * q + 1]); }
+     g_curve16(&cv, p16, n, halo ? stroke + 32 : stroke, col);
+@@ -216,7 +217,7 @@ static void chain_glyph(int kind, int wave, int x, int y, uint32_t col, int halo
+     static const int16_t SAW[] = {G16(1), G16(10), G16(11), G16(2), G16(11), G16(10)},
+         TRI[] = {G16(0), G16(10), G16(6), G16(2), G16(12), G16(10)},
+         SQR[] = {G16(0), G16(10), G16(2), G16(10), G16(2), G16(2), G16(7), G16(2), G16(7), G16(10), G16(12), G16(10)},
+-        MIX1[] = {G16(0), G16(2), G16(6), G16(6), G16(12), G16(6)}, MIX2[] = {G16(0), G16(10), G16(6), G16(6)}, MIX3[] = {G16(0), G16(6), G16(6), G16(6)},
++        MIX1[] = {G16(0), G16(2), G16(6), G16(6), G16(12), G16(6)}, MIX2[] = {G16(0), G16(10), G16(6), G16(6)}, MIX3[] = {G16(2), G16(6), G16(6), G16(6)},
+         LP[] = {G16(0), G16(4), 72, G16(4), 104, 50, 120, 58, 136, 88, 160, 136, G16(12), G16(11)},
+         VOW[] = {G16(0), G16(11), 48, 24, 96, 136, 144, 24, G16(12), G16(11)},
+         ENV[] = {G16(0), G16(11), G16(2), G16(1), G16(5), G16(6), G16(9), G16(6), G16(12), G16(11)},
+@@ -225,36 +226,36 @@ static void chain_glyph(int kind, int wave, int x, int y, uint32_t col, int halo
+         BEND[] = {G16(0), G16(10), G16(9), G16(2), G16(12), G16(10)},
+         HIT[] = {G16(0), G16(11), G16(1), G16(1), 32, 64, 48, 95, 64, 117, 80, 131, 96, 140, 128, 151, 160, 156, 192, 158},
+         DROP[] = {0, 32, 16, 68, 32, 95, 48, 113, 64, 126, 96, 143, 128, 151, 192, 158},
+-        ROT[] = {G16(4), G16(6), G16(8), G16(6)};
++        ROT[] = {120, 72, 176, 16}, HUB[] = {G16(6), G16(6), G16(6), G16(6)};   /* (the rotor: its horn, a radius out to the ring at 45 degrees, apart from its hub) */
+     static const int8_t NOISE[] = {1, 5, 1, 1, 3, 1, 2, 1, 5, 7, 1, 1, 7, 2, 1, 1, 8, 10, 1, 1, 10, 4, 1, 1, 11, 8, 1, 1, 3, 10, 2, 1};   /* (x y w h: sparse, 1 x 1 and 2 x 1) */
+     int16_t p[2 * 26];
+     int q;
+     switch (kind) {
+     case CI_WAVE:   /* its wave: a saw's ramp and drop, a triangle's peak, a pulse, a sine; a noise's dots */
+         if (wave == 1) chain_poly(x, y, TRI, 3, col, halo);
+-        else if (wave == 3) chain_poly(x, y, SQR, 6, col, halo);
++        else if (wave == 3) { ci_stroke = 17; chain_poly(x, y, SQR, 6, col, halo); ci_stroke = 20; }
+         else if (wave == 4) for (q = 0; q < 8; q++) chain_dot(x, y, NOISE[4 * q], NOISE[4 * q + 1], NOISE[4 * q + 2], NOISE[4 * q + 3], col, halo);
+         else if (wave == 0) chain_poly(x, y, p, chain_sine(p, 17, 1, 96, 64, 0, 192), col, halo);
+         else chain_poly(x, y, SAW, 3, col, halo);
+         break;
+     case CI_NOISE: for (q = 0; q < 8; q++) chain_dot(x, y, NOISE[4 * q], NOISE[4 * q + 1], NOISE[4 * q + 2], NOISE[4 * q + 3], col, halo); break;
+-    case CI_MIX: chain_poly(x, y, MIX1, 3, col, halo); chain_poly(x, y, MIX2, 2, col, halo); chain_poly(x, y, MIX3, 2, col, halo); break;
+-    case CI_LOWPASS: chain_poly(x, y, LP, 7, col, halo); break;
++    case CI_MIX: ci_stroke = 17; chain_poly(x, y, MIX1, 3, col, halo); chain_poly(x, y, MIX2, 2, col, halo); chain_poly(x, y, MIX3, 2, col, halo); ci_stroke = 20; break;
++    case CI_LOWPASS: ci_stroke = 17; chain_poly(x, y, LP, 7, col, halo); ci_stroke = 20; break;
+     case CI_VOWEL: chain_poly(x, y, VOW, 5, col, halo); break;
+     case CI_ENV: chain_poly(x, y, ENV, 5, col, halo); break;
+     case CI_DRIVE: chain_poly(x, y, DRV, 13, col, halo); break;
+-    case CI_CRUSH: chain_poly(x, y, CR, 7, col, halo); break;
+-    case CI_ENS:   /* two small waves, one over the other, a little apart */
+-        chain_poly(x, y, p, chain_sine(p, 13, 1, 64, 24, 0, 144), col, halo);
+-        chain_poly(x, y, p, chain_sine(p, 13, 1, 128, 24, 48, 192), col, halo);
++    case CI_CRUSH: ci_stroke = 17; chain_poly(x, y, CR, 7, col, halo); ci_stroke = 20; break;
++    case CI_ENS:   /* two one-cycle waves, one over the other, 3 px apart, never crossing; the one behind dimmer */
++        chain_poly(x, y, p, chain_sine(p, 13, 1, 56, 24, 0, 144), halo ? col : k_mix(th.bg, col, 55), halo);
++        chain_poly(x, y, p, chain_sine(p, 13, 1, 136, 24, 48, 192), col, halo);
+         break;
+     case CI_BEND: chain_poly(x, y, BEND, 3, col, halo); break;
+     case CI_BARS: chain_dot(x, y, 2, 5, 1, 7, col, halo); chain_dot(x, y, 6, 8, 1, 4, col, halo); chain_dot(x, y, 10, 2, 1, 10, col, halo); break;
+     case CI_HIT: chain_poly(x, y, HIT, 10, col, halo); break;
+-    case CI_ROTOR: case CI_RING:   /* a circle, radius 5 round the box's centre (the rotor: a short bar in it) */
++    case CI_ROTOR: case CI_RING:   /* a circle, radius 5 round the box's centre (the rotor: a dot in its centre and its horn, a radius) */
+         for (q = 0; q <= 16; q++) { const uint32_t a = (uint32_t)q * 0x10000000u; p[2 * q] = (int16_t)(96 + g_isin(a + 0x40000000u) * 80 / 16384); p[2 * q + 1] = (int16_t)(96 - g_isin(a) * 80 / 16384); }
+         chain_poly(x, y, p, 17, col, halo);
+-        if (kind == CI_ROTOR) chain_poly(x, y, ROT, 2, col, halo);
++        if (kind == CI_ROTOR) { chain_poly(x, y, ROT, 2, col, halo); ci_stroke = 32; chain_poly(x, y, HUB, 2, col, halo); ci_stroke = 20; }   /* (the hub: a round dot, 2 px; the horn out past the ring: it turns) */
+         break;
+     case CI_DROP: chain_poly(x, y, DROP, 8, col, halo); break;
+     case CI_KIT: chain_dot(x, y, 2, 2, 3, 3, col, halo); chain_dot(x, y, 8, 2, 3, 3, col, halo); chain_dot(x, y, 2, 8, 3, 3, col, halo); chain_dot(x, y, 8, 8, 3, 3, col, halo); break;
+@@ -436,34 +437,39 @@ static int chain_shows(const KApp *a, const KBand *b)
+ }
+ int frame_chain_on(void) { return fch_on; }
+ #define CHAIN_DOT 6   /* (a row's dot: 4 wide, its pitch) */
+-static int chain_dots_w(void) { return fch_rows > 1 ? fch_rows * CHAIN_DOT + 2 : 0; }
++static int chain_dots_w(void) { return fch_rows > 1 ? fch_rows * CHAIN_DOT - 2 : 0; }   /* (the dots' own width, first to last) */
+ static int fch_ended;   /* (frame_chain_end drawn; else frame_close draws it: a page never loses its rows) */
+ static int fch_names = 1;   /* (0: the dots alone, the page names where it goes itself: ENV's "ENV 1 > Amp, Filter") */
++static int fch_dots_x = -1;   /* (the dots after the page's own line, from here: frame_chain_dots_at; -1 at the right) */
+ void frame_chain_names(int on) { fch_names = on; }
++void frame_chain_dots_at(int x) { fch_dots_x = x; }
++static int chain_right(void) { return fch_col.x + (fch_col.w - CHAIN_ICON) / 2 - 4; }   /* (the names' and dots' right: 4 px clear of the icons) */
+ int frame_chain_label_w(const KApp *a, const char *wave)   /* the names and dots' width at the picture's right (0: no chain) */
+ {
++    const int dw = chain_dots_w();
+     (void)a;
+     if (!fch_on) return 0;
+-    return (fch_names ? chain_labels(&fch, wave, pic.x + 4, 0, fch_col.x - 3 - chain_dots_w(), 0, 0) : 0) + chain_dots_w() + 6;
++    return (fch_names ? chain_labels(&fch, wave, pic.x + 4, 0, chain_right() - dw - (dw ? 4 : 0), 0, 0) + (dw ? 4 : 0) : 0) + dw + 4;
+ }
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+ {
+     const uint32_t hue = track_hue(a->track);
+-    const int dw = chain_dots_w(), xr = fch_col.x - 3;
++    const int dw = chain_dots_w(), xr = chain_right();
+     char wb[48] = "";
+-    int k;
++    int k, dx;
+     if (!fch_on || fch_ended) return;
+     fch_ended = 1;
+     if (!wave) { wkind = 2; if (!k_wave_badge(a, K_PAGE_SOUND, wb, sizeof wb, &wkind)) wkind = 2; }   /* (the oscillators' icons their wave) */
+     chain_column(a, &fch, fch_col, wkind, wave ? wave : wb);
+     if (label_y < 0) return;
++    dx = fch_dots_x >= 0 && fch_dots_x + dw <= xr ? fch_dots_x : xr - dw;   /* (one place: right after the names or the page's own line) */
+     for (k = 0; k < fch_rows && dw; k++) {   /* the rows, a dot each, the one in hand filled in the track's colour (the pills' place) */
+-        const int x = xr - dw + 2 + k * CHAIN_DOT, y = label_y + (g_text_h(GF_S) - 4) / 2;
++        const int x = dx + k * CHAIN_DOT, y = label_y + (g_text_h(GF_S) - 4) / 2;
+         g_rrect(&cv, x - 1, y - 1, 6, 6, 3, th.bg);
+         if (k == fch_row) g_rrect(&cv, x, y, 4, 4, 2, hue);   /* (the row in hand: filled; the others a ring: not the names' 2 x 2 separators) */
+         else g_rrect_frame(&cv, x, y, 4, 4, 2, k_mix(th.bg, hue, 60), th.bg);
+     }
+-    if (fch_names) chain_labels(&fch, wave, pic.x + 4, label_y, xr - dw - (dw ? 4 : 0), hue, 1);
++    if (fch_names) chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 4 : xr, hue, 1);
+ }
+ KRect frame_open(KApp *a, KBand *b)
+ {
+@@ -472,7 +478,7 @@ KRect frame_open(KApp *a, KBand *b)
+     g_fill(&cv, pic.x, pic.y, pic.w, pic.h, th.bg);
+     fch_on = chain_shows(a, b);
+     fch_rows = fch_row = 0;   /* (draw_rows: the rows as dots, when they take the pills' place) */
+-    fch_names = 1; fch_ended = 0;
++    fch_names = 1; fch_ended = 0; fch_dots_x = -1;
+     if (fch_on) {   /* (chain) its column at the picture's right, the full height; the rows and the picture the rest */
+         fch_col = (KRect){(int16_t)(pic.x + pic.w - K_CHAIN_COL), pic.y, K_CHAIN_COL, pic.h};
+         p.w = (int16_t)(p.w - K_CHAIN_COL - 2);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index e9af379..8fa1cfb 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -375,6 +375,7 @@ int frame_chain_on(void);   /* (chain) the page drawn shows its chain (frame_ope
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind);   /* (chain) its icons, and the lit names at label_y (-1 none; wave: the oscillators' words, 0: read here) */
+ int frame_chain_label_w(const KApp *a, const char *wave);   /* (chain) the width its names and dots take at the picture's right (0: none) */
+ void frame_chain_names(int on);   /* (chain) 0: its dots alone, no names (the page names where it goes itself) */
++void frame_chain_dots_at(int x);   /* (chain) its row dots from x, after the page's own line (ENV's "ENV 1 > ..."), not at the right */
+ extern int k_chain_icon_force;   /* (chain) a render's check of a short column: the icons' size (9, 7), 0 as the column gives it */
+ void draw_footer(const KApp *a, const KFrame *f, KRect r);
+ void frame_chrome(const KApp *a);   /* the title and the footer (k_frame) over the page or sheet drawn */
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index ed309aa..1d84edc 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -87,7 +87,11 @@ static void pic_line(const KDraw *g, int x0, int y0, int x1, int y1, int col)
+     const PlugPic *q = (const PlugPic *)g->host;
+     if (!pic_spend(g)) return;
+     if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= g->w || x1 >= g->w || y0 >= g->h || y1 >= g->h) return;   /* (a line that leaves the frame: not drawn) */
+-    g_line(&cv, q->x + x0, q->y + y0, q->x + x1, q->y + y1, 1, plug_col(col));
++    {   /* (MuckeFM) anti-aliased (g_curve16 round the pixels' centres, 1.25 px): a steep slope of a picture's curve (a filter's fall) smooth,
++         * a straight one still a crisp whole pixel */
++        const int p16[4] = {(q->x + x0) * 16 + 8, (q->y + y0) * 16 + 8, (q->x + x1) * 16 + 8, (q->y + y1) * 16 + 8};
++        g_curve16(&cv, p16, 2, 20, plug_col(col));
++    }
+ }
+ static int pic_text(const KDraw *g, int x, int y, const char *s, int col)
+ {

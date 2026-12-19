@@ -2,12 +2,12 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.7.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000700`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 7 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
-| Mops | 6 | `plugins/mops/mops.c` | the same |
-| Nebel | 6 | `plugins/nebel/nebel.c` | the same |
+| **MuckeFM firmware** | **0.8.5 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000805`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| Mutter | 15 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 10 | `plugins/taurus/taurus.c` | the same |
+| Kiesel | 6 | `plugins/plaits/plaits.c` | the same |
+| Mops | 9 | `plugins/mops/mops.c` | the same |
+| Nebel | 9 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -17,6 +17,12 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.5** (2026-12-19; 0.8.0–0.8.4 skipped): a new screen on every page – one top line with the instrument (the lit page button
+  says the page), sub-pages as small bars, the instrument's signal chain as icons with the stage being edited lit, the preset at the
+  foot, bigger knobs that glow when turned (softer when a lock moves them while playing), short messages above the knobs, no footer,
+  Tips off by default. Smoother instruments (Mutter 15, Stier 10, Kiesel 6, Mops 9, Nebel 9: knob glide, the ladder filter's rounding
+  fixed). The installer's *Install everything* and its own room-making; the FM-1 shows ADD / UPDATE THE INSTRUMENTS with a QR code
+  when ours are missing or old. A resting channel EQ counts 4 µs, the insert budget is 104 µs (reverb, filter and distortion fit).
 - **0.7.0** (2026-12-18): live cues. While a song plays, Claude (MCP `fm1_cue`, console `cue`) asks the FM-1 for changes at a
   musical moment (the next bar, n bars on, the next scene, the chain's end), in groups, for n bars, gliding; a white dot at the reel
   while one waits. A line under the top line: the steps of the scene that sounds (gaps at the bars), else of the pattern. Live mode:

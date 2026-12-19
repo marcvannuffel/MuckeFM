@@ -1,0 +1,471 @@
+From a8982f219b717da940f271ae93c6a1d371f88e80 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 19:02:52 +0100
+Subject: [PATCH 164/179] Header: sub-pages as stacked bars; review fixes
+ (preset whole, held-step hint, SAVE question, play-lock mapping)
+
+The header's k/n index becomes stacked bars (10 x 2, 2 apart, the shown one white, the others 35 % grey); the label at the
+picture's foot has 7 px of air before its row dots. Review of 6dc93b6..b964ac5:
+- the preset is never cut into words: the instrument goes first, then a letter cut with a dot, and its PRESET toast shows it whole
+- a hint re-arms only on a page or sheet change; a held step shows its hint while held, the page's not again on release
+- a SAVE question is k_frame's status with its answers until answered (its dialog draws it; no toast under it)
+- k_play_lock maps through k_ref_lock_k (as motion recording); no play glow as the hand's 1.3 s window ends
+- ENV uses its own line only when it goes somewhere; a lent band resets the glow's memory
+- STEP's letter not while the pill shows it, SONG no sub, the tracker Scene n - A
+Toast parts split by '|' with a dot between. Tests: header_preset_whole, step_hint_held, save_question.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h           |   3 +-
+ src/kreisel_frame.c     |  32 ++++++++-----
+ src/kreisel_frame.h     |   2 +
+ src/kreisel_step.c      |  16 ++-----
+ src/ui/draw_engines.c   |   2 +-
+ src/ui/draw_frame.c     |  59 +++++++++++++++++-------
+ src/ui/draw_header.c    |  20 +++++++-
+ tests/frame_draw_test.c | 100 +++++++++++++++++++++++++++++++++++++++-
+ 8 files changed, 189 insertions(+), 45 deletions(-)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 82a6eb6..73297b5 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -841,7 +841,8 @@ void k_smenu_row(const KApp *app, int r, const char **label, char *value, int n)
+ int k_smenu_turn(KApp *app, int r, int d);
+ int k_hold_cards(const KApp *app);   /* the cards a held step shows (the page's window) */
+ int k_hold_lock_k(const KApp *app, int card);   /* the lock's k card `card` stands for, -1 none (a drum track's K1: the strength) */
+-int k_play_lock(const KApp *app, KPage pg, int i, int *v);   /* (MuckeFM) the band while it plays: the playing step's lock of item i, 1 if one */
++int k_play_lock(const KApp *app, KPage pg, int i, int *v);   /* (MuckeFM) the band while it plays: the playing step's lock of item i, 1 if one (not for K_PLAY_HAND_MS after a hand turned it) */
++#define K_PLAY_HAND_MS 1300u   /* (MuckeFM) a hand's turn: the knob shows the hand's value this long, the lock under it after (and its playback glow not then) */
+ int k_step_on(const KApp *app, int track, int step);   /* the track sounds on that step (a note, or any lane) */
+ int k_track_audible(const KApp *app, int track);   /* not muted, and (if any track is soloed) soloed */
+ void k_mute_toggle(KApp *app, int track);          /* M (the mixer's, GLO + a black key): every way of muting goes through it */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 4792443..c577353 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -60,14 +60,20 @@ static void engine_preset(const KApp *a, KFrame *f)
+     char pr[K_NAME_LEN + 4];
+     const int t = a->track;
+     preset_text(a, t, pr, sizeof pr);
++    snprintf(f->preset, sizeof f->preset, "%s", pr);
+     if (k_track_missing(a, t)) snprintf(f->sub, sizeof f->sub, "%s", pr);
+-    else snprintf(f->sub, sizeof f->sub, "%s" SEP "%s", k_engine_at(a->sound[t])->name, pr);
++    else { snprintf(f->sub, sizeof f->sub, "%s" SEP "%s", k_engine_at(a->sound[t])->name, pr); snprintf(f->inst, sizeof f->inst, "%s", k_engine_at(a->sound[t])->name); }
+ }
+-static void tracker_sub(const KApp *a, KFrame *f)
++int k_frame_preset_cut;
++static int pill_shows(const KApp *a) { char fr[6], to[6]; int w; return k_pill_pats(a, fr, to, &w); }   /* (the header's pill: the pattern said there) */
++static void tracker_sub(const KApp *a, KFrame *f)   /* the scene sounding, then the pattern (not when the header's pill says it) */
+ {
+-    if (a->scene_now >= 0 && a->scene_now < K_SCENES)
+-        snprintf(f->sub, sizeof f->sub, "%d%c", a->scene_now + 1, 'A' + (a->pattern[a->track] & K_PAT_M));
+-    else snprintf(f->sub, sizeof f->sub, "%c", 'A' + (a->pattern[a->track] & K_PAT_M));
++    const char pat = (char)('A' + (a->pattern[a->track] & K_PAT_M));
++    const int pill = pill_shows(a);
++    if (a->scene_now >= 0 && a->scene_now < K_SCENES) {
++        if (pill) snprintf(f->sub, sizeof f->sub, "Scene %d", a->scene_now + 1);
++        else snprintf(f->sub, sizeof f->sub, "Scene %d" SEP "%c", a->scene_now + 1, pat);
++    } else if (!pill) snprintf(f->sub, sizeof f->sub, "%c", pat);
+ }
+ static void index_of(const KApp *a, KFrame *f)
+ {
+@@ -94,7 +100,7 @@ static void frame_status(const KApp *a, KFrame *f);
+  * settings and menu, kreisel_save.c's k_save_dispatch); SAVE's question or the action armed at the footer's right */
+ static int sheet_frame(const KApp *a, KFrame *f)
+ {
+-    static char ask[24];
++    static char ask[40];
+     if (a->settings_open) {
+         snprintf(f->page, sizeof f->page, "SETTINGS");
+         if (a->set_ask) foot2(f, "SAVE yes", "HOME no"); else foot2(f, "SELECT row", "K1 value");   /* (CLEAR ALL asked: its answer) */
+@@ -107,9 +113,12 @@ static int sheet_frame(const KApp *a, KFrame *f)
+         snprintf(f->sub, sizeof f->sub, "%s", kind ? "Sounds" : "Songs");
+         ask[0] = 0;
+         if (a->name_open) foot2(f, "SELECT letter", "SAVE done");
+-        else if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE) {
++        else if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER) {   /* a question: it and its answers, one toast, until answered (over a balloon: frame_status's goes) */
+             foot2(f, "SAVE yes", "HOME no");
+-            snprintf(ask, sizeof ask, "%s %d?", a->save_act == K_SAVE_SURE ? "Erase" : "Load", sel + 1);
++            snprintf(ask, sizeof ask, "%s %d?|SAVE yes|HOME no", a->save_act == K_SAVE_SURE ? "Erase" : a->save_act == K_SAVE_OVER ? "Overwrite" : "Load", sel + 1);
++            frame_status(a, f);
++            f->status = ask;
++            return 1;
+         } else if (a->save_act == K_SAVE_PICK) {
+             foot2(f, "SELECT track", "SAVE load");
+             if (a->save_pick) snprintf(ask, sizeof ask, "to track %d", a->track + 1); else snprintf(ask, sizeof ask, "4 sounds");
+@@ -157,14 +166,14 @@ void k_frame(const KApp *a, KFrame *f)
+     case K_PAGE_ROLL: case K_PAGE_STEP: case K_PAGE_DRUM:
+         if (a->rows_view) tracker_sub(a, f);
+         else if (a->hold_step >= 0 && a->page != K_PAGE_ROLL) snprintf(f->sub, sizeof f->sub, "Step %d", a->hold_step + 1);   /* (a step held: its values on the band) */
+-        else snprintf(f->sub, sizeof f->sub, "%c", 'A' + (a->pattern[a->track] & K_PAT_M));   /* (MuckeFM: the pattern's letter: the header's room) */
++        else if (!pill_shows(a)) snprintf(f->sub, sizeof f->sub, "%c", 'A' + (a->pattern[a->track] & K_PAT_M));   /* (MuckeFM: the pattern's letter, unless the header's pill says it) */
+         break;
+     case K_PAGE_FX: {
+         int slot = 0;
+         k_fx_item(a, a->win, &slot, 0);
+         snprintf(f->sub, sizeof f->sub, "Insert %d" SEP "%s", slot + 1, fx_name(a->params[a->track][K_PAGE_FX][slot * 4]));   /* (the insert in hand; none: "None", as the list. Not "FX 1": the title says FX) */
+     } break;
+-    case K_PAGE_SONG: { const int e = k_chain_entry(a); if (e < k_chain_len(a)) snprintf(f->sub, sizeof f->sub, "Scene %d", a->chain[e].scene + 1); } break;   /* (the entry in hand's scene) */
++    case K_PAGE_SONG: break;   /* (no subtitle: K1 shows the entry's scene) */
+     case K_PAGE_BUS1: case K_PAGE_BUS2: snprintf(f->sub, sizeof f->sub, "%s", a->page == K_PAGE_BUS1 ? "Reverb" : "Delay"); break;   /* (the bus's effect, as the canvas) */
+     case K_PAGE_MIXER: snprintf(f->sub, sizeof f->sub, "Levels"); break;
+     case K_PAGE_ARP: snprintf(f->sub, sizeof f->sub, "Arpeggiator"); break;
+@@ -185,8 +194,7 @@ static void frame_status(const KApp *a, KFrame *f)
+         const KPage p = a->page;
+         if ((b->kind == K_BALLOON_PRESET || b->kind == K_BALLOON_NO_PRESET) && !(a->lay & K_LAY_PRESET_POP) &&
+             (p == K_PAGE_SOUND || p == K_PAGE_EDIT || p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_LFO || K_IS_HOME(p))) {
+-            f->status = 0;   /* (the page names the preset itself, as draw_balloon) */
+-            return;
++            if (!k_frame_preset_cut || b->kind != K_BALLOON_PRESET) { f->status = 0; return; }   /* (the page names the preset itself, as draw_balloon; the header cut it: the toast says it whole) */
+         }
+         if (!k_status_text(a, b->kind, st, sizeof st)) switch (b->kind) {   /* (the texts the balloon shares: k_status_text; here the ones the footer says its own way) */
+         case K_BALLOON_PRESET: preset_text(a, a->track, st, sizeof st); break;
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index 4278fe3..55d5804 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -14,9 +14,11 @@ typedef struct KFrame {
+     uint8_t idx, of;    /* the press of the same page key: 2 of 3; of == 0: none (HOME, MIXER, the sheets) */
+     char foot[2][22];   /* what the page's controls do: {"SELECT row", "PRESETS preset"} */
+     const char *status; /* a short status for the footer now (Saved, Tempo 128 ...), 0 when none; valid until the next k_frame */
++    char inst[16], preset[24];   /* (MuckeFM) a sound page's sub in its two parts: the instrument, the preset (its '*' when changed): the header keeps the preset whole */
+ } KFrame;
+ 
+ void k_frame(const KApp *a, KFrame *f);
++extern int k_frame_preset_cut;   /* (MuckeFM) the header could not show the preset whole (set by the UI each frame): its PRESET status then a toast */
+ int k_status_in_footer(int balloon_kind);   /* 1: this balloon kind is shown in the footer, not as a balloon */
+ int k_status_text(const KApp *a, int balloon_kind, char *buf, size_t n);   /* the short message's words, shared with the balloon (draw_balloon); 1: written */
+ 
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index 8a760d1..5259d5c 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -240,18 +240,12 @@ static int hold_at(const KApp *a) { return (a->pattern[a->track] & K_PAT_M) << 4
+ int k_play_lock(const KApp *a, KPage pg, int i, int *v)
+ {
+     const int t = a->track, s = k_track_step(a, t);
+-    const KEngine *e;
+-    int k, at;
++    int k;
+     if (s < 0 || k_track_missing(a, t) || (pg != K_PAGE_SOUND && pg != K_PAGE_EDIT && pg != K_PAGE_MIXER)) return 0;
+-    if (i >= 0 && i < K_ITEM_SLOTS && (a->touched >> i & 1u) && a->clock_ms - a->touch_ms[i] < 1300u) return 0;
+-    e = k_engine_at(a->sound[t]);
+-    if (pg == K_PAGE_MIXER) { if (i < 0 || i > 1) return 0; k = i == 0 ? K_LOCK_LEVEL : K_LOCK_PAN; }
+-    else {
+-        k = pg == K_PAGE_EDIT ? e->page2 + i : i;
+-        if (i < 0 || (pg == K_PAGE_SOUND && k >= e->page2) || k >= e->nparams || k >= K_ENGINE_PARAMS || e->edit[k].fmt == KF_LINK_FENV) return 0;
+-    }
+-    at = (a->pattern[t] & K_PAT_M) << 4 | (s & 15);
+-    k = k_lock_find(a, t, at, lane_of(a, t, a->cur_lane[t] & (K_LANES - 1)), k);
++    if (i >= 0 && i < K_ITEM_SLOTS && (a->touched >> i & 1u) && a->clock_ms - a->touch_ms[i] < K_PLAY_HAND_MS) return 0;
++    k = k_ref_lock_k(a, k_param_ref(a, pg, i));   /* (the mapping motion recording writes with: k_motion_rec) */
++    if (k < 0) return 0;
++    k = k_lock_find(a, t, (a->pattern[t] & K_PAT_M) << 4 | (s & 15), lane_of(a, t, a->cur_lane[t] & (K_LANES - 1)), k);
+     if (k < 0) return 0;
+     *v = a->locks[k].v;
+     return 1;
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 2b2043b..aecf7b9 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -625,7 +625,7 @@ void env_framed(KApp *a, int second)
+         char d[48];
+         const uint32_t dc = !second && b.row == 1 ? hue : th.mid;
+         snprintf(d, sizeof d, "%s", et.dest);   /* (no arrow: its place says it) */
+-        if (frame_chain_on()) frame_chain_own(d, dc);
++        if (frame_chain_on() && d[0]) frame_chain_own(d, dc);   /* (none going anywhere: the chain's own names, as SEL) */
+         else if (d[0]) { const int w = g_text_w(GF_S, d) < g.w ? g_text_w(GF_S, d) : g.w; text_fit(g.x + g.w - w, ly, GF_S, d, w, dc); }
+         g.h = (int16_t)(ly - 3 - g.y);
+     }
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 9930010..9a8a613 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -83,7 +83,7 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+     int i;
+     g_fill(&cv, r.x, r.y, r.w, r.h, th.bg);
+     g_fill(&cv, r.x, r.y, r.w, 1, th.line);
+-    if (band_borrowed(a)) return;
++    if (band_borrowed(a)) { band_seen.key = 0xFFFFFFFFu; return; }   /* (lent: its values not followed, none a change when it comes back) */
+     /* the engines' knob (a dark disc in a grey rim, a white mark) on the frame's ground, its arc in the track's colour */
+     memset(&sk, 0, sizeof sk);
+     sk.panel = th.bg; sk.face = 0x1E1E1E; sk.edge = 0x4A4A4A; sk.ring = 0x3A3F46; sk.mark = 0xF5F5F7; sk.ink = th.text;
+@@ -94,7 +94,8 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+         char lab[8];
+         if (k->active) {
+             const int faint = b->held && !k->locked;   /* (a held step's value it takes from its track: faint, as its cards did) */
+-            const int turned = turn_glow(a, a->win + i), moved = play_glow(a, key, i, k->value, turned), hand = b->held ? 0 : turned, play = b->held ? 0 : moved;   /* (a held step's values: followed, not lit) */
++            const int it = a->win + i, by_hand = it < K_ITEM_SLOTS && (a->touched >> it & 1u) && now - a->touch_ms[it] < K_PLAY_HAND_MS + 150u;   /* (a hand's: its window and a frame more, the lock coming back no play glow) */
++            const int turned = turn_glow(a, it), moved = play_glow(a, key, i, k->value, by_hand), hand = b->held ? 0 : turned, play = b->held ? 0 : moved;   /* (a held step's values: followed, not lit) */
+             const int glow = hand > play ? hand : play;   /* (just turned: lit, then fading back; the playback's change softer) */
+             g_text_box(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), k_mix(th.mid, hue, glow), 0);
+             sk.arc = faint ? k_mix(th.bg, hue, 40) : hue;
+@@ -488,10 +489,10 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+         if (k == fch_row) g_rrect(&cv, x, y, 4, 4, 2, hue);   /* (the row in hand: filled; the others a ring: not the names' 2 x 2 separators) */
+         else g_rrect_frame(&cv, x, y, 4, 4, 2, k_mix(th.bg, hue, 60), th.bg);
+     }
+-    if (fch_names) chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 4 : xr, hue, 1);
++    if (fch_names) chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 8 : xr, hue, 1);   /* (7 px of air before the dots) */
+     if (fch_own[0]) {   /* the page's own line, right, before the dots: too long, its last words left out (never half a word) */
+         char s[48];
+-        const int x0 = pic.x + 4, x1 = dw ? dx - 4 : xr;
++        const int x0 = pic.x + 4, x1 = dw ? dx - 8 : xr;
+         size_t n;
+         snprintf(s, sizeof s, "%s", fch_own);
+         n = strlen(s);
+@@ -551,11 +552,30 @@ int frame_adsr16(KRect g, int A, int D, int H, int S, int R, int *p16)
+ }
+ /* (MuckeFM) a short status (Saved, Tempo 128 ...) with no footer to carry it: a toast over the band's foot, for the balloon's moment
+  * (k_frame's status: frame_status), then the band again */
+-void draw_toast(const char *s, KRect band)
+-{
+-    const int lh = g_text_h(GF_S), tw = g_text_w(GF_S, s), w = tw + 16 < band.w - 8 ? tw + 16 : band.w - 8, x = band.x + (band.w - w) / 2, y = band.y - lh - 7;   /* (over the picture's foot, the band whole under it) */
++void draw_toast(const char *s, KRect band)   /* (parts split by '|': a 2 x 2 dot between two, the font has no middle dot) */
++{
++    const int lh = g_text_h(GF_S), dot = 11;
++    char part[4][40];
++    int np = 0, k, tw = 0, w, x, y;
++    const char *p = s;
++    while (np < 4) {   /* (the parts) */
++        const char *e = strchr(p, '|');
++        const size_t l = e ? (size_t)(e - p) : strlen(p);
++        snprintf(part[np], sizeof part[np], "%.*s", (int)(l < sizeof part[np] - 1 ? l : sizeof part[np] - 1), p);
++        tw += g_text_w(GF_S, part[np]) + (np ? dot : 0);
++        np++;
++        if (!e) break;
++        p = e + 1;
++    }
++    w = tw + 16 < band.w - 8 ? tw + 16 : band.w - 8;
++    x = band.x + (band.w - w) / 2; y = band.y - lh - 7;   /* (over the picture's foot, the band whole under it) */
+     g_rrect_frame(&cv, x, y, w, lh + 4, (lh + 4) / 2, th.line, th.surf);
+-    text_fit(x + 8, y + 2, GF_S, s, w - 16, th.text);
++    if (np == 1) { text_fit(x + 8, y + 2, GF_S, s, w - 16, th.text); return; }
++    x += 8;
++    for (k = 0; k < np; k++) {
++        if (k) { g_fill(&cv, x + (dot - 2) / 2, y + 2 + lh / 2 - 1, 2, 2, th.mid); x += dot; }
++        x = g_text(&cv, x, y + 2, GF_S, part[k], th.text);
++    }
+ }
+ /* (MuckeFM) the page's key hint (k_frame's foot) when a key does something the common pair does not say: its parts other than
+  * "SELECT row" and "PRESETS preset" ("ALGORITHM effect" on FX, "PRESETS column" in the tracker, "SELECT lane" on DRUM ...), two
+@@ -568,22 +588,27 @@ void frame_hint(const KFrame *f, char *out, size_t n)
+     for (k = 0; k < 2; k++) {
+         const char *s = f->foot[k];
+         if (!s[0] || !strcmp(s, "SELECT row") || !strcmp(s, "PRESETS preset")) continue;
+-        if (w < n) w += (size_t)snprintf(out + w, n - w, "%s%s", w ? "  " : "", s);
++        if (w < n) w += (size_t)snprintf(out + w, n - w, "%s%s", w ? "|" : "", s);   /* (the toast's dot between) */
+     }
+ }
+-#define HINT_MS 2000   /* (a page's hint: its toast's time once the page opens, or the hint changes) */
+-/* the frame's title over what is drawn (a page, a sheet), from k_frame; no footer (MuckeFM): a status (Saved, a SAVE's question ...)
+- * as a toast over the band's foot while it lasts; else, for HINT_MS after the page opened (or its hint changed), the page's hint */
++#define HINT_MS 2000   /* (a page's hint: its toast's time once the page or a sheet opens) */
++/* the frame's words over what is drawn (a page, a sheet), from k_frame; no footer (MuckeFM): a status (Saved, a SAVE's question ...)
++ * as a toast over the band while it lasts; else, for HINT_MS after the page or a sheet opened (not when its hint changes: a step key
++ * is not a new page), the page's hint. A step held on STEP or DRUM: its hint (K1-4 lock step, SELECT nudge) as long as it is held,
++ * and the page's own not again after */
+ void frame_chrome(const KApp *a)
+ {
+-    static char last[48];
+-    static uint32_t since;
+-    static int last_pg = -1;
++    static uint32_t since, key = 0xFFFFFFFFu;
+     KFrame f;
+     char hint[48];
++    const int held = a->hold_step >= 0 && (a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM);
++    const uint32_t k = (uint32_t)a->page | (uint32_t)(a->settings_open != 0) << 6 | (uint32_t)(a->save_open & 3) << 7 | (uint32_t)(a->menu_open != 0) << 9 |
++                       (uint32_t)(a->smenu_open != 0) << 10 | (uint32_t)(a->tools_open != 0) << 11 | (uint32_t)(a->rows_view != 0) << 12;
+     k_frame(a, &f);
+     frame_hint(&f, hint, sizeof hint);
+-    if (strcmp(hint, last) || (int)a->page != last_pg) { snprintf(last, sizeof last, "%s", hint); last_pg = (int)a->page; since = a->clock_ms; }
++    if (k != key) { key = k; since = a->clock_ms; }
++    if (held) since = a->clock_ms - HINT_MS;   /* (let go: the page's hint not back) */
++    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER)) return;   /* (a SAVE question: its own dialog says it and its answers, until answered: no toast under it) */
+     if (f.status) draw_toast(f.status, frame_band);
+-    else if (hint[0] && a->clock_ms - since < HINT_MS) draw_toast(hint, frame_band);
++    else if (hint[0] && (held || a->clock_ms - since < HINT_MS)) draw_toast(hint, frame_band);
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 13a906c..5f54a17 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -648,13 +648,30 @@ static void header_title(const KApp *a, int x, int xr, int ty)
+     char ix[8], s[32];
+     size_t n;
+     k_frame(a, &f);
+-    if (f.of > 1) {   /* the index, right */
++    if (f.of > 1 && f.of <= 3) {   /* the sub-pages: a bar each, stacked (10 x 2, 2 apart, the first on top), centred on the line; the one shown white, the others dim */
++        const int bh = f.of * 4 - 2, top = ty + (g_text_h(GF_S) - bh) / 2;
++        int k;
++        xr -= 10;
++        for (k = 0; k < f.of; k++) g_fill(&cv, xr, top + k * 4, 10, 2, k + 1 == f.idx ? th.text : k_mix(th.bg, th.text, 35));
++        xr -= 7;
++    } else if (f.of > 3) {   /* (more than three: the number) */
+         snprintf(ix, sizeof ix, "%d/%d", f.idx, f.of);
+         xr -= g_text_w(GF_S, ix);
+         g_text(&cv, xr, ty, GF_S, ix, th.mid);
+         xr -= 6;
+     }
+     x = g_text(&cv, x, ty, GF_S, f.page, track_hue(a->track)) + 5;
++    if (f.preset[0] && g_text_w(GF_S, f.sub) > xr - x) {   /* a sound page short of room: the preset one whole, never a word of it left out (ACID BASS
++                                                 * never ACID): the instrument goes first; the preset alone too long, cut at a letter, a dot after it */
++        if (g_text_w(GF_S, f.preset) <= xr - x) { g_text(&cv, x, ty, GF_S, f.preset, th.text); return; }
++        snprintf(s, sizeof s, "%s", f.preset);
++        n = strlen(s);
++        while (n && g_text_w(GF_S, s) + 5 > xr - x) s[--n] = 0;
++        if (n && (f.preset[n] == ' ' || s[n - 1] == ' ')) { while (n && s[n - 1] == ' ') s[--n] = 0; if (n) s[--n] = 0; }   /* (cut at a space: a letter more, never a whole word left that reads as another name) */
++        if (n) { const int e = g_text(&cv, x, ty, GF_S, s, th.text); g_fill(&cv, e + 2, ty + g_text_h(GF_S) - 5, 2, 2, th.mid); }
++        k_frame_preset_cut = 1;   /* (its PRESETS toast says it whole) */
++        return;
++    }
+     snprintf(s, sizeof s, "%s", f.sub);
+     n = strlen(s);
+     while (n && g_text_w(GF_S, s) > xr - x) {   /* (too long: its last word left out, then the one before; never half a word, no "...", no dangling " -") */
+@@ -769,6 +786,7 @@ void draw_header(const KApp *a)
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+             const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
++            k_frame_preset_cut = 0;
+             if (ui_framed() && ui_page_framed(a)) header_title(a, sx, px - 8, cy - g_text_h(GF_S) / 2 - up);   /* (MuckeFM) the frame: the page, the instrument and its preset, here */
+             else if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
+                 const int iw = 0, tw = g_text_w(GF_S, trk_preset(a, a->track));   /* (the name alone: no library icon before it) */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 9588822..60584a7 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -168,6 +168,42 @@ static int rec_box(const char *p, const char *e, char kind[16], int *x, int *y,
+     else if (!strcmp(kind, "icon")) { *w = *h = v[2]; }
+     return k >= 2;
+ }
++/* (MuckeFM) the header's sub-page marks (bars 10 x 2 stacked, left of the tempo): how many, and which one white (*on, 1 ..; 0 none) */
++static int hdr_dots(int *on)   /* (the bars now: 10 x 2, stacked; the one shown white) */
++{
++    const char *p = recs;
++    char want[10];
++    int n = 0;
++    snprintf(want, sizeof want, "#%06x", (unsigned)th.text);
++    *on = 0;
++    while (*p) {
++        const char *e = strchr(p, '\n'), *bar = strchr(p, '|'), *h;
++        char kind[16];
++        int x, y, w, hh;
++        if (!e) break;
++        if (rec_box(p, e, kind, &x, &y, &w, &hh) && w == 10 && hh == 2 && y + hh <= LINE_Y && x > 120 && !strcmp(kind, "rect")) {
++            n++;
++            if ((h = strstr(p, want)) != 0 && h < bar) *on = n;
++        }
++        p = e + 1;
++    }
++    return n;
++}
++/* (MuckeFM) the text records saying exactly s (not a part of a longer one) with y in y0 .. y1 */
++static int text_is(const char *s, int y0, int y1)
++{
++    const char *p = recs;
++    int n = 0;
++    while (*p) {
++        const char *e = strchr(p, '\n'), *bar = strchr(p, '|');
++        int x, y;
++        if (!e) break;
++        if (bar && bar < e && !strncmp(p, "text ", 5) && sscanf(p + 5, "%d %d", &x, &y) == 2 && y >= y0 && y <= y1 &&
++            (size_t)(e - bar - 1) == strlen(s) && !strncmp(bar + 1, s, strlen(s))) n++;
++        p = e + 1;
++    }
++    return n;
++}
+ /* the records drawn in the picture (their top between the picture's and the band's) that leave it: their count, each printed */
+ static int out_of_pic(void)
+ {
+@@ -221,7 +257,7 @@ static int frame_trespass(KApp *a, int *missing)
+         static char all[1 << 20];
+         size_t m;
+         memcpy(all, recs, sizeof all);
+-        rec_begin(); if (f.status) draw_toast(f.status, frame_band); rec_end();   /* (MuckeFM: the title the header's, drawn with it; a status a toast) */
++        rec_begin(); if (f.status && !(a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER))) draw_toast(f.status, frame_band); rec_end();   /* (a SAVE question: its dialog, no toast) */   /* (MuckeFM: the title the header's, drawn with it; a status a toast) */
+         m = strlen(recs) < sizeof own - 1 ? strlen(recs) : sizeof own - 1;
+         memcpy(own, recs, m); own[m] = 0;
+         memcpy(recs, all, sizeof all);
+@@ -392,6 +428,7 @@ int main(void)
+         static const char *const IDX[7] = {"1/1", "1/2", "2/2", "1/3", "2/3", "3/3", "3/3"};
+         static const int WIN[7] = {4, 0, 0, 0, 0, 0, 4};
+         const int fx0 = 1, fx1 = k_effect_count() > 1 ? 2 : 1;
++        int on = 0;
+         int p, i;
+         assert(k_effect_count() >= 1);
+         for (p = 0; p < 7; p++) {
+@@ -408,7 +445,7 @@ int main(void)
+             if (!ui_page_framed(&a)) { fprintf(stderr, "%s: not on the frame\n", TITLE[p]); assert(0); }
+             k_band(&a, &b);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            if (texts(TITLE[p], frame_title.y, frame_title.y + frame_title.h) < 1 || texts(IDX[p], frame_title.y, frame_title.y + frame_title.h) != (strcmp(IDX[p], "1/1") ? 1 : 0)) {   /* (1/1: no index) */
++            if (texts(TITLE[p], frame_title.y, frame_title.y + frame_title.h) < 1 || texts(IDX[p], 0, 240) || hdr_dots(&on) != (IDX[p][2] > '1' ? IDX[p][2] - '0' : 0) || (IDX[p][2] > '1' && on != IDX[p][0] - '0')) {   /* (MuckeFM: the sub-pages as dots in the header, the one shown filled; 1/1 none) */
+                 fprintf(stderr, "%s: title or index wrong\n%s", TITLE[p], recs); assert(0); }
+             for (i = 0; i < 4; i++) if (b.k[i].active) { const char pre[2] = {b.k[i].label[0], 0}; act++; assert(texts(pre, BAND_LY, BAND_LY) >= 1); }
+             assert(act >= 2 && texts(0, BAND_LY, BAND_LY) == act);
+@@ -508,6 +545,65 @@ int main(void)
+         a.playing = 0; a.step = -1; a.touched = 0;
+ #undef K1_COL
+     }
++    {   /* (MuckeFM) header_preset_whole: a two-word preset (changed: its '*') on every sound page of several instruments: the header
++         * shows it whole or, short of room, the instrument left out first; never a word of it alone (ACID BASSO never ACID) */
++        static const uint32_t U[4] = {K_UID('K', 'A', 'N', 'L'), K_UID('K', 'F', 'M', 'T'), K_UID('K', 'P', 'H', 'S'), K_UID('K', 'L', 'O', 'F')};
++        static const KPage PG[5] = {K_PAGE_SOUND, K_PAGE_EDIT, K_PAGE_ENV1, K_PAGE_ENV2, K_PAGE_LFO};
++        int u, p;
++        for (u = 0; u < 4; u++) for (p = 0; p < 5; p++) {
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.balloon.kind = 0; a.tip.kind = 0;
++            a.track = 0; a.sound[0] = k_engine_find(U[u]);
++            if (a.sound[0] < 0) continue;
++            snprintf(a.preset_name[0], sizeof a.preset_name[0], "ACID BASSO"); a.preset_slot[0] = 2; a.preset_dirty[0] = 1;
++            k_open_page(&a, PG[p]);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            if (text_is("ACID", 0, LINE_Y) || count("text", "ACID BAS", 0, LINE_Y) < 1) {   /* (whole, or cut at a letter: never at the space) */
++                fprintf(stderr, "preset %d page %d: not whole\n%s", u, PG[p], recs); assert(0); }
++            if (k_frame_preset_cut) {   /* (cut: its PRESETS toast says it whole) */
++                k_balloon_show(&a.balloon, K_BALLOON_PRESET, 1000); a.clock_ms = 1100;
++                rec_begin(); ui_draw(&a, &c, 1100); rec_end();
++                if (texts("ACID BASSO*", frame_band.y - 20, frame_band.y - 1) != 1) { fprintf(stderr, "cut, no toast\n%s", recs); assert(0); }
++            }
++        }
++    }
++    {   /* (MuckeFM) step_hint_held: STEP's hint once the page opens (2 s); a step key held: its own (lock, nudge) as long as it is held, the
++         * page's not again on release, nor on the next step key */
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        a.balloon.kind = 0; a.tip.kind = 0; a.track = 0; a.sound[0] = test_engine(0);
++        k_open_page(&a, K_PAGE_STEP); a.clock_ms = 40000;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(texts("ALGORITHM pattern", frame_band.y - 20, frame_band.y - 1) == 1);
++        a.clock_ms = 43000; a.hold_step = 3;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        if (texts("K1-4 lock step", frame_band.y - 20, frame_band.y - 1) != 1) { fprintf(stderr, "held: no hint\n%s", recs); assert(0); }
++        a.clock_ms = 52000;   /* (held long: still) */
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(texts("K1-4 lock step", frame_band.y - 20, frame_band.y - 1) == 1);
++        a.hold_step = -1; a.clock_ms = 52100;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        if (texts("ALGORITHM pattern", 0, 240) || texts("K1-4 lock step", 0, 240)) { fprintf(stderr, "released: a hint\n%s", recs); assert(0); }
++        a.hold_step = 5; a.clock_ms = 52200; rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        a.hold_step = -1; a.clock_ms = 52300; rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(!texts("ALGORITHM pattern", 0, 240));
++    }
++    {   /* (MuckeFM) save_question: Erase 3? (k_frame's status: the question and its answers) held until answered, over a balloon (Saved);
++         * on the screen its own dialog says it, no toast under it */
++        KFrame fq;
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        a.balloon.kind = 0; a.tip.kind = 0;
++        a.save_open = 1; a.save_sel[0] = 2; a.save_act = K_SAVE_SURE;
++        k_balloon_show(&a.balloon, K_BALLOON_SAVED, 60000); a.clock_ms = 60100;
++        k_frame(&a, &fq);
++        assert(fq.status && !strcmp(fq.status, "Erase 3?|SAVE yes|HOME no"));
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        if (texts("3?", 0, 240) < 1 || texts("Saved", 0, 240) || texts("SAVE yes", 0, 240)) { fprintf(stderr, "question\n%s", recs); assert(0); }
++        a.clock_ms = 90000; k_frame(&a, &fq);
++        assert(fq.status && !strncmp(fq.status, "Erase 3?", 8));
++        a.save_act = K_SAVE_LOAD_SURE; k_frame(&a, &fq);
++        assert(fq.status && !strncmp(fq.status, "Load 3?", 7));
++        a.save_open = 0; a.save_act = 0;
++    }
+     {   /* the band: four knobs, an inactive one grey with "-"; none while K1..K4 are Live FX's (FX held) */
+         KBand b;
+         int i;

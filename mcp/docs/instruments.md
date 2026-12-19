@@ -20,11 +20,11 @@ Die Velocity skaliert ausserdem die Lautstärke (über Fune).
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) | VDCY (VCO-EG-Decay) | FRQ1 | EG1 |
-| SOUND 2 | FRQ2 | EG2 | FM | SYNC |
-| SOUND 3 | WAVE | LV1 | LV2 | NOIS |
-| EDIT 1 | CUT | RES | MODE (LP/HP) | VEG |
-| EDIT 2 | FDCY | NMOD | ATK (Fast/Slow) | ADCY |
+| SEL 1 Osc | FRQ1 | EG1 | FRQ2 | EG2 |
+| SEL 2 Tone | VDCY (VCO-EG-Decay) | FM | SYNC | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) |
+| SEL 3 Mix | WAVE | LV1 | LV2 | NOIS |
+| SEL 4 Filter | CUT | RES | MODE (LP/HP) | FDCY |
+| SEL 5 Env | VEG | NMOD | ATK (Fast/Slow) | ADCY |
 
 Live-Modus (Makros): CUT, VEG, FM, ADCY.
 
@@ -52,7 +52,7 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.5 liegen alle zwanzig Werte auf SEL, fünf Reihen (Osc, Tone, Mix, Filter, Env); EDIT hat Mutter keine. Auf dem FM-1 (der Rahmen) zeigt eine Karte über dem Bild alle fünf Reihen, das Bild folgt der Reihe in der Hand: die beiden VCOs, wie ihre Hüllkurve den Ton fallen lässt; der Fall der VCO-Hüllkurve; die Pegel; die Filterkurve; der Schlag des VCA. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 ## Steps: 8 oder 16 (oder jede Länge)
 
@@ -74,6 +74,25 @@ Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N**
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Mutter 14): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, RES und VEG laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert. Jeder Schlag nimmt
+  die Werte sofort, Step-Locks und geladene Sounds klingen also wie gespeichert; geglättet wird nur innerhalb eines Schlags
+  (lange Ausklänge, Drones); ein Sprung um mehr als 24 kommt auch dort sofort. Gespeicherte Werte ändern sich nicht
+  (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher bei tiefem Cutoff ein
+  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und kleine hängende Reste (~−80 dB) nach dem Abschalten des Mixers. Die Presets
+  klingen gleich (±0,1 dB). Test: `tools/check/plugin_dsp.c`.
+- **CPU:** auf fm1-emu (Seq Bass, gehaltene Tasten, Auswahl am Bildschirm geprüft) ~22,6 k Instruktionen pro Block, ≥ 71 µs, alt und
+  neu gleich. Die deklarierten Kosten steigen darum von 45 auf 80 µs (Reserve: die Messung ist eine Untergrenze;
+  die ~11,5 k von früher stammten von einem älteren Image).
+
+## Stand 19.12.2026 (Mutter 15): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
 
 
 ## Stier
@@ -102,11 +121,11 @@ des Tracks werden nicht gebraucht. Die Cutoff-Modulation des Hosts (LFO → FLT)
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
-| SOUND 2 | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
-| EDIT 1 | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
-| EDIT 2 | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
-| EDIT 3 | LATK | LDCY | LSUS | VEL |
+| SEL 1 Filter | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
+| SEL 2 Filt Env | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
+| SEL 3 VCO | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
+| EDIT 1 Drive | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
+| EDIT 2 Amp Env | LATK | LDCY | LSUS | VEL |
 
 Live-Modus (Makros): CUT, EMPH, CAMT, GLID.
 
@@ -154,7 +173,7 @@ Quellen:
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.5 (der Rahmen des FM-1): ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand) (SEL: Filter, Filt Env, VCO; EDIT: Drive, Amp Env), unten K1–K4. Das Bild: die Filterkurve, die Hüllkurven, die beiden VCOs, die Welle in der Sättigung. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 ## Stand 13.12.2026 (Stier 4)
 
@@ -167,6 +186,25 @@ SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Re
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Stier 9): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CAMT laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, statt pro Klick zu
+  springen. Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert),
+  ebenso ein Sprung um mehr als 24 von einem Block zum nächsten (Step-Lock auch auf einem Slide). Kleinere Schritte gleiten:
+  der Encoder (beschleunigt bis 8 pro Klick, 16 bei zwei Klicks zusammen), MIDI-CC, kleine Locks; eine aufgenommene Fahrt in
+  kleinen Schritten klingt leicht geglättet.
+  Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher erzeugte das Abrunden bei
+  tiefem Cutoff einen Gleichanteil, der grösser war als der Ton (bis CUT ~25 bei einer tiefen Note fast nur Gleichanteil), am
+  Ausgang als Wummern bei jedem Ein- und Ausschwingen. Am meisten betroffen: «Jungle Sub» (1 dB leiser, Spitze −4,6 dB; LVL dafür
+  120 → 127, sauberer Sub), «Dub Sub» −0,2 dB; alle anderen Presets ±0,1 dB. Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Stier 10): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Stier 9 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
 
 
 ## Kiesel
@@ -198,13 +236,17 @@ skaliert zusätzlich über Fune die Lautstärke.
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | TONE (TIMBRE) | DCAY (MORPH) | CHAR (HARMONICS) | TUNE (±24 Halbtöne) |
-| SOUND 2 | LVL | | | |
+| SEL 1 Tone | TONE (TIMBRE) | DCAY (MORPH) | CHAR (HARMONICS) | TUNE (±24 Halbtöne) |
+| SEL 2 Level | LVL | DENS (Dichte: unter 127 fallen Schläge zufällig aus) | | |
 
 TONE, DCAY, CHAR: 0 und 127 erreichen Plaits' Enden, 64 ist die Lane-Einstellung (stückweise linear).
 CHAR heisst je Modell: BD/LT Attack-FM, Self-FM und ab der Hälfte Overdrive; B2 FM-Hüllkurve (Tiefe, dann Länge);
 SD/RS und S2 „Snappy“ (Rauschanteil); CH/OH Rauschanteil. Live-Makros: TONE, DCAY, CHAR, TUNE.
 Kein Kit-Parameter (die EDIT-Seite ist leer).
+
+Seit 0.8.5 (der Rahmen des FM-1): auf SEL oben die acht Lanes als Pillen (die in der Hand gefüllt; die schwarzen Tasten wählen
+sie), darunter die Reihen Tone und Level, als Bild die Form des Schlags der Lane, unten K1–K4 als Regler statt Textspalten. Die
+Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gelten weiter).
 
 ## Umsetzung
 
@@ -258,7 +300,7 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
 
 - **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
-- Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.
+- Eigene DRUM-Seite: auf dem FM-1 (der Rahmen seit 0.8.5) die Lanes als Pillen, darunter die Reihen Tone und Level; das Bild ist der Schlag der Lane in der Hand (Bassdrum: fallender Sinus, Snare: Ton und Rauschen, Hats: Rauschen), auf der Reihe Level sein Umriss und 16 Schritte nach DENS. Auf anderen Bildschirmen das Oszilloskop über den Lane-Reglern.
 
 ## Stand 13.12.2026 (Kiesel 4)
 
@@ -286,7 +328,7 @@ Cutoff = CUT + Keyboard-Tracking (KTRK: aus, 1/3, 2/3, voll; Bezug C4) + Filter-
 Cutoff-Modulation des Hosts (LFO → FLT).
 
 Zwei Contours wie beim Original, je Attack, Decay auf einen Sustain-Pegel:
-- **Filter-Contour:** FATK, FDCY, FSUS (EDIT-Seite).
+- **Filter-Contour:** FATK, FDCY, FSUS (SEL, zweite Reihe).
 - **Loudness-Contour:** die ENV-1-Seite des Tracks, A, D, S. **R ist der DECAY-Schalter:** R = 0 aus (Loslassen in 8 ms),
   R > 0 an (beide Contours klingen nach dem Loslassen mit ihrer Decay-Zeit aus). Der Wert von R über 0 spielt keine Rolle.
 
@@ -306,12 +348,17 @@ Engine als Loudness-Contour (`t->p[P_ATK]` …); die Routings von ENV 1 (ENV DES
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
-| SOUND 2 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
-| SOUND 3 | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
-| EDIT 1 | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
-| EDIT 2 | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 1 Filter | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
+| SEL 2 Contour | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 3 Mixer | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
+| EDIT 1 Osc 1+2 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
+| EDIT 2 Osc 3 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
 | ENV 1 | A (Loudness-Attack) | D (Loudness-Decay) | S (Loudness-Sustain) | R (DECAY-Schalter) |
+
+Seit 0.8.5 (der Rahmen des FM-1) hat Mops eigene Seiten: ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand)
+(SEL: Filter, Contour, Mixer; EDIT: Osc 1+2, Osc 3), unten K1–K4. Das Bild: die Wellen von OSC 1 und 2, OSC 3 (in Lo als
+LFO), die Pegel des Mixers, die Filterkurve aus CUT und EMPH, die Filter-Contour aus FATK FDCY FSUS. Songs, Presets und
+Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 Live-Modus (Makros K1 … K4): CUT, EMPH, CONT, GLID (wie im Konzept für „Mini“: Cutoff, Emphasis, Contour, Glide).
 
@@ -365,6 +412,26 @@ Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
 
+## Stand 19.12.2026 (Mops 8): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CONT laufen im DSP über einen Einpol pro Block (Zeitkonstante ~120 ms) zum gespeicherten Wert,
+  statt mit jedem Encoder-Klick zu springen (~0,9 Halbtöne pro Klick bei CUT): Filterfahrten ohne Treppen, EMPH ohne Klicken.
+  Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort: ein geladener Sound, ein Song und ein Step-Lock klingen wie
+  gespeichert. Ebenso springt ein Wert, der sich von einem Block zum nächsten um mehr als 24 bewegt (ein Step-Lock auch auf einem
+  Slide, ein geladener Sound); kleinere Schritte gleiten: der Encoder bewegt ihn beschleunigt um bis zu 8 pro Klick (16, wenn
+  zwei Klicks zusammenkommen), MIDI-CC um 1–2. Kleine Locks (bis 24) gleiten also auch, und eine aufgenommene Fahrt in kleinen
+  Schritten klingt leicht geglättet. Gespeicherte Werte ändern sich nicht.
+  Zustand im Speicher der Spur (`engine_t.mem`, `plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr unter dem Signal und runden (`plugins/common/mfm_ladder.h`). Vorher rundete jede
+  Stufe ab: bei tiefem Cutoff ein Gleichanteil so gross wie der Ton selbst (CUT 0: je nach Lauf −2300 bis −2900 bei ebenso grossem Pegel) und ein
+  Ausklang, der nach dem Abschalten des Mixers hängen blieb. Test: `tools/check/plugin_dsp.c` (in `tools/check-plugins.sh`).
+
+## Stand 19.12.2026 (Mops 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mops 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
+
 
 ## Nebel
 
@@ -396,7 +463,7 @@ beide Raten (× 0,33 … 3), ENS den Nass-Anteil und die Tiefe (0: trocken). Mon
 Nach der letzten Stimme klingt die Stufe 20 Blöcke nach (länger als die Leitung), dann ruht sie.
 
 **Hüllkurven-Wahl:** Lautstärke und Filter haben je eine eigene Hüllkurve, beide einmal je Block im Amp-Hook gerechnet:
-- **Lautstärke:** ATK DCY SUS REL auf EDIT (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
+- **Lautstärke:** ATK DCY SUS REL auf SEL (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
   RC-Glied, das auf 1,3 lädt und bei 1,0 abgeschnitten wird (2 ms … 12 s), Decay auf SUS 5 ms … 20 s, Release 8 ms … 25 s
   (Zeiten bis −60 dB). Der Amp-Hook hält die Hüllkurve des Hosts offen, solange die Stimme klingt (wie bei Mops), und gibt
   die Kurve zurück: ENV DEST des Tracks (Pitch, Filter) folgt damit dieser Kurve.
@@ -410,14 +477,14 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
-| SOUND 2 | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
-| SOUND 3 | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
-| EDIT 1 | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
-| EDIT 2 | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 1 Filter | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
+| SEL 2 Env | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 3 Ensemble | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
+| EDIT 1 Osc | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
+| EDIT 2 Mix | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
 | ENV 1 | A (Filter-Attack) | D (Filter-Decay) | S (Filter-Sustain) | R (Filter-Release) |
 
-Beide Seiten zeigen das Oszilloskop über den Reglern (wie Mutter).
+Seit 0.8.5 (der Rahmen des FM-1) ein Bild der Reihe in der Hand, rechts die Signalkette als kleine Symbole (die Stufe in der Hand in der Spurfarbe), unten links das Preset, unten rechts der Name der Stufe mit Punkten für die Reihen (gefüllt: die Reihe in der Hand) (SEL: Filter, Env, Ensemble; EDIT: Osc, Mix), unten K1–K4: das Filterband (LOW, BRIT), die Hüllkurve, die drei Stimmen des Ensembles, die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter). Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.5 neu zuweisen.
 
 **Live-Modus (Makros K1 … K4):** BRIT, ENS, ATK, REL.
 
@@ -459,7 +526,7 @@ für Techno: schneller Attack, Decay auf mittleren Sustain) und „Schwebe“ (P
   ist ohne Erweiterung des SDK nicht möglich.
 - Kein Resonanz-Regler: das Filter ist ein sanfter 12-dB-Tiefpass ohne Rückkopplung (Absicht, String-Maschinen hatten keinen).
 - Die Velocity-Kompensation (VEL < 127) rechnet in `render`; die Velocity des Hosts bleibt in `m->amp*`.
-- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf EDIT 2.
+- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf SEL, Reihe 2 (Env).
 - Die Taps lesen linear interpoliert; bei sehr hohen Tönen und RATE weit oben dämpft das die Höhen des Nass-Signals leicht.
 - Zeiten, Raten und Tiefen des Ensembles sind eigene Wahl nach Gehör und veröffentlichten Beschreibungen solcher Ensembles,
   nicht nachgemessen an einem Original.
@@ -485,3 +552,19 @@ Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Nebel 8): Knob-Glättung
+
+- BRIT und LOW laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, einmal pro Spur (nicht pro Stimme;
+  BRIT im `block`-Hook, LOW in der Post-Stufe), zwischen den Tabellenpunkten interpoliert: Filterfahrten auf dem Pad ohne
+  Treppen. Jede neue Note nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert), ebenso ein Sprung um mehr
+  als 24 zwischen zwei Blöcken (kleinere, auch eine aufgenommene Fahrt, gleiten). Weil die Werte pro Spur gelten, springen sie auch für die klingenden Stimmen, wenn während einer
+  Knob-Fahrt eine neue Stimme einsetzt (ein Pad, auf dem man spielt, folgt dann in kleinen Schritten). Gespeicherte Werte ändern
+  sich nicht. Der Zustand liegt im Speicher der Spur (`Part`). Nebel hat keine Ladder, die Rundungskorrektur betrifft es nicht.
+  Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Nebel 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.

@@ -217,6 +217,9 @@ check(res.includes("muckefm://docs/help.md") && res.includes("muckefm://docs/man
 }
 const man = await client.readResource({ uri: "muckefm://docs/manual.md" });
 check(!/## Ableton Link|## On the Cardputer/.test(man.contents[0].text) && /## Live mode/.test(man.contents[0].text), "the manual: only the FM-1's sections");
+// the install tool runs the installer page's step 2: its copy (node mcp/sync-docs.mjs) is the same as web/install/pass.js
+const passCopy = readFileSync(new URL("../src/install_pass.js", import.meta.url), "utf8");
+check(passCopy.slice(passCopy.indexOf("\n") + 1) === readFileSync(new URL("../../web/install/pass.js", import.meta.url), "utf8"), "install_pass.js is web/install/pass.js (else: node mcp/sync-docs.mjs)");
 await client.close();
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

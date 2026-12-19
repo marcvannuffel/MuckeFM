@@ -1,0 +1,321 @@
+From b964ac5a2beb1b10ef32ca7d0ce5ac4ebbb9b956 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 18:23:56 +0100
+Subject: [PATCH 163/179] ENV: where it goes at the foot, right (no arrow), the
+ times in the graph; labels share the pictures' right margin
+
+ENV 1 and 2's destination line and row dots move to the picture's foot, right, SEL's place (frame_chain_own); the stages' times
+sit in the graph, each centred over its own stretch just above the curve, in a halo, the narrower stretch's left out where two
+would touch; the sustain's level over its stretch. A drum's ENV its names at the foot too. Every page's label and dots end at the
+pictures' right edge, 13 px clear of the icon column. frame_chain_dots_at, frame_chain_names, frame_chain_label_w removed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_engines.c   | 109 +++++++++++++++++++++++++++-------------
+ src/ui/draw_frame.c     |  39 ++++++++------
+ src/ui/draw_int.h       |   5 +-
+ tests/frame_draw_test.c |   6 +--
+ 4 files changed, 101 insertions(+), 58 deletions(-)
+
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index ae88a25..2b2043b 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -515,28 +515,62 @@ static int env_dhc16(const KVal *E, KRect g, int *p16)   /* ENV 2: a delay, held
+     }
+     return 24;
+ }
+-/* (polish) a stage's time under it, centred, where it fits beside the last one (x_end: the last one's right edge) */
+-static void env_mark(int x0, int x1, int y, const char *s, int *x_end)
++/* (polish) the curve's highest point (its least y, px) over xa .. xb (px): p16's n points in 16ths, straight between; -1 none there */
++static int curve_top(const int *p16, int n, int xa, int xb)
+ {
+-    const int w = s && s[0] ? g_text_w(GF_S, s) : 0;
+-    int x = (x0 + x1) / 2 - w / 2;
+-    if (!w) return;
+-    if (x < *x_end + 4) x = *x_end + 4;
+-    if (x < pic.x + 4) x = pic.x + 4;   /* (a stage at the left edge: its time from the picture's edge) */
+-    if (x + w > pic.x + pic.w - 2) return;
+-    g_text(&cv, x, y, GF_S, s, th.mid);
+-    *x_end = x + w;
++    int k, top = 1 << 30;
++    for (k = 0; k + 1 < n; k++) {
++        const int x0 = p16[2 * k], y0 = p16[2 * k + 1], x1 = p16[2 * k + 2], y1 = p16[2 * k + 3];
++        int lo = xa * 16, hi = xb * 16, ya, yb;
++        if (x1 < lo || x0 > hi) continue;
++        if (lo < x0) lo = x0;
++        if (hi > x1) hi = x1;
++        ya = x1 > x0 ? y0 + (y1 - y0) * (lo - x0) / (x1 - x0) : (y0 < y1 ? y0 : y1);   /* (16ths: 3840 x 3840 at most, 32-bit) */
++        yb = x1 > x0 ? y0 + (y1 - y0) * (hi - x0) / (x1 - x0) : (y0 < y1 ? y0 : y1);
++        if (ya < top) top = ya;
++        if (yb < top) top = yb;
++    }
++    return top == 1 << 30 ? -1 : top >> 4;
+ }
+-/* (polish) the sustain's level: a dashed line across, its value at the right over it */
+-static void env_sus_line(KRect g, int y, const char *s, uint32_t hue)
++/* (polish) the stages' words in the graph: each centred over its own stretch of the curve (vertices v[2k] .. v[2k + 1]), just above
++ * the curve's highest point under it, in a halo; never under ytop (then left out: it would cut the curve). Two that would touch: the
++ * narrower stretch's left out */
++#define ENV_LABS 4
++static void env_labels(KRect g, const int *p16, int n, const char *const *s, const uint32_t *col, const int *v, int m, int ytop)
++{
++    const int lh = g_text_h(GF_S);
++    int k, j, x[ENV_LABS], y[ENV_LABS], w[ENV_LABS], span[ENV_LABS], on[ENV_LABS], done[ENV_LABS];
++    if (m > ENV_LABS) m = ENV_LABS;
++    for (k = 0; k < m && k < ENV_LABS; k++) {
++        const int xa = v[2 * k] < n ? p16[2 * v[2 * k]] >> 4 : 0, xb = v[2 * k + 1] < n ? p16[2 * v[2 * k + 1]] >> 4 : 0;
++        int top;
++        w[k] = s[k] && s[k][0] && v[2 * k + 1] < n ? g_text_w(GF_S, s[k]) : 0;
++        span[k] = xb - xa; on[k] = done[k] = 0;
++        x[k] = (xa + xb) / 2 - w[k] / 2;
++        if (x[k] + w[k] > g.x + g.w) x[k] = g.x + g.w - w[k];
++        if (x[k] < g.x) x[k] = g.x;
++        top = curve_top(p16, n, x[k] - 1, x[k] + w[k] + 1);
++        y[k] = top - lh - 2;
++        if (!w[k] || top < 0 || y[k] < ytop) w[k] = 0;
++    }
++
++    for (j = 0; j < m; j++) {   /* the widest stretch first; one touching one kept: out */
++        int best = -1, i;
++        for (k = 0; k < m; k++) if (!done[k] && (best < 0 || span[k] > span[best])) best = k;
++        done[best] = 1;
++        if (!w[best]) continue;
++        for (i = 0; i < m; i++)
++            if (on[i] && x[best] < x[i] + w[i] + 4 && x[i] < x[best] + w[best] + 4 && y[best] < y[i] + lh + 1 && y[i] < y[best] + lh + 1) break;
++        if (i == m) on[best] = 1;
++    }
++    for (k = 0; k < m; k++) if (on[k]) frame_halo_text(x[k], y[k], s[k], col[k]);
++}
++/* (polish) the sustain's level: a dashed line across (its value: env_labels, over its own stretch) */
++static void env_sus_line(KRect g, int y, uint32_t hue)
+ {
+     const uint32_t dash = k_mix(th.bg, hue, 55);
+     int x;
+     for (x = g.x; x < g.x + g.w; x += 6) g_fill(&cv, x, y, x + 3 < g.x + g.w ? 3 : g.x + g.w - x, 1, dash);
+-    if (s && s[0]) {
+-        const int w = g_text_w(GF_S, s), lh = g_text_h(GF_S), ty = y - lh - 1 < g.y ? y + 2 : y - lh - 1;
+-        g_text(&cv, g.x + g.w - w, ty, GF_S, s, th.text);
+-    }
+ }
+ /* (polish) a drum track's ENV 1 (DRUM's: the lane in hand's ATK PDEP PTIM CLIK, lane_p's K_LANE_ENV): its hit, as drum_env_view draws it
+  * (the level struck over the attack, then falling; the pitch falling to the note, dim; a tick for the click), in the track's colour. No
+@@ -568,12 +602,12 @@ void env_framed(KApp *a, int second)
+     const KRect r = frame_open(a, &b);
+     const KVal *E1 = a->params[a->track][K_PAGE_ENV1], *E2 = a->params[a->track][K_PAGE_ENV2];
+     const uint32_t hue = track_hue(a->track), grid = k_mix(th.bg, th.text, 9);
+-    const int phase = phase_env_track(a), lh = g_text_h(GF_S);
++    const int phase = phase_env_track(a), lh = g_text_h(GF_S), ly = r.y + r.h - lh - 1;   /* (ly: the foot's line, right: SEL's place) */
+     KEnvText et;
+     KRect g = frame_inner(r);
+-    int p16[2 * 24], n, q, xe, ty;
++    int p16[2 * 24], n, q, ytop;
+     if (k_is_drum(a, a->track)) {   /* a drum track: its lane's hit (DRUM), else its envelope bare (no times, sustain, destination, dot) */
+-        if (frame_chain_on()) { g.y = (int16_t)(g.y + lh); g.h = (int16_t)(g.h - lh); }   /* (chain: its names at the top right, the hit under them) */
++        if (frame_chain_on()) g.h = (int16_t)(ly - 3 - g.y);   /* (chain: its names at the foot, right, the hit over them) */
+         if (g.w >= 20 && g.h >= 16) {
+             if (!second && drum_track(a)) env_drum_hit(a, g);
+             else {
+@@ -582,42 +616,45 @@ void env_framed(KApp *a, int second)
+                 frame_graph(a, g, p16, n);
+             }
+         }
+-        frame_chain_end(a, r.y + 2, 0, 0);   /* (chain) its column at the right */
++        frame_chain_end(a, ly, 0, 0);   /* (chain) its column at the right */
+         frame_close(a, &b);
+         return;
+     }
+     k_env_text(a, second, b.row, &et);   /* (PHASE: the row in hand's envelope, DCO DCW DCA) */
+-    if (et.dest[0] && g.h >= 60) {   /* where it goes, over the picture (the Dest row in hand: in the track's colour) */
++    if (et.dest[0] || frame_chain_on()) {   /* where it goes, at the foot, right (the Dest row in hand: in the track's colour), the rows' dots after it */
+         char d[48];
+-        frame_chain_names(0);   /* (chain: its dots alone, this line names where it goes) */
+-        snprintf(d, sizeof d, "> %s", et.dest);   /* (where it goes; the title says which envelope: no "ENV 1" twice) */
+-        {   const int mw = g.w - frame_chain_label_w(a, 0), tw = g_text_w(GF_S, d) < mw ? g_text_w(GF_S, d) : mw;
+-            text_fit(g.x, r.y + 2, GF_S, d, mw, !second && b.row == 1 ? hue : th.mid);   /* (the chain's dots right after it) */
+-            frame_chain_dots_at(g.x + tw + 6); }
+-        g.y = (int16_t)(g.y + lh); g.h = (int16_t)(g.h - lh);
+-    } else if (frame_chain_on()) { g.y = (int16_t)(g.y + lh); g.h = (int16_t)(g.h - lh); }   /* (chain: its names at the top right, the graph under them) */
+-    g.h = (int16_t)(g.h - lh - 2);   /* (the times under the stages) */
+-    ty = g.y + g.h + 2;
++        const uint32_t dc = !second && b.row == 1 ? hue : th.mid;
++        snprintf(d, sizeof d, "%s", et.dest);   /* (no arrow: its place says it) */
++        if (frame_chain_on()) frame_chain_own(d, dc);
++        else if (d[0]) { const int w = g_text_w(GF_S, d) < g.w ? g_text_w(GF_S, d) : g.w; text_fit(g.x + g.w - w, ly, GF_S, d, w, dc); }
++        g.h = (int16_t)(ly - 3 - g.y);
++    }
++    ytop = r.y + 1;   /* (the stages' words over the curve: a line's room at the top) */
++    g.y = (int16_t)(g.y + lh - 3); g.h = (int16_t)(g.h - lh + 3);
+     if (g.w < 20 || g.h < 16) { frame_close(a, &b); return; }
+     for (q = 1; q < 4; q++) g_fill(&cv, g.x, g.y + g.h * q / 4, g.w, 1, grid);   /* (the canvas: three faint lines) */
+     g_fill(&cv, g.x, g.y + g.h, g.w, 1, k_mix(th.bg, th.text, 18));
+-    xe = -1000;
+     if (second && !phase) {   /* ENV 2: delay (nothing), held up, the fall along its curve */
++        static const int V[4] = {0, 1, 2, 3};
++        const char *s[2] = {et.seg[0], et.seg[1]};
++        const uint32_t c[2] = {th.mid, th.mid};
+         n = env_dhc16(E2, g, p16);
+         g_curve_fill16(&cv, p16 + 4, 2, g.y + g.h, k_mix(th.bg, hue, 26));   /* (the hold) */
+         g_curve_fill16(&cv, p16 + 6, n - 3, g.y + g.h, k_mix(th.bg, hue, 14));   /* (the fall) */
+         g_curve16(&cv, p16, n, 24, hue);
+-        env_mark(p16[0] >> 4, p16[2] >> 4, ty, et.seg[0], &xe);
+-        env_mark(p16[4] >> 4, p16[6] >> 4, ty, et.seg[1], &xe);
++        env_labels(g, p16, n, s, c, V, 2, ytop);
+     } else {   /* A D S R: the times in hundredths, A D .35 R, each + .02 (env1_curve's). PHASE: DCO (ENV 2's 4..7), DCW (ENV 1), DCA (ENV 2), ENV 1's row in hand */
+         static const uint8_t SHADE[4] = {28, 20, 13, 20};   /* (attack, decay, sustain, release: each its own shade of the colour) */
++        static const int V[8] = {0, 1, 1, 2, 2, 3, 3, 4};
+         const KVal *E = !phase ? E1 : second || b.row == 2 ? E2 : b.row == 0 ? E2 + 4 : E1;
+         const int S = E[2] < 0 ? 0 : E[2] > 100 ? 100 : E[2];
++        const char *s[4] = {et.seg[0], et.seg[1], et.sus, et.seg[3]};   /* (the sustain's stretch: its level) */
++        const uint32_t c[4] = {th.mid, th.mid, th.text, th.mid};
+         n = frame_adsr16(g, E[0] + 2, E[1] + 2, 35, S, E[3] + 2, p16);
+         for (q = 0; q + 1 < n; q++) g_curve_fill16(&cv, p16 + 2 * q, 2, g.y + g.h, k_mix(th.bg, hue, SHADE[q & 3]));
+-        env_sus_line(g, (p16[5] >> 4), et.sus[0] ? et.sus : 0, hue);
++        env_sus_line(g, (p16[5] >> 4), hue);
+         g_curve16(&cv, p16, n, 24, hue);
+-        for (q = 0; q + 1 < n && q < 4; q++) env_mark(p16[2 * q] >> 4, p16[2 * q + 2] >> 4, ty, et.seg[q], &xe);
++        env_labels(g, p16, n, s, c, V, 4, ytop);
+         if (!phase && !second && n == 5) {   /* the last note played: a dot where its envelope is now (the audio's, read as the LFO's) */
+             int st = 0;
+             const int lv = k_audio_env_now(a->track, &st), s15 = S * 32767 / 100;
+@@ -634,7 +671,7 @@ void env_framed(KApp *a, int second)
+             plug_scope_on = 1;   /* (a note may come: drawn again soon, as the LFO's) */
+         }
+     }
+-    frame_chain_end(a, r.y + 2, 0, 0);   /* (chain) its column at the right; the lit names and the row's dots at the top right */
++    frame_chain_end(a, ly, 0, 0);   /* (chain) its column at the right; where it goes and the rows' dots at the foot, right */
+     frame_close(a, &b);
+ }
+ static void pic_env_graph(KApp *a, int second)
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 445aa73..9930010 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -288,7 +288,7 @@ static void chain_glyph(int kind, int wave, int x, int y, uint32_t col, int halo
+     default: chain_dot(x, y, 5, 5, 3, 3, col, halo); break;
+     }
+ }
+-static void chain_halo_text(int x, int y, const char *s, uint32_t col)   /* a word in a 1 px halo of the ground */
++void frame_halo_text(int x, int y, const char *s, uint32_t col)   /* a word in a 1 px halo of the ground */
+ {
+     static const int8_t O[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+     int k;
+@@ -409,7 +409,7 @@ static int chain_labels(const KChain *c, const char *wave, int x0, int y, int xr
+             g_fill(&cv, x + 4, dy, 2, 2, col);
+             x += dot;
+         }
+-        chain_halo_text(x, y, part[k], col);
++        frame_halo_text(x, y, part[k], col);
+         x += g_text_w(GF_S, part[k]);
+     }
+     return used;
+@@ -465,18 +465,11 @@ int frame_chain_on(void) { return fch_on; }
+ #define CHAIN_DOT 6   /* (a row's dot: 4 wide, its pitch) */
+ static int chain_dots_w(void) { return fch_rows > 1 ? fch_rows * CHAIN_DOT - 2 : 0; }   /* (the dots' own width, first to last) */
+ static int fch_ended;   /* (frame_chain_end drawn; else frame_close draws it: a page never loses its rows) */
+-static int fch_names = 1;   /* (0: the dots alone, the page names where it goes itself: ENV's "ENV 1 > Amp, Filter") */
+-static int fch_dots_x = -1;   /* (the dots after the page's own line, from here: frame_chain_dots_at; -1 at the right) */
+-void frame_chain_names(int on) { fch_names = on; }
+-void frame_chain_dots_at(int x) { fch_dots_x = x; }
+-static int chain_right(void) { return fch_col.x + (fch_col.w - CHAIN_ICON) / 2 - 4; }   /* (the names' and dots' right: 4 px clear of the icons) */
+-int frame_chain_label_w(const KApp *a, const char *wave)   /* the names and dots' width at the picture's right (0: no chain) */
+-{
+-    const int dw = chain_dots_w();
+-    (void)a;
+-    if (!fch_on) return 0;
+-    return (fch_names ? chain_labels(&fch, wave, pic.x + 4, 0, chain_right() - dw - (dw ? 4 : 0), 0, 0) + (dw ? 4 : 0) : 0) + dw + 4;
+-}
++static int fch_names = 1;   /* (0: no names: the page's own line in their place, frame_chain_own: ENV's "Amp, Filter") */
++static char fch_own[48];   /* (the page's own line at the foot, right: frame_chain_own; "" none) */
++static uint32_t fch_own_col;
++void frame_chain_own(const char *s, uint32_t col) { snprintf(fch_own, sizeof fch_own, "%s", s ? s : ""); fch_own_col = col; fch_names = 0; }
++static int chain_right(void) { return fch_col.x - 2 - 8; }   /* (the names' and dots' right: the pictures' own right edge (frame_inner's 8 px in the room left of the column), 13 px clear of the icons) */
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+ {
+     const uint32_t hue = track_hue(a->track);
+@@ -488,7 +481,7 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+     if (!wave) { wkind = 2; if (!k_wave_badge(a, K_PAGE_SOUND, wb, sizeof wb, &wkind)) wkind = 2; }   /* (the oscillators' icons their wave) */
+     chain_column(a, &fch, fch_col, wkind, wave ? wave : wb);
+     if (label_y < 0) return;
+-    dx = fch_dots_x >= 0 && fch_dots_x + dw <= xr ? fch_dots_x : xr - dw;   /* (one place: right after the names or the page's own line) */
++    dx = xr - dw;   /* (the dots at the right, the names or the page's own line before them) */
+     for (k = 0; k < fch_rows && dw; k++) {   /* the rows, a dot each, the one in hand filled in the track's colour (the pills' place) */
+         const int x = dx + k * CHAIN_DOT, y = label_y + (g_text_h(GF_S) - 4) / 2;
+         g_rrect(&cv, x - 1, y - 1, 6, 6, 3, th.bg);
+@@ -496,6 +489,20 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+         else g_rrect_frame(&cv, x, y, 4, 4, 2, k_mix(th.bg, hue, 60), th.bg);
+     }
+     if (fch_names) chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 4 : xr, hue, 1);
++    if (fch_own[0]) {   /* the page's own line, right, before the dots: too long, its last words left out (never half a word) */
++        char s[48];
++        const int x0 = pic.x + 4, x1 = dw ? dx - 4 : xr;
++        size_t n;
++        snprintf(s, sizeof s, "%s", fch_own);
++        n = strlen(s);
++        while (n && g_text_w(GF_S, s) > x1 - x0) {
++            char *sp = strrchr(s, ' ');
++            if (sp && sp != s) *sp = 0; else s[0] = 0;
++            n = strlen(s);
++            while (n && (s[n - 1] == ' ' || s[n - 1] == ',')) s[--n] = 0;
++        }
++        if (n) frame_halo_text(x1 - g_text_w(GF_S, s), label_y, s, fch_own_col);
++    }
+ }
+ KRect frame_open(KApp *a, KBand *b)
+ {
+@@ -504,7 +511,7 @@ KRect frame_open(KApp *a, KBand *b)
+     g_fill(&cv, pic.x, pic.y, pic.w, pic.h, th.bg);
+     fch_on = chain_shows(a, b);
+     fch_rows = fch_row = 0;   /* (draw_rows: the rows as dots, when they take the pills' place) */
+-    fch_names = 1; fch_ended = 0; fch_dots_x = -1;
++    fch_names = 1; fch_ended = 0; fch_own[0] = 0;
+     if (fch_on) {   /* (chain) its column at the picture's right, the full height; the rows and the picture the rest */
+         fch_col = (KRect){(int16_t)(pic.x + pic.w - K_CHAIN_COL), pic.y, K_CHAIN_COL, pic.h};
+         p.w = (int16_t)(p.w - K_CHAIN_COL - 2);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index ce4715c..8dc6292 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -372,9 +372,8 @@ KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* a drum's lanes,
+ #define K_CHAIN_COL 18    /* (chain) its column at the picture's right (frame_open: the rows and the picture the rest) */
+ int frame_chain_on(void);   /* (chain) the page drawn shows its chain (frame_open decides, once a frame) */
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind);   /* (chain) its icons, and the lit names at label_y (-1 none; wave: the oscillators' words, 0: read here) */
+-int frame_chain_label_w(const KApp *a, const char *wave);   /* (chain) the width its names and dots take at the picture's right (0: none) */
+-void frame_chain_names(int on);   /* (chain) 0: its dots alone, no names (the page names where it goes itself) */
+-void frame_chain_dots_at(int x);   /* (chain) its row dots from x, after the page's own line (ENV's "ENV 1 > ..."), not at the right */
++void frame_chain_own(const char *s, uint32_t col);   /* (chain) the page's own line (ENV's "Amp, Filter") at the picture's foot, right, before the dots, in place of the names */
++void frame_halo_text(int x, int y, const char *s, uint32_t col);   /* a word in a 1 px halo of the ground */
+ extern int k_chain_icon_force;   /* (chain) a render's check of a short column: the icons' size (9, 7), 0 as the column gives it */
+ void draw_toast(const char *s, KRect band);   /* (MuckeFM) a status over the band's foot, where no footer carries it */
+ void frame_hint(const KFrame *f, char *out, size_t n);   /* (MuckeFM) the page's key hint for its toast: the foot's parts not the common pair; "" none */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 8aae947..9588822 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -477,7 +477,7 @@ int main(void)
+         a.track = 0; a.sound[0] = k_engine_find(K_UID('K', 'A', 'N', 'L'));
+         k_open_page(&a, K_PAGE_ENV1); k_param_set(&a, K_PAGE_ENV1, 5, 30);
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-        if (texts("Filter", pic.y, frame_band.y - 1) != 1 || texts("ENV 1", pic.y, frame_band.y - 1)) { fprintf(stderr, "ENV 1: the title again under it\n%s", recs); assert(0); }
++        if (texts("Filter", pic.y, frame_band.y - 1) < 1 || texts("ENV 1", pic.y, frame_band.y - 1)) { fprintf(stderr, "ENV 1: the title again under it\n%s", recs); assert(0); }
+     }
+     {   /* (MuckeFM) knob_glow: a knob turned by hand lights its label in the track's colour (100 %), then fades; one the playback changes
+          * (a step's lock while it plays: the band shows what sounds) at 50 %; one whose shown value stays the same not at all; a hand wins */
+@@ -758,7 +758,7 @@ int main(void)
+                 fprintf(stderr, "FX %s: no picture\n%s", fx_name(t), recs); assert(0); }
+         }
+     }
+-    {   /* (polish) env_marks_drawn: ENV 1's times under its stages, its sustain's level, where it goes (Filter, once FLT turns), inside the
++    {   /* (polish) env_marks_drawn: ENV 1's times over its stages (in halos: five records each), its sustain's level, where it goes (Filter, once FLT turns), inside the
+          * picture, no lime; ENV 2's delay */
+         KEnvText et;
+         int k;
+@@ -769,7 +769,7 @@ int main(void)
+             if (k == 1) k_param_set(&a, K_PAGE_ENV1, 5, 30);
+             k_env_text(&a, k == 2, 0, &et);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            if (texts(et.seg[0], pic.y, frame_band.y - 1) < 1 || (k < 2 && texts(et.sus, pic.y, frame_band.y - 1) < 1) || (k == 1 && texts("Filter", pic.y, frame_band.y - 1) != 1) ||
++            if (texts(et.seg[0], pic.y, frame_band.y - 1) < 1 || (k < 2 && texts(et.sus, pic.y, frame_band.y - 1) < 1) || (k == 1 && texts("Filter", pic.y, frame_band.y - 1) < 1) ||
+                 out_of_pic() || with_col(0xC8FF00, frame_title.y, 0)) {
+                 fprintf(stderr, "ENV %d: marks missing (%s %s) or outside %d\n%s", k, et.seg[0], et.sus, out_of_pic(), recs); assert(0); }
+         }

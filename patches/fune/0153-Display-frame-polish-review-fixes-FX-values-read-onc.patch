@@ -1,0 +1,593 @@
+From c4ab8ed79bb4c7fcf1dda9dd9225c72a9a6de430 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 16:12:36 +0100
+Subject: [PATCH 153/179] Display frame polish review fixes: FX values read
+ once, CRUSH and drive scaled, drum ENV, FM by labels
+
+- FX pictures read the insert's values once a drawing (fx_read: one pass over
+  the items), none in the curves' loops.
+- CRUSH: levels from BITS and steps from DWN over their whole range.
+- DRIVE gentler at low settings; AMP by its model (CLEAN CRUNCH LEAD, Off clean).
+- KANAL's DJ filter through filt_y; k_fx_picture by the built-in ids alone.
+- A drum track's ENV 1: DRUM's lane hit, else bare; no times, sustain,
+  destination or dot (k_env_text says nothing for a drum).
+- The release dot hidden from a sustain near 0; PWM no pulse width.
+- FM pictures by the labels RATIO INDEX FEED (the FM2 plugin too); an untitled
+  row without a layout named by its first value.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c     |  18 +++---
+ src/kreisel_frame.h     |   4 +-
+ src/ui/draw_engines.c   |  77 ++++++++++++++++++++++---
+ src/ui/draw_fx.c        | 123 +++++++++++++++++++---------------------
+ tests/frame_draw_test.c |  41 ++++++++++++++
+ tests/frame_test.c      |  28 ++++++++-
+ 6 files changed, 206 insertions(+), 85 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 1e75bf2..ffb523d 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -325,6 +325,9 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+                     else if (x->param >= base + r * 4 && x->param < base + r * 4 + 4) { name = last; break; }
+                 }
+             } else if (base % 4 == 0 && base / 4 + r < 3 && en->page_title[base / 4 + r]) name = en->page_title[base / 4 + r];   /* (its rows of four over edit[]) */
++            if (!L && !name[0] && b->rows > 1 && base + r * 4 < en->nparams && en->edit[base + r * 4].label)   /* (a row with no title, FM2 plugin's first:
++                                                 * named by its first value, PITCH, not a bare number) */
++                name = en->edit[base + r * 4].label;
+             snprintf(b->row_name[r], sizeof b->row_name[r], "%s", name);
+         }
+     }
+@@ -444,7 +447,10 @@ static int wave_label(const char *l)   /* an oscillator's wave: WAVE WAVE1 WAV2,
+     return up_is(l, "WAV") || up_is(l, "SHP") || up_is(l, "SHAPE") || up_is(l, "OSC") ||
+            ((l[0] == 'W' || l[0] == 'w') && l[1] >= '1' && l[1] <= '9' && !l[2]);
+ }
+-static int pw_label(const char *l) { return up_is(l, "PW") || up_is(l, "DUTY"); }   /* PW PWM PW1 DUTY */
++static int pw_label(const char *l)   /* a pulse's width: PW, PW1 .. PW9, DUTY (not PWM: a sweep's depth, Nebel's) */
++{
++    return (up_is(l, "PW") && (!l[2] || (l[2] >= '1' && l[2] <= '9' && !l[3]))) || up_is(l, "DUTY");
++}
+ static int has_digit(const char *s) { for (; *s; s++) if (*s >= '0' && *s <= '9') return 1; return 0; }
+ static int wave_kind(const char *s)   /* lfo_wave16's: 0 sine, 1 triangle, 2 saw, 3 square, 4 noise (a pair, S+Q: its first) */
+ {
+@@ -542,6 +548,7 @@ void k_env_text(const KApp *a, int second, int row, KEnvText *e)
+     int i, k;
+     size_t w = 0;
+     memset(e, 0, sizeof *e);
++    if (k_is_drum(a, t)) return;   /* (a drum track's ENV 1 is its lane's hit, ATK PDEP PTIM CLIK: no times, sustain or destination) */
+     if (second && !phase) {   /* ENV 2: its delay and its hold, 0 .. 2 s on a cubic curve (kreisel_audio.c e2_blocks: v^3 / 500 ms); HOLD at 100 while held */
+         for (i = 0; i < 2; i++) {
+             const int v = E[i] < 0 ? 0 : E[i] > 100 ? 100 : E[i];
+@@ -577,16 +584,9 @@ int k_fx_picture(int type)
+         {K_UID('P', 'H', 'S', 'R'), K_FXP_MOD}, {K_UID('T', 'R', 'M', 'L'), K_FXP_TREMOLO}, {K_UID('W', 'O', 'B', 'L'), K_FXP_MOD},
+         {K_UID('N', 'O', 'I', 'S'), K_FXP_NOISE}, {K_UID('P', 'I', 'T', 'C'), K_FXP_PITCH}, {K_UID('A', 'M', 'P', '0'), K_FXP_DRIVE},
+         {K_UID('k', 'a', 'n', 'l'), K_FXP_EQ}};
+-    static const struct { const char *l; uint8_t kind; } L[] = {   /* an outside effect: its first label that says what it is */
+-        {"CUT", K_FXP_FILTER}, {"FREQ", K_FXP_FILTER}, {"LOW", K_FXP_EQ}, {"BASS", K_FXP_EQ}, {"DRV", K_FXP_DRIVE}, {"DRIV", K_FXP_DRIVE},
+-        {"DIST", K_FXP_DRIVE}, {"FUZZ", K_FXP_CLIP}, {"TIME", K_FXP_DELAY}, {"SIZE", K_FXP_REVERB}, {"DCAY", K_FXP_REVERB},
+-        {"BITS", K_FXP_CRUSH}, {"CRSH", K_FXP_CRUSH}, {"SEMI", K_FXP_PITCH}, {"RATE", K_FXP_MOD}, {"GAIN", K_FXP_GAIN}};
+     const KPlugin *p = k_effect_at(type);
+-    int i, k;
++    int k;
+     if (!p || !p->desc) return K_FXP_NONE;
+     for (k = 0; k < (int)(sizeof U / sizeof U[0]); k++) if (p->desc->uid == U[k].uid) return U[k].kind;
+-    for (i = 0; i < p->desc->nparams && i < K_ENGINE_PARAMS; i++)
+-        for (k = 0; k < (int)(sizeof L / sizeof L[0]); k++)
+-            if (p->desc->edit[i].label && up_is(p->desc->edit[i].label, L[k].l)) return L[k].kind;
+     return K_FXP_NONE;
+ }
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index 8449c73..1c9e211 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -53,8 +53,8 @@ int k_wave_badge(const KApp *a, KPage pg, char *out, size_t n, int *kind);
+ typedef struct KEnvText { char seg[4][12]; char sus[12]; char dest[40]; } KEnvText;
+ void k_env_text(const KApp *a, int second, int row, KEnvText *e);
+ void k_env_time_text(int v, int attack, char *b, size_t n);   /* an envelope value's (0..100) time: an attack's rise, else a fall */
+-/* FX's picture: what an insert's effect does, drawn from its values (draw_fx.c): its kind by the effect (the built-in ones by their
+- * id, an outside one by its labels: CUT a filter, TIME a delay ...), K_FXP_NONE: its icon alone */
++/* FX's picture: what an insert's effect does, drawn from its values (draw_fx.c): its kind by the built-in effect's id (KANAL
++ * too); K_FXP_NONE an outside one (its own pictures, else its name) */
+ enum { K_FXP_NONE, K_FXP_FILTER, K_FXP_EQ, K_FXP_DRIVE, K_FXP_CLIP, K_FXP_GAIN, K_FXP_DELAY, K_FXP_REVERB, K_FXP_MOD, K_FXP_TREMOLO,
+        K_FXP_CRUSH, K_FXP_NOISE, K_FXP_PITCH, K_FXP_WAH };
+ int k_fx_picture(int type);
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index c523b73..af6f3d5 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -4,6 +4,7 @@
+  * the LFO as pictures. */
+ #include "draw_int.h"
+ #include "kreisel_audio.h"
++#include <stdlib.h>
+ int synth_view_korgan(KApp *a)
+ {
+     const int row = a->win / 4, wx = whole.x;
+@@ -207,17 +208,41 @@ int edit_view_kphase(KApp *a)
+     sk_rows(a, K_PAGE_EDIT, L, 7);
+     return 1;
+ }
++/* (MuckeFM) an engine's value by its label (any engine's, a plugin's too: FM2's RATIO INDEX FEED), from its stored values; def none */
++static int eng_by_label(const KApp *a, const char *label, int def, const KParamDesc **dp)
++{
++    const KEngine *en = k_engine_at(a->sound[a->track]);
++    int i;
++    if (dp) *dp = 0;
++    for (i = 0; i < en->nparams && i < K_ENGINE_PARAMS; i++)
++        if (en->edit[i].label && !strcmp(en->edit[i].label, label)) { if (dp) *dp = &en->edit[i]; return a->params[a->track][K_PAGE_SOUND][4 + i]; }
++    return def;
++}
++static int fm_engine(const KApp *a)   /* two operators by their labels: RATIO and INDEX */
++{
++    const KParamDesc *d;
++    eng_by_label(a, "RATIO", 0, &d);
++    if (!d) return 0;
++    eng_by_label(a, "INDEX", 0, &d);
++    return d != 0;
++}
+ /* FM2 uses PHASE's host-owned panel controls. The custom view is limited
+  * to 240x240; other sizes use the same generic descriptor-driven UI. */
+ static void kfm2_scope(const KApp *a, KRect r, uint32_t col)
+ {
+-    const KVal *p = a->params[a->track][K_PAGE_SOUND] + 4;
+-    const int ratio = p[2] < 0 ? 0 : p[2] > 7 ? 7 : p[2];   /* (RATIO, INDEX: the engine's 2 and 4) */
+-    static const uint8_t RATIO2[8] = {1, 2, 4, 6, 8, 12, 16, 32};   /* (twice the ratio) */
+-    const int ix = p[4] < 0 ? 0 : p[4] > 127 ? 127 : p[4];
++    const KParamDesc *rd, *id;
++    const int rv = eng_by_label(a, "RATIO", 1, &rd), iv = eng_by_label(a, "INDEX", 0, &id);   /* (by their labels: Fune's FM2, the plugin) */
++    static const uint8_t RATIO2[8] = {1, 2, 4, 6, 8, 12, 16, 32};   /* (twice the ratio: 1/2 1 2 3 4 6 8 16) */
++    int ratio2 = RATIO2[rv < 0 ? 0 : rv > 7 ? 7 : rv];
++    const int ix0 = id && id->max > id->min ? (iv - id->min) * 127 / (id->max - id->min) : iv, ix = ix0 < 0 ? 0 : ix0 > 127 ? 127 : ix0;
+     int p16[2 * 97], q;
++    if (rd && rd->names) {   /* (its ratio by its name: "1/2", "3" ...) */
++        const char *nm = rd->names[k_param_clamp(rd, rv) - rd->min];
++        const int num = atoi(nm), half = nm[0] == '1' && nm[1] == '/' && nm[2] == '2';
++        ratio2 = half ? 1 : num > 0 && num <= 32 ? 2 * num : ratio2;
++    }
+     for (q = 0; q <= 96; q++) {   /* two cycles: sin(2 pi t + index 2 pi sin(2 pi t ratio)), t = 2 q / 96, index = 1.5 ix / 127 */
+-        const int m = g_isin((uint32_t)(q * RATIO2[ratio]) * 44739243u);
++        const int m = g_isin((uint32_t)(q * ratio2) * 44739243u);
+         const uint32_t ph = (uint32_t)q * 89478485u + (uint32_t)(k_smul(ix * m, 792624) >> 8);   /* (the index's turns: 1.5 2^18 / 127, Q8) */
+         p16[2 * q] = (r.x + 8) * 16 + q * (r.w - 16) * 16 / 96;
+         p16[2 * q + 1] = (((r.y + r.h / 2) * 16 << 14) - g_isin(ph) * (r.h / 2 - 5) * 16) >> 14;
+@@ -513,6 +538,30 @@ static void env_sus_line(KRect g, int y, const char *s, uint32_t hue)
+         g_text(&cv, g.x + g.w - w, ty, GF_S, s, th.text);
+     }
+ }
++/* (polish) a drum track's ENV 1 (DRUM's: the lane in hand's ATK PDEP PTIM CLIK, lane_p's K_LANE_ENV): its hit, as drum_env_view draws it
++ * (the level struck over the attack, then falling; the pitch falling to the note, dim; a tick for the click), in the track's colour. No
++ * times, sustain, destination or dot: they are a synth's */
++static void env_drum_hit(KApp *a, KRect g)
++{
++    const int t = a->track, ln = a->cur_lane[t] & (K_LANES - 1);
++    const KVal *E = &a->lane_p[t][ln][K_LANE_ENV];
++    const int at = E[0] * 786432 / 10000, pt = 3277 + E[2] * 196608 / 1000, yb = (g.y + g.h) * 16;
++    int p16[2 * 61], q;
++    for (q = 0; q <= 60; q++) {   /* the level */
++        const int tt = q * 65536 / 60, z = tt > at ? tt - at : 0, lin = at > 0 && tt < at ? tt * 65536 / at : 65536;
++        const int ex = (int)g_exp2(-k_mulsh(z * 4 << 8, LOG2E_Q30, 30), 16), y = lin >= 65536 ? ex : (int)((uint32_t)lin * (uint32_t)ex >> 16);
++        p16[2 * q] = g.x * 16 + q * g.w * 16 / 60;
++        p16[2 * q + 1] = (yb * 65536 - y * g.h * 16) >> 16;
++    }
++    frame_graph(a, g, p16, 61);
++    for (q = 0; q <= 60; q++) {   /* the pitch, falling to the note */
++        const int tt = q * 65536 / 60, z = ((tt << 14) / pt) << 2;
++        const int y = 13107 + E[1] * (int)g_exp2(-k_mulsh(z << 8, LOG2E_Q30, 30), 16) * 7 / 1000;
++        p16[2 * q + 1] = (yb * 65536 - y * g.h * 16) >> 16;
++    }
++    g_curve16(&cv, p16, 61, 16, k_mix(th.bg, track_hue(t), 45));
++    if (E[3] > 0) g_fill(&cv, g.x, g.y + g.h - g.h * (E[3] > 100 ? 100 : E[3]) / 100, 2, g.h * (E[3] > 100 ? 100 : E[3]) / 100, th.text);   /* the click */
++}
+ void env_framed(KApp *a, int second)
+ {
+     KBand b;
+@@ -523,6 +572,18 @@ void env_framed(KApp *a, int second)
+     KEnvText et;
+     KRect g = frame_inner(r);
+     int p16[2 * 24], n, q, xe;
++    if (k_is_drum(a, a->track)) {   /* a drum track: its lane's hit (DRUM), else its envelope bare (no times, sustain, destination, dot) */
++        if (g.w >= 20 && g.h >= 16) {
++            if (!second && drum_track(a)) env_drum_hit(a, g);
++            else {
++                const KVal *E = second ? E2 : E1;
++                n = second ? env_dhc16(E2, g, p16) : frame_adsr16(g, E[0] + 2, E[1] + 2, 35, E[2] < 0 ? 0 : E[2] > 100 ? 100 : E[2], E[3] + 2, p16);
++                frame_graph(a, g, p16, n);
++            }
++        }
++        frame_close(a, &b);
++        return;
++    }
+     k_env_text(a, second, b.row, &et);   /* (PHASE: the row in hand's envelope, DCO DCW DCA) */
+     if (et.dest[0] && g.h >= 60) {   /* where it goes, over the picture (the Dest row in hand: in the track's colour) */
+         char d[48];
+@@ -554,7 +615,7 @@ void env_framed(KApp *a, int second)
+         if (!phase && !second && n == 5) {   /* the last note played: a dot where its envelope is now (the audio's, read as the LFO's) */
+             int st = 0;
+             const int lv = k_audio_env_now(a->track, &st), s15 = S * 32767 / 100;
+-            if (lv >= 0) {
++            if (lv >= 0 && !(st == 3 && s15 < 1640)) {   /* (a release from a sustain near 0: where it started is not known, no dot) */
+                 int x0, x1, fr;
+                 if (st == 1) { x0 = p16[0]; x1 = p16[2]; fr = lv; }
+                 else if (st == 2 && lv > s15 + 160) { x0 = p16[2]; x1 = p16[4]; fr = (32767 - lv) * 64 / ((32767 - s15) / 512 + 1); }
+@@ -648,7 +709,7 @@ static void frame_phase(KApp *a, KRect r)
+ static void frame_fm2(KApp *a, KRect r)
+ {
+     const uint32_t hue = track_hue(a->track), dim = k_mix(th.bg, hue, 40);
+-    const int ix = k_param_get(a, K_PAGE_SOUND, 4) > 0, fb = k_param_get(a, K_PAGE_SOUND, 6) > 0, x = r.x + 12, y = r.y + 1;
++    const int ix = eng_by_label(a, "INDEX", 0, 0) > 0, fb = eng_by_label(a, "FEED", 0, 0) > 0, x = r.x + 12, y = r.y + 1;   /* (by their labels: any FM engine) */
+     KRect g;
+     g_rrect_frame(&cv, x, y, 30, 14, 4, ix ? hue : th.line, th.bg);
+     g_text_box(&cv, x, y, 30, 14, GF_S, "OP2", ix ? th.text : th.mid, 0);
+@@ -707,7 +768,7 @@ int fune_picture(KApp *a, KRect r)
+     const uint32_t u = k_engine_uid(a->sound[a->track]);
+     if (r.w < 80 || r.h < 40) return 0;
+     if (u == K_UID('K', 'P', 'H', 'S')) frame_phase(a, r);
+-    else if (u == K_UID('K', 'F', 'M', '2')) frame_fm2(a, r);
++    else if (u == K_UID('K', 'F', 'M', '2') || fm_engine(a)) frame_fm2(a, r);   /* (an FM engine of two operators: RATIO INDEX by their labels, FM2's plugin too) */
+     else if (u == K_UID('D', 'R', 'U', 'M')) frame_drum(a, r);
+     else return skin_picture(a, r) || formant_picture(a, r);
+     return 1;
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 4340a5e..c6196f2 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -191,30 +191,33 @@ static int fx_mix_item(const KApp *a, int slot)   /* the FX page's item of a slo
+ /* ---------------------------------------------------------------- (polish) what the insert does, drawn from its values (k_fx_picture's
+  * kinds): a filter's response, an EQ's curve, a drive's transfer, a delay's echoes, a room's tail, a modulation's wave ... in the track's
+  * colour, its shapes faint. Integers only, a few dozen points */
+-static int fx_val(const KApp *a, int slot, const char *label, int param)   /* the insert's value (0..100) by its label (else its index), 50 none */
++typedef struct FxV { const KEngine *d; int n; int v[K_ENGINE_PARAMS]; } FxV;   /* an insert's values (0..100), read once a drawing */
++static void fx_read(const KApp *a, int slot, FxV *f)   /* (one pass over the page's items: none a point) */
+ {
+     const KPlugin *p = k_effect_at(fx_type(a, slot * 4));
+-    int item;
+-    if (p && p->desc && label) {
+-        int i;
+-        for (i = 0; i < p->desc->nparams && i < K_ENGINE_PARAMS; i++) if (p->desc->edit[i].label && !strcmp(p->desc->edit[i].label, label)) { param = i; break; }
+-        if (i >= p->desc->nparams && param < 0) return 50;
+-    }
+-    if (param < 0) return 50;
++    int item, i;
++    f->d = p ? p->desc : 0;
++    f->n = f->d ? (f->d->nparams < K_ENGINE_PARAMS ? f->d->nparams : K_ENGINE_PARAMS) : 0;
++    for (i = 0; i < K_ENGINE_PARAMS; i++) f->v[i] = 50;
+     for (item = 0; item < K_FX_ITEMS; item++) {
+         int s = -1, q = -3;
+         k_fx_item(a, item, &s, &q);
+-        if (s == slot && q == param) { const int v = k_param_get(a, K_PAGE_FX, item); return v < 0 ? 0 : v > 100 ? 100 : v; }
++        if (s == slot && q >= 0 && q < K_ENGINE_PARAMS) { const int v = k_param_get(a, K_PAGE_FX, item); f->v[q] = v < 0 ? 0 : v > 100 ? 100 : v; }
+     }
+-    return 50;
+ }
+-static int fx_has(const KApp *a, int slot, const char *label)   /* the insert's effect has a value of this label */
++static int fx_at(const FxV *f, const char *label)   /* its value's index by its label, -1 none */
+ {
+-    const KPlugin *p = k_effect_at(fx_type(a, slot * 4));
+     int i;
+-    for (i = 0; p && p->desc && i < p->desc->nparams && i < K_ENGINE_PARAMS; i++) if (p->desc->edit[i].label && !strcmp(p->desc->edit[i].label, label)) return 1;
+-    return 0;
++    for (i = 0; i < f->n; i++) if (f->d->edit[i].label && !strcmp(f->d->edit[i].label, label)) return i;
++    return -1;
+ }
++static int fx_val(const FxV *f, const char *label, int param)   /* the value by its label (else its index), 50 none */
++{
++    const int i = label ? fx_at(f, label) : -1;
++    if (i >= 0) param = i;
++    return param >= 0 && param < K_ENGINE_PARAMS ? f->v[param] : 50;
++}
++static int fx_has(const FxV *f, const char *label) { return fx_at(f, label) >= 0; }   /* the effect has a value of this label */
+ static int decay60(int x, int len)   /* a room's fall at x past its start, 60 .. 0: three halvings over len (x, len in thousandths) */
+ {
+     return (int)(g_exp2(-(int32_t)((((uint32_t)(x < 0 ? 0 : x) * 3u << 14) / (uint32_t)len) << 10), 16) * 60u >> 16);
+@@ -239,50 +242,50 @@ static void fx_zero(KRect g, int y100)   /* the 0 dB line, faint */
+ {
+     g_fill(&cv, g.x, g.y + g.h - y100 * g.h / 100, g.w, 1, k_mix(th.bg, th.text, 14));
+ }
+-static void fx_resp(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
++static void fx_resp(const KApp *a, KRect g, const FxV *f, int kind, uint32_t hue)
+ {
+     int p16[2 * 41], n = 0, q;
+     if (kind == K_FXP_FILTER) {
+-        const int fc = 60 + fx_val(a, slot, "CUT", 0) * 8, rs = fx_val(a, slot, "RES", 1), md = fx_val(a, slot, "MODE", 2) * 3 / 101;
++        const int fc = 60 + fx_val(f, "CUT", 0) * 8, rs = fx_val(f, "RES", 1), md = fx_val(f, "MODE", 2) * 3 / 101;
+         for (q = 0; q <= 40; q++) n += fpt(g, q * 25, filt_y(q * 25, fc, rs, md), p16 + n);
+     } else if (kind == K_FXP_WAH) {   /* a band swept: its two ends faint (SENS: how far), its middle lit */
+-        const int rs = fx_val(a, slot, "RES", 1), span = 60 + fx_val(a, slot, "SENS", 0) * 3;
++        const int rs = fx_val(f, "RES", 1), span = 60 + fx_val(f, "SENS", 0) * 3;
+         int e;
+         for (e = 0; e < 2; e++) {
+             for (q = 0, n = 0; q <= 40; q++) n += fpt(g, q * 25, filt_y(q * 25, e ? 480 + span : 480 - span, rs, 1), p16 + n);
+             g_curve16(&cv, p16, n / 2, 16, k_mix(th.bg, hue, 35));
+         }
+         for (q = 0, n = 0; q <= 40; q++) n += fpt(g, q * 25, filt_y(q * 25, 480, rs, 1), p16 + n);
+-    } else {   /* an EQ: three bands (a cut deeper than a boost), KANAL's DJ filter at its side */
+-        const int kanal = fx_has(a, slot, "FILT");   /* (KANAL; else AMP's tone stack: BASS MID TREB) */
+-        const int v[3] = {kanal ? fx_val(a, slot, "LOW", 1) : fx_val(a, slot, "BASS", 2), kanal ? fx_val(a, slot, "MID", 2) : fx_val(a, slot, "MID", 3),
+-                          kanal ? fx_val(a, slot, "HIGH", 3) : fx_val(a, slot, "TREB", 4)};
+-        const int f = kanal ? fx_val(a, slot, "FILT", 0) : 50, rs = kanal ? fx_val(a, slot, "RES", 4) : 0;
++    } else {   /* an EQ: three bands (a cut deeper than a boost), KANAL's DJ filter at its side (filt_y's low- or high-pass) */
++        const int kanal = fx_has(f, "FILT");   /* (KANAL; else AMP's tone stack: BASS MID TREB) */
++        const int v[3] = {kanal ? fx_val(f, "LOW", 1) : fx_val(f, "BASS", 2), kanal ? fx_val(f, "MID", 2) : fx_val(f, "MID", 3),
++                          kanal ? fx_val(f, "HIGH", 3) : fx_val(f, "TREB", 4)};
++        const int filt = kanal ? fx_val(f, "FILT", 0) : 50, rs = kanal ? fx_val(f, "RES", 4) * 3 / 4 : 0;
++        const int md = filt <= 46 ? 0 : filt >= 54 ? 2 : -1, fc = md == 0 ? 80 + filt * 900 / 46 : 40 + (filt - 54) * 900 / 46;
+         int gb[3], k;
+         for (k = 0; k < 3; k++) gb[k] = v[k] < 50 ? -(50 - v[k]) * 50 / 50 : (v[k] - 50) * 28 / 50;
+         for (q = 0; q <= 40; q++) {
+             const int x = q * 25, wl = x < 270 ? 120 : x > 390 ? 0 : 390 - x, wh = x > 720 ? 120 : x < 600 ? 0 : x - 600, wm = 120 - wl - wh;
+             int y = 55 + (gb[0] * wl + gb[1] * wm + gb[2] * wh) / 120;
+-            if (f <= 46) {   /* a low-pass from the right */
+-                const int xc = 80 + f * 900 / 46, d = x - xc, ad = d < 0 ? -d : d;
+-                if (d > 0) y -= d * d / 300 + d / 5;
+-                if (ad < 100) y += rs * 3 / 10 * (10000 - ad * ad) / 10000;
+-            } else if (f >= 54) {   /* a high-pass from the left */
+-                const int xc = 40 + (f - 54) * 900 / 46, d = xc - x, ad = d < 0 ? -d : d;
+-                if (d > 0) y -= d * d / 300 + d / 5;
+-                if (ad < 100) y += rs * 3 / 10 * (10000 - ad * ad) / 10000;
+-            }
++            if (md >= 0) y += filt_y(x, fc, rs, md) - 55;
+             n += fpt(g, x, y, p16 + n);
+         }
+     }
+     fx_zero(g, 55);
+     frame_graph(a, g, p16, n / 2);
+ }
+-static void fx_transfer(const KApp *a, KRect g0, int slot, int kind, uint32_t hue)   /* in -> out, in a square: the faint diagonal is clean */
++static void fx_transfer(const KApp *a, KRect g0, const FxV *f, int kind, uint32_t hue)   /* in -> out, in a square: the faint diagonal is clean */
+ {
+     const int side = g0.h < g0.w ? g0.h : g0.w;
+     const KRect g = {(int16_t)(g0.x + (g0.w - side) / 2), g0.y, (int16_t)side, (int16_t)side};
+     const uint32_t faint = k_mix(th.bg, th.text, 14);
++    /* (its values, once: DRIVE's k (AMP: GAIN by its model, CLEAN a third, CRUNCH two, LEAD all; Off clean), a gentle start: 1 + d^2 / 800;
++     * LVL its height. CLIP: FUZZ the gain, BIAS the low side's clip. GAIN: 1x at 25, SAT soft) */
++    const int amp = fx_has(f, "CAB"), model = amp ? fx_val(f, "MODE", 0) * 4 / 101 : 3;
++    const int dv = kind != K_FXP_DRIVE ? 0 : amp ? fx_val(f, "GAIN", 1) * model / 3 : fx_val(f, "DRIV", 0);
++    const int k10 = 10 + dv * dv / 80, lvl = kind == K_FXP_DRIVE ? 50 + fx_val(f, "LVL", 2) : 100;
++    const int kf = 1 + fx_val(f, "FUZZ", 0) / 10, lo0 = -1000 + (fx_val(f, "BIAS", 1) - 50) * 12, lo = lo0 < -1000 ? -1000 : lo0 > -200 ? -200 : lo0;
++    const int gn = fx_val(f, "GAIN", 0) * 4, sat = fx_val(f, "SAT", 2) > 50;
+     int p16[2 * 41], n = 0, q;
+     g_fill(&cv, g.x, g.y + side / 2, side, 1, faint);
+     g_fill(&cv, g.x + side / 2, g.y, 1, side, faint);
+@@ -290,40 +293,28 @@ static void fx_transfer(const KApp *a, KRect g0, int slot, int kind, uint32_t hu
+     for (q = 0; q <= 40; q++) {
+         const int x = q * 50 - 1000, ax = x < 0 ? -x : x;   /* (-1000 .. 1000) */
+         int y;
+-        if (kind == K_FXP_DRIVE) {   /* a soft clip, k x / (1 + (k - 1) |x|): steeper as DRIV (AMP: GAIN, its MODE Off clean) turns; LVL its height */
+-            const int amp = fx_has(a, slot, "CAB"), off = amp && fx_val(a, slot, "MODE", 0) < 25;
+-            const int k10 = off ? 10 : 10 + (amp ? fx_val(a, slot, "GAIN", 1) : fx_val(a, slot, "DRIV", 0)) * 125 / 100;
+-            y = k10 * x / (10 + (k10 - 10) * ax / 1000);
+-            y = y * (50 + fx_val(a, slot, "LVL", 2)) / 100;
+-        } else if (kind == K_FXP_CLIP) {   /* a hard clip: FUZZ the gain, BIAS the low side's clip */
+-            const int k = 1 + fx_val(a, slot, "FUZZ", 0) / 10, lo = -1000 + (fx_val(a, slot, "BIAS", 1) - 50) * 12;
+-            y = k * x;
+-            if (y > 1000) y = 1000;
+-            if (y < (lo < -1000 ? -1000 : lo > -200 ? -200 : lo)) y = lo < -1000 ? -1000 : lo > -200 ? -200 : lo;
+-        } else {   /* GAIN: a line (1x at 25), soft above 1 when SAT is on */
+-            const int gn = fx_val(a, slot, "GAIN", 0) * 4, sat = fx_val(a, slot, "SAT", 2) > 50;
+-            y = x * gn / 100;
+-            if (sat) { const int ay = y < 0 ? -y : y; y = y * 1000 / (1000 + ay / 2); }
+-        }
++        if (kind == K_FXP_DRIVE) y = k10 * x / (10 + (k10 - 10) * ax / 1000) * lvl / 100;   /* (a soft clip: k x / (1 + (k - 1) |x|)) */
++        else if (kind == K_FXP_CLIP) { y = kf * x; if (y > 1000) y = 1000; if (y < lo) y = lo; }
++        else { y = x * gn / 100; if (sat) { const int ay = y < 0 ? -y : y; y = y * 1000 / (1000 + ay / 2); } }
+         y = y > 1000 ? 1000 : y < -1000 ? -1000 : y;
+         p16[n++] = g.x * 16 + q * (side - 1) * 16 / 40;
+         p16[n++] = (g.y * 16 + side * 8) - y * (side / 2) * 16 / 1000 * 9 / 10;
+     }
+     g_curve16(&cv, p16, n / 2, 24, hue);
+ }
+-static void fx_echoes(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
++static void fx_echoes(const KApp *a, KRect g, const FxV *f, int kind, uint32_t hue)
+ {
+     const uint32_t dry = k_mix(th.bg, th.text, 40), tail = k_mix(th.bg, hue, 45);
+     const int yb = g.y + g.h;
+     g_fill(&cv, g.x, yb, g.w, 1, k_mix(th.bg, th.text, 14));
+     g_fill(&cv, g.x + 2, yb - g.h * 9 / 10, 3, g.h * 9 / 10, dry);   /* (the sound itself) */
+     if (kind == K_FXP_DELAY) {   /* the echoes: TIME apart, each FDBK of the last */
+-        const int sp = 70 + fx_val(a, slot, "TIME", 0) * 5, fb = 20 + fx_val(a, slot, "FDBK", 1) * 72 / 100;
++        const int sp = 70 + fx_val(f, "TIME", 0) * 5, fb = 20 + fx_val(f, "FDBK", 1) * 72 / 100;
+         int x = 20 + sp, h = 80, k;
+         for (k = 0; k < 24 && x < 1000 && h >= 3; k++, x += sp, h = h * fb / 100)
+             g_fill(&cv, g.x + x * g.w / 1000 - 1, yb - h * g.h / 100, 3, h * g.h / 100, hue);
+     } else {   /* a room: SIZE its first reflections' spread, DCAY how long the tail is */
+-        const int sz = fx_val(a, slot, "SIZE", 0), len = 150 + fx_val(a, slot, "DCAY", 1) * 8, pre = 30 + sz / 2;
++        const int sz = fx_val(f, "SIZE", 0), len = 150 + fx_val(f, "DCAY", 1) * 8, pre = 30 + sz / 2;
+         uint32_t seed = 7u;
+         int p16[2 * 33], n = 0, x, k;
+         for (k = 0; k < 5; k++) {   /* early reflections */
+@@ -341,13 +332,13 @@ static void fx_echoes(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
+         g_curve16(&cv, p16, n / 2, 16, hue);
+     }
+ }
+-static void fx_wave(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
++static void fx_wave(const KApp *a, KRect g, const FxV *f, int kind, uint32_t hue)
+ {
+     int p16[2 * 97], n = 0, q;
+     const int mid = g.y + g.h / 2;
+     g_fill(&cv, g.x, mid, g.w, 1, k_mix(th.bg, th.text, 14));
+     if (kind == K_FXP_MOD) {   /* the sweep: RATE its cycles, DPTH its height; FDBK a second, fainter (what comes round again) */
+-        const int cyc = 1 + fx_val(a, slot, "RATE", 0) * 5 / 100, dp = 8 + fx_val(a, slot, "DPTH", 1) * 37 / 100, fb = fx_has(a, slot, "FDBK") ? fx_val(a, slot, "FDBK", -1) : 0;
++        const int cyc = 1 + fx_val(f, "RATE", 0) * 5 / 100, dp = 8 + fx_val(f, "DPTH", 1) * 37 / 100, fb = fx_has(f, "FDBK") ? fx_val(f, "FDBK", -1) : 0;
+         int e;
+         for (e = fb > 0 ? 1 : 0; e >= 0; e--) {
+             for (q = 0, n = 0; q <= 64; q++) {
+@@ -358,7 +349,7 @@ static void fx_wave(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
+         }
+         return;
+     } else if (kind == K_FXP_TREMOLO) {   /* the level: a sound under its swell, RATE its cycles, DPTH how deep, WAVE sine or square */
+-        const int cyc = 1 + fx_val(a, slot, "RATE", 0) * 7 / 100, dp = fx_val(a, slot, "DPTH", 1), sq = fx_val(a, slot, "WAVE", 2) > 50;
++        const int cyc = 1 + fx_val(f, "RATE", 0) * 7 / 100, dp = fx_val(f, "DPTH", 1), sq = fx_val(f, "WAVE", 2) > 50;
+         int top[2 * 65], k = 0;
+         for (q = 0; q <= 64; q++) {
+             const int ph = q * cyc * 1024, w = lfo_wave16(sq ? 3 : 0, ph >> 16, ph & 0xFFFF), lv = 100 - dp * (65536 - w) / 131072;   /* (0..100) */
+@@ -368,21 +359,21 @@ static void fx_wave(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
+             p16[n++] = x * 16; p16[n++] = (mid + h) * 16;
+         }
+         g_curve16(&cv, top, k / 2, 20, hue);
+-    } else if (kind == K_FXP_CRUSH) {   /* steps: BITS fewer levels, DWN each held longer; the smooth wave faint */
+-        const int bits = 16 - fx_val(a, slot, "BITS", 0) * 14 / 100, lv = bits >= 5 ? 16 : 1 << (bits - 1), hold = 1 + fx_val(a, slot, "DWN", 1) * 49 / 100;
+-        int steps = 128 / hold, s;
+-        steps = steps < 6 ? 6 : steps > 46 ? 46 : steps;
++    } else if (kind == K_FXP_CRUSH) {   /* steps: BITS fewer levels (the DSP's way: 0 16 bits .. 100 2 bits; 32 levels drawn .. 2), DWN each held
++                                         * longer (46 steps .. 4), both over their whole range; the smooth wave faint */
++        const int lv = 2 + (100 - fx_val(f, "BITS", 0)) * 30 / 100, steps = 46 - fx_val(f, "DWN", 1) * 42 / 100;
++        int s;
+         for (q = 0; q <= 48; q++) { const int ph = q * 2 * 65536 / 48; n += fpt(g, q * 1000 / 48, 50 + lfo_wave16(0, ph >> 16, ph & 0xFFFF) / 1600, p16 + n); }
+         g_curve16(&cv, p16, n / 2, 16, k_mix(th.bg, hue, 35));
+-        for (s = 0, n = 0; s < steps; s++) {
+-            const int ph = (2 * s + 1) * 65536 / steps, w = lfo_wave16(0, ph >> 16, ph & 0xFFFF), y = 50 + (w * lv / 65536) * 40 / lv;
++        for (s = 0, n = 0; s < steps; s++) {   /* (each step its middle's level) */
++            const int ph = (2 * s + 1) * 65536 / steps, w = lfo_wave16(0, ph >> 16, ph & 0xFFFF), ix = ((w + 65536) * (lv - 1) + 65536) / 131072, y = 10 + ix * 80 / (lv - 1);
+             n += fpt(g, s * 1000 / steps, y, p16 + n);
+             n += fpt(g, (s + 1) * 1000 / steps, y, p16 + n);
+         }
+         g_curve16(&cv, p16, n / 2, 24, hue);
+         return;
+     } else if (kind == K_FXP_NOISE) {   /* a quiet wave with its hiss (HISS) and crackles (CRKL) */
+-        const int hs = fx_val(a, slot, "HISS", 0), ck = fx_val(a, slot, "CRKL", 1);
++        const int hs = fx_val(f, "HISS", 0), ck = fx_val(f, "CRKL", 1);
+         uint32_t seed = 11u;
+         int k;
+         for (q = 0; q <= 80; q++) {
+@@ -396,7 +387,7 @@ static void fx_wave(const KApp *a, KRect g, int slot, int kind, uint32_t hue)
+         }
+         return;
+     } else {   /* PITCH: the sound (faint) and the same moved by SEMI (FINE a little) */
+-        const int st = (fx_val(a, slot, "SEMI", 0) * 24 + 50) / 100 - 12, fine = fx_val(a, slot, "FINE", 2) - 50;
++        const int st = (fx_val(f, "SEMI", 0) * 24 + 50) / 100 - 12, fine = fx_val(f, "FINE", 2) - 50;
+         const uint32_t ratio = g_exp2((int32_t)(st * 100 + fine) * 16777 / 1200 * 1000, 16);   /* (2^(cents / 1200), Q16) */
+         int e;
+         for (e = 0; e < 2; e++) {
+@@ -416,6 +407,7 @@ static int fx_picture(KApp *a, KRect r, int slot, int type, uint32_t hue)
+     const int kind = k_fx_picture(type), lh = g_text_h(GF_S), mix = fx_mix_item(a, slot), ic = fx_icon(type);
+     const int fy = r.y + r.h - lh - 1;
+     KRect g = frame_inner((KRect){r.x, r.y, r.w, (int16_t)(r.h - lh - 2)});
++    FxV fx;
+     if (mix >= 0) {   /* DRY ---==== WET: the wet part in the track's colour */
+         const int m = k_param_get(a, K_PAGE_FX, mix), wv = m < 0 ? 0 : m > 100 ? 100 : m, bx = r.x + 8 + g_text_w(GF_S, "DRY") + 4, bw = 56;
+         g_text(&cv, r.x + 8, fy, GF_S, "DRY", th.mid);
+@@ -425,11 +417,12 @@ static int fx_picture(KApp *a, KRect r, int slot, int type, uint32_t hue)
+     }
+     if (ic >= 0) g_icon(&cv, r.x + r.w - 8 - 12, fy, 12, (GIcon)ic, hue);   /* what it is, small */
+     if (g.w < 30 || g.h < 20) return 1;
++    fx_read(a, slot, &fx);   /* (its values once: the pictures read them, not the page) */
+     switch (kind) {
+-    case K_FXP_FILTER: case K_FXP_WAH: case K_FXP_EQ: fx_resp(a, g, slot, kind, hue); break;
+-    case K_FXP_DRIVE: case K_FXP_CLIP: case K_FXP_GAIN: fx_transfer(a, g, slot, kind, hue); break;
+-    case K_FXP_DELAY: case K_FXP_REVERB: fx_echoes(a, g, slot, kind, hue); break;
+-    case K_FXP_MOD: case K_FXP_TREMOLO: case K_FXP_CRUSH: case K_FXP_NOISE: case K_FXP_PITCH: fx_wave(a, g, slot, kind, hue); break;
++    case K_FXP_FILTER: case K_FXP_WAH: case K_FXP_EQ: fx_resp(a, g, &fx, kind, hue); break;
++    case K_FXP_DRIVE: case K_FXP_CLIP: case K_FXP_GAIN: fx_transfer(a, g, &fx, kind, hue); break;
++    case K_FXP_DELAY: case K_FXP_REVERB: fx_echoes(a, g, &fx, kind, hue); break;
++    case K_FXP_MOD: case K_FXP_TREMOLO: case K_FXP_CRUSH: case K_FXP_NOISE: case K_FXP_PITCH: fx_wave(a, g, &fx, kind, hue); break;
+     default: g_text_box(&cv, g.x, g.y, g.w, g.h, GF_M, fx_name(type), hue, 0); break;   /* (no kind: its name) */
+     }
+     return 1;
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 11c8deb..f7c416c 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -698,6 +698,47 @@ int main(void)
+                 fprintf(stderr, "ENV %d: marks missing (%s %s) or outside %d\n%s", k, et.seg[0], et.sus, out_of_pic(), recs); assert(0); }
+         }
+     }
++    {   /* (polish) drum_env_hit: a drum track's ENV 1 (DRUM: the lane's ATK PDEP PTIM CLIK) draws its hit, not a synth's envelope: no times,
++         * no "ENV 1 >", no sustain's level; inside the picture */
++        static KEngine d;
++        static KPlugin p;
++        int e[2], k;
++        e[0] = k_engine_find(K_UID('D', 'R', 'U', 'M'));
++        e[1] = k_engine_find(K_UID('d', 'r', 'm', 't'));   /* (an outside drum: a copy of DRUM's, its ENV page its own) */
++        if (e[1] < 0) {
++            p = *k_plugin_at(e[0]);
++            d = *p.desc; d.uid = K_UID('d', 'r', 'm', 't'); d.name = "Drumt"; p.desc = &d; p.ext = 0;
++            e[1] = k_plugin_register(&p);
++        }
++        for (k = 0; k < 2; k++) {
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.track = 0; a.sound[0] = e[k];
++            assert(k_is_drum(&a, 0));
++            k_open_page(&a, K_PAGE_ENV1);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            if (texts(" ms", pic.y, frame_band.y - 1) || texts(" s", pic.y, frame_band.y - 1) || texts("ENV 1 >", pic.y, frame_band.y - 1) ||
++                texts("%", pic.y, frame_band.y - 1) || (k == 1 && count("curve", 0, pic.y, frame_band.y - 1) < 1) || out_of_pic()) {
++                fprintf(stderr, "drum %d ENV 1: a synth's marks\n%s", k, recs); assert(0); }
++        }
++    }
++    {   /* (polish) fm_by_labels: an FM engine of RATIO and INDEX (a plugin's copy of Fune's FM2, its first row untitled) draws its operators
++         * and wave, the row named PITCH */
++        static KEngine d;
++        static KPlugin p;
++        int e = k_engine_find(K_UID('f', 'm', 'd', 't')), i;
++        if (e < 0) {
++            p = *k_plugin_at(k_engine_find(K_UID('K', 'F', 'M', '2')));
++            d = *p.desc; d.uid = K_UID('f', 'm', 'd', 't'); d.name = "Fmdraw"; d.page_title[0] = ""; p.desc = &d; p.ext = 0;
++            e = k_plugin_register(&p);
++        }
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        a.track = 0; a.sound[0] = e;
++        for (i = 0; i < k_engine_at(e)->nparams; i++) a.params[0][K_PAGE_SOUND][4 + i] = k_engine_at(e)->edit[i].def;
++        k_open_page(&a, K_PAGE_SOUND);
++        rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++        if (texts("OP1", pic.y, frame_band.y - 1) != 1 || count("curve", 0, pic.y, frame_band.y - 1) < 1 || texts("PITCH", pic.y, pic.y + 16) != 1 || out_of_pic()) {
++            fprintf(stderr, "an FM plugin: no operators, wave or row name\n%s", recs); assert(0); }
++    }
+     ui_draw_shutdown();
+     puts("kreisel frame draw tests: OK");
+     return 0;
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index c2642ac..7fc4152 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -491,6 +491,12 @@ static void wave_badge(void)
+         A.params[0][K_PAGE_SOUND][4 + 6] = 1;
+         k_wave_badge(&A, K_PAGE_SOUND, s, sizeof s, &kind); want_text(s, "SAW / SAW + SQR", "Stier's pair");
+     }
++    {   /* PWM is a sweep's depth (Nebel's), not a width: the pulse named bare */
++        d.edit[6] = (KParamDesc){"WAV2", KF_ENUM, 0, 1, 1, W2N, 0}; d.edit[7].label = "PWM";
++        engine_set(k_engine_find(K_UID('w', 'a', 'v', 'b')));
++        k_wave_badge(&A, K_PAGE_SOUND, s, sizeof s, &kind); want_text(s, "SAW / PULSE", "PWM no width");
++        d.edit[7].label = "PW";
++    }
+     engine_set(drum_engine());   /* a drum: no badge */
+     assert(k_wave_badge(&A, K_PAGE_SOUND, s, sizeof s, &kind) == 0 && !s[0]);
+     engine_set(k_engine_find(K_UID('K', 'O', 'G', 'N')));   /* the organ: no wave value */
+@@ -522,6 +528,9 @@ static void env_text(void)
+     k_env_text(&A, 1, 0, &e);
+     want_text(e.seg[0], "250 ms", "ENV 2 delay"); want_text(e.seg[1], "held", "ENV 2 hold at 100");   /* (e2_blocks: 50 is 0.25 s) */
+     assert(!e.sus[0] && !e.seg[2][0]);
++    on(drum_engine(), K_PAGE_ENV1);   /* a drum track's ENV 1 is its lane's hit (ATK PDEP PTIM CLIK): no times, sustain or destination */
++    k_env_text(&A, 0, 0, &e);
++    assert(!e.seg[0][0] && !e.seg[1][0] && !e.seg[3][0] && !e.sus[0] && !e.dest[0]);
+ }
+ /* (polish) FX's picture: what each effect does, by its kind (every built-in one; an empty insert none) */
+ static void fx_pictures(void)
+@@ -540,9 +549,26 @@ static void fx_pictures(void)
+             }
+     assert(seen == (int)(sizeof K / sizeof K[0]));
+ }
++/* (polish) a row without a title (the FM2 plugin's first, page_title[0] ""): named by its first value, not a bare number */
++static void band_untitled_row(void)
++{
++    static KEngine d;
++    static KPlugin p;
++    int e = k_engine_find(K_UID('f', 'm', 't', 't'));
++    if (e < 0) {
++        p = *k_plugin_at(k_engine_find(K_UID('K', 'F', 'M', '2')));
++        d = *p.desc; d.uid = K_UID('f', 'm', 't', 't'); d.name = "Fmtest"; d.page_title[0] = ""; p.desc = &d; p.ext = 0;
++        e = k_plugin_register(&p);
++    }
++    assert(e >= 0);
++    engine_set(e); k_open_page(&A, K_PAGE_SOUND); k_band(&A, &B);
++    assert(B.rows >= 2);
++    want_text(B.row_name[0], d.edit[0].label, "an untitled row");
++    want_text(B.row_name[1], d.page_title[1], "a titled row");
++}
+ int main(void)
+ {
+-    wave_badge(); env_text(); fx_pictures();
++    wave_badge(); env_text(); fx_pictures(); band_untitled_row();
+     frame_index(); frame_sub(); frame_foot(); frame_presets_footer(); frame_long_name(); status_kinds(); status_shows_and_goes(); status_with_tip();
+     band_env(); band_tracker(); band_rows_mutter_like(); band_odd_counts(); band_bipolar(); band_row_names(); band_song(); band_held_step(); band_switch(); band_lanes(); band_engine_fewer_rows(); band_every_page();
+     foot_seq_select(); status_texts(); status_dirty(); tracker_follows(); empty_page_foot(); live_title(); fx_none();

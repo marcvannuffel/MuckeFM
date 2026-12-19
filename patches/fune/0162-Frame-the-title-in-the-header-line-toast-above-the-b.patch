@@ -1,0 +1,485 @@
+From 0f1d898a86031b7795d26ba7114e2b07cae86cef Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 18:17:22 +0100
+Subject: [PATCH 162/179] Frame: the title in the header line, toast above the
+ band, knob glow (hand 100 %, playback 50 %)
+
+The page, instrument and preset share the header's line (words dropped whole, index only past 1/1, slim meter, no beat dots); the
+subtitles shorter. Statuses and hints toast just above the band. A knob turned glows in the track's colour for 1 s and fades over
+300 ms; while playing the band shows the playing step's lock, and a value the playback changes glows at 50 %. draw_title removed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.h           |  1 +
+ src/kreisel_frame.c     | 14 ++++-----
+ src/kreisel_step.c      | 22 ++++++++++++++
+ src/ui/draw.c           |  2 +-
+ src/ui/draw_frame.c     | 63 ++++++++++++++++++++++++++++-------------
+ src/ui/draw_header.c    | 46 ++++++++++++++++++++++++------
+ src/ui/draw_int.h       |  1 -
+ tests/frame_draw_test.c | 47 ++++++++++++++++++++++++------
+ tests/frame_test.c      |  9 ++++--
+ tests/ui_test.c         |  2 +-
+ 10 files changed, 156 insertions(+), 51 deletions(-)
+
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 3151aac..82a6eb6 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -841,6 +841,7 @@ void k_smenu_row(const KApp *app, int r, const char **label, char *value, int n)
+ int k_smenu_turn(KApp *app, int r, int d);
+ int k_hold_cards(const KApp *app);   /* the cards a held step shows (the page's window) */
+ int k_hold_lock_k(const KApp *app, int card);   /* the lock's k card `card` stands for, -1 none (a drum track's K1: the strength) */
++int k_play_lock(const KApp *app, KPage pg, int i, int *v);   /* (MuckeFM) the band while it plays: the playing step's lock of item i, 1 if one */
+ int k_step_on(const KApp *app, int track, int step);   /* the track sounds on that step (a note, or any lane) */
+ int k_track_audible(const KApp *app, int track);   /* not muted, and (if any track is soloed) soloed */
+ void k_mute_toggle(KApp *app, int track);          /* M (the mixer's, GLO + a black key): every way of muting goes through it */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 6341275..4792443 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -66,8 +66,8 @@ static void engine_preset(const KApp *a, KFrame *f)
+ static void tracker_sub(const KApp *a, KFrame *f)
+ {
+     if (a->scene_now >= 0 && a->scene_now < K_SCENES)
+-        snprintf(f->sub, sizeof f->sub, "Tracker" SEP "scene %d%c", a->scene_now + 1, 'A' + (a->pattern[a->track] & K_PAT_M));
+-    else snprintf(f->sub, sizeof f->sub, "Tracker" SEP "pattern %c", 'A' + (a->pattern[a->track] & K_PAT_M));
++        snprintf(f->sub, sizeof f->sub, "%d%c", a->scene_now + 1, 'A' + (a->pattern[a->track] & K_PAT_M));
++    else snprintf(f->sub, sizeof f->sub, "%c", 'A' + (a->pattern[a->track] & K_PAT_M));
+ }
+ static void index_of(const KApp *a, KFrame *f)
+ {
+@@ -97,7 +97,6 @@ static int sheet_frame(const KApp *a, KFrame *f)
+     static char ask[24];
+     if (a->settings_open) {
+         snprintf(f->page, sizeof f->page, "SETTINGS");
+-        snprintf(f->sub, sizeof f->sub, "%s", k_setting_tab_name(k_setting_tab(a->settings_sel)));
+         if (a->set_ask) foot2(f, "SAVE yes", "HOME no"); else foot2(f, "SELECT row", "K1 value");   /* (CLEAR ALL asked: its answer) */
+         frame_status(a, f);
+         return 1;
+@@ -158,19 +157,19 @@ void k_frame(const KApp *a, KFrame *f)
+     case K_PAGE_ROLL: case K_PAGE_STEP: case K_PAGE_DRUM:
+         if (a->rows_view) tracker_sub(a, f);
+         else if (a->hold_step >= 0 && a->page != K_PAGE_ROLL) snprintf(f->sub, sizeof f->sub, "Step %d", a->hold_step + 1);   /* (a step held: its values on the band) */
+-        else snprintf(f->sub, sizeof f->sub, "Pattern %c" SEP "%d steps", 'A' + (a->pattern[a->track] & K_PAT_M), k_track_len(a, a->track));
++        else snprintf(f->sub, sizeof f->sub, "%c", 'A' + (a->pattern[a->track] & K_PAT_M));   /* (MuckeFM: the pattern's letter: the header's room) */
+         break;
+     case K_PAGE_FX: {
+         int slot = 0;
+         k_fx_item(a, a->win, &slot, 0);
+         snprintf(f->sub, sizeof f->sub, "Insert %d" SEP "%s", slot + 1, fx_name(a->params[a->track][K_PAGE_FX][slot * 4]));   /* (the insert in hand; none: "None", as the list. Not "FX 1": the title says FX) */
+     } break;
+-    case K_PAGE_SONG: snprintf(f->sub, sizeof f->sub, "Scenes" SEP "%d step%s", k_chain_len(a), k_chain_len(a) == 1 ? "" : "s"); break;
++    case K_PAGE_SONG: { const int e = k_chain_entry(a); if (e < k_chain_len(a)) snprintf(f->sub, sizeof f->sub, "Scene %d", a->chain[e].scene + 1); } break;   /* (the entry in hand's scene) */
+     case K_PAGE_BUS1: case K_PAGE_BUS2: snprintf(f->sub, sizeof f->sub, "%s", a->page == K_PAGE_BUS1 ? "Reverb" : "Delay"); break;   /* (the bus's effect, as the canvas) */
+-    case K_PAGE_MIXER: snprintf(f->sub, sizeof f->sub, "Levels" SEP "pans"); break;
++    case K_PAGE_MIXER: snprintf(f->sub, sizeof f->sub, "Levels"); break;
+     case K_PAGE_ARP: snprintf(f->sub, sizeof f->sub, "Arpeggiator"); break;
+     case K_PAGE_SCL: snprintf(f->sub, sizeof f->sub, "Scale"); break;
+-    case K_PAGE_HOME: case K_PAGE_TRACKS: snprintf(f->sub, sizeof f->sub, "Four tracks"); break;
++    case K_PAGE_HOME: case K_PAGE_TRACKS: break;   /* (no subtitle: the tracks are the page) */
+     default: break;
+     }
+     frame_status(a, f);
+@@ -249,6 +248,7 @@ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, in
+     label = ui_item_name(a, pg, i);
+     if (!label || !label[0] || !k_param_props(a, r, &pr) || pr.hi <= pr.lo) return 0;
+     x = k_param_get(a, pg, i);
++    { int lv; if (a->playing && k_play_lock(a, pg, i, &lv)) x = lv; }   /* (MuckeFM: playing, the step's lock: the knob shows what sounds) */
+     *pct = clamp100(k_desc_pct(&pr.d, x));
+     if (!k) return 1;
+     if (pr.d.fmt == KF_ONOFF) { snprintf(v, sizeof v, "%s", k_switch_name(&pr.d, x)); unit = ""; }   /* (an engine's 0/1 as its skins say it: On, Off, its names) */
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index b3a03b1..8a760d1 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -234,6 +234,28 @@ static KParamRef lock_ref(const KApp *a, int c)
+     return k_param_ref(a, pg, i);
+ }
+ static int hold_at(const KApp *a) { return (a->pattern[a->track] & K_PAT_M) << 4 | (a->hold_step & 15); }
++/* (MuckeFM) the band while it plays: item i of page pg as the step playing now plays it, its lock (SOUND, EDIT, the mixer's level and
++ * pan; read from the song's locks once a frame, nothing in the audio). 1 and *v the lock's value; 0 none (stopped, no lock, a drum's
++ * hit). A value turned by hand within the glow's time keeps showing the turn (the knob answers the hand, not the step under it) */
++int k_play_lock(const KApp *a, KPage pg, int i, int *v)
++{
++    const int t = a->track, s = k_track_step(a, t);
++    const KEngine *e;
++    int k, at;
++    if (s < 0 || k_track_missing(a, t) || (pg != K_PAGE_SOUND && pg != K_PAGE_EDIT && pg != K_PAGE_MIXER)) return 0;
++    if (i >= 0 && i < K_ITEM_SLOTS && (a->touched >> i & 1u) && a->clock_ms - a->touch_ms[i] < 1300u) return 0;
++    e = k_engine_at(a->sound[t]);
++    if (pg == K_PAGE_MIXER) { if (i < 0 || i > 1) return 0; k = i == 0 ? K_LOCK_LEVEL : K_LOCK_PAN; }
++    else {
++        k = pg == K_PAGE_EDIT ? e->page2 + i : i;
++        if (i < 0 || (pg == K_PAGE_SOUND && k >= e->page2) || k >= e->nparams || k >= K_ENGINE_PARAMS || e->edit[k].fmt == KF_LINK_FENV) return 0;
++    }
++    at = (a->pattern[t] & K_PAT_M) << 4 | (s & 15);
++    k = k_lock_find(a, t, at, lane_of(a, t, a->cur_lane[t] & (K_LANES - 1)), k);
++    if (k < 0) return 0;
++    *v = a->locks[k].v;
++    return 1;
++}
+ int k_hold_card(const KApp *a, int c, KParamRef *ref, int *locked, int *value, int *base)
+ {
+     const int t = a->track, k = k_hold_lock_k(a, c), lane = a->cur_lane[t] & (K_LANES - 1);
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 31d85f9..9a635f4 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -178,7 +178,7 @@ static void layout_for(const KApp *a)
+ {
+     frame_title = frame_band = frame_foot = (KRect){0, 0, 0, 0};
+     if (ui_framed()) {   /* title 16 under the header's line, the band 71 at the bottom (MuckeFM: the footer's 13 its) */
+-        frame_title = (KRect){0, LINE_Y, (int16_t)PW, FRAME_TITLE_H};
++        frame_title = (KRect){0, 0, (int16_t)PW, (int16_t)LINE_Y};   /* (MuckeFM: the title in the header bar: one line, header_title; the picture its 16 px) */
+         frame_foot = (KRect){0, (int16_t)PH, (int16_t)PW, 0};   /* (MuckeFM: no footer: the band to the bottom, its height (71) the knobs' air; a status, a hint a toast over it) */
+         frame_band = (KRect){0, (int16_t)(PH - FRAME_FOOT_H - FRAME_BAND_H), (int16_t)PW, FRAME_BAND_H + FRAME_FOOT_H};
+         if (ui_page_framed(a)) {   /* the picture between them (no second header, no cards, no rail on this screen) */
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 6d7a9fe..445aa73 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -38,28 +38,48 @@ static const char *band_label(const char *s, char *out, size_t n, int maxw)
+     while (w > 1 && g_text_w(GF_S, out) > maxw) out[--w] = 0;
+     return out;
+ }
+-void draw_title(const KApp *a, const KFrame *f, KRect r)
+-{
+-    const int ty = r.y, xl = r.x + PAD;
+-    int x, xr = r.x + r.w - PAD;
+-    char ix[8];
+-    g_fill(&cv, r.x, r.y, r.w, r.h - 1, th.bg);
+-    g_fill(&cv, r.x, r.y + r.h - 1, r.w, 1, th.line);
+-    if (f->of) {
+-        snprintf(ix, sizeof ix, "%d/%d", f->idx, f->of);
+-        xr -= g_text_w(GF_S, ix);
+-        g_text(&cv, xr, ty, GF_S, ix, th.mid);
+-        xr -= PAD;
+-    }
+-    x = g_text(&cv, xl, ty, GF_S, f->page, track_hue(a->track)) + PAD;
+-    if (f->sub[0] && xr - x > 12) text_fit(x, ty, GF_S, f->sub, xr - x, th.text);
++/* (MuckeFM) a knob just turned: its label and value in the track's colour for 1 s, then back over 300 ms (an integer blend, 0..100 %);
++ * 0 none. A value the playback changed (a step's lock, a recorded move, a song's recall: what the band shows changing while it plays,
++ * read once a frame here, nothing in the audio) the same, softer (50 %); a hand's turn wins. The frames: the FM-1 draws every loop while
++ * it plays anyway; stopped, it asks for the 100 ms cadence (plug_scope_on) only from 250 ms before the fade to its end, else the idle
++ * 250 ms redraw holds the lit colour */
++#define TURN_HOLD_MS 1000
++#define TURN_FADE_MS 300
++static int glow_at(uint32_t age, int full)   /* the blend of a glow age ms old at its full strength */
++{
++    if (age >= TURN_HOLD_MS + TURN_FADE_MS) return 0;
++    if (age + 250 >= TURN_HOLD_MS) plug_scope_on = 1;
++    return age < TURN_HOLD_MS ? full : (int)((TURN_HOLD_MS + TURN_FADE_MS - age) * (uint32_t)full / TURN_FADE_MS);
++}
++static int turn_glow(const KApp *a, int i)
++{
++    if (i < 0 || i >= K_ITEM_SLOTS || !(a->touched >> i & 1u)) return 0;
++    return glow_at(now - a->touch_ms[i], 100);
++}
++/* the band's values as last drawn, what they belonged to (the track, the page, its window, a held step, the instrument: another of
++ * these is not a change), when the playback last changed each (0 never) */
++static struct { uint32_t key; char v[4][10]; uint32_t at[4]; } band_seen = {0xFFFFFFFFu, {{0}}, {0}};
++static uint32_t band_key(const KApp *a, const KBand *b)
++{
++    return (uint32_t)(a->track & 7) | (uint32_t)(a->page & 63) << 3 | (uint32_t)(a->win & 255) << 9 | (uint32_t)(b->held != 0) << 17 |
++           (uint32_t)(a->sound[a->track] & 0x3FFF) << 18;
++}
++static int play_glow(const KApp *a, uint32_t key, int c, const char *value, int hand)
++{
++    int g = 0;
++    if (band_seen.key == key) {
++        if (a->playing && !hand && strcmp(band_seen.v[c], value)) band_seen.at[c] = now ? now : 1u;   /* (it moved, not by a hand: a hand's turn its own, and wins) */
++        if (band_seen.at[c]) g = glow_at(now - band_seen.at[c], 50);
++    } else band_seen.at[c] = 0;
++    snprintf(band_seen.v[c], sizeof band_seen.v[c], "%s", value);
++    return g;
+ }
+ void draw_band(const KApp *a, const KBand *b, KRect r)
+ {
+     const KSkin keep = sk;
+     const int tall = r.h >= FRAME_BAND_H + FRAME_FOOT_H;   /* (no footer under it: the label, the knob and the value further apart, the knob larger) */
+     const int keep_kr = sk_kr, cy = r.y + (tall ? 34 : 26), ly = r.y + (tall ? 5 : 2), vy = r.y + (tall ? 52 : 41);
+-    const uint32_t hue = track_hue(a->track);
++    const uint32_t hue = track_hue(a->track), key = band_key(a, b);
+     int i;
+     g_fill(&cv, r.x, r.y, r.w, r.h, th.bg);
+     g_fill(&cv, r.x, r.y, r.w, 1, th.line);
+@@ -74,16 +94,20 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+         char lab[8];
+         if (k->active) {
+             const int faint = b->held && !k->locked;   /* (a held step's value it takes from its track: faint, as its cards did) */
+-            g_text_box(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), th.mid, 0);
++            const int turned = turn_glow(a, a->win + i), moved = play_glow(a, key, i, k->value, turned), hand = b->held ? 0 : turned, play = b->held ? 0 : moved;   /* (a held step's values: followed, not lit) */
++            const int glow = hand > play ? hand : play;   /* (just turned: lit, then fading back; the playback's change softer) */
++            g_text_box(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), k_mix(th.mid, hue, glow), 0);
+             sk.arc = faint ? k_mix(th.bg, hue, 40) : hue;
+             ui_knob(x0 + cw / 2, cy, k->pct, k->bip, 1, 0);
+-            g_text_box(&cv, x0, vy, cw, 15, GF_S, k->value, faint ? th.mid : th.text, 0);
++            g_text_box(&cv, x0, vy, cw, 15, GF_S, k->value, k_mix(faint ? th.mid : th.text, hue, glow), 0);
+         } else {   /* (nothing here: grey, no arc, "-") */
+             sk.arc = sk.ring;
+             ui_knob(x0 + cw / 2, cy, 0, 0, 0, 0);
+             g_text_box(&cv, x0, vy, cw, 15, GF_S, "-", th.dim, 0);
++            play_glow(a, key, i, "-", 0);
+         }
+     }
++    band_seen.key = key;   /* (after the four: what they belong to) */
+     sk = keep; sk_kr = keep_kr;
+ }
+ /* a row's name: its own, or its number */
+@@ -522,7 +546,7 @@ int frame_adsr16(KRect g, int A, int D, int H, int S, int R, int *p16)
+  * (k_frame's status: frame_status), then the band again */
+ void draw_toast(const char *s, KRect band)
+ {
+-    const int lh = g_text_h(GF_S), tw = g_text_w(GF_S, s), w = tw + 16 < band.w - 8 ? tw + 16 : band.w - 8, x = band.x + (band.w - w) / 2, y = band.y + band.h - lh - 6;
++    const int lh = g_text_h(GF_S), tw = g_text_w(GF_S, s), w = tw + 16 < band.w - 8 ? tw + 16 : band.w - 8, x = band.x + (band.w - w) / 2, y = band.y - lh - 7;   /* (over the picture's foot, the band whole under it) */
+     g_rrect_frame(&cv, x, y, w, lh + 4, (lh + 4) / 2, th.line, th.surf);
+     text_fit(x + 8, y + 2, GF_S, s, w - 16, th.text);
+ }
+@@ -551,7 +575,6 @@ void frame_chrome(const KApp *a)
+     KFrame f;
+     char hint[48];
+     k_frame(a, &f);
+-    draw_title(a, &f, frame_title);
+     frame_hint(&f, hint, sizeof hint);
+     if (strcmp(hint, last) || (int)a->page != last_pg) { snprintf(last, sizeof last, "%s", hint); last_pg = (int)a->page; since = a->clock_ms; }
+     if (f.status) draw_toast(f.status, frame_band);
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index d9e3b3d..13a906c 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -639,6 +639,32 @@ static uint32_t live_reel(const KApp *a)
+     return tone_hue(glide);
+ }
+ int ui_header_breathing(const KApp *a) { return breathing(a); }   /* (MuckeFM) the chip breathing, the song not saved: a slow animation */
++/* (MuckeFM) the display frame's title in the header bar, after play (one line: the bar and the title line were two): the page in the
++ * track's colour (never cut), then what it is about ("Mops - INIT": the instrument once, and its preset) in white, its last words left out where
++ * it meets the right (no "..."), the press of the page key (2/3) dim against the tempo. From k_frame, as the title line had it */
++static void header_title(const KApp *a, int x, int xr, int ty)
++{
++    KFrame f;
++    char ix[8], s[32];
++    size_t n;
++    k_frame(a, &f);
++    if (f.of > 1) {   /* the index, right */
++        snprintf(ix, sizeof ix, "%d/%d", f.idx, f.of);
++        xr -= g_text_w(GF_S, ix);
++        g_text(&cv, xr, ty, GF_S, ix, th.mid);
++        xr -= 6;
++    }
++    x = g_text(&cv, x, ty, GF_S, f.page, track_hue(a->track)) + 5;
++    snprintf(s, sizeof s, "%s", f.sub);
++    n = strlen(s);
++    while (n && g_text_w(GF_S, s) > xr - x) {   /* (too long: its last word left out, then the one before; never half a word, no "...", no dangling " -") */
++        char *sp = strrchr(s, ' ');
++        if (sp && sp != s) *sp = 0; else s[0] = 0;   /* (one word left, too long: none, never half a word) */
++        n = strlen(s);
++        while (n && (s[n - 1] == ' ' || s[n - 1] == '-')) s[--n] = 0;
++    }
++    if (n) g_text(&cv, x, ty, GF_S, s, th.text);
++}
+ void draw_header(const KApp *a)
+ {
+     char b[32];
+@@ -724,7 +750,8 @@ void draw_header(const KApp *a)
+     snprintf(b, sizeof b, "%d.0", a->bpm);
+     w = g_text_w(GF_M, b);
+     {   /* the tempo with its four beat dots, and the output's meter: a pair, centred as a whole */
+-        int dots = desk ? HGAP + 25 : HGAP + 10, gap = HGAP, gw = !desk ? METER_UP_W : cv.w <= 240 ? 30 : 44;   /* (MuckeFM: a device: the meter upright, 7 wide) */   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
++        const int slim = !desk && ui_framed() && ui_page_framed(a);   /* (MuckeFM: the frame: no beat dots, the meter 5 wide: the title's room) */
++        int dots = desk ? HGAP + 25 : slim ? 0 : HGAP + 10, gap = slim ? HGAP - 2 : HGAP, gw = !desk ? (slim ? 5 : METER_UP_W) : cv.w <= 240 ? 30 : 44;   /* (MuckeFM: a device: the meter upright, 7 wide) */   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
+                                                  * shorter, for the preset's name) */
+         const int mk = (prof->input & K_IN_MOUSE) ? 26 : 0;   /* a desktop has no level knob of its own: one after the meter */
+         int px = (cv.w - (w + dots + gap + gw + mk)) / 2, gx;
+@@ -742,7 +769,8 @@ void draw_header(const KApp *a)
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+             const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
+-            if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
++            if (ui_framed() && ui_page_framed(a)) header_title(a, sx, px - 8, cy - g_text_h(GF_S) / 2 - up);   /* (MuckeFM) the frame: the page, the instrument and its preset, here */
++            else if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
+                 const int iw = 0, tw = g_text_w(GF_S, trk_preset(a, a->track));   /* (the name alone: no library icon before it) */
+                 const int shown = tw < avail - iw ? tw : avail - iw;
+                 text_fit(sx + iw, cy - g_text_h(GF_S) / 2, GF_S, trk_preset(a, a->track), avail - iw, th.text);
+@@ -756,10 +784,10 @@ void draw_header(const KApp *a)
+                 if (tw <= avail) { g_text(&cv, sx, cy - g_text_h(GF_S) / 2 - up, GF_S, nm, k_mix(th.bg, k_mix(track_hue(a->track), 0xFFFFFF, 40), 85)); hdr_part(sx, cy - g_text_h(GF_S) / 2, tw, g_text_h(GF_S)); }   /* (the colour lightened: red and blue read badly on the bar) */
+             }
+         }
+-        hdr_part(px, cy - g_text_h(GF_M) / 2 - up, w, g_text_h(GF_M)); hdr_target(HT_TEMPO, px - 2, cy - g_text_h(GF_M) / 2 - up, w + 4, g_text_h(GF_M)); hdr_part(px + w + HGAP, cy - 5, dots - HGAP, 10); hdr_part(px + w + dots + gap, cy - 3, gw, 5);
++        hdr_part(px, cy - g_text_h(GF_M) / 2 - up, w, g_text_h(GF_M)); hdr_target(HT_TEMPO, px - 2, cy - g_text_h(GF_M) / 2 - up, w + 4, g_text_h(GF_M)); if (dots) hdr_part(px + w + HGAP, cy - 5, dots - HGAP, 10); hdr_part(px + w + dots + gap, cy - 3, gw, 5);
+         if (desk) hdr_target(HT_CLOCK, px + w + HGAP - 3, cy - 8, dots - HGAP + 6, 16);   /* (the dots: a click, the clock's balloon) */
+         x = g_text(&cv, px, cy - g_text_h(GF_M) / 2 - up, GF_M, b, th.text);   /* (1 px up: the figures' ink on the bar's middle, as the chip, play, dots, battery) */
+-        for (d = 0; d < 4; d++)   /* four dots count the beat while playing: 2 x 2, as tall as the figures (10 px), clockwise from the top left; a
++        for (d = 0; d < 4 && dots; d++)   /* four dots count the beat while playing: 2 x 2, as tall as the figures (10 px), clockwise from the top left; a
+                                    * desktop: in a row */
+             if (desk) g_rrect(&cv, px + w + HGAP + d * 7, cy - 2, 4, 4, 2, d == a->beat ? th.accent : th.dim);
+             else g_rrect(&cv, px + w + HGAP + (d == 1 || d == 2) * 6, cy - 5 + (d >> 1) * 6, 4, 4, 2, d == a->beat ? th.accent : th.dim);
+@@ -768,12 +796,12 @@ void draw_header(const KApp *a)
+         if (!desk) {   /* (MuckeFM) a device: upright, two lanes of 3 px a pixel apart, 16 tall, from the bottom: green, yellow, red */
+             int ln;
+             for (ln = 0; ln < 2; ln++) {
+-                const int lx = gx + ln * 4, top = cy - 8, hh = 16, fill = hh * a->out_lv[ln] / 100, g1 = hh * 70 / 100, g2 = hh * 90 / 100;
+-                g_fill(&cv, lx, top, 3, hh, k_mix(th.bg, th.text, 14));
++                const int lw = slim ? 2 : 3, lx = gx + ln * (lw + 1), top = cy - 8, hh = 16, fill = hh * a->out_lv[ln] / 100, g1 = hh * 70 / 100, g2 = hh * 90 / 100;
++                g_fill(&cv, lx, top, lw, hh, k_mix(th.bg, th.text, 14));
+                 if (fill > 0) {
+-                    g_fill(&cv, lx, top + hh - (fill < g1 ? fill : g1), 3, fill < g1 ? fill : g1, th.ok);
+-                    if (fill > g1) g_fill(&cv, lx, top + hh - (fill < g2 ? fill : g2), 3, (fill < g2 ? fill : g2) - g1, 0xFFD60A);
+-                    if (fill > g2) g_fill(&cv, lx, top + hh - fill, 3, fill - g2, th.rec);
++                    g_fill(&cv, lx, top + hh - (fill < g1 ? fill : g1), lw, fill < g1 ? fill : g1, th.ok);
++                    if (fill > g1) g_fill(&cv, lx, top + hh - (fill < g2 ? fill : g2), lw, (fill < g2 ? fill : g2) - g1, 0xFFD60A);
++                    if (fill > g2) g_fill(&cv, lx, top + hh - fill, lw, fill - g2, th.rec);
+                 }
+             }
+         } else {   int ln;
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 0df261f..ce4715c 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -366,7 +366,6 @@ extern uint8_t ui_page_frame[K_PAGE_COUNT];   /* (draw.c) a page whose drawer is
+ int ui_framed(void);                          /* 1 on the 240 x 240 screen */
+ int ui_page_framed(const KApp *a);            /* this page is drawn in the frame now */
+ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot);   /* the FM-1 engines' knob, in the skin sk (draw_skin.c) */
+-void draw_title(const KApp *a, const KFrame *f, KRect r);
+ void draw_band(const KApp *a, const KBand *b, KRect r);
+ KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* a drum's lanes, then pills (rows 2..4) or the map (>= 5) at the picture's top; the picture left */
+ #define K_CHAIN_ICON 12   /* (chain) an icon's box (its strokes' ends 1 px past it) */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 2000670..8aae947 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -221,7 +221,7 @@ static int frame_trespass(KApp *a, int *missing)
+         static char all[1 << 20];
+         size_t m;
+         memcpy(all, recs, sizeof all);
+-        rec_begin(); draw_title(a, &f, frame_title); if (f.status) draw_toast(f.status, frame_band); rec_end();   /* (no footer: a status a toast) */
++        rec_begin(); if (f.status) draw_toast(f.status, frame_band); rec_end();   /* (MuckeFM: the title the header's, drawn with it; a status a toast) */
+         m = strlen(recs) < sizeof own - 1 ? strlen(recs) : sizeof own - 1;
+         memcpy(own, recs, m); own[m] = 0;
+         memcpy(recs, all, sizeof all);
+@@ -244,7 +244,7 @@ static int frame_trespass(KApp *a, int *missing)
+         int x, y, w, h;
+         if (!e) break;
+         if (*p != '#' && rec_box(p, e, kind, &x, &y, &w, &h) && !(w >= cv.w && h >= cv.h) && strcmp(kind, "around") && w > 0 && h > 0 &&
+-            ((y < frame_title.y + frame_title.h && y + h > frame_title.y) || y + h > frame_foot.y)) {
++            ((y < frame_title.y + frame_title.h && y + h > frame_title.y && y >= LINE_Y) || y + h > frame_foot.y)) {   /* (the header's line its own: the title in it) */
+             fprintf(stderr, "  in the title or footer: %.*s\n", (int)(e - p), p);
+             n++;
+         }
+@@ -268,7 +268,7 @@ int main(void)
+         ui_page_frame[K_PAGE_SOUND] = 1;
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         assert(texts("SEL", frame_title.y, frame_title.y + frame_title.h) == 1);
+-        assert(texts("1/1", frame_title.y, frame_title.y + frame_title.h) == 1);
++        assert(texts("1/1", 0, 240) == 0);   /* (MuckeFM: one page of one: no index, the header's room) */
+         assert(texts(name, frame_title.y, frame_title.y + frame_title.h) >= 1);
+         assert(texts("SELECT", frame_band.y, 240) == 0 && frame_band.y + frame_band.h == 240);   /* (no footer naming the keys: the band to the bottom) */
+         ui_page_frame[K_PAGE_SOUND] = 0;
+@@ -408,7 +408,7 @@ int main(void)
+             if (!ui_page_framed(&a)) { fprintf(stderr, "%s: not on the frame\n", TITLE[p]); assert(0); }
+             k_band(&a, &b);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            if (texts(TITLE[p], frame_title.y, frame_title.y + frame_title.h) < 1 || texts(IDX[p], frame_title.y, frame_title.y + frame_title.h) != 1) {
++            if (texts(TITLE[p], frame_title.y, frame_title.y + frame_title.h) < 1 || texts(IDX[p], frame_title.y, frame_title.y + frame_title.h) != (strcmp(IDX[p], "1/1") ? 1 : 0)) {   /* (1/1: no index) */
+                 fprintf(stderr, "%s: title or index wrong\n%s", TITLE[p], recs); assert(0); }
+             for (i = 0; i < 4; i++) if (b.k[i].active) { const char pre[2] = {b.k[i].label[0], 0}; act++; assert(texts(pre, BAND_LY, BAND_LY) >= 1); }
+             assert(act >= 2 && texts(0, BAND_LY, BAND_LY) == act);
+@@ -447,16 +447,16 @@ int main(void)
+         ui_page_frame[K_PAGE_STEP] = 1;
+         k_balloon_show(&a.balloon, K_BALLOON_SAVED, 2000); a.clock_ms = 2300;
+         rec_begin(); ui_draw(&a, &c, 2300); rec_end();
+-        assert(texts("Saved", frame_band.y, 240) == 1);   /* (a toast over the band's foot) */
+-        assert(texts("Saved", 0, frame_band.y - 1) == 0);
++        assert(texts("Saved", frame_band.y - 20, frame_band.y - 1) == 1);   /* (a toast just over the band, the band whole) */
++        assert(texts("Saved", 0, frame_band.y - 21) == 0 && texts("Saved", frame_band.y, 240) == 0);
+         a.clock_ms = 2000 + K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS + 100;   /* (its moment over: the band again) */
+         rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
+         assert(texts("Saved", 0, 240) == 0);
+         a.clock_ms = 2300;
+-        assert(count("frame", 0, HEAD_H + 6, HEAD_H + 6) == 0 && count("rect", 0, HEAD_H + 6, HEAD_H + 6) == 0);   /* (no balloon's box) */
++        /* (no balloon: "Saved" nowhere but the toast, above; the picture now starts under the header, so no box test at its line) */
+         ui_page_frame[K_PAGE_STEP] = 0;
+         rec_begin(); ui_draw(&a, &c, 2300); rec_end();
+-        assert(texts("Saved", 0, 240) == 1 && texts("Saved", frame_band.y, 240) == 0);   /* (the balloon, under the header) */
++        assert(texts("Saved", 0, HEAD_H + 20) == 1);   /* (the balloon, under the header) */
+         assert(count("frame", 0, HEAD_H + 6, HEAD_H + 6) + count("rect", 0, HEAD_H + 6, HEAD_H + 6) >= 1);
+         ui_page_frame[K_PAGE_STEP] = 1;   /* (as shipped) */
+     }
+@@ -466,7 +466,7 @@ int main(void)
+         a.balloon.kind = 0; a.tip.kind = 0;
+         k_open_page(&a, K_PAGE_FX); a.clock_ms = 9000;
+         rec_begin(); ui_draw(&a, &c, 9000); rec_end();
+-        if (texts("ALGORITHM effect", frame_band.y, 240) != 1) { fprintf(stderr, "FX: no hint toast\n%s", recs); assert(0); }
++        if (texts("ALGORITHM effect", frame_band.y - 20, frame_band.y - 1) != 1) { fprintf(stderr, "FX: no hint toast\n%s", recs); assert(0); }
+         a.clock_ms = 9000 + 2100;
+         rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
+         if (texts("ALGORITHM effect", 0, 240)) { fprintf(stderr, "FX: the hint toast stays\n%s", recs); assert(0); }
+@@ -479,6 +479,35 @@ int main(void)
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         if (texts("Filter", pic.y, frame_band.y - 1) != 1 || texts("ENV 1", pic.y, frame_band.y - 1)) { fprintf(stderr, "ENV 1: the title again under it\n%s", recs); assert(0); }
+     }
++    {   /* (MuckeFM) knob_glow: a knob turned by hand lights its label in the track's colour (100 %), then fades; one the playback changes
++         * (a step's lock while it plays: the band shows what sounds) at 50 %; one whose shown value stays the same not at all; a hand wins */
++        KParamProps pr;
++        uint32_t hue, mid, col;
++        int lv;
++        k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++        a.balloon.kind = 0; a.tip.kind = 0;
++        a.track = 0; a.sound[0] = test_engine(0);
++        k_open_page(&a, K_PAGE_SOUND); a.win = 0;
++        assert(k_param_props(&a, k_param_ref(&a, K_PAGE_SOUND, 0), &pr) && pr.hi > pr.lo);
++        lv = k_param_get(&a, K_PAGE_SOUND, 0) == pr.hi ? pr.lo : pr.hi;   /* (a lock unlike the track's own) */
++        assert(k_lock_set(&a, 0, 1, 0, 0, lv));   /* (pattern A, step 2: K1's item locked) */
++        hue = track_hue(0); mid = th.mid;
++        a.playing = 1; a.step = 0;
++#define K1_COL() (rec_begin(), ui_draw(&a, &c, a.clock_ms), rec_end(), rec_col("textbox", frame_band.x, BAND_LY))
++        a.clock_ms = 20000; col = K1_COL();
++        a.clock_ms = 25000; col = K1_COL();   /* (the same value as before: no glow) */
++        if (col != mid) { fprintf(stderr, "unchanged: K1 %06x, not %06x\n%s", (unsigned)col, (unsigned)mid, recs); assert(0); }
++        a.step = 1; a.clock_ms = 25100; col = K1_COL();   /* (step 2 plays: its lock, the knob changes) */
++        if (col != k_mix(mid, hue, 50)) { fprintf(stderr, "lock: K1 %06x, not %06x (50 %%)\n%s", (unsigned)col, (unsigned)k_mix(mid, hue, 50), recs); assert(0); }
++        a.clock_ms = 25100 + 1150; col = K1_COL();   /* (fading: under 50 %) */
++        assert(col != mid && col != k_mix(mid, hue, 50));
++        a.clock_ms = 25100 + 1400; col = K1_COL();   /* (gone) */
++        assert(col == mid);
++        a.touched |= 1u; a.touch_ms[0] = a.clock_ms = 30000; a.step = 2; col = K1_COL();   /* (a hand's turn as the lock goes: the hand wins) */
++        if (col != hue) { fprintf(stderr, "hand: K1 %06x, not %06x\n%s", (unsigned)col, (unsigned)hue, recs); assert(0); }
++        a.playing = 0; a.step = -1; a.touched = 0;
++#undef K1_COL
++    }
+     {   /* the band: four knobs, an inactive one grey with "-"; none while K1..K4 are Live FX's (FX held) */
+         KBand b;
+         int i;
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index d355658..38228d0 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -47,9 +47,12 @@ static void frame_sub(void)
+     strcpy(A.preset_name[0], "WARM PAD"); k_frame(&A, &F);
+     snprintf(want, sizeof want, "%s - WARM PAD", k_engine_at(A.sound[0])->name);
+     assert(!strcmp(F.sub, want));
+-    k_open_page(&A, K_PAGE_STEP); k_frame(&A, &F); assert(!strcmp(F.page, "STEP") && !strcmp(F.sub, "Pattern A - 16 steps"));
+-    A.rows_view = 1; k_frame(&A, &F); assert(!strncmp(F.sub, "Tracker", 7));
+-    A.settings_open = 1; k_frame(&A, &F); assert(!strcmp(F.page, "SETTINGS") && F.of == 0);
++    k_open_page(&A, K_PAGE_STEP); k_frame(&A, &F); assert(!strcmp(F.page, "STEP") && !strcmp(F.sub, "A"));   /* (the pattern's letter: the header's room) */
++    A.rows_view = 1; k_frame(&A, &F); assert(!strcmp(F.page, "SEQ") && !strcmp(F.sub, "A"));
++    A.settings_open = 1; k_frame(&A, &F); assert(!strcmp(F.page, "SETTINGS") && F.of == 0 && !F.sub[0]);   /* (no subtitle: its tabs say which) */
++    A.settings_open = 0; k_open_page(&A, K_PAGE_MIXER); k_frame(&A, &F); assert(!strcmp(F.sub, "Levels"));
++    k_open_page(&A, K_PAGE_HOME); k_frame(&A, &F); assert(!F.sub[0]);
++    k_open_page(&A, K_PAGE_SONG); k_frame(&A, &F); assert(!F.sub[0] || !strncmp(F.sub, "Scene ", 6));
+     A.settings_open = 0; A.save_open = 1; k_frame(&A, &F); assert(!strcmp(F.page, "SAVE") && F.of == 0);
+     A.save_open = 0; A.menu_open = 1; k_frame(&A, &F); assert(!strcmp(F.page, "PAGES") && F.of == 0);
+ }
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 78c6301..ca33c0f 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -703,7 +703,7 @@ int main(void)
+             ui_draw(&b, &c, 0);
+             if (w == 240 && h == 240) {
+                 assert(ui_framed());
+-                assert(frame_title.y == 27 && frame_title.h == 16 && frame_title.w == 240);
++                assert(frame_title.y == 0 && frame_title.h == LINE_Y && frame_title.w == 240);   /* (MuckeFM: the title in the header's line) */
+                 assert(frame_foot.h == 0 && frame_foot.y == 240);   /* (MuckeFM: no footer: its 13 the band's) */
+                 assert(frame_band.h == 71 && frame_band.y + frame_band.h == 240);
+                 assert(ui_page_framed(&b) && pic.y >= frame_title.y + frame_title.h && pic.y + pic.h <= frame_band.y && pic.h > 80);   /* (as shipped) */

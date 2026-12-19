@@ -1,0 +1,1309 @@
+From bdac84f560b3f3dc824a62996d7d13fd72bfa578 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 11:23:17 +0100
+Subject: [PATCH 139/179] k_band: the four knobs, rows and map of every page
+
+The band says what K1..K4 turn on the page in hand: the row in hand of
+the page's items (a->win on), their labels and values as the cards say
+them, where each sits (pct, bip), and for pages of more than four values
+the rows, the one in hand, their names (a plugin layout's K_W_LABEL, an
+engine's page_title, an insert's effect, PHASE's DCO DCW DCA) and the
+map. SONG: K1 the entry's scene, K2 its bars (the end: ADD, Stop/Loop);
+a held step: its lock cards; sheets, the step's menu, the tools: none.
+
+So the core and the UI share one copy, the item names and value texts
+(ui_item_name, ui_item_value, ui_ref_value, the formats, db_text,
+fx_name ..., g_exp2, PALETTE_NAME, drum_track, phase_env_track) move
+from src/ui to src/kreisel_label.c; the knobs' 0..100 (sk_pct,
+param_pct and an inline copy) become k_desc_pct, their bipolar rule
+k_desc_bip (now also a centred value: a pan, DRUM's TUNE), the hit
+names k_hit_name. kreisel.c exports k_page_items (SELECT's rows).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/platforms.toml |   2 +-
+ src/kreisel.c            |   8 +-
+ src/kreisel.h            |   1 +
+ src/kreisel_frame.c      | 146 ++++++++++++++++++++++++++
+ src/kreisel_frame.h      |  15 +++
+ src/kreisel_label.c      | 216 +++++++++++++++++++++++++++++++++++++++
+ src/kreisel_label.h      |  31 ++++++
+ src/ui/draw.c            |  11 --
+ src/ui/draw.h            |   6 +-
+ src/ui/draw_cards.c      |   3 +-
+ src/ui/draw_int.h        |   8 --
+ src/ui/draw_labels.c     | 168 +-----------------------------
+ src/ui/draw_skin.c       |  16 +--
+ src/ui/draw_synth.c      |  20 ++--
+ src/ui/draw_wide.c       |   6 +-
+ src/ui/gfx.c             |  15 ---
+ src/ui/gfx.h             |   2 +-
+ tests/frame_test.c       | 198 ++++++++++++++++++++++++++++++++++-
+ 18 files changed, 633 insertions(+), 239 deletions(-)
+ create mode 100644 src/kreisel_label.c
+ create mode 100644 src/kreisel_label.h
+
+diff --git a/platforms/platforms.toml b/platforms/platforms.toml
+index 4fecfaf..846fd29 100644
+--- a/platforms/platforms.toml
++++ b/platforms/platforms.toml
+@@ -20,7 +20,7 @@
+ [groups]
+ core = ["src/kreisel.c", "src/kreisel_song.c", "src/kreisel_save.c", "src/kreisel_clock.c", "src/kreisel_seqtool.c", "src/kreisel_scene.c", "src/kreisel_step.c", "src/theme.c",
+         "src/engines_data.c", "src/pagedefs.c", "src/kreisel_param.c", "src/kreisel_io.c",
+-        "src/kreisel_play.c", "src/engine_tiles.c", "src/kreisel_link.c", "src/kreisel_live.c", "src/kreisel_cue.c", "src/kreisel_frame.c"]
++        "src/kreisel_play.c", "src/engine_tiles.c", "src/kreisel_link.c", "src/kreisel_live.c", "src/kreisel_cue.c", "src/kreisel_frame.c", "src/kreisel_label.c"]
+ audio = ["src/kreisel_audio.c", "src/kreisel_live_dsp.c"]
+ fx = ["src/kreisel_fx.c", "src/fx_kanal.c", "third_party/pendel-dsp/pd_core.c", "third_party/pendel-dsp/pd_osc.c",
+       "third_party/pendel-dsp/pd_modules.c", "third_party/pendel-dsp/pd_effects.c"]
+diff --git a/src/kreisel.c b/src/kreisel.c
+index f77dd81..6991101 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1337,13 +1337,17 @@ static void roll_walk(KApp *a,int dir) {
+         if(best>=0)k_roll_select(a,t,best);
+     }
+ }
+-static int page_rows(const KApp *a,KPage pg) {   /* the rows (of the knobs' count) a page has, the knobs as many as now */
+-    int vis=k_params_visible(a),cnt=k_page_count(a,pg);
++int k_page_items(const KApp *a,KPage pg) {   /* the items a page's rows hold (SELECT's rows, the band's): what its knobs reach */
++    int cnt=k_page_count(a,pg);
+     if(pg==K_PAGE_SOUND)cnt=k_engine_at(a->sound[a->track])->page2;   /* SOUND: the engine's first half */
+     if(pg==K_PAGE_EDIT)cnt=k_engine_at(a->sound[a->track])->nparams-k_engine_at(a->sound[a->track])->page2;   /* EDIT: the rest */
+     if(pg==K_PAGE_ENV1)cnt=drum_kit(a)?4:phase_envelopes(a)?12:(a->lay&K_LAY_ENV_PAIR)?8+5:7; /* PHASE: DCO DCW DCA, a row each */
+     if(pg==K_PAGE_LFO&&drum_kit(a))cnt=9;   /* (LANE on a third row) */
+     if(pg==K_PAGE_ENV2)cnt=phase_envelopes(a)?12:5;   /* (PHASE opens ENV 1); others: DLY HOLD CRV AMT, LVL */
++    return cnt;
++}
++static int page_rows(const KApp *a,KPage pg) {   /* the rows (of the knobs' count) a page has, the knobs as many as now */
++    int vis=k_params_visible(a),cnt=k_page_items(a,pg);
+     if(cnt<1)cnt=1;
+     return vis>0?(cnt+vis-1)/vis:1;
+ }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 0526651..3151aac 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -920,6 +920,7 @@ int k_step_focus(const KApp *app);   /* (MuckeFM) the step being edited (held, o
+ int k_key_lit(const KApp *app, int id);     /* key i of the bed is lit: step i of the page in hand (STEP, or the lane in hand on DRUM) */
+ int k_key_playing(const KApp *app, int id);   /* key i is the step playing where the white keys are steps (a drum track, Keys: Steps), at the track's own length */
+ int k_page_rowed(KPage page);              /* SELECT steps the page a row of cards at a time (the mixer, the synth, the inserts) */
++int k_page_items(const KApp *app, KPage page);   /* (MuckeFM) the items its rows hold (SELECT's rows: SOUND the engine's first half ...) */
+ int k_page_presets(KPage page);           /* PRESETS (K_ACT_SOUND_DELTA) steps the presets on this page (the frame's footer says so from here) */
+ KVal *k_param(KApp *app, KPage page, int i);          /* where parameter i of a page lives: the mixer's run across the tracks */
+ int k_param_get(const KApp *app, KPage page, int i);
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index b7a148b..a997902 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -5,6 +5,7 @@
+ #include "kreisel_engine.h"
+ #include "kreisel_plugin.h"
+ #include "kreisel_plugin_ui.h"
++#include "kreisel_label.h"
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -153,3 +154,148 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     default: return 0;
+     }
+ }
++
++/* ---------------------------------------------------------------- the knob band (k_band) */
++static int clamp100(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
++/* item i of the page as a knob of the band: what the cards say (ui_item_name, ui_item_value), 0 when it is nothing K1..K4 turn */
++static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, int *pct)
++{
++    KParamProps pr;
++    KParamRef r;
++    const char *label, *unit;
++    char v[16];
++    int x;
++    if (i < 0 || i >= items || k_page_unused(a, pg)) return 0;
++    r = k_param_ref(a, pg, i);
++    if (r.view & (K_V_DEAD | K_V_NOSHOW | K_V_NOTURN)) return 0;
++    label = ui_item_name(a, pg, i);
++    if (!label || !label[0] || !k_param_props(a, r, &pr) || pr.hi <= pr.lo) return 0;
++    x = k_param_get(a, pg, i);
++    *pct = clamp100(k_desc_pct(&pr.d, x));
++    if (!k) return 1;
++    ui_ref_value(a, r, x, v, sizeof v, &unit);
++    snprintf(k->label, sizeof k->label, "%s", label);
++    {   char vu[24];   /* (a list's name alone, as SYNTH's cards; cut at the band's nine) */
++        snprintf(vu, sizeof vu, "%s%s", v, pr.d.fmt == KF_ENUM ? "" : unit);
++        snprintf(k->value, sizeof k->value, "%.9s", vu); }
++    k->pct = (int16_t)*pct;
++    k->bip = (uint8_t)k_desc_bip(&pr.d);
++    k->active = 1;
++    return 1;
++}
++/* the rows' names: a plugin layout's K_W_LABEL before a row's first widget (in its table's order), a built-in engine's page_title,
++ * an insert's effect */
++static void band_names(const KApp *a, KPage pg, KBand *b)
++{
++    const int t = a->track, e = a->sound[t];
++    const KEngine *en = k_engine_at(e);
++    int r;
++    if (pg == K_PAGE_FX) {
++        for (r = 0; r < b->rows && r < K_BAND_ROWS; r++) {
++            int slot = 0;
++            k_fx_item(a, r * 4, &slot, 0);
++            snprintf(b->row_name[r], sizeof b->row_name[r], "%s", fx_name(a->params[t][K_PAGE_FX][slot * 4]));
++        }
++        return;
++    }
++    if (pg == K_PAGE_ENV1 && phase_env_track(a)) {   /* PHASE's three envelopes, a row each (its page says DCO DCW DCA) */
++        static const char *const N[3] = {"DCO", "DCW", "DCA"};
++        for (r = 0; r < b->rows && r < 3; r++) snprintf(b->row_name[r], sizeof b->row_name[r], "%s", N[r]);
++        return;
++    }
++    if ((pg != K_PAGE_SOUND && pg != K_PAGE_EDIT) || k_track_missing(a, t)) return;
++    {
++        const int base = pg == K_PAGE_EDIT ? en->page2 : 0;   /* (edit[]'s index of the page's item 0) */
++        const KLayout *L = pg == K_PAGE_SOUND && k_is_drum(a, t) ? k_plugin_layout(e, K_LPAGE_DRUM, K_SCR_SQUARE) : 0;
++        if (!L) L = k_plugin_layout(e, pg == K_PAGE_EDIT ? K_LPAGE_EDIT : K_LPAGE_SOUND, K_SCR_SQUARE);
++        for (r = 0; r < b->rows && r < K_BAND_ROWS; r++) {
++            const char *name = "";
++            if (L) {
++                const char *last = "";
++                int w;
++                for (w = 0; w < L->n; w++) {
++                    const KWidget *x = &L->w[w];
++                    if (x->kind == K_W_LABEL) last = x->text ? x->text : "";
++                    else if (x->param >= base + r * 4 && x->param < base + r * 4 + 4) { name = last; break; }
++                }
++            } else if (base % 4 == 0 && base / 4 + r < 3 && en->page_title[base / 4 + r]) name = en->page_title[base / 4 + r];   /* (its rows of four over edit[]) */
++            snprintf(b->row_name[r], sizeof b->row_name[r], "%s", name);
++        }
++    }
++}
++/* a step held on STEP or DRUM: K1..K4 lock the step's own values (k_hold_card: the last SOUND or EDIT row, or the mixer's level and
++ * pan; a drum track's K1 the hit), as its cards show them */
++static void band_held(const KApp *a, KBand *b, int vis)
++{
++    const KPage pg = a->lock_page == K_PAGE_EDIT ? K_PAGE_EDIT : a->lock_page == K_PAGE_MIXER ? K_PAGE_MIXER : K_PAGE_SOUND;
++    int c;
++    for (c = 0; c < vis && c < 4; c++) {
++        KBandKnob *k = &b->k[c];
++        KParamRef r;
++        KParamProps pr;
++        int locked = 0, v = 0, base = 0;
++        if (!k_hold_card(a, c, &r, &locked, &v, &base)) continue;
++        if (k_hold_lock_k(a, c) == -2) {
++            snprintf(k->label, sizeof k->label, "Hit"); snprintf(k->value, sizeof k->value, "%s", k_hit_name(v));
++            k->pct = (int16_t)clamp100(v * 50);
++        } else {
++            const char *unit;
++            char t[16], vu[24];
++            if (!k_param_props(a, r, &pr)) continue;
++            snprintf(k->label, sizeof k->label, "%s", ui_item_name(a, pg, pg == K_PAGE_MIXER ? c : a->lock_win + c));
++            ui_ref_value(a, r, v, t, sizeof t, &unit);
++            snprintf(vu, sizeof vu, "%s%s", t, pr.d.fmt == KF_ENUM ? "" : unit);
++            snprintf(k->value, sizeof k->value, "%.9s", vu);
++            k->pct = (int16_t)clamp100(k_desc_pct(&pr.d, v));
++            k->bip = (uint8_t)k_desc_bip(&pr.d);
++        }
++        k->active = k->label[0] != 0;
++        if (!k->active) memset(k, 0, sizeof *k);
++        b->map[0][c] = (uint8_t)k->pct;
++    }
++}
++/* SONG: K1 the entry's scene, K2 its bars; on the chain's end K1 adds an entry, K2 is the end (Stop, Loop); K3 K4 nothing (song_turn) */
++static void band_song(const KApp *a, KBand *b)
++{
++    const int e = k_chain_entry(a), len = k_chain_len(a);
++    KBandKnob *k = b->k;
++    if (e < len) {
++        snprintf(k[0].label, sizeof k[0].label, "SCENE"); snprintf(k[0].value, sizeof k[0].value, "%d", a->chain[e].scene + 1);
++        k[0].pct = (int16_t)(a->chain[e].scene * 100 / (K_SCENES - 1));
++        snprintf(k[1].label, sizeof k[1].label, "BARS"); snprintf(k[1].value, sizeof k[1].value, "%d", a->chain[e].bars);
++        k[1].pct = (int16_t)(a->chain[e].bars * 100 / K_CHAIN_BARS);
++    } else {
++        snprintf(k[0].label, sizeof k[0].label, "ADD"); snprintf(k[0].value, sizeof k[0].value, "+");
++        snprintf(k[1].label, sizeof k[1].label, "END"); snprintf(k[1].value, sizeof k[1].value, "%s", a->chain_loop ? "Loop" : "Stop");
++        k[1].pct = (int16_t)(a->chain_loop ? 100 : 0);
++    }
++    k[0].active = k[1].active = 1;
++    b->map[0][0] = (uint8_t)k[0].pct; b->map[0][1] = (uint8_t)k[1].pct;
++}
++void k_band(const KApp *a, KBand *b)
++{
++    const KPage pg = a->page;
++    int vis = k_params_visible(a), items, r, c;
++    memset(b, 0, sizeof *b);
++    b->rows = 1;
++    if (a->settings_open || a->save_open || a->menu_open || a->smenu_open || a->tools_open) return;   /* (a sheet, the step's menu, the tools: their own controls) */
++    if (pg == K_PAGE_SONG) { band_song(a, b); return; }
++    if (vis < 1 || vis > 4) vis = 4;   /* (the band is the FM-1's four) */
++    if (a->hold_step >= 0 && (pg == K_PAGE_STEP || pg == K_PAGE_DRUM)) { band_held(a, b, vis); return; }   /* (as the cards: draw_cards.c) */
++    if (k_page_rowed(pg)) {
++        items = k_page_items(a, pg);
++        r = (items + vis - 1) / vis;
++        b->rows = (uint8_t)(r < 1 ? 1 : r > K_BAND_ROWS ? K_BAND_ROWS : r);
++        r = a->win / vis;
++        b->row = (uint8_t)(r < 0 ? 0 : r >= b->rows ? b->rows - 1 : r);
++    } else items = k_page_count(a, pg);   /* (a page of one row: its window, K1 at a->win) */
++    for (c = 0; c < 4; c++) {
++        int pct = 0;
++        if (c < vis) band_item(a, pg, a->win + c, items, &b->k[c], &pct);
++    }
++    if (k_page_rowed(pg))
++        for (r = 0; r < b->rows; r++)
++            for (c = 0; c < 4 && c < vis; c++) { int pct = 0; if (band_item(a, pg, r * vis + c, items, 0, &pct)) b->map[r][c] = (uint8_t)pct; }
++    else for (c = 0; c < 4; c++) b->map[0][c] = (uint8_t)b->k[c].pct;
++    band_names(a, pg, b);
++}
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index 3df7904..90b9df8 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -20,4 +20,19 @@ void k_frame(const KApp *a, KFrame *f);
+ int k_status_in_footer(int balloon_kind);   /* 1: this balloon kind is shown in the footer, not as a balloon */
+ int k_status_text(const KApp *a, int balloon_kind, char *buf, size_t n);   /* the short message's words, shared with the balloon (draw_balloon); 1: written */
+ 
++/* The knob band (MuckeFM): what K1..K4 show on the page in hand, always four, left to right: a label, the value as text, where it
++ * sits (pct 0..100, bip: its arc from the top centre, a value either side of 0), active 0 for a knob that does nothing here (label
++ * and value ""). Exactly the items K1..K4 turn: the row in hand of the page's items (a->win onward). A page of more than four
++ * values has rows of four that SELECT walks: rows, the one in hand row, their names (a plugin layout's K_W_LABEL, an engine's
++ * page_title, an insert's effect; "" numbered) and the map (each row's four values 0..100, at most 8 rows; past a row's end 0). */
++#define K_BAND_ROWS 8
++typedef struct KBandKnob { char label[6]; char value[10]; int16_t pct; uint8_t bip, active; } KBandKnob;
++typedef struct KBand {
++    KBandKnob k[4];
++    uint8_t rows, row;          /* rows of four on this page, the one on K1..K4 */
++    char row_name[K_BAND_ROWS][10];   /* pills: "Filter", "BD" ...; empty: numbered */
++    uint8_t map[K_BAND_ROWS][4];      /* 0..100 per value, for the map (rows >= 5) */
++} KBand;
++void k_band(const KApp *a, KBand *b);
++
+ #endif
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+new file mode 100644
+index 0000000..c97cdb7
+--- /dev/null
++++ b/src/kreisel_label.c
+@@ -0,0 +1,216 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
++/* (MuckeFM) What a page's items are called and how their values read (kreisel_label.h): moved as they were from src/ui/draw_labels.c,
++ * draw.c and gfx.c, so the display frame's band (kreisel_frame.c) and the UI's cards say the same from one copy. */
++#include "kreisel_label.h"
++#include "kreisel_plugin.h"
++#include "kreisel_level.h"
++#include "kreisel_mul.h"
++#include <stdio.h>
++#include <string.h>
++
++const char *const PALETTE_NAME[K_PALETTE] = {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Purple", "Pink"};
++int phase_env_track(const KApp *a)
++{
++    return a && !k_track_missing(a, a->track) &&
++        k_engine_uid(a->sound[a->track]) == K_UID('K','P','H','S');
++}
++int drum_track(const KApp *a)   /* the track in hand plays Kreisel's DRUM (its ENV is its lane's, its LFO reaches a lane) */
++{
++    return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track);
++}
++/* 2^(x24 / 2^24) * 2^q, rounded (the caller keeps it under 2^32): the fraction's power from its series to the 9th term, in Q30 (within
++ * about 1e-8), the whole part a shift */
++uint32_t g_exp2(int32_t x24, int q)
++{
++    static const uint32_t C[10] = {1073741824u, 744261118u, 257941248u, 59597083u, 10327387u, 1431680u, 165394u, 16377u, 1419u, 109u};
++    const int32_t i = x24 >> 24;   /* (floor) */
++    const uint32_t f = (uint32_t)(x24 & 0xFFFFFF) << 6;   /* the fraction, Q30 */
++    uint32_t p = C[9];
++    int k, sh;
++    for (k = 8; k >= 0; k--) p = C[k] + k_umulsh(p, f, 30);
++    sh = (int)i + q - 30;
++    if (sh >= 0) return p << sh;   /* (the caller's range: no overflow) */
++    if (sh < -31) return 0;
++    return (uint32_t)(((uint64_t)p + ((uint64_t)1 << (-sh - 1))) >> -sh);
++}
++/* where v sits in its range, 0..100: a list by its names (its last name 100), the rest by min .. max (the knobs' arcs: SYNTH's, a
++ * plugin's widgets, the band) */
++int k_desc_pct(const KParamDesc *d, int v)
++{
++    if (d->fmt == KF_ENUM) { int nn = 0; while (d->names && d->names[nn]) nn++; return nn > 1 ? (k_param_clamp(d, v) - d->min) * 100 / (nn - 1) : 0; }
++    return d->max > d->min ? (v - d->min) * 100 / (d->max - d->min) : 0;
++}
++const char *ui_param_name(KPage page, int index)
++{
++    if (K_IS_HOME(page)) { static const char *const R[4] = {"MAC", "LEVEL", "PAN", "Color"}; return R[index < 4 ? 0 : 1 + (index - 4) / K_TRACKS]; }   /* its rows: for the four tracks, each card with its track's colour */
++    /* a label has to fit the card on the smallest screen (55 px, 43 inside: ui_test checks); LEVEL is spelled out */
++    static const char *env1[4] = {"ATK", "DEC", "SUS", "REL"};
++    static const char *env2[4] = {"DLY", "HOLD", "CRV", "AMT"};
++    static const char *dest[4] = {"PIT", "FLT", "SHP", "AMP"};
++    static const char *mixer[4] = {"LEVEL", "PAN", "BUS1", "BUS2"};   /* what a row of the mixer sets, for the four tracks */
++    static const char *bus1[4] = {"SIZE", "DCY", "TONE", "RTN"};    /* a reverb on bus 1 */
++    static const char *bus2[4] = {"TIME", "FB", "TONE", "RTN"};       /* a delay on bus 2 */
++    const char **p = env1;
++    if (page == K_PAGE_SOUND) return "";   /* the synth's labels are its engine's (ui_item_name) */
++    if (page == K_PAGE_ENV1 && index >= 4) { static const char *const D1[4] = {"PIT", "FLT", "SHP", ""}; return D1[index & 3]; }   /* where ENV 1 goes */
++    if (page == K_PAGE_ENV2 && index >= 4) return index == 4 ? "LVL" : "";   /* where ENV 2 goes */
++    if ((page == K_PAGE_BUS1 || page == K_PAGE_BUS2) && index >= 4) { static const char *const S[4] = {"T1", "T2", "T3", "T4"}; return index < 8 ? S[index - 4] : ""; }   /* its second row: the tracks' sends */
++    switch (page) {
++    case K_PAGE_ENV1: p = env1; break;
++    case K_PAGE_ENV2: p = env2; break;
++    case K_PAGE_ENV_DEST: p = dest; break;
++    case K_PAGE_FX: return "FX";
++    case K_PAGE_MIXER: return mixer[index];
++    case K_PAGE_BUS1: p = bus1; break;
++    case K_PAGE_BUS2: p = bus2; break;
++    default: break;
++    }
++    return index >= 0 && index < 4 ? p[index] : "";   /* (a page of more items, LFO or EDIT, past its four: no label of its own) */
++}
++/* the inserts (FX page): what an effect is called, its two parameters, and their icons */
++const char *fx_name(int type)
++{
++    const KPlugin *p = k_effect_at(type);
++    return p && p->desc ? p->desc->name : "None";
++}
++const char *fx_label(int type, int param)
++{
++    const KPlugin *p = k_effect_at(type);
++    return p && p->desc && param >= 0 && param < p->desc->nparams ?
++           p->desc->edit[param].label : "-";
++}
++int fx_type(const KApp *a, int i)
++{
++    int slot = 0, t;
++    k_fx_item(a, i, &slot, 0);
++    t = a->params[a->track][K_PAGE_FX][slot * 4];
++    return t < 0 ? 0 : t > k_effect_count() ? k_effect_count() : t;
++}
++/* the label, the icon and the value text of an item of the page in hand: a page's own, or (the inserts) by the effect */
++const char *ui_item_name(const KApp *a, KPage page, int i)
++{
++    if (a) page = k_item_page(a, page, &i);   /* a pair's second page */
++    if (a && drum_track(a) && page == K_PAGE_ENV1) { static const char *const N[4] = {"ATK", "PDEP", "PTIM", "CLIK"}; return N[i & 3]; }
++    if (phase_env_track(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) {   /* DCO | DCW | DCA, A D S R each */
++        static const char *const N[4] = {"ATK", "DEC", "SUS", "REL"};
++        return i >= 0 && i < 12 ? N[i & 3] : "";
++    }
++    if (a && drum_track(a) && page == K_PAGE_LFO && i >= 4 && i < 8) { static const char *const N[4] = {"PIT", "TONE", "DCAY", "LVL"}; return N[i & 3]; }
++    if (a && page == K_PAGE_LFO) i = k_lfo_slot(a, i);   /* (an engine's own targets: the Formant's) */
++    if (page == K_PAGE_SCL && (i < 0 || i >= k_param_count(page))) return "";   /* (MuckeFM: its second row is LEN and SPD, the rest blank) */
++    if (k_page_desc(page)) return (page == K_PAGE_CLOCK || page == K_PAGE_SONG) && (i < 0 || i >= 3) ? "" : k_page_desc(page)[i].label;   /* LFO, ARP, SCL, CLOCK: the descriptor's
++                                                 * (the clock's three: the fourth is STEP's and DRUM's chance) */
++    if (page == K_PAGE_SOUND && i >= k_engine_at(a->sound[a->track])->page2) return "";   /* past its SOUND half */
++    if (page == K_PAGE_EDIT) { const KEngine *en = k_engine_at(a->sound[a->track]); return k_track_missing(a, a->track) || en->page2 + i >= en->nparams ? "" : en->edit[en->page2 + i].label; }   /* its second half */
++    if (k_track_missing(a, a->track) && ((K_IS_HOME(page) && i < 4) || page == K_PAGE_SOUND)) return "";   /* no plugin: no knobs to show */
++    if (page == K_PAGE_SOUND) return k_engine_at(a->sound[a->track])->edit[i].label;   /* its engine's, from K1 */
++    if (K_IS_HOME(page) && i < 4) return k_engine_at(a->sound[a->track])->edit[k_engine_macro(a->sound[a->track], i)].label;   /* the track in hand's macros */
++    if (page != K_PAGE_FX) return ui_param_name(page, i);
++    {
++        int slot, param;
++        k_fx_item(a, i, &slot, &param);
++        return param == -1 ? (slot ? "FX2" : "FX1") :
++               param == -2 ? "MIX" : param == -3 ? "" : fx_label(fx_type(a, i), param);
++    }
++}
++/* 2^(off + v sl / 127) * 2^q for a value 0..127 on an exponential scale (off in Q24, sl in Q20): the text of a cutoff, a rate, a time
++ * without float (the FM-1's printf has no float either) */
++static uint32_t exp_v(int v, int32_t off24, int32_t sl20, int q)
++{
++    const int32_t m = (v < 0 ? 0 : v > 127 ? 127 : v) * sl20;   /* (< 2^31) */
++    return g_exp2(off24 + (m / 127) * 16 + ((m % 127) * 16 + 63) / 127, q);
++}
++/* the value as text, and its unit ("" for none); returns 0 when the item is not a number (an insert's effect, an empty slot) */
++/* ROLL's Time (step * 12 + nudge): the step (1..16), and the twelfths off it: 5, 5+3, 5-2 */
++void k_time12_text(char *b, size_t n, int v)
++{
++    const int s = (v < -5 ? -5 : v > 186 ? 186 : v) + 5, st = s / 12, w = s - st * 12 - 5;
++    if (w) snprintf(b, n, "%d%+d", st + 1, w); else snprintf(b, n, "%d", st + 1);
++}
++/* a value by its descriptor's format: a percentage of 0..127, a cutoff in Hz, a rate in Hz, a time, a note, a name ...; 0: not a number */
++static int format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit)
++{
++    *unit = "";
++    switch (d->fmt) {
++    case KF_PCT: snprintf(b, n, "%d", d->max == 100 ? v : (v * 100 + 63) / 127); *unit = "%"; return 1;
++    case KF_CUTOFF: {   /* 30 Hz .. 16 kHz, exponential: hz * 256 */
++        const uint32_t h = exp_v(v, 82323963, 9498938, 8);
++        if (h < 1000u * 256u) { snprintf(b, n, "%d", (int)((h + 128u) >> 8)); *unit = "Hz"; }
++        else { const unsigned d = (h + 12800u) / 25600u; snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "kHz"; }
++        return 1;
++    }
++    case KF_LFOHZ: {   /* 0.05 .. 40 Hz, exponential: hz * 2^20 */
++        const uint32_t h = exp_v(v, -72509921, 10112316, 20);
++        if (h < (10u << 20)) { const unsigned d = (unsigned)((h * 25u + (1u << 17)) >> 18); snprintf(b, n, "%u.%02u", d / 100u, d % 100u); }   /* (h 100 / 2^20) */
++        else { const unsigned d = (unsigned)((h * 5u + (1u << 18)) >> 19); snprintf(b, n, "%u.%u", d / 10u, d % 10u); }
++        *unit = "Hz";
++        return 1;
++    }
++    case KF_TIME: {    /* 1 ms .. 10 s, exponential: ms * 2^16 */
++        const uint32_t ms = exp_v(v, 0, 13933177, 16);   /* (log2 10000 in Q20, rounded up: 10 s is 10 s) */
++        if (ms < (100u << 16)) { const unsigned d = (ms * 10u + (1u << 15)) >> 16; snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "ms"; }
++        else if (ms < (10000u << 16)) { snprintf(b, n, "%u", (unsigned)((ms + (1u << 15)) >> 16)); *unit = "ms"; }
++        else { const unsigned d = (ms + (50u << 16)) / (100u << 16); snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "s"; }
++        return 1;
++    }
++    case KF_BIPCT: snprintf(b, n, v > 0 ? "+%d" : "%d", v * 100 / 64); *unit = "%"; return 1;
++    case KF_SEMI: if (v > 0) snprintf(b, n, "+%d", v); else snprintf(b, n, "%d", v); *unit = "st"; return 1;
++    case KF_NOTE: { static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; snprintf(b, n, "%s", NN[(v % 12 + 12) % 12]); return 0; }
++    case KF_BPM: snprintf(b, n, "%d", v); *unit = "BPM"; return 1;
++    case KF_TIME12: k_time12_text(b, n, v); *unit = ""; return 1;
++    case KF_STEPS: snprintf(b, n, "%d", v + 1); *unit = "/16"; return 1;
++    case KF_LINK_FENV: snprintf(b, n, "%+d", (v - 50) * 2); *unit = "%"; return 1;   /* the host's ENV -> filter, 50 none */
++    case KF_CENTER: snprintf(b, n, v == d->def ? "0" : "%+d", v - d->def); *unit = d->unit ? d->unit : ""; return 1;   /* - 0 +, the default 0 */
++    case KF_FXSEMI: { const int st = ((v < 0 ? 0 : v > 100 ? 100 : v) * 24 + 50) / 100 - 12; snprintf(b, n, st ? "%+d" : "0", st); *unit = "st"; return 1; }
++    case KF_MNOTE: {   /* 60 = C4 */
++        static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
++        snprintf(b, n, "%s%d", NN[(v % 12 + 12) % 12], v / 12 - 1); *unit = ""; return 0;
++    }
++    case KF_ENUM: snprintf(b, n, "%s", d->names[k_param_clamp(d, v)]); *unit = d->unit ? d->unit : ""; return 0;
++    case KF_FXDIV: {   /* a synced time or rate: the division (as the effect takes it, pd_dsp.h's PD_DIV_192) */
++        static const char *const DIV[16] = {"1/32", "1/16T", "1/32D", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T",
++                                            "1/4D", "1/2", "1/1T", "1/2D", "1/1"};
++        snprintf(b, n, "%s", DIV[k_fx_div_index(v)]); return 0;
++    }
++    case KF_ONOFF: if (d->max > 1) { snprintf(b, n, "%s", k_switch_name(d, v)); return 0; }   /* an effect's switch (kept 0..100); an engine's 0/1: a number as it was */
++    /* fall through */
++    default: snprintf(b, n, d->min < 0 && v > 0 ? "%+d" : "%d", v); *unit = d->unit ? d->unit : ""; return 1;   /* (a range below 0: - 0 +) */
++    }
++}
++int ui_format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit) { return format_desc(d, v, b, n, unit); }   /* (tests) */
++/* a fader's dB as text, with no float printf (the FM-1's has none): "+6.0", "0.0", "-12.5", "-inf" */
++void db_text(int v, char *b, size_t n)
++{
++    int t;
++    if (v <= 0) { snprintf(b, n, "-inf"); return; }
++    t = k_level_db10(v);   /* (tenths of a dB: exact) */
++    if (!t) snprintf(b, n, "0.0");
++    else snprintf(b, n, "%c%d.%d", t < 0 ? '-' : '+', (t < 0 ? -t : t) / 10, (t < 0 ? -t : t) % 10);
++}
++/* an item's value as text, by its entry in the values' table (k_param_props: its format, an engine's or an effect's own) */
++int ui_item_value(const KApp *a, KPage page, int i, char *b, size_t n, const char **unit)
++{
++    return ui_ref_value(a, k_param_ref(a, page, i), k_param_get(a, page, i), b, n, unit);
++}
++/* value v of the item r stands for, as text (a step's lock: its value, not the track's) */
++int ui_ref_value(const KApp *a, KParamRef r, int v, char *b, size_t n, const char **unit)
++{
++    KParamProps p;
++    if (!k_param_props(a, r, &p) || (r.view & K_V_NOSHOW)) { b[0] = 0; *unit = ""; return 0; }   /* (no plugin, past the engine's, an empty row) */
++    switch (p.d.fmt) {
++    case KF_FADER: db_text(v, b, n); *unit = "dB"; return 1;
++    case KF_COLOR: snprintf(b, n, "%s", PALETTE_NAME[v % K_PALETTE]); *unit = ""; return 0;
++    case KF_FXTYPE: snprintf(b, n, "%s", fx_name(v)); *unit = ""; return 0;
++    default: return format_desc(&p.d, v, b, n, unit);
++    }
++}
++const char *k_hit_name(int v)
++{
++    static const char *const HIT_NAMES[3] = {"Soft", "Mid", "Hard"};
++    return HIT_NAMES[v < 0 ? 0 : v > 2 ? 2 : v];
++}
++int k_desc_bip(const KParamDesc *d)
++{
++    return (d->min < 0 && d->max > 0) || d->fmt == KF_LINK_FENV || d->fmt == KF_CENTER || d->fmt == KF_FXSEMI;
++}
+diff --git a/src/kreisel_label.h b/src/kreisel_label.h
+new file mode 100644
+index 0000000..fede370
+--- /dev/null
++++ b/src/kreisel_label.h
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
++/* (MuckeFM) What a page's items are called and how their values read, as text: the names and formats the UI's cards and knobs show
++ * and the display frame's knob band (kreisel_frame.c) says. No drawing here: moved from src/ui/draw_labels.c (and draw.c, gfx.c)
++ * so the core and the UI share one copy. The ui_ names are kept as the UI has always called them. */
++#ifndef KREISEL_LABEL_H
++#define KREISEL_LABEL_H
++#include "kreisel.h"
++#include "kreisel_engine.h"
++#include <stddef.h>
++#include <stdint.h>
++
++const char *ui_param_name(KPage page, int index);   /* a page's own label for its item (ENV, the mixer, the buses ...) */
++const char *ui_item_name(const KApp *a, KPage page, int i);   /* what a card says: a page's own label, or by the effect in an insert */
++int ui_item_value(const KApp *a, KPage page, int i, char *b, size_t n, const char **unit);   /* the value as text; 0: not a number */
++int ui_ref_value(const KApp *a, KParamRef r, int v, char *b, size_t n, const char **unit);   /* value v of r as text (a step's lock) */
++int ui_format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit);   /* a parameter's value as text, its unit (1: a number) */
++void k_time12_text(char *b, size_t n, int v);   /* ROLL's Time shown: 5, 5+3, 5-2 */
++void db_text(int v, char *b, size_t n);         /* a fader's dB: "+6.0", "0.0", "-inf" */
++const char *fx_name(int type);                  /* an insert's effect's name ("None") */
++const char *fx_label(int type, int param);      /* its parameter's label ("-") */
++int fx_type(const KApp *a, int i);              /* the effect of the insert item i (of the FX page) belongs to */
++int phase_env_track(const KApp *a);             /* the track in hand plays PHASE (three envelopes on the ENV page) */
++int drum_track(const KApp *a);                  /* the track in hand plays Kreisel's DRUM (its ENV is its lane's, its LFO reaches a lane) */
++extern const char *const PALETTE_NAME[K_PALETTE];
++uint32_t g_exp2(int32_t x24, int q);            /* 2^(x24 / 2^24) * 2^q, rounded (the integers' powf and expf) */
++int k_desc_pct(const KParamDesc *d, int v);     /* where v sits in d's range, 0..100 (a list: by its names) */
++int k_desc_bip(const KParamDesc *d);            /* its arc from the top centre: either side of 0 (LFO targets, TRN), the host's ENV -> filter, a centred value (a pan, DRUM's TUNE) */
++const char *k_hit_name(int v);                  /* a drum step's hit strength, 0..2: Soft Mid Hard (a held step's K1) */
++
++#endif
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index ddf55e3..5375104 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -67,7 +67,6 @@ void flat_fill(int x, int y, int w, int h, int r, uint32_t col) { g_rrect(&cv, x
+ const KApp *hue_app;   /* the app being drawn: the tracks' colours are its */
+ static const uint32_t PALETTE[K_PALETTE] = {   /* the owner's table (2026-11-05): full colours, the panel shows them pale otherwise */
+     0xFF0000, 0xFF7300, 0xFFDC00, 0x00FF46, 0x00AFFF, 0x006EFF, 0xCD00FF, 0xFF008C};
+-const char *const PALETTE_NAME[K_PALETTE] = {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Purple", "Pink"};
+ uint32_t track_hue(int t)
+ {
+     uint32_t c = PALETTE[hue_app ? hue_app->tcolor[t % K_TRACKS] % K_PALETTE : t % K_PALETTE];
+@@ -120,12 +119,6 @@ KRect header_tools;   /* the header's TOOLS button (a touch screen, a page with
+ KRect mix_fader;   /* the mixer's fader in hand: its handle's travel (y: 100, y + h: 0), drawn at mix_fader_at */
+ uint32_t mix_fader_at;
+ 
+-/* the ENV pages (the LFO page is not there yet) have a second header: the engine and the preset */
+-int phase_env_track(const KApp *a)
+-{
+-    return a && !k_track_missing(a, a->track) &&
+-        k_engine_uid(a->sound[a->track]) == K_UID('K','P','H','S');
+-}
+ const char *track_page_name(const KApp *a, KPage page)
+ {
+     if (phase_env_track(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) return page == K_PAGE_ENV1 ? "DCO" : "DCA";   /* (PHASE's one page of
+@@ -142,10 +135,6 @@ const char *ui_group_name(const KApp *a, KPageGroup g)   /* a group's name as th
+     static const char *const WORD[K_GROUP_COUNT] = {"Seq", "Glo", "Sound", "Env", "FX", "Edit", "LFO", "Arp", "Pages"};
+     return a && (a->lay & K_LAY_PAGE_WORDS) && (unsigned)g < K_GROUP_COUNT ? WORD[g] : k_group_name(g);
+ }
+-int drum_track(const KApp *a)   /* the track in hand plays Kreisel's DRUM (its ENV is its lane's, its LFO reaches a lane) */
+-{
+-    return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track);
+-}
+ static int panel_page(const KApp *a)   /* a synth page drawn as the panel (no second header, no cards): on the 240 x 240 screen, and
+                                        * ENV 1 and 2 paired on a wide one */
+ {
+diff --git a/src/ui/draw.h b/src/ui/draw.h
+index a4318b9..655b4c8 100644
+--- a/src/ui/draw.h
++++ b/src/ui/draw.h
+@@ -6,6 +6,7 @@
+ #include "kreisel.h"
+ #include "theme.h"
+ #include "gfx.h"
++#include "kreisel_label.h"   /* (MuckeFM) the items' names and value texts: ui_item_name, ui_item_value ... (the core's, shared with the band) */
+ 
+ /* A profile is what a device gives the UI: its screen, and the kinds of input it has (a note for now: the UI does not
+  * change with them yet). knobs: how many rotary knobs. shown: how many parameter cards it shows at once (its knobs when
+@@ -28,12 +29,8 @@ typedef struct {
+ enum { K_KEY_ARM1, K_KEY_ARM2, K_KEY_ARM3, K_KEY_ARM4,   /* the four that arm or turn a row's things (the FM-1's K1 .. K4) */
+        K_KEY_OK, K_KEY_CANCEL, K_KEY_SAVE, K_KEY_ROLES };   /* do it, let it go, SAVE */
+ enum { K_FONT_VECTOR, K_FONT_BITMAP };   /* outlines filled at any size (a device with a fast FPU); the baked bitmaps (the FM-1) */
+-const char *ui_param_name(KPage page, int index);
+ int ui_param_icon(KPage page, int index);   /* the icon of a page item (a GIcon), or -1: after Felucca 2.0, by what the item is */
+-const char *ui_item_name(const KApp *a, KPage page, int i);   /* what a card says: a page's own label, or by the effect in an insert */
+ int ui_item_icon(const KApp *a, KPage page, int i);
+-int ui_item_value(const KApp *a, KPage page, int i, char *b, size_t n, const char **unit);   /* the value as text; 0: not a number */
+-int ui_ref_value(const KApp *a, KParamRef r, int v, char *b, size_t n, const char **unit);   /* value v of r as text (a step's lock) */
+ int ui_param_track(KPage page, int index);   /* the track a page item is for (1..), or 0: the mixer items run across the tracks */
+ typedef enum { K_TIER_S, K_TIER_M, K_TIER_L } KTier;   /* small: 240 to 400 dp wide; medium: about 500 to 700; large: 850 up */
+ const KProfile *k_profile_find(const char *name);     /* NULL if unknown */
+@@ -83,7 +80,6 @@ int ui_hit_header(int x, int y);                     /* the page name: opens the
+ int ui_hit_menu_index(const KApp *app, int x, int y);
+ void ui_tap(KApp *app, int x, int y, uint32_t ms);
+ void ui_roll_scroll(const KApp *app, int n);         /* ROLL's rows n semitones up by hand (a stick): kept until the note in hand moves */
+-int ui_format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit);   /* a parameter's value as text, its unit (1: a number) */
+ void ui_wheel(KApp *app, int x, int y, int d, uint32_t ms);
+ int ui_reset_at(KApp *app, int x, int y, uint32_t ms);
+ int ui_hover(KApp *app, int x, int y, int down);
+diff --git a/src/ui/draw_cards.c b/src/ui/draw_cards.c
+index d8ae815..081c3aa 100644
+--- a/src/ui/draw_cards.c
++++ b/src/ui/draw_cards.c
+@@ -231,7 +231,6 @@ static void card(KApp *a, int i, int pos, KRect rest)
+ /* a held step's cards (k_hold_card): the last SOUND or EDIT row seen (or the mixer's level and pan), each
+  * card the step's value, open: a locked one white, one the step takes from its track faint, a faint mark where the track's own stands.
+  * A drum track's first: the hit's strength. A device with no knobs: its line, the one the value keys turn lit */
+-static const char *const HIT_NAMES[3] = {"Soft", "Mid", "Hard"};
+ static void held_card(KApp *a, int c, KRect rest)
+ {
+     KParamRef r;
+@@ -245,7 +244,7 @@ static void held_card(KApp *a, int c, KRect rest)
+     const char *unit = "", *name;
+     k_set_bounds(a, K_NODE_PARAM, a->win + c, rest);
+     if (!k_hold_card(a, c, &r, &locked, &v, &base)) return;   /* (nothing there to lock: the tab left out) */
+-    if (k == -2) { name = "Hit"; snprintf(b, sizeof b, "%s", HIT_NAMES[v < 0 ? 0 : v > 2 ? 2 : v]); pct = v * 50; bpct = 50; }
++    if (k == -2) { name = "Hit"; snprintf(b, sizeof b, "%s", k_hit_name(v)); pct = v * 50; bpct = 50; }
+     else {
+         name = card_label(ui_item_name(a, pg, item), cased, sizeof cased);
+         ui_ref_value(a, r, v, b, sizeof b, &unit);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 364abfd..dc0afde 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -88,7 +88,6 @@ typedef struct { const char *label; char shown[24]; int v, sw, wave; } KnobText;
+ extern GCanvas cv;
+ extern KTheme th;
+ extern const KApp *hue_app;
+-extern const char *const PALETTE_NAME[K_PALETTE];
+ extern uint32_t card_open[K_ITEM_SLOTS];
+ extern uint32_t now, last_now;
+ extern KFeel feel;
+@@ -170,10 +169,8 @@ void flat_fill(int x, int y, int w, int h, int r, uint32_t col);
+ uint32_t track_hue(int t);
+ KRect name_box(int i);
+ KRect name_btn(int k);
+-int phase_env_track(const KApp *a);
+ const char *track_page_name(const KApp *a, KPage page);
+ const char *ui_group_name(const KApp *a, KPageGroup g);   /* a group's name for its menu (words: K_LAY_PAGE_WORDS) */
+-int drum_track(const KApp *a);
+ int no_cards(const KApp *a);
+ int tools_rail(const KApp *a);
+ int inside(KRect r, int x, int y);
+@@ -184,7 +181,6 @@ void draw_tempo_pop(const KApp *a);   /* a desktop's tempo balloon: the tempo an
+ int ui_tempo_open(void);
+ void draw_hover(KApp *a);
+ /* draw_labels.c */
+-void k_time12_text(char *b, size_t n, int v);   /* ROLL's Time shown: 5, 5+3, 5-2 */
+ int phase_env_ui(const KApp *a);
+ int engine_icon(int k);
+ const char *preset_name(int engine, int track);
+@@ -192,11 +188,8 @@ const char *gone_word(const KApp *a, int t);
+ const char *trk_engine(const KApp *a, int t);
+ const char *trk_preset(const KApp *a, int t);
+ int preset_icon(const KApp *a, int t, int x, int cy, int size, uint32_t col);
+-const char *fx_name(int type);
+ int fx_icon(int type);
+-int fx_type(const KApp *a, int i);
+ uint32_t fx_accent(int type);
+-void db_text(int v, char *b, size_t n);
+ GIcon page_icon(KPage p);
+ /* draw_header.c */
+ void draw_header2(const KApp *a);
+@@ -261,7 +254,6 @@ uint32_t sk_row_text(void);
+ void sk_pill(int px, int py, int pw, int tw, int bw, const char *label);
+ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *label, int lit);
+ int lfo_wave16(int kind, int cyc, int f);
+-int sk_pct(const KParamDesc *d, int v);   /* a value as 0..100 of its range (an ENUM: its place) */
+ const KParamDesc *sk_desc(const KApp *a, KPage pg, int i);
+ int sk_item_value(const KApp *a, KPage pg, int i, char *b, size_t n, const char **unit);   /* a control's value (a big screen's SOUND: EDIT's items too) */   /* item i's descriptor on a synth page (0: the host's pages) */
+ void sk_line16(const int *p16, int n, int lit);
+diff --git a/src/ui/draw_labels.c b/src/ui/draw_labels.c
+index ea8bd7a..d9b59ae 100644
+--- a/src/ui/draw_labels.c
++++ b/src/ui/draw_labels.c
+@@ -1,38 +1,11 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+-/* What a page's items are called and how their values read: the names, the icons (pages, engines, effects, presets),
+- * the formats of the values (ui_param_name, ui_item_name, ui_item_value, ...). */
++/* What a page's items look like: the icons (pages, engines, effects, presets), the engine and preset as shown. (MuckeFM) The names and
++ * the value texts (ui_param_name, ui_item_name, ui_item_value, ...) moved to the core, src/kreisel_label.c, for the display frame's band. */
+ #include "draw_int.h"
+ 
+ /* PHASE's three envelopes (DCO DCW DCA) on the ENV page's items: all envelope times and levels, none a destination (kreisel.c) */
+ int phase_env_ui(const KApp *a) { return a && !k_track_missing(a, a->track) && k_engine_uid(a->sound[a->track]) == K_UID('K', 'P', 'H', 'S'); }
+-const char *ui_param_name(KPage page, int index)
+-{
+-    if (K_IS_HOME(page)) { static const char *const R[4] = {"MAC", "LEVEL", "PAN", "Color"}; return R[index < 4 ? 0 : 1 + (index - 4) / K_TRACKS]; }   /* its rows: for the four tracks, each card with its track's colour */
+-    /* a label has to fit the card on the smallest screen (55 px, 43 inside: ui_test checks); LEVEL is spelled out */
+-    static const char *env1[4] = {"ATK", "DEC", "SUS", "REL"};
+-    static const char *env2[4] = {"DLY", "HOLD", "CRV", "AMT"};
+-    static const char *dest[4] = {"PIT", "FLT", "SHP", "AMP"};
+-    static const char *mixer[4] = {"LEVEL", "PAN", "BUS1", "BUS2"};   /* what a row of the mixer sets, for the four tracks */
+-    static const char *bus1[4] = {"SIZE", "DCY", "TONE", "RTN"};    /* a reverb on bus 1 */
+-    static const char *bus2[4] = {"TIME", "FB", "TONE", "RTN"};       /* a delay on bus 2 */
+-    const char **p = env1;
+-    if (page == K_PAGE_SOUND) return "";   /* the synth's labels are its engine's (ui_item_name) */
+-    if (page == K_PAGE_ENV1 && index >= 4) { static const char *const D1[4] = {"PIT", "FLT", "SHP", ""}; return D1[index & 3]; }   /* where ENV 1 goes */
+-    if (page == K_PAGE_ENV2 && index >= 4) return index == 4 ? "LVL" : "";   /* where ENV 2 goes */
+-    if ((page == K_PAGE_BUS1 || page == K_PAGE_BUS2) && index >= 4) { static const char *const S[4] = {"T1", "T2", "T3", "T4"}; return index < 8 ? S[index - 4] : ""; }   /* its second row: the tracks' sends */
+-    switch (page) {
+-    case K_PAGE_ENV1: p = env1; break;
+-    case K_PAGE_ENV2: p = env2; break;
+-    case K_PAGE_ENV_DEST: p = dest; break;
+-    case K_PAGE_FX: return "FX";
+-    case K_PAGE_MIXER: return mixer[index];
+-    case K_PAGE_BUS1: p = bus1; break;
+-    case K_PAGE_BUS2: p = bus2; break;
+-    default: break;
+-    }
+-    return index >= 0 && index < 4 ? p[index] : "";   /* (a page of more items, LFO or EDIT, past its four: no label of its own) */
+-}
+ int ui_param_icon(KPage page, int index)
+ {
+     if (K_IS_HOME(page)) page = K_PAGE_MIXER;
+@@ -98,18 +71,6 @@ int preset_icon(const KApp *a, int t, int x, int cy, int size, uint32_t col)
+     g_icon(&cv, x, cy - size / 2, size, (GIcon)engine_icon(a->sound[t]), col);
+     return size + 4;
+ }
+-/* the inserts (FX page): what an effect is called, its two parameters, and their icons */
+-const char *fx_name(int type)
+-{
+-    const KPlugin *p = k_effect_at(type);
+-    return p && p->desc ? p->desc->name : "None";
+-}
+-static const char *fx_label(int type, int param)
+-{
+-    const KPlugin *p = k_effect_at(type);
+-    return p && p->desc && param >= 0 && param < p->desc->nparams ?
+-           p->desc->edit[param].label : "-";
+-}
+ int fx_icon(int type)   /* an effect's icon, by its name (a plugin's own order may differ): Fukiai's nearest */
+ {
+     static const struct { const char *name; int icon; } M[] = {
+@@ -122,46 +83,12 @@ int fx_icon(int type)   /* an effect's icon, by its name (a plugin's own order m
+     if (p && p->desc && p->desc->name) for (i = 0; i < sizeof M / sizeof M[0]; i++) if (!strcmp(M[i].name, p->desc->name)) return M[i].icon;
+     return GI_P_GENERIC;
+ }
+-int fx_type(const KApp *a, int i)
+-{
+-    int slot = 0, t;
+-    k_fx_item(a, i, &slot, 0);
+-    t = a->params[a->track][K_PAGE_FX][slot * 4];
+-    return t < 0 ? 0 : t > k_effect_count() ? k_effect_count() : t;
+-}
+ uint32_t fx_accent(int type)
+ {
+     const KPlugin *p = k_effect_at(type);
+     uint32_t col = p && p->desc ? k_fx_color_for_uid(p->desc->uid) : 0;
+     return col ? col : th.mid; /* NONE and unclassified plugins use a neutral accent */
+ }
+-/* the label, the icon and the value text of an item of the page in hand: a page's own, or (the inserts) by the effect */
+-const char *ui_item_name(const KApp *a, KPage page, int i)
+-{
+-    if (a) page = k_item_page(a, page, &i);   /* a pair's second page */
+-    if (a && drum_track(a) && page == K_PAGE_ENV1) { static const char *const N[4] = {"ATK", "PDEP", "PTIM", "CLIK"}; return N[i & 3]; }
+-    if (phase_env_track(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) {   /* DCO | DCW | DCA, A D S R each */
+-        static const char *const N[4] = {"ATK", "DEC", "SUS", "REL"};
+-        return i >= 0 && i < 12 ? N[i & 3] : "";
+-    }
+-    if (a && drum_track(a) && page == K_PAGE_LFO && i >= 4 && i < 8) { static const char *const N[4] = {"PIT", "TONE", "DCAY", "LVL"}; return N[i & 3]; }
+-    if (a && page == K_PAGE_LFO) i = k_lfo_slot(a, i);   /* (an engine's own targets: the Formant's) */
+-    if (page == K_PAGE_SCL && (i < 0 || i >= k_param_count(page))) return "";   /* (MuckeFM: its second row is LEN and SPD, the rest blank) */
+-    if (k_page_desc(page)) return (page == K_PAGE_CLOCK || page == K_PAGE_SONG) && (i < 0 || i >= 3) ? "" : k_page_desc(page)[i].label;   /* LFO, ARP, SCL, CLOCK: the descriptor's
+-                                                 * (the clock's three: the fourth is STEP's and DRUM's chance) */
+-    if (page == K_PAGE_SOUND && i >= k_engine_at(a->sound[a->track])->page2) return "";   /* past its SOUND half */
+-    if (page == K_PAGE_EDIT) { const KEngine *en = k_engine_at(a->sound[a->track]); return k_track_missing(a, a->track) || en->page2 + i >= en->nparams ? "" : en->edit[en->page2 + i].label; }   /* its second half */
+-    if (k_track_missing(a, a->track) && ((K_IS_HOME(page) && i < 4) || page == K_PAGE_SOUND)) return "";   /* no plugin: no knobs to show */
+-    if (page == K_PAGE_SOUND) return k_engine_at(a->sound[a->track])->edit[i].label;   /* its engine's, from K1 */
+-    if (K_IS_HOME(page) && i < 4) return k_engine_at(a->sound[a->track])->edit[k_engine_macro(a->sound[a->track], i)].label;   /* the track in hand's macros */
+-    if (page != K_PAGE_FX) return ui_param_name(page, i);
+-    {
+-        int slot, param;
+-        k_fx_item(a, i, &slot, &param);
+-        return param == -1 ? (slot ? "FX2" : "FX1") :
+-               param == -2 ? "MIX" : param == -3 ? "" : fx_label(fx_type(a, i), param);
+-    }
+-}
+ /* an icon by an engine parameter's label, as Felucca 2.0 chooses (icons.c): what a label is about; a knob for the rest */
+ static int label_icon(const char *l)
+ {
+@@ -200,97 +127,6 @@ int ui_item_icon(const KApp *a, KPage page, int i)
+                param == -3 ? -1 : label_icon(fx_label(t, param));
+     }
+ }
+-/* 2^(off + v sl / 127) * 2^q for a value 0..127 on an exponential scale (off in Q24, sl in Q20): the text of a cutoff, a rate, a time
+- * without float (the FM-1's printf has no float either) */
+-static uint32_t exp_v(int v, int32_t off24, int32_t sl20, int q)
+-{
+-    const int32_t m = (v < 0 ? 0 : v > 127 ? 127 : v) * sl20;   /* (< 2^31) */
+-    return g_exp2(off24 + (m / 127) * 16 + ((m % 127) * 16 + 63) / 127, q);
+-}
+-/* the value as text, and its unit ("" for none); returns 0 when the item is not a number (an insert's effect, an empty slot) */
+-/* ROLL's Time (step * 12 + nudge): the step (1..16), and the twelfths off it: 5, 5+3, 5-2 */
+-void k_time12_text(char *b, size_t n, int v)
+-{
+-    const int s = (v < -5 ? -5 : v > 186 ? 186 : v) + 5, st = s / 12, w = s - st * 12 - 5;
+-    if (w) snprintf(b, n, "%d%+d", st + 1, w); else snprintf(b, n, "%d", st + 1);
+-}
+-/* a value by its descriptor's format: a percentage of 0..127, a cutoff in Hz, a rate in Hz, a time, a note, a name ...; 0: not a number */
+-static int format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit)
+-{
+-    *unit = "";
+-    switch (d->fmt) {
+-    case KF_PCT: snprintf(b, n, "%d", d->max == 100 ? v : (v * 100 + 63) / 127); *unit = "%"; return 1;
+-    case KF_CUTOFF: {   /* 30 Hz .. 16 kHz, exponential: hz * 256 */
+-        const uint32_t h = exp_v(v, 82323963, 9498938, 8);
+-        if (h < 1000u * 256u) { snprintf(b, n, "%d", (int)((h + 128u) >> 8)); *unit = "Hz"; }
+-        else { const unsigned d = (h + 12800u) / 25600u; snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "kHz"; }
+-        return 1;
+-    }
+-    case KF_LFOHZ: {   /* 0.05 .. 40 Hz, exponential: hz * 2^20 */
+-        const uint32_t h = exp_v(v, -72509921, 10112316, 20);
+-        if (h < (10u << 20)) { const unsigned d = (unsigned)((h * 25u + (1u << 17)) >> 18); snprintf(b, n, "%u.%02u", d / 100u, d % 100u); }   /* (h 100 / 2^20) */
+-        else { const unsigned d = (unsigned)((h * 5u + (1u << 18)) >> 19); snprintf(b, n, "%u.%u", d / 10u, d % 10u); }
+-        *unit = "Hz";
+-        return 1;
+-    }
+-    case KF_TIME: {    /* 1 ms .. 10 s, exponential: ms * 2^16 */
+-        const uint32_t ms = exp_v(v, 0, 13933177, 16);   /* (log2 10000 in Q20, rounded up: 10 s is 10 s) */
+-        if (ms < (100u << 16)) { const unsigned d = (ms * 10u + (1u << 15)) >> 16; snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "ms"; }
+-        else if (ms < (10000u << 16)) { snprintf(b, n, "%u", (unsigned)((ms + (1u << 15)) >> 16)); *unit = "ms"; }
+-        else { const unsigned d = (ms + (50u << 16)) / (100u << 16); snprintf(b, n, "%u.%u", d / 10u, d % 10u); *unit = "s"; }
+-        return 1;
+-    }
+-    case KF_BIPCT: snprintf(b, n, v > 0 ? "+%d" : "%d", v * 100 / 64); *unit = "%"; return 1;
+-    case KF_SEMI: if (v > 0) snprintf(b, n, "+%d", v); else snprintf(b, n, "%d", v); *unit = "st"; return 1;
+-    case KF_NOTE: { static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}; snprintf(b, n, "%s", NN[(v % 12 + 12) % 12]); return 0; }
+-    case KF_BPM: snprintf(b, n, "%d", v); *unit = "BPM"; return 1;
+-    case KF_TIME12: k_time12_text(b, n, v); *unit = ""; return 1;
+-    case KF_STEPS: snprintf(b, n, "%d", v + 1); *unit = "/16"; return 1;
+-    case KF_LINK_FENV: snprintf(b, n, "%+d", (v - 50) * 2); *unit = "%"; return 1;   /* the host's ENV -> filter, 50 none */
+-    case KF_CENTER: snprintf(b, n, v == d->def ? "0" : "%+d", v - d->def); *unit = d->unit ? d->unit : ""; return 1;   /* - 0 +, the default 0 */
+-    case KF_FXSEMI: { const int st = ((v < 0 ? 0 : v > 100 ? 100 : v) * 24 + 50) / 100 - 12; snprintf(b, n, st ? "%+d" : "0", st); *unit = "st"; return 1; }
+-    case KF_MNOTE: {   /* 60 = C4 */
+-        static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+-        snprintf(b, n, "%s%d", NN[(v % 12 + 12) % 12], v / 12 - 1); *unit = ""; return 0;
+-    }
+-    case KF_ENUM: snprintf(b, n, "%s", d->names[k_param_clamp(d, v)]); *unit = d->unit ? d->unit : ""; return 0;
+-    case KF_FXDIV: {   /* a synced time or rate: the division (as the effect takes it, pd_dsp.h's PD_DIV_192) */
+-        static const char *const DIV[16] = {"1/32", "1/16T", "1/32D", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T",
+-                                            "1/4D", "1/2", "1/1T", "1/2D", "1/1"};
+-        snprintf(b, n, "%s", DIV[k_fx_div_index(v)]); return 0;
+-    }
+-    case KF_ONOFF: if (d->max > 1) { snprintf(b, n, "%s", k_switch_name(d, v)); return 0; }   /* an effect's switch (kept 0..100) */
+-    /* fall through: an engine's 0/1, a number as it was */
+-    default: snprintf(b, n, d->min < 0 && v > 0 ? "%+d" : "%d", v); *unit = d->unit ? d->unit : ""; return 1;   /* (a range below 0: - 0 +) */
+-    }
+-}
+-int ui_format_desc(const KParamDesc *d, int v, char *b, size_t n, const char **unit) { return format_desc(d, v, b, n, unit); }   /* (tests) */
+-/* a fader's dB as text, with no float printf (the FM-1's has none): "+6.0", "0.0", "-12.5", "-inf" */
+-void db_text(int v, char *b, size_t n)
+-{
+-    int t;
+-    if (v <= 0) { snprintf(b, n, "-inf"); return; }
+-    t = k_level_db10(v);   /* (tenths of a dB: exact) */
+-    if (!t) snprintf(b, n, "0.0");
+-    else snprintf(b, n, "%c%d.%d", t < 0 ? '-' : '+', (t < 0 ? -t : t) / 10, (t < 0 ? -t : t) % 10);
+-}
+-/* an item's value as text, by its entry in the values' table (k_param_props: its format, an engine's or an effect's own) */
+-int ui_item_value(const KApp *a, KPage page, int i, char *b, size_t n, const char **unit)
+-{
+-    return ui_ref_value(a, k_param_ref(a, page, i), k_param_get(a, page, i), b, n, unit);
+-}
+-/* value v of the item r stands for, as text (a step's lock: its value, not the track's) */
+-int ui_ref_value(const KApp *a, KParamRef r, int v, char *b, size_t n, const char **unit)
+-{
+-    KParamProps p;
+-    if (!k_param_props(a, r, &p) || (r.view & K_V_NOSHOW)) { b[0] = 0; *unit = ""; return 0; }   /* (no plugin, past the engine's, an empty row) */
+-    switch (p.d.fmt) {
+-    case KF_FADER: db_text(v, b, n); *unit = "dB"; return 1;
+-    case KF_COLOR: snprintf(b, n, "%s", PALETTE_NAME[v % K_PALETTE]); *unit = ""; return 0;
+-    case KF_FXTYPE: snprintf(b, n, "%s", fx_name(v)); *unit = ""; return 0;
+-    default: return format_desc(&p.d, v, b, n, unit);
+-    }
+-}
+ int ui_param_track(KPage page, int index) { return K_IS_HOME(page) && index >= 4 ? K_HOME_TRACK(index) + 1 : 0; }   /* the track an item is for, 1.., or 0 (the macros: the track in hand's, no number) */
+ GIcon page_icon(KPage p)
+ {
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index 7a7a486..eadbe11 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -73,7 +73,6 @@ static void sk_knob(int cx, int cy, int pct, int bip, int lit, int hot)
+         const uint32_t ring = (prof->input & K_IN_MOUSE) ? groove : lit ? SK_RING : k_mix(SK_PANEL, SK_RING, 40);
+         g_knob(&cv, cx, cy, r + 2, pct, bip, hot ? SK_ARC : lit ? SK_ARC : k_mix(SK_PANEL, SK_ARC, 35), ring, lit ? sk.mark : k_mix(SK_PANEL, sk.mark, 40)); }
+ }
+-int sk_pct(const KParamDesc *d, int v);
+ /* K6: where item ti stood before this touch, a faint tick just outside the knob's ring at that value's
+  * angle (as g_knob's: 135 + 2.7 pct degrees), two pixels long */
+ static void sk_ghost(const KApp *a, int ti, const KParamDesc *d, int kx, int ky)
+@@ -82,17 +81,12 @@ static void sk_ghost(const KApp *a, int ti, const KParamDesc *d, int kx, int ky)
+     int pct, rr;
+     uint32_t ph;
+     if (gv < 0) return;
+-    pct = d ? sk_pct(d, gv) : gv;
++    pct = d ? k_desc_pct(d, gv) : gv;
+     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+     ph = (uint32_t)(13500 + 270 * pct) * 119305u;
+     for (rr = sk_kr + 4; rr <= sk_kr + 5; rr++)
+         g_fill(&cv, kx + ((g_isin(ph + 0x40000000u) * rr + 8192) >> 14), ky + ((g_isin(ph) * rr + 8192) >> 14), 1, 1, ghost_col());
+ }
+-int sk_pct(const KParamDesc *d, int v)
+-{
+-    if (d->fmt == KF_ENUM) { int nn = 0; while (d->names && d->names[nn]) nn++; return nn > 1 ? (k_param_clamp(d, v) - d->min) * 100 / (nn - 1) : 0; }
+-    return d->max > d->min ? (v - d->min) * 100 / (d->max - d->min) : 0;
+-}
+ /* the descriptor of item i of a synth page (SOUND, EDIT: the engine's; the host's pages have none: 0 .. 100) */
+ const KParamDesc *sk_desc(const KApp *a, KPage pg, int i)
+ {
+@@ -170,7 +164,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+             g_rrect(&cv, kx - 5, on ? ky - 9 : ky + 1, 10, 8, 4, lit ? SK_INK : k_mix(SK_PANEL, SK_INK, 52));
+             g_text_box(&cv, tx, vy, tw, 15, GF_S, k_switch_name(d, v), ink, -1);
+         } else {
+-            if (d) { pct = sk_pct(d, v); bip = (d->min < 0 && d->max > 0) || d->fmt == KF_LINK_FENV; }
++            if (d) { pct = k_desc_pct(d, v); bip = k_desc_bip(d); }
+             else { pct = v < 0 ? 0 : v > 100 ? 100 : v; bip = 0; }
+             sk_knob(kx, ky, pct, bip, lit, hot);
+             sk_ghost(a, ti, d, kx, ky);
+@@ -196,7 +190,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+         k_set_bounds(a, K_NODE_PARAM, ti, (KRect){cx - sk_cw / 2, ly, sk_cw, ky + sk_kr + 16 - ly});
+         return;
+     }
+-    if (d) { pct = sk_pct(d, v); bip = (d->min < 0 && d->max > 0) || d->fmt == KF_LINK_FENV; if (d->fmt == KF_ENUM) { while (d->names && d->names[places]) places++; if (places > 6 || places < 2) places = 0; } }
++    if (d) { pct = k_desc_pct(d, v); bip = k_desc_bip(d); if (d->fmt == KF_ENUM) { while (d->names && d->names[places]) places++; if (places > 6 || places < 2) places = 0; } }
+     else { pct = v < 0 ? 0 : v > 100 ? 100 : v; { int ii = i; KPage pp = k_item_page(a, pg, &ii); bip = !phase_env_ui(a) && ((pp == K_PAGE_ENV1 && ii >= 4) || (pp == K_PAGE_ENV2 && ii == 3) || (pp == K_PAGE_ENV2 && ii == 4)); } }
+     if (ui_mark) ui_mark(20);
+     sk_label(a, ti, cx - sk_cw / 2, ly, sk_cw, label, lab);
+@@ -528,7 +522,7 @@ static void lofi_item(KApp *a, KPage pg, int i, int cx, int y, const char *label
+     ui_item_value(a, pg, i, val, sizeof val, &unit);
+     snprintf(vu, sizeof vu, "%s%s", val, d && (d->fmt == KF_ENUM || d->fmt == KF_ONOFF) ? "" : unit);
+     if (d && d->fmt == KF_ONOFF) snprintf(vu, sizeof vu, "%s", d->max > 1 ? k_switch_name(d, v) : v ? "ON" : "OFF");
+-    pct = d ? sk_pct(d, v) : v;
++    pct = d ? k_desc_pct(d, v) : v;
+     n = (pct * 8 + 50) / 100;
+     if (sk_in_row(a, i)) {   /* the row in hand: the label on a pill of the track's colour */
+         const int lw = g_pix8_w(label, 1);
+@@ -552,7 +546,7 @@ void lofi_item_small(KApp *a, KPage pg, int i, int cx, int y, const char *label,
+     snprintf(vu, sizeof vu, "%s%s", val, d && (d->fmt == KF_ENUM || d->fmt == KF_ONOFF) ? "" : unit);
+     if (d && d->fmt == KF_ONOFF) snprintf(vu, sizeof vu, "%s", d->max > 1 ? k_switch_name(d, v) : v ? "ON" : "OFF");
+     for (q = 0; vu[q]; q++) if (vu[q] >= 'a' && vu[q] <= 'z') vu[q] = (char)(vu[q] - 32);   /* (the chip's font: capitals) */
+-    n = ((d ? sk_pct(d, v) : v) * 8 + 50) / 100;
++    n = ((d ? k_desc_pct(d, v) : v) * 8 + 50) / 100;
+     if (sk_in_row(a, i)) {
+         const int lw = g_pix8_w(label, 1);
+         sk_pill(cx - lw / 2 - 3, y, lw + 6, lw, 46, label);
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 70777e0..6d311cb 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -48,9 +48,8 @@ static void synth_control(KApp *a, KPage pg, int i, KRect r, int lit, int hot, i
+     if (rad > 16) rad = 16;
+     if (rad < 5) return;   /* no room for a knob: the value says it */
+     {
+-        int pct, bip = d->min < 0 && d->max > 0;
+-        if (d->fmt == KF_ENUM) { int nn = 0; while (d->names && d->names[nn]) nn++; pct = nn > 1 ? (k_param_clamp(d, v) - d->min) * 100 / (nn - 1) : 0; }
+-        else pct = d->max > d->min ? (v - d->min) * 100 / (d->max - d->min) : 0;
++        const int bip = k_desc_bip(d);
++        const int pct = k_desc_pct(d, v);
+         flat_knob(r.x + r.w / 2, y + rad + 1, rad, pct, bip, hot ? th.accent : lit ? th.accent : faint, lit ? k_mix(th.bg, th.text, 26) : k_mix(th.bg, th.text, 12));
+     }
+ }
+@@ -58,11 +57,6 @@ static void synth_control(KApp *a, KPage pg, int i, KRect r, int lit, int hot, i
+  * page's parameters four at a time in edit[]'s order (the row in hand lit), a touch takes a widget's parameter; the plugin
+  * decides only where each sits and how it looks. A picture is the plugin's drawing, clipped to its cell, a budget of calls. */
+ int plug_scope_on;   /* a scope or a picture shown: draw again soon (ui_draw) */
+-static int param_pct(const KParamDesc *d, int v)
+-{
+-    if (d->fmt == KF_ENUM) { int nn = 0; while (d->names && d->names[nn]) nn++; return nn > 1 ? (k_param_clamp(d, v) - d->min) * 100 / (nn - 1) : 0; }
+-    return d->max > d->min ? (v - d->min) * 100 / (d->max - d->min) : 0;
+-}
+ static uint32_t plug_col(int c)
+ {
+     if (c & K_COL_RGB_FLAG) return (uint32_t)c & 0xFFFFFFu;   /* (KDraw version 2: a colour of the picture's own) */
+@@ -211,7 +205,7 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+             rpg = all && w->param >= en->page2 ? K_PAGE_EDIT : pg;
+             ri = all && w->param >= en->page2 ? w->param - en->page2 : i;
+             v = k_param_get(a, rpg, ri);
+-            pct = param_pct(d, v);
++            pct = k_desc_pct(d, v);
+             k_set_bounds(a, K_NODE_PARAM, i, cell);
+         }
+         if (!lab) lab = card_label(d->label, lb, sizeof lb);
+@@ -242,10 +236,10 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+         rad = ((bot - top) < r.w ? (bot - top) : r.w) / 2 - 1;
+         if (rad > 20) rad = 20;
+         if (rad >= 5 && (w->style & K_ST_SKIRT))   /* (interface 1.8) an instrument's knob: skirt, cap, pointer; its rim lit with the row */
+-            g_knob_skirt(&cv, r.x + r.w / 2, top + (bot - top) / 2, rad, pct, d->min < 0 && d->max > 0,
++            g_knob_skirt(&cv, r.x + r.w / 2, top + (bot - top) / 2, rad, pct, k_desc_bip(d),
+                          th.accent, lit);   /* (a big black knob: as large as its cell allows) */
+         else if (rad >= 5)
+-            flat_knob(r.x + r.w / 2, top + (bot - top) / 2, rad, pct, d->min < 0 && d->max > 0, lit ? th.accent : faint,
++            flat_knob(r.x + r.w / 2, top + (bot - top) / 2, rad, pct, k_desc_bip(d), lit ? th.accent : faint,
+                       flat ? th.bg : lit ? k_mix(th.bg, th.text, 26) : k_mix(th.bg, th.text, 12));
+         break; }
+     case K_W_SWITCH: {
+@@ -263,7 +257,7 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+         }
+         break; }
+     case K_W_SLIDER: {
+-        const int bip = d->min < 0 && d->max > 0;
++        const int bip = k_desc_bip(d);
+         const uint32_t fillc = lit ? th.accent : faint;
+         plug_texts(a, rpg, ri, w, d, lab, r, lit, hot, &top, &bot);
+         if (bot - top < 6) break;
+@@ -292,7 +286,7 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+             const KParamDesc *e = &en->edit[w->param + k];
+             const int pk = w->param + k, ed = pk >= en->page2;
+             if (fx) { const int it = fx_item_of(a, plug_fx, pk), fv = it >= 0 ? k_param_get(a, K_PAGE_FX, it) : 50; q[k] = fv < 0 ? 0 : fv > 100 ? 100 : fv; }
+-            else q[k] = (all || edit == ed) ? param_pct(e, k_param_get(a, ed ? K_PAGE_EDIT : K_PAGE_SOUND, ed ? pk - en->page2 : pk)) : param_pct(e, e->def);
++            else q[k] = (all || edit == ed) ? k_desc_pct(e, k_param_get(a, ed ? K_PAGE_EDIT : K_PAGE_SOUND, ed ? pk - en->page2 : pk)) : k_desc_pct(e, e->def);
+         }
+         px[0] = r.x; py[0] = base;
+         px[1] = px[0] + 2 + q[0] * (seg - 2) / 100; py[1] = hi;
+diff --git a/src/ui/draw_wide.c b/src/ui/draw_wide.c
+index 4ee94e9..ed1258d 100644
+--- a/src/ui/draw_wide.c
++++ b/src/ui/draw_wide.c
+@@ -359,10 +359,10 @@ static void lw_control(KApp *a, KPage pg, int i, int cx, int y, const char *labe
+     const int lit = !mod_unused(a, pg, i), ti = sk_base >= 0 ? sk_base + i : i, ly = y + 16, ky = ly + 15 + 2 + sk_kr;
+     const KParamDesc *d = sk_desc(a, pg, i);
+     const int hot = lit && (hot_param(a, ti) || touched_recent(a, ti)), v = k_param_get(a, pg, i), onoff = d && d->fmt == KF_ONOFF;
+-    const int bip = d ? (d->min < 0 && d->max > 0) || d->fmt == KF_LINK_FENV : 0, gv = k_ghost(a, ti, now);
++    const int bip = d ? k_desc_bip(d) : 0, gv = k_ghost(a, ti, now);
+     const uint32_t lc = lofi_dim(lw_col, lit), vc = hot ? LC_HOT : lofi_dim(NES_WHITE, lit);
+     const int mx = cx - 15, my = y + lw_bh - 11, vy0 = (y + 31 + my - 8) / 2, lw8 = g_pix8_w(label, 1);
+-    int pct = d ? sk_pct(d, v) : v, n, q;
++    int pct = d ? k_desc_pct(d, v) : v, n, q;
+     const char *unit;
+     char val[16], vu[24];
+     sk_item_value(a, pg, i, val, sizeof val, &unit);
+@@ -380,7 +380,7 @@ static void lw_control(KApp *a, KPage pg, int i, int cx, int y, const char *labe
+         g_fill(&cv, mx + q * 4, my, 3, 6, on ? lc : LC_OFF);
+     }
+     if (gv >= 0) {   /* K6: where it stood before this touch, a tick on the meter */
+-        int gp = d ? sk_pct(d, gv) : gv;
++        int gp = d ? k_desc_pct(d, gv) : gv;
+         gp = gp < 0 ? 0 : gp > 100 ? 100 : gp;
+         g_fill(&cv, mx + (gp * 8 + 50) / 100 * 4 - 1, my - 2, 1, 10, ghost_col());
+     }
+diff --git a/src/ui/gfx.c b/src/ui/gfx.c
+index 8c1197b..cd140d8 100644
+--- a/src/ui/gfx.c
++++ b/src/ui/gfx.c
+@@ -1121,21 +1121,6 @@ int g_isin(uint32_t ph)   /* sin of a phase (a turn = 2^32), Q14 */
+     const int a = sin256(i), b = sin256(i + 1u);
+     return a + (((b - a) * (int)f) >> 8);
+ }
+-/* 2^(x24 / 2^24) * 2^q, rounded (the caller keeps it under 2^32): the fraction's power from its series to the 9th term, in Q30 (within
+- * about 1e-8), the whole part a shift */
+-uint32_t g_exp2(int32_t x24, int q)
+-{
+-    static const uint32_t C[10] = {1073741824u, 744261118u, 257941248u, 59597083u, 10327387u, 1431680u, 165394u, 16377u, 1419u, 109u};
+-    const int32_t i = x24 >> 24;   /* (floor) */
+-    const uint32_t f = (uint32_t)(x24 & 0xFFFFFF) << 6;   /* the fraction, Q30 */
+-    uint32_t p = C[9];
+-    int k, sh;
+-    for (k = 8; k >= 0; k--) p = C[k] + k_umulsh(p, f, 30);
+-    sh = (int)i + q - 30;
+-    if (sh >= 0) return p << sh;   /* (the caller's range: no overflow) */
+-    if (sh < -31) return 0;
+-    return (uint32_t)(((uint64_t)p + ((uint64_t)1 << (-sh - 1))) >> -sh);
+-}
+ /* log2(x16 / 2^16) in Q24, x16 > 0 (0: a large negative): the whole part from the top bit, the fraction a bit at a time by squaring */
+ int32_t g_log2(uint32_t x16)
+ {
+diff --git a/src/ui/gfx.h b/src/ui/gfx.h
+index 85590c6..2352671 100644
+--- a/src/ui/gfx.h
++++ b/src/ui/gfx.h
+@@ -80,7 +80,7 @@ void g_raised(GCanvas *c, const KTheme *t, int x, int y, int w, int h, int r, ui
+  * (1 px: 16, 1.2 px: 17, 2 px: 24). Integers only, on every device: one formula for all (the FM-1 has no FPU) */
+ void g_curve16(GCanvas *c, const int *p16, int n, int th16, uint32_t col);
+ int g_isin(uint32_t phase);   /* sin of a phase (2^32 a turn), Q14 */
+-uint32_t g_exp2(int32_t x24, int q);   /* 2^(x24 / 2^24) * 2^q, rounded (the integers' powf and expf) */
++/* g_exp2: in the core, kreisel_label.h (the value texts take it) */
+ uint32_t g_isqrt(uint32_t v);   /* the integer square root */
+ int32_t g_log2(uint32_t x16);   /* log2(x16 / 2^16) in Q24 */
+ /* the area under such a curve (its points in 1/16 px), down to y = base */
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 23c1392..d4e5bd2 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -1,9 +1,12 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+-/* (MuckeFM) k_frame: what the display frame says on every page (title, page index, footer, status) */
++/* (MuckeFM) k_frame: what the display frame says on every page (title, page index, footer, status); k_band: its knob band (the four
++ * knobs, the rows and their map) */
+ #include "kreisel.h"
+ #include "kreisel_frame.h"
+ #include "kreisel_engine.h"
++#include "kreisel_plugin.h"
++#include "kreisel_label.h"
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -115,9 +118,202 @@ static void status_with_tip(void)
+     assert(F.status && !strcmp(F.status, "Tempo 133"));
+     assert(k_tip_active(&A, 5000) == 1);   /* (the tip is drawn on its own, the frame does not touch it) */
+ }
++
++/* ---------------------------------------------------------------- k_band: the four knobs, rows and map of every page */
++static KBand B;
++static void act(KActionType t, int x, int y) { k_dispatch(&A, (KAction){t, x, y, 0}); }
++static void want_text(const char *got, const char *want, const char *what)
++{
++    if (strcmp(got, want)) { printf("%s: \"%s\", wanted \"%s\"\n", what, got, want); assert(0); }
++}
++/* the value as the page's cards say it (ui_item_value: the one copy of the formats), unit and all (a list's name alone) */
++static void item_text(KPage pg, int i, char *out, size_t n)
++{
++    char v[16];
++    const char *unit;
++    KParamProps pr;
++    ui_item_value(&A, pg, i, v, sizeof v, &unit);
++    snprintf(out, n, "%s%s", v, k_param_props(&A, k_param_ref(&A, pg, i), &pr) && pr.d.fmt == KF_ENUM ? "" : unit);
++}
++/* a test engine of n values (all on SOUND unless page2 says), labels PA PB ..., an extension (a layout) if given */
++static int test_engine(int n, int page2, uint32_t uid, const KPluginExt *ext)
++{
++    static const char *const LB[20] = {"PA", "PB", "PC", "PD", "PE", "PF", "PG", "PH", "PI", "PJ", "PK", "PL", "PM", "PN", "PO", "PP", "PQ", "PR", "PS", "PT"};
++    static KEngine d[6];
++    static KPlugin p[6];
++    static int k;
++    int i, r;
++    assert(k < 6);
++    d[k] = *k_engine_at(0);
++    d[k].name = "TEST"; d[k].uid = uid; d[k].nparams = (uint8_t)n; d[k].page2 = (uint8_t)page2; d[k].drum = 0; d[k].nomod = 0;
++    d[k].page_title[0] = d[k].page_title[1] = d[k].page_title[2] = "";
++    for (i = 0; i < 4; i++) d[k].macro[i] = 0;
++    for (i = 0; i < K_ENGINE_PARAMS; i++) d[k].edit[i] = (KParamDesc){i < n ? LB[i] : 0, KF_PCT, 0, 127, 64, 0, 0};
++    p[k] = *k_plugin_at(0); p[k].desc = &d[k]; p[k].ext = ext;
++    r = k_plugin_register(&p[k++]);
++    if (r < K_ENGINE_COUNT) { printf("test engine: %d\n", r); assert(0); }
++    return r;
++}
++static void on(int engine, KPage p) { fresh(); A.sound[0] = (uint8_t)engine; k_open_page(&A, p); }
++static void band_env(void)
++{
++    static const char *const L[4] = {"ATK", "DEC", "SUS", "REL"};   /* (ENV 1's labels as every screen's cards say them: ui_param_name) */
++    char want[16];
++    int c;
++    on(0, K_PAGE_ENV1);
++    k_param_set(&A, K_PAGE_ENV1, 2, 64);
++    k_band(&A, &B);
++    for (c = 0; c < 4; c++) {
++        want_text(B.k[c].label, L[c], "ENV 1 label");
++        item_text(K_PAGE_ENV1, c, want, sizeof want); want_text(B.k[c].value, want, "ENV 1 value");
++        assert(B.k[c].active == 1 && B.k[c].bip == 0);
++    }
++    assert(B.k[2].value[0] && strchr(B.k[2].value, '%'));   /* (SUS: a percentage) */
++    assert(B.rows == 2 && B.row == 0);   /* (ATK DEC SUS REL, then where ENV 1 goes: PIT FLT SHP) */
++    act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
++    assert(B.row == 1 && !strcmp(B.k[0].label, "PIT") && !strcmp(B.k[2].label, "SHP") && B.k[2].active && !B.k[3].active && !B.k[3].label[0]);
++    on(k_engine_find(K_UID('K', 'P', 'H', 'S')), K_PAGE_ENV1);   /* PHASE: DCO DCW DCA, a row each (items past ENV 1's eight) */
++    act(K_ACT_FOCUS_NEXT, 0, 0); act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
++    assert(B.rows == 3 && B.row == 2 && !strcmp(B.row_name[0], "DCO") && !strcmp(B.row_name[2], "DCA"));
++    for (c = 0; c < 4; c++) { want_text(B.k[c].label, L[c], "PHASE's third envelope"); assert(B.k[c].active); }
++}
++static void band_tracker(void)
++{
++    static const char *const L[4] = {"BPM", "SWG", "CLK", "PROB"};
++    char want[16];
++    int c;
++    fresh(); k_open_page(&A, K_PAGE_STEP); A.rows_view = 1;
++    k_band(&A, &B);
++    for (c = 0; c < 4; c++) {
++        want_text(B.k[c].label, L[c], "tracker label");
++        item_text(K_PAGE_STEP, c, want, sizeof want); want_text(B.k[c].value, want, "tracker value");
++        assert(B.k[c].active);
++    }
++    want_text(B.k[0].value, "120BPM", "tracker tempo");
++    assert(B.rows == 1 && B.row == 0);
++    act(K_ACT_PARAM_DELTA, 0, 1); k_band(&A, &B); want_text(B.k[0].value, "121BPM", "K1 turned");   /* (K1 turns what the band says) */
++}
++static void band_rows_mutter_like(void)
++{
++    static int e = -1;
++    int i, r, c;
++    if (e < 0) e = test_engine(20, 20, K_UID('t', 's', 't', '1'), 0);
++    on(e, K_PAGE_SOUND);
++    for (i = 0; i < 20; i++) k_param_set(&A, K_PAGE_SOUND, i, i * 6);
++    k_band(&A, &B);
++    assert(B.rows == 5 && B.row == 0 && !strcmp(B.k[0].label, "PA") && !strcmp(B.k[3].label, "PD"));
++    act(K_ACT_FOCUS_NEXT, 0, 0); act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
++    assert(B.row == 2 && !strcmp(B.k[0].label, "PI") && !strcmp(B.k[3].label, "PL"));
++    for (r = 0; r < 5; r++) for (c = 0; c < 4; c++) {
++        const int want = (r * 4 + c) * 6 * 100 / 127;
++        if (B.map[r][c] != want) { printf("map[%d][%d] %d, wanted %d\n", r, c, B.map[r][c], want); assert(0); }
++    }
++    for (i = 0; i < 9; i++) act(K_ACT_FOCUS_NEXT, 0, 0);   /* (stops at the last) */
++    k_band(&A, &B);
++    assert(B.row == 4 && !strcmp(B.k[0].label, "PQ") && !strcmp(B.k[3].label, "PT") && B.k[3].active);
++    assert(B.k[3].pct == 19 * 6 * 100 / 127);
++}
++static void band_odd_counts(void)
++{
++    static int e3 = -1, e13 = -1;
++    int c, i;
++    if (e3 < 0) { e3 = test_engine(3, 3, K_UID('t', 's', 't', '3'), 0); e13 = test_engine(13, 13, K_UID('t', 's', 'd', '3'), 0); }
++    on(e3, K_PAGE_SOUND); k_band(&A, &B);
++    assert(B.rows == 1 && B.row == 0);
++    for (c = 0; c < 3; c++) assert(B.k[c].active && B.k[c].label[0]);
++    assert(B.k[3].active == 0 && !B.k[3].label[0] && !B.k[3].value[0] && B.map[0][3] == 0);
++    on(e13, K_PAGE_SOUND); k_band(&A, &B);
++    assert(B.rows == 4);
++    for (i = 0; i < 3; i++) act(K_ACT_FOCUS_NEXT, 0, 0);
++    k_band(&A, &B);
++    assert(B.row == 3 && B.k[0].active && !strcmp(B.k[0].label, "PM"));
++    for (c = 1; c < 4; c++) assert(!B.k[c].active && !B.k[c].label[0] && !B.k[c].value[0] && B.map[3][c] == 0);
++    on(e13, K_PAGE_EDIT); k_band(&A, &B);   /* (no EDIT half: nothing there) */
++    for (c = 0; c < 4; c++) assert(!B.k[c].active);
++}
++static void band_bipolar(void)
++{
++    int c;
++    on(0, K_PAGE_LFO); k_band(&A, &B);
++    assert(B.k[0].bip == 0 && !strcmp(B.k[0].label, "RATE"));
++    act(K_ACT_FOCUS_NEXT, 0, 0);
++    k_param_set(&A, K_PAGE_LFO, 4, 0);
++    k_band(&A, &B);
++    assert(B.row == 1 && !strcmp(B.k[0].label, "PIT"));
++    for (c = 0; c < 4; c++) assert(B.k[c].bip == 1);
++    assert(B.k[0].pct == 50);
++    fresh(); k_open_page(&A, K_PAGE_MIXER); k_param_set(&A, K_PAGE_MIXER, 1, 50); k_band(&A, &B);   /* (a pan: - 0 +) */
++    assert(!strcmp(B.k[1].label, "PAN") && B.k[1].bip == 1 && B.k[1].pct == 50 && B.k[0].bip == 0);
++}
++static void band_row_names(void)
++{
++    static const KWidget W[] = {{K_W_LABEL, 0, -1, 0, 0, 4, 1, "Osc"}, {K_W_KNOB, 0, 0, 0, 1, 1, 1, 0}, {K_W_KNOB, 0, 1, 1, 1, 1, 1, 0},
++                                {K_W_KNOB, 0, 2, 2, 1, 1, 1, 0}, {K_W_KNOB, 0, 3, 3, 1, 1, 1, 0}, {K_W_LABEL, 0, -1, 0, 2, 4, 1, "Filter"},
++                                {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0}, {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0}, {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
++                                {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0}};
++    static const KLayout L[] = {{K_SCR_ANY, K_LPAGE_SOUND, 4, 4, (uint8_t)(sizeof W / sizeof W[0]), W}};
++    static KPluginExt x;
++    static int e = -1;
++    const KEngine *en = k_engine_at(0);
++    int r, named = 0;
++    if (e < 0) { memset(&x, 0, sizeof x); x.size = sizeof x; x.version = K_PLUGIN_EXT_VERSION; x.layouts = L; x.nlayouts = 1; e = test_engine(8, 8, K_UID('t', 's', 't', 'L'), &x); }
++    on(e, K_PAGE_SOUND); k_band(&A, &B);
++    assert(B.rows == 2);
++    want_text(B.row_name[0], "Osc", "layout row 1"); want_text(B.row_name[1], "Filter", "layout row 2");
++    on(0, K_PAGE_SOUND); k_band(&A, &B);   /* a built-in engine: its rows' titles */
++    for (r = 0; r < B.rows && r < 3; r++) { char t[10]; snprintf(t, sizeof t, "%s", en->page_title[r] ? en->page_title[r] : ""); want_text(B.row_name[r], t, "engine row"); named += t[0] != 0; }
++    assert(named > 0);
++    fresh(); k_open_page(&A, K_PAGE_FX); k_band(&A, &B);   /* the inserts: each row its effect's */
++    for (r = 0; r < B.rows; r++) { int slot = 0; k_fx_item(&A, r * 4, &slot, 0); want_text(B.row_name[r], fx_name(A.params[0][K_PAGE_FX][slot * 4]), "insert row"); }
++}
++static void band_song(void)
++{
++    fresh();
++    A.chain[0].scene = 2; A.chain[0].bars = 4; A.chain[1].scene = 0; A.chain[1].bars = 0;
++    k_open_page(&A, K_PAGE_SONG);
++    k_band(&A, &B);
++    assert(B.k[0].active && B.k[1].active && !B.k[2].active && !B.k[3].active && B.rows == 1);
++    want_text(B.k[0].value, "3", "the entry's scene"); want_text(B.k[1].value, "4", "its bars");
++    act(K_ACT_PARAM_DELTA, 1, 1); k_band(&A, &B); want_text(B.k[1].value, "5", "K2 turned");
++    act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);   /* the chain's end: K2 Stop or Loop */
++    want_text(B.k[1].value, A.chain_loop ? "Loop" : "Stop", "the end");
++}
++static void band_held_step(void)   /* a step held: K1..K4 lock its values, as its cards (k_hold_card) */
++{
++    const int dk = drum_engine();
++    int c;
++    on(0, K_PAGE_STEP); A.hold_step = 3; k_band(&A, &B);
++    for (c = 0; c < 4; c++) { want_text(B.k[c].label, ui_item_name(&A, K_PAGE_SOUND, c), "held label"); assert(B.k[c].active); }
++    on(dk, K_PAGE_DRUM); A.hold_step = 3; k_band(&A, &B);
++    want_text(B.k[0].label, "Hit", "a drum step's K1"); assert(B.k[0].active && B.k[0].value[0]);
++}
++static void band_every_page(void)   /* every page, every engine: it fits, says nothing past its items, and a lit knob has a label */
++{
++    int p, e, s, c, r;
++    for (e = 0; e < k_engine_count(); e++)
++        for (p = 0; p < K_PAGE_COUNT; p++)
++            for (s = 0; s < 3; s++) {
++                on(e, (KPage)p);
++                A.rows_view = s == 2;
++                for (r = 0; r < s && s < 2; r++) act(K_ACT_FOCUS_NEXT, 0, 0);
++                k_band(&A, &B);
++                if (!(B.rows >= 1 && B.rows <= K_BAND_ROWS && B.row < B.rows)) { printf("%s %s: rows %d row %d\n", k_engine_at(e)->name, k_page_name((KPage)p), B.rows, B.row); assert(0); }
++                for (c = 0; c < 4; c++) {
++                    const KBandKnob *k = &B.k[c];
++                    assert(strlen(k->label) < sizeof k->label && strlen(k->value) < sizeof k->value && k->pct >= 0 && k->pct <= 100);
++                    if (k->active) assert(k->label[0]); else assert(!k->label[0] && !k->value[0] && !k->pct && !k->bip);
++                }
++                for (r = 0; r < K_BAND_ROWS; r++) { assert(strlen(B.row_name[r]) < sizeof B.row_name[r]); for (c = 0; c < 4; c++) assert(B.map[r][c] <= 100); }
++            }
++    fresh(); A.settings_open = 1; k_band(&A, &B);   /* (a sheet: its own controls, none of the band's) */
++    for (c = 0; c < 4; c++) assert(!B.k[c].active);
++    fresh(); k_open_page(&A, K_PAGE_STEP); A.smenu_open = 1; k_band(&A, &B);   /* (the step's menu: K1..K4 its rows) */
++    for (c = 0; c < 4; c++) assert(!B.k[c].active);
++}
+ int main(void)
+ {
+     frame_index(); frame_sub(); frame_foot(); frame_presets_footer(); frame_long_name(); status_kinds(); status_shows_and_goes(); status_with_tip();
++    band_env(); band_tracker(); band_rows_mutter_like(); band_odd_counts(); band_bipolar(); band_row_names(); band_song(); band_held_step(); band_every_page();
+     puts("frame_test ok");
+     return 0;
+ }

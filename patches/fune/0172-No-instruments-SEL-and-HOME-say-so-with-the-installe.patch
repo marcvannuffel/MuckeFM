@@ -1,0 +1,351 @@
+From 19656231208de15112dd514983faca995ea1fd68 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 21:25:36 +0100
+Subject: [PATCH 172/179] No instruments: SEL and HOME say so with the
+ installer's code; ALGORITHM does nothing
+
+With none of MuckeFM's five instruments installed (k_own_installed 0), once
+the boot's ADD screen is let go the FM-1 no longer carries on as if all were
+fine: SEL and HOME show "No instruments", "Scan to add MuckeFM's five" and
+the installer's QR code (https://marcvannuffel.github.io/MuckeFM/install/#s3,
+the boot screen's, drawn smaller by the shared qr_code) in the picture's
+place. Header and knob band stay, so the device still works. ALGORITHM does
+nothing then (no Fune engine offered); SEL held + ALGORITHM still opens the
+bin; the engine's bar on touch and D-pad screens keeps every engine. Tests
+that turn engines without any of ours use the bin; the frame and plugin UI
+tests register one of ours. Both codes read back with zbarimg.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c           | 12 +++++++-----
+ src/ui/draw.c           | 38 ++++++++++++++++++++++++++++++++------
+ src/ui/draw_int.h       |  4 +++-
+ src/ui/draw_mixer.c     |  4 +++-
+ src/ui/draw_synth.c     |  6 ++++++
+ tests/core_test.c       | 35 ++++++++++++++++++++++++-----------
+ tests/frame_draw_test.c | 32 ++++++++++++++++++++++++++++++++
+ tests/panel_test.c      |  4 +++-
+ tests/plugin_ui_test.c  |  7 +++++++
+ tests/save_test.c       |  3 ++-
+ 10 files changed, 119 insertions(+), 26 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 554cfbd..6c1e67c 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2331,13 +2331,15 @@ int k_engine_rank(int e)   /* engine e's place in ALGORITHM's order (0 first) */
+ int k_engine_by_rank(int r) { int i, n = k_engine_count(); for (i = 0; i < n; i++) if (k_engine_rank(i) == r) return i; return 0; }
+ /* (MuckeFM) ALGORITHM turns through MuckeFM's own instruments, round (after the last the first again); SEL held + ALGORITHM through
+  * the rest, the bin (Fune's built-in engines, other plugins), round too. From an engine of the other kind a turn lands on its list's
+- * first (or last, turned back). No instrument of ours here (none installed): every engine, round */
+-static void engine_go(KApp *a,int d,int bin,uint32_t ms) {
++ * first (or last, turned back). (0.8.5) None of ours here: ALGORITHM does nothing (SEL and HOME say they are missing), the bin as ever; the engine's bar (a touch, a D-pad: engine_step) every engine */
++static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin, 0 ours, 2 ours from ALGORITHM (strict) */
+     int list[K_PLUGIN_SLOTS+K_ENGINE_COUNT+1],n=0,r,i,pos=-1,e;
+-    const int old=a->sound[a->track],cnt=k_engine_count();
++    const int old=a->sound[a->track],cnt=k_engine_count(),strict=bin==2;
++    if(strict)bin=0;
+     if(!d)return;
+     for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin)list[n++]=e;}
+-    if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);
++    if(!n&&strict)return;   /* (0.8.5) ALGORITHM with none of ours: nothing */
++    if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);   /* (a touch, a D-pad on the engine's bar: every engine) */
+     if(!n)return;
+     for(i=0;i<n;i++)if(list[i]==old)pos=i;
+     e=pos<0?list[d>0?0:n-1]:list[((pos+(d>0?1:-1))%n+n)%n];
+@@ -3024,7 +3026,7 @@ static void dispatch(KApp *a,KAction e) {
+                 k_save_preset_step(a,e.a);
+             break;
+         case K_ACT_TYPE_DELTA:   /* ALGORITHM: the engine on its pages, the effect in hand on FX, the pattern on SEQ; nothing elsewhere */
+-            if(a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT||a->page==K_PAGE_ENV1||a->page==K_PAGE_ENV2||a->page==K_PAGE_LFO)engine_step(a,e.a,e.time_ms);
++            if(a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT||a->page==K_PAGE_ENV1||a->page==K_PAGE_ENV2||a->page==K_PAGE_LFO)engine_go(a,e.a,2,e.time_ms);   /* (0.8.5: none of ours, nothing) */
+             else if(a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM){   /* SEQ: the pattern, A .. H (stops at the ends) */
+                 const int t=a->track,cur=a->pat_next[t]?a->pat_next[t]-1:a->pattern[t];   /* (playing: it waits for the bar; turned on from what waits) */
+                 if(k_pattern_ask(a,t,cur+(e.a>0?1:-1)))k_balloon_show(&a->balloon,K_BALLOON_PATTERN,e.time_ms);}
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index f25d54e..9190c23 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -280,20 +280,46 @@ static const uint32_t QR_ADD_ROW[29] = {
+     0x15CD3074, 0x19F3E64, 0xF667FFC, 0x012851F, 0x1FCF935A, 0x104CA11A,
+     0x174DCDF6, 0x175533BB, 0x17500C25, 0x1058677A, 0x1FDBA752,
+ };
++/* a QR code (row: QR_ROW's form, 29 modules a row, the first the top bit) in a white square of side cell * (29 + 2 * quiet) at x, y */
++static void qr_code(const uint32_t *row, int x, int y, int cell, int quiet)
++{
++    enum { N = 29 };
++    const int side = cell * (N + 2 * quiet), q = cell * quiet;
++    int r, c;
++    g_fill(&cv, x, y, side, side, 0xFFFFFF);
++    for (r = 0; r < N; r++)
++        for (c = 0; c < N; c++)
++            if (row[r] >> (N - 1 - c) & 1u) g_fill(&cv, x + q + c * cell, y + q + r * cell, cell, cell, 0x000000);
++}
++/* (MuckeFM 0.8.5) none of our five instruments here (the boot's ADD screen let go): SEL and HOME do not go on as if all were fine.
++ * In r, their picture's place: "No instruments", what to do, the installer's code small (its instruments step, as the boot's). The
++ * header and the band stay: the FM-1 still works (Fune's engines on SEL + ALGORITHM) */
++int ui_no_own(void) { return !k_own_installed(); }
++void no_own_panel(KRect r)
++{
++    enum { N = 29, QUIET = 2 };
++    const int lh = g_text_h(GF_S), mh = g_text_h(GF_M), words = mh + 3 + lh + 6;
++    int cell = (r.h - words) / (N + 2 * QUIET), side, y;
++    if (cell > 3) cell = 3;
++    if (cell < 1) cell = 1;
++    side = cell * (N + 2 * QUIET);
++    y = r.y + (r.h - words - side) / 2;
++    if (y < r.y) y = r.y;
++    g_fill(&cv, r.x, r.y, r.w, r.h, th.bg);
++    g_text_box(&cv, r.x, y, r.w, mh, GF_M, "No instruments", th.text, 0);
++    g_text_box(&cv, r.x, y + mh + 3, r.w, lh, GF_S, "Scan to add MuckeFM's five", th.mid, 0);
++    qr_code(QR_ADD_ROW, r.x + (r.w - side) / 2, y + words, cell, QUIET);
++}
+ static void draw_qr(int how)   /* (how: K_QR_*; ADD and UPDATE: the installer's code) */
+ {
+     enum { N = 29, QUIET = 4 };
+     const int add = how == K_QR_ADD || how == K_QR_UPDATE, upd = how == K_QR_UPDATE;
+     const uint32_t *row = add ? QR_ADD_ROW : QR_ROW;
+     const int room = cv.w < cv.h - 50 ? cv.w : cv.h - 50, cell = room / (N + 2 * QUIET) > 0 ? room / (N + 2 * QUIET) : 1;   /* (50: the title and the address) */
+-    const int side = cell * (N + 2 * QUIET), x0 = (cv.w - side) / 2, y0 = 18, q = cell * QUIET;
+-    int r, c;
++    const int side = cell * (N + 2 * QUIET), x0 = (cv.w - side) / 2, y0 = 18;
+     g_fill(&cv, 0, 0, cv.w, cv.h, 0x0B0B0B);
+     g_text_box(&cv, 0, 1, cv.w, 16, GF_M, upd ? "UPDATE THE INSTRUMENTS" : add ? "ADD THE INSTRUMENTS" : "MUCKE FM Companion", 0xC8FF00, 0);
+-    g_fill(&cv, x0, y0, side, side, 0xFFFFFF);
+-    for (r = 0; r < N; r++)
+-        for (c = 0; c < N; c++)
+-            if (row[r] >> (N - 1 - c) & 1u) g_fill(&cv, x0 + q + c * cell, y0 + q + r * cell, cell, cell, 0x000000);
++    qr_code(row, x0, y0, cell, QUIET);
+     g_text_box(&cv, 0, y0 + side + 3, cv.w, 14, GF_S, upd ? "Scan: new versions of the" : add ? "Scan: five instruments and" : "marcvannuffel.github.io", 0xE8E6E1, 0);   /* (add: what it
+                                                  * brings and how long, the address too long to type) */
+     g_text_box(&cv, 0, y0 + side + 17, cv.w, 14, GF_S, upd ? "instruments, about a minute" : add ? "the demo songs, about a minute" : "/MuckeFM/companion", 0xE8E6E1, 0);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 8dc6292..f42d240 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -404,7 +404,9 @@ void scl_framed(KApp *a);
+ void bus_framed(KApp *a);               /* BUS 1, BUS 2 on the frame (draw_mixer.c) */
+ void song_framed(KApp *a);              /* SONG on the frame (draw_song.c) */
+ int seq_framed(KApp *a);                /* ROLL, STEP, DRUM, the tracker on the frame (draw_seq.c); 1: ROLL's rows still gliding */
+-void home_framed(KApp *a);              /* HOME, TRACKS, the mixer, the live mode on the frame (draw_mixer.c) */
++int ui_no_own(void);                   /* (MuckeFM 0.8.5) none of our five instruments here (draw.c) */
++void no_own_panel(KRect r);            /* (MuckeFM 0.8.5) in r: "No instruments", the line what to do, the installer's code (draw.c) */
++void home_framed(KApp *a);            /* HOME, TRACKS, the mixer, the live mode on the frame (draw_mixer.c) */
+ void tracks_framed(KApp *a);
+ void mixer_framed(KApp *a);
+ void stage_framed(KApp *a);
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index 7a64fd1..ba2a593 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -759,7 +759,9 @@ static void in_pic(KApp *a, KRect r, void (*draw)(KApp *))
+ void home_framed(KApp *a)
+ {
+     KBand b;
+-    in_pic(a, frame_open(a, &b), pic_home);   /* (the four tiles, 2 x 2) */
++    const KRect r = frame_open(a, &b);
++    if (ui_no_own()) no_own_panel(r);   /* (MuckeFM 0.8.5) none of ours here: said so over the tiles (the band, the track keys still work) */
++    else in_pic(a, r, pic_home);   /* (the four tiles, 2 x 2) */
+     frame_close(a, &b);
+ }
+ void tracks_framed(KApp *a)
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 1d84edc..8d64e33 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -690,6 +690,12 @@ void sound_framed(KApp *a)
+         if (!L) L = k_plugin_layout(a->sound[t], edit ? K_LPAGE_EDIT : K_LPAGE_SOUND, scr);
+     }
+     r = frame_open(a, &b);   /* (chain: its column at the right, frame_open; the picture the rest, its full height) */
++    if (!edit && ui_no_own()) {   /* (MuckeFM 0.8.5) none of ours here: said so in the picture's place, the band as it is */
++        no_own_panel(r);
++        k_set_bounds(a, K_NODE_SOUND, 0, frame_title);
++        frame_close(a, &b);
++        return;
++    }
+     chained = frame_chain_on();
+     if (k_page_items(a, a->page) > 0) {
+         const int waves = k_wave_badge(a, edit ? K_PAGE_EDIT : K_PAGE_SOUND, wb, sizeof wb, &wk);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 5b4d152..65fc9b7 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -10,8 +10,10 @@
+ #include <string.h>
+ 
+ static void act(KApp *a,KActionType t,int x,int y,unsigned ms){k_dispatch(a,(KAction){t,x,y,ms});}
++/* (MuckeFM 0.8.5) ALGORITHM as a turn of the engine: with none of ours installed it does nothing, so SEL held + ALGORITHM (the bin) */
++static void algo(KApp *a,int x,int y,unsigned ms){const int own=k_own_installed();if(!own)act(a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_SOUND,0,ms);act(a,K_ACT_TYPE_DELTA,x,y,ms);if(!own)act(a,K_ACT_PAGE_GROUP_UP,K_GROUP_SOUND,0,ms);}
+ /* the engine of the track in hand, d steps, as ALGORITHM turns it on SOUND (the page put back after) */
+-static void eng(KApp *a,int d,unsigned ms){KPage pg=a->page;int w=a->win;a->page=K_PAGE_SOUND;for(;d;d+=d>0?-1:1)act(a,K_ACT_TYPE_DELTA,d>0?1:-1,0,ms);a->page=pg;a->win=w;}
++static void eng(KApp *a,int d,unsigned ms){KPage pg=a->page;int w=a->win;a->page=K_PAGE_SOUND;for(;d;d+=d>0?-1:1)algo(a,d>0?1:-1,0,ms);a->page=pg;a->win=w;}
+ int main(void){
+     KApp a; k_init(&a); a.set_v[K_SET_KEYS] = 1;k_open_page(&a,K_PAGE_STEP);
+     assert(a.page==K_PAGE_STEP && a.focus_count==20 && a.bpm==120);
+@@ -484,11 +486,11 @@ int main(void){
+         KApp b;k_init(&b); b.set_v[K_SET_KEYS] = 1;k_open_page(&b,K_PAGE_SOUND);
+         assert(k_param_count(K_PAGE_SOUND)==K_ENGINE_PARAMS && b.sound[0]==0 && b.params[0][K_PAGE_SOUND][8]==0 && b.params[0][K_PAGE_SOUND][16]==90);   /* ANALOG's defaults */
+         assert(k_param(&b,K_PAGE_SOUND,0)==&b.params[0][K_PAGE_SOUND][4]);
+-        act(&b,K_ACT_TYPE_DELTA,5,0,1);assert(b.sound[0]==1);act(&b,K_ACT_TYPE_DELTA,-5,0,2);assert(b.sound[0]==0);     /* ALGORITHM: the engine, one at a time */
+-        act(&b,K_ACT_TYPE_DELTA,1,0,3);assert(b.sound[0]==1 && b.params[0][K_PAGE_SOUND][4]==0);                     /* LOFI at its defaults (CHIP 0) */
+-        for(int i=0;i<K_ENGINE_COUNT-2;i++)act(&b,K_ACT_TYPE_DELTA,2,0,4+i);assert(b.sound[0]==K_ENGINE_COUNT-1);      /* the last engine */
+-        act(&b,K_ACT_TYPE_DELTA,1,0,19);assert(b.sound[0]==0);act(&b,K_ACT_TYPE_DELTA,-1,0,20);assert(b.sound[0]==K_ENGINE_COUNT-1);   /* (MuckeFM) round */
+-        for(int i=0;i<K_ENGINE_COUNT-1;i++)act(&b,K_ACT_TYPE_DELTA,-2,0,21+i);assert(b.sound[0]==0);                    /* back to ANALOG */
++        algo(&b,5,0,1);assert(b.sound[0]==1);algo(&b,-5,0,2);assert(b.sound[0]==0);     /* ALGORITHM: the engine, one at a time */
++        algo(&b,1,0,3);assert(b.sound[0]==1 && b.params[0][K_PAGE_SOUND][4]==0);                     /* LOFI at its defaults (CHIP 0) */
++        for(int i=0;i<K_ENGINE_COUNT-2;i++)algo(&b,2,0,4+i);assert(b.sound[0]==K_ENGINE_COUNT-1);      /* the last engine */
++        algo(&b,1,0,19);assert(b.sound[0]==0);algo(&b,-1,0,20);assert(b.sound[0]==K_ENGINE_COUNT-1);   /* (MuckeFM) round */
++        for(int i=0;i<K_ENGINE_COUNT-1;i++)algo(&b,-2,0,21+i);assert(b.sound[0]==0);                    /* back to ANALOG */
+         act(&b,K_ACT_PARAM_DELTA,0,5,30);assert(b.params[0][K_PAGE_SOUND][4]==1);                                      /* K1: PITCH, a semitone a detent */
+         act(&b,K_ACT_PARAM_DELTA,2,40,31);assert(b.params[0][K_PAGE_SOUND][6]==48);                                    /* K3: DTN, 0..127, by the turn */
+         for(int i=0;i<5;i++)act(&b,K_ACT_PARAM_DELTA,2,100,32+i);assert(b.params[0][K_PAGE_SOUND][6]==127);            /* clamped to the range */
+@@ -620,9 +622,9 @@ int main(void){
+         KApp o; int og = k_engine_find(K_UID('K','O','G','N')), i; KVal env[4]; k_init(&o); o.set_v[K_SET_KEYS] = 1; o.track = 0; k_set_shown(&o, 4); k_open_page(&o, K_PAGE_SOUND);
+         o.params[0][K_PAGE_ENV1][0] = 37; o.params[0][K_PAGE_ENV1][3] = 61; memcpy(env, o.params[0][K_PAGE_ENV1], sizeof env);
+         assert(og >= 0 && k_engine_at(og)->gate && k_engine_at(og)->nomod == (K_NOMOD_FILTER | K_NOMOD_SHAPE) && !k_engine_at(0)->gate && !k_engine_at(0)->nomod);
+-        for (i = 0; i < og; i++) act(&o, K_ACT_TYPE_DELTA, 1, 0, (unsigned)(10 + i));
++        for (i = 0; i < og; i++) algo(&o, 1, 0, (unsigned)(10 + i));
+         assert(o.sound[0] == og && !memcmp(o.params[0][K_PAGE_ENV1], env, sizeof env));
+-        act(&o, K_ACT_TYPE_DELTA, 1, 0, 90); assert(o.sound[0] != og && !memcmp(o.params[0][K_PAGE_ENV1], env, sizeof env));
++        algo(&o, 1, 0, 90); assert(o.sound[0] != og && !memcmp(o.params[0][K_PAGE_ENV1], env, sizeof env));
+     }
+     {   /* a wide screen pairs ENV 1 and ENV 2 on one page: ENV 2 opens it, items 8 .. are ENV 2's, four rows */
+         KApp e; int v; k_init(&e); e.set_v[K_SET_KEYS] = 1; k_set_shown(&e, 4); k_set_layout(&e, K_LAY_ENV_PAIR);
+@@ -643,10 +645,10 @@ int main(void){
+     {   /* a switch of engine loses nothing: each engine's values are kept for the track, turning back brings the sound back */
+         KApp m; int v0; k_init(&m); m.set_v[K_SET_KEYS] = 1; m.track = 1; k_open_page(&m, K_PAGE_SOUND); k_set_shown(&m, 4);
+         m.params[1][K_PAGE_SOUND][4 + 2] = 99; v0 = m.sound[1];   /* (ANALOG DTN) */
+-        act(&m, K_ACT_TYPE_DELTA, 1, 0, 10); assert(m.sound[1] == v0 + 1);   /* ALGORITHM: the next engine, at its defaults */
++        algo(&m, 1, 0, 10); assert(m.sound[1] == v0 + 1);   /* ALGORITHM: the next engine, at its defaults */
+         assert(m.params[1][K_PAGE_SOUND][4 + 2] == k_engine_at(v0 + 1)->edit[2].def);
+         m.params[1][K_PAGE_SOUND][4 + 2] = 5;   /* a sound made on it too */
+-        act(&m, K_ACT_TYPE_DELTA, -1, 0, 11); assert(m.sound[1] == v0 && m.params[1][K_PAGE_SOUND][4 + 2] == 99);   /* back: as it was */
++        algo(&m, -1, 0, 11); assert(m.sound[1] == v0 && m.params[1][K_PAGE_SOUND][4 + 2] == 99);   /* back: as it was */
+         eng(&m, 1, 12); assert(m.params[1][K_PAGE_SOUND][4 + 2] == 5);   /* (again: kept) */
+         assert(m.eng_mem_set[0] == 0);   /* another track's are its own */
+     }
+@@ -665,7 +667,7 @@ int main(void){
+         act(&s, K_ACT_HOME_DOWN, 0, 0, 2); act(&s, K_ACT_SELECT_DELTA, 1, 0, 3); assert(s.track == 1);
+         act(&s, K_ACT_HOME_UP, 0, 0, 4); assert(s.page == K_PAGE_SOUND && s.track == 1);   /* (the hold was used: not HOME) */
+         s.win = 0; e0 = s.sound[1]; act(&s, K_ACT_PARAM_DELTA, 0, 3, 5); assert(s.sound[1] == e0);   /* K1: not the engine */
+-        act(&s, K_ACT_TYPE_DELTA, 1, 0, 6); assert(s.sound[1] == e0 + 1);   /* ALGORITHM: it */
++        algo(&s, 1, 0, 6); assert(s.sound[1] == e0 + 1);   /* ALGORITHM: it (none of ours: SEL held + it) */
+         k_open_page(&s, K_PAGE_FX); s.win = 0; act(&s, K_ACT_TYPE_DELTA, 1, 0, 7); assert(s.params[1][K_PAGE_FX][0] == 1);   /* FX: the effect in hand */
+         k_open_page(&s, K_PAGE_MIXER); e0 = s.sound[1]; act(&s, K_ACT_TYPE_DELTA, 1, 0, 8); assert(s.sound[1] == e0);   /* elsewhere: nothing */
+     }
+@@ -1062,6 +1064,17 @@ int main(void){
+         }
+         k_plugin_reset();
+     }
++    {   /* (MuckeFM 0.8.5) none of ours installed: ALGORITHM does nothing (no Fune engine offered, no crash); SEL held + ALGORITHM
++         * still opens the bin */
++        static KApp q;
++        int e0;
++        k_plugin_reset();
++        k_init(&q); q.set_v[K_SET_KEYS] = 1; k_open_page(&q, K_PAGE_SOUND); e0 = q.sound[q.track];
++        act(&q, K_ACT_TYPE_DELTA, 1, 0, 10); assert(q.sound[q.track] == e0);
++        act(&q, K_ACT_TYPE_DELTA, -1, 0, 20); assert(q.sound[q.track] == e0);
++        act(&q, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 30); act(&q, K_ACT_TYPE_DELTA, 1, 0, 40); assert(q.sound[q.track] != e0);   /* the bin */
++        act(&q, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 50); assert(q.page == K_PAGE_SOUND);
++    }
+     {   /* (MuckeFM 0.2.1) a step that plays, held to look at its length and let go: it stays on; a tap switches; an empty step held
+          * long and let go: on. A muted track rests in a scene kept, its mute become that rest */
+         static KApp h;
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 6b6357f..16a44f7 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -295,6 +295,13 @@ int main(void)
+     KCursorVisual c = {0};
+     const KProfile *fm1 = k_profile_find("fm1");
+     assert(fm1 && ui_draw_init(fm1, K_THEME_DARK));
++    {   /* (MuckeFM 0.8.5) one of our five here (a copy of Retro as Mops): with none, SEL and HOME show "No instruments" (tested at the end) */
++        static KEngine od;
++        static KPlugin op;
++        op = *k_plugin_at(k_engine_find(K_UID('K', 'A', 'N', 'L')));
++        od = *op.desc; od.name = "OWN"; od.uid = K_UID('m', 'o', 'p', 's'); op.desc = &od; op.ext = 0;
++        assert(k_plugin_register(&op) >= K_ENGINE_COUNT && k_own_installed() == 1);
++    }
+     {   /* title_strings: SOUND (its title SEL) on the frame: the page, the index, the instrument */
+         const char *name;
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+@@ -1170,6 +1177,31 @@ int main(void)
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         assert(texts("Companion", 0, 240) == 1 && !texts("ADD THE", 0, 240));
+     }
++    {   /* (MuckeFM 0.8.5) none of ours installed: SEL and HOME say so with the installer's code (the boot screen dismissed: the
++         * FM-1 does not go on as if all were fine); one of ours here: SEL as before */
++        static KEngine mo;
++        static KApp host;
++        KPlugin pm = {sizeof(KPlugin), K_PLUGIN_ABI, 3, K_PLUG_SYNTH, &mo, &host};
++        const KPage PG[2] = {K_PAGE_SOUND, K_PAGE_HOME};
++        int i;
++        k_plugin_reset(); assert(!k_own_installed());
++        for (i = 0; i < 2; i++) {
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            k_open_page(&a, PG[i]); a.balloon.kind = 0;
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            if (texts("No instruments", 0, 240) != 1 || texts("Scan to add", 0, 240) != 1 || count("rect", 0, 0, 240) < 200) {
++                fprintf(stderr, "none of ours, page %d: no panel\n%s", (int)PG[i], recs); assert(0); }
++        }
++        mo = K_ENGINE[0]; mo.name = "MOPS"; mo.uid = K_UID('m','o','p','s');
++        assert(k_plugin_register(&pm) >= K_ENGINE_COUNT && k_own_installed() == 1);
++        for (i = 0; i < 2; i++) {
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            k_open_page(&a, PG[i]); a.balloon.kind = 0;
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            assert(!texts("No instruments", 0, 240));
++        }
++        k_plugin_reset();
++    }
+     ui_draw_shutdown();
+     puts("kreisel frame draw tests: OK");
+     return 0;
+diff --git a/tests/panel_test.c b/tests/panel_test.c
+index 2a3cac4..3c1b8a3 100644
+--- a/tests/panel_test.c
++++ b/tests/panel_test.c
+@@ -48,8 +48,10 @@ int main(void)
+     turn(&a, "PRESETS", 1, 0);   assert(a.factory[a.track] != 0);   /* STEP: PRESETS does nothing (no preset's name there) */
+     k_open_page(&a, K_PAGE_SOUND); turn(&a, "PRESETS", 1, 0);   assert(a.balloon.kind == K_BALLOON_PRESET && a.factory[a.track] == 0);   /* SOUND: the presets (the factory's first) */
+     k_open_page(&a, K_PAGE_STEP);
+-    k_open_page(&a, K_PAGE_SOUND); turn(&a, "ALGORITHM", 1, 0); assert(a.sound[1] == 1);   /* ALGORITHM: the engine */
++    k_open_page(&a, K_PAGE_SOUND); turn(&a, "ALGORITHM", 1, 0); assert(a.sound[1] == 0);   /* ALGORITHM: none of ours here, nothing (MuckeFM 0.8.5) */
++    k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 0}); turn(&a, "ALGORITHM", 1, 0); assert(a.sound[1] == 1);   /* SEL held + it: the bin */
+     turn(&a, "ALGORITHM", -1, 0); assert(a.sound[1] == 0);
++    k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 0}); assert(a.page == K_PAGE_SOUND);
+     k_open_page(&a, K_PAGE_STEP); ui_draw(&a, &(KCursorVisual){0}, 0);
+ 
+     press(&a, "PLAY", 1);        assert(a.playing);
+diff --git a/tests/plugin_ui_test.c b/tests/plugin_ui_test.c
+index 6139b89..05af32b 100644
+--- a/tests/plugin_ui_test.c
++++ b/tests/plugin_ui_test.c
+@@ -205,6 +205,13 @@ int main(void)
+     fl = k_engine_find(K_UID('f', 'l', 'a', 't'));
+     fm = k_engine_find(K_UID('k', 'f', 'm', '2'));
+     assert(fl >= K_ENGINE_COUNT && fm >= K_ENGINE_COUNT);
++    {   /* (MuckeFM 0.8.5) one of our five here (a copy of FLAT as Mops): with none, SEL shows "No instruments" in a plugin's place */
++        static KEngine od;
++        static KPlugin op;
++        od = *k_engine_at(fl); od.name = "OWN"; od.uid = K_UID('m', 'o', 'p', 's');
++        op = *k_plugin_at(fl); op.desc = &od; op.ext = 0;
++        assert(k_plugin_register(&op) >= K_ENGINE_COUNT && k_own_installed() == 1);
++    }
+     {   /* a synth that is a drum (FLAT's sound, eight lanes): its SOUND takes its DRUM layout (four knobs), not its SOUND one (a label) */
+         static const char *const LN[K_LANES] = {"BD", "SD", "CH", "OH", "CP", "LT", "HT", "RS"};
+         static const KWidget DW[] = {{K_W_KNOB, 0, 0, 0, 0, 1, 1, 0}, {K_W_KNOB, 0, 1, 1, 0, 1, 1, 0}, {K_W_KNOB, 0, 2, 2, 0, 1, 1, 0},
+diff --git a/tests/save_test.c b/tests/save_test.c
+index eaac0cc..999cf5d 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -469,7 +469,8 @@ int main(void)
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.balloon.kind == K_BALLOON_DIRTY);
+         now += K_BALLOON_HOLD_MS + 100;   /* gone: asks again */
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 9 && c.balloon.kind == K_BALLOON_DIRTY);
+-        act(&c, K_ACT_TYPE_DELTA, 1, 0); assert(c.preset_slot[0] == -1 && c.factory[0] == -1 && !c.preset_name[0][0] && !c.preset_dirty[0]);
++        act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0); act(&c, K_ACT_TYPE_DELTA, 1, 0); act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0);   /* (none of ours: the bin) */
++        assert(c.preset_slot[0] == -1 && c.factory[0] == -1 && !c.preset_name[0][0] && !c.preset_dirty[0]);
+         for (i = 0; i < K_USER_PRESETS; i++) len[1][i] = 0;
+         k_track_engine(&c, 0, K_ENGINE_COUNT - 1);   /* DRUM, no user presets: its first kit */
+         k_save_scan(); act(&c, K_ACT_SOUND_DELTA, 1, 0);

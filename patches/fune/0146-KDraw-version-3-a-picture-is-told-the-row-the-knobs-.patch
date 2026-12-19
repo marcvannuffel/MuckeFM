@@ -1,0 +1,159 @@
+From 37a78e82008eeb03223517ce32c607941903bbe7 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:28:22 +0100
+Subject: [PATCH 146/179] KDraw version 3: a picture is told the row the knobs
+ hold and the drum lane in hand
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/PLUGIN_SDK.md      |  5 +++-
+ src/kreisel_plugin_ui.h |  5 +++-
+ src/ui/draw_mixer.c     |  1 +
+ src/ui/draw_synth.c     |  2 ++
+ tests/plugin_ui_test.c  | 62 +++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 73 insertions(+), 2 deletions(-)
+
+diff --git a/docs/PLUGIN_SDK.md b/docs/PLUGIN_SDK.md
+index ba8e3fe..694bc53 100644
+--- a/docs/PLUGIN_SDK.md
++++ b/docs/PLUGIN_SDK.md
+@@ -581,7 +581,10 @@ host of version 1 draws it as `K_COL_TEXT`, so ask `g->version >= 2` first and k
+ host's widgets stay in the theme. A widget drawn before another lies under it: a picture first in the table is the ground the
+ knobs stand on (MINI's panel). `K_W_VALUE` with `K_ST_NOVALUE` is a label alone, still the parameter's node (a switch the
+ picture draws). Nothing leaves the frame (a
+-line that would is not drawn, a text that would not fit is not drawn). `lit`: the knobs hold the parameters it shows. A frame
++line that would is not drawn, a text that would not fit is not drawn). `lit`: the knobs hold the parameters it shows.
++**`KDraw.version` 3** (MuckeFM, 2026-12-19): `row`, the row of four the knobs hold on the page (0 the first, -1 not known), and
++`lane`, on a drum track the lane in hand (0 .. 7, -1 none): one picture may follow the row (the filter's curve on the filter's
++row, the envelope on the envelope's) or draw the lane's hit. Ask `g->size >= sizeof(KDraw)` (or `version >= 3`) first. A frame
+ has a budget of 400 calls: past it a call does nothing, so a picture can slow a frame, never stop it.
+ 
+ `draw(g, id, values, n)` gets the engine's values as stored (`edit[]`'s order) and only reads them. It runs on the UI's side
+diff --git a/src/kreisel_plugin_ui.h b/src/kreisel_plugin_ui.h
+index 067a566..f047039 100644
+--- a/src/kreisel_plugin_ui.h
++++ b/src/kreisel_plugin_ui.h
+@@ -99,7 +99,7 @@ enum { K_COL_BG, K_COL_FAINT, K_COL_LINE, K_COL_MID, K_COL_TEXT, K_COL_ACCENT, K
+ /* (KDraw version 2, 2026-11-22) or a colour of its own: K_COL_RGB(r, g, b), each 0 .. 255, for what has a colour of its own whatever
+  * the theme (the wood of an instrument's cheeks). A host whose KDraw.version is 1 draws such a colour as K_COL_TEXT: ask the version
+  * first and keep to the theme's colours on an older host. The host's widgets stay in the theme. */
+-#define K_DRAW_VERSION 2
++#define K_DRAW_VERSION 3   /* 3 (MuckeFM, 2026-12-19): row, lane */
+ #define K_COL_RGB_FLAG 0x1000000
+ #define K_COL_RGB(r, g, b) (K_COL_RGB_FLAG | (((r) & 255) << 16) | (((g) & 255) << 8) | ((b) & 255))
+ /* What a picture draws with: its frame from (0, 0) to (w - 1, h - 1), clipped; integers only. A call past the frame's budget (a few
+@@ -116,6 +116,9 @@ typedef struct KDraw {
+     int (*text_w)(const struct KDraw *g, const char *s);
+     int (*scope)(const struct KDraw *g, int8_t *dst, int n);   /* the track's sound (K_W_SCOPE's), n points at most: how many */
+     void *host;                     /* (the host's) */
++    /* (version 3, MuckeFM) the row of four the knobs hold on the page (0 the first; -1 not known) and, on a drum track, the lane in
++     * hand (0 .. 7; -1 none): a picture may show the row in hand (the filter on the filter's row) or the lane's hit. Ask size first */
++    int8_t row, lane;
+ } KDraw;
+ 
+ /* What a plugin adds beyond its sound (KPlugin.ext). Grows at its end only. */
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index 31e4af8..a3187c8 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -221,6 +221,7 @@ static int tile_face(const KApp *a, int t, KRect r, uint32_t hue, int lvl)
+     for (i = 0; i < e->nparams && i < K_ENGINE_PARAMS; i++) v[i] = (int16_t)a->params[t][K_PAGE_SOUND][4 + i];
+     q.g.size = sizeof(KDraw); q.g.version = 1; q.g.w = (int16_t)r.w; q.g.h = (int16_t)r.h; q.g.screen = 0; q.g.lit = 1; q.g.text_h = (int16_t)g_text_h(GF_S);
+     q.g.fill = tile_fill; q.g.line = tile_line; q.g.text = tile_text; q.g.text_w = tile_text_w; q.g.scope = tile_scope; q.g.host = &q;
++    q.g.row = -1; q.g.lane = -1;   /* (a face: no row, no lane) */
+     q.x = r.x; q.y = r.y; q.left = 400;   /* (a face: a hundred or two strokes) */
+     q.col[K_COL_BG] = hue; q.col[K_COL_FAINT] = k_mix(hue, 0xFFFFFF, 14); q.col[K_COL_LINE] = k_mix(hue, 0xFFFFFF, 30);
+     q.col[K_COL_MID] = k_mix(hue, 0xFFFFFF, 50); q.col[K_COL_TEXT] = k_mix(hue, 0xFFFFFF, 78); q.col[K_COL_ACCENT] = 0xFFFFFF; q.col[K_COL_ALERT] = th.rec;
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index fa0a743..0db25ac 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -327,6 +327,8 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+         q.g.size = sizeof(KDraw); q.g.version = K_DRAW_VERSION; q.g.w = (int16_t)r.w; q.g.h = (int16_t)r.h;
+         q.g.screen = (uint8_t)k_screen_kind(cv.w, cv.h); q.g.lit = (uint8_t)lo; q.g.text_h = (int16_t)g_text_h(GF_S);
+         q.g.fill = pic_fill; q.g.line = pic_line; q.g.text = pic_text; q.g.text_w = pic_text_w; q.g.scope = pic_scope; q.g.host = &q;
++        q.g.row = (int8_t)(fx || all ? -1 : row);   /* (MuckeFM, version 3) the row the knobs hold, the drum's lane in hand */
++        q.g.lane = (int8_t)(!fx && k_is_drum(a, a->track) ? a->cur_lane[a->track] & (K_LANES - 1) : -1);
+         q.x = r.x; q.y = r.y; q.left = 400;
+         plug_scope_on = 1;
+         if (fx) k_effect_draw(ftype, &q.g, w->param, vals, en->nparams);
+diff --git a/tests/plugin_ui_test.c b/tests/plugin_ui_test.c
+index 352989c..6139b89 100644
+--- a/tests/plugin_ui_test.c
++++ b/tests/plugin_ui_test.c
+@@ -134,6 +134,67 @@ static void check_fx(const char *prof)
+     ui_draw_shutdown();
+ }
+ 
++/* (MuckeFM) a picture is told the row the knobs hold and, on a drum track, the lane in hand (KDraw version 3): a probe records them */
++static int probe_calls, probe_row, probe_lane, probe_ver;
++static void probe_draw(const KDraw *g, int id, const int16_t *v, int n)
++{
++    (void)id; (void)v; (void)n;
++    probe_calls++;
++    probe_ver = g->version;
++    probe_row = g->size >= sizeof(KDraw) ? g->row : -9;
++    probe_lane = g->size >= sizeof(KDraw) ? g->lane : -9;
++}
++static void probe_frame(int eng, KPage pg, int win, int lane)
++{
++    const KProfile *p = k_profile_find("fm1");
++    static KApp a;
++    KCursorVisual c = {0};
++    int i;
++    assert(p && ui_draw_init(p, 0));
++    k_init(&a); k_set_shown(&a, p->shown); k_set_layout(&a, k_profile_layout(p));
++    a.sound[0] = eng;
++    for (i = 0; i < k_engine_at(eng)->nparams; i++) a.params[0][K_PAGE_SOUND][4 + i] = k_engine_at(eng)->edit[i].def;
++    a.cur_lane[0] = lane;
++    k_open_page(&a, pg);
++    a.win = win;
++    probe_calls = 0; probe_row = probe_lane = -9;
++    ui_draw(&a, &c, 5000);
++    ui_draw_shutdown();
++}
++static void check_probe(int fl)
++{
++    static const char *const LN[K_LANES] = {"BD", "SD", "CH", "OH", "CP", "LT", "HT", "RS"};
++    static const KWidget DW[] = {{K_W_PICTURE, 0, 0, 0, 0, 4, 1, 0}, {K_W_LABEL, 0, -1, 0, 1, 1, 1, "One"},
++                                 {K_W_KNOB, 0, 0, 1, 1, 1, 1, 0}, {K_W_KNOB, 0, 1, 2, 1, 1, 1, 0}, {K_W_KNOB, 0, 2, 3, 1, 1, 1, 0}, {K_W_KNOB, 0, 3, 4, 1, 1, 1, 0},
++                                 {K_W_LABEL, 0, -1, 0, 2, 1, 1, "Two"},
++                                 {K_W_KNOB, 0, 4, 1, 2, 1, 1, 0}, {K_W_KNOB, 0, 5, 2, 2, 1, 1, 0}, {K_W_KNOB, 0, 6, 3, 2, 1, 1, 0}, {K_W_KNOB, 0, 7, 4, 2, 1, 1, 0}};
++    static const KWidget EW[] = {{K_W_PICTURE, 0, 1, 0, 0, 4, 1, 0}, {K_W_KNOB, 0, 4, 0, 1, 1, 1, 0}, {K_W_KNOB, 0, 5, 1, 1, 1, 1, 0},
++                                 {K_W_KNOB, 0, 6, 2, 1, 1, 1, 0}, {K_W_KNOB, 0, 7, 3, 1, 1, 1, 0}};
++    static const KLayout DL[] = {{K_SCR_SQUARE, K_LPAGE_DRUM, 5, 3, (uint8_t)(sizeof DW / sizeof DW[0]), DW}};
++    static const KLayout EL[] = {{K_SCR_SQUARE, K_LPAGE_EDIT, 4, 2, (uint8_t)(sizeof EW / sizeof EW[0]), EW}};
++    static KPluginExt dx, ex;
++    static KEngine dd, ed;
++    static KPlugin dp, ep;
++    int k, kit, syn;
++    dd = *k_engine_at(fl); dd.name = "PRB"; dd.uid = K_UID('p', 'r', 'b', '1'); dd.drum = 1; dd.page2 = 8;
++    for (k = 0; k < K_LANES; k++) dd.lanes[k] = LN[k];
++    dx = *k_plugin_at(fl)->ext; dx.layouts = DL; dx.nlayouts = 1; dx.draw = probe_draw;
++    dp = *k_plugin_at(fl); dp.desc = &dd; dp.ext = &dx;
++    kit = k_plugin_register(&dp);
++    assert(kit >= K_ENGINE_COUNT);
++    ed = *k_engine_at(fl); ed.name = "PRB2"; ed.uid = K_UID('p', 'r', 'b', '2');
++    ex = *k_plugin_at(fl)->ext; ex.layouts = EL; ex.nlayouts = 1; ex.draw = probe_draw;
++    ep = *k_plugin_at(fl); ep.desc = &ed; ep.ext = &ex;
++    syn = k_plugin_register(&ep);
++    assert(syn >= K_ENGINE_COUNT);
++    probe_frame(kit, K_PAGE_SOUND, 4, 5);   /* the drum's second row, lane 6 (LT) */
++    assert(probe_calls >= 1 && probe_ver >= 3 && probe_row == 1 && probe_lane == 5);
++    probe_frame(kit, K_PAGE_SOUND, 0, 2);
++    assert(probe_calls >= 1 && probe_row == 0 && probe_lane == 2);
++    probe_frame(syn, K_PAGE_EDIT, 0, 3);    /* no drum: no lane */
++    assert(probe_calls >= 1 && probe_row == 0 && probe_lane == -1);
++}
++
+ int main(void)
+ {
+     static const char *const P[] = {"fm1", "zero", "handheld", "h700", "mac"};
+@@ -172,6 +233,7 @@ int main(void)
+         assert(k_host_api()->screen == K_SCR_SQUARE && k_host_api()->knobs == 4 && (k_host_api()->input & K_IN_KNOBS));
+         ui_draw_shutdown();
+     }
++    check_probe(fl);
+     tilt = k_effect_find(K_UID('t', 'i', 'l', 't'));
+     assert(tilt > (int)K_FX_BUILTINS);
+     for (k = 0; k < 5; k++) check_fx(P[k]);

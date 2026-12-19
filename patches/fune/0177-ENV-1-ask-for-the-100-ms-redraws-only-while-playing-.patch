@@ -1,0 +1,48 @@
+From fcd68ca4c0158c60acb3208b184cb90aaf070c28 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:48:09 +0100
+Subject: [PATCH 177/179] ENV 1: ask for the 100 ms redraws only while playing
+ or a note sounds
+
+Stopped and silent, the envelope page no longer keeps the UI redrawing
+every 100 ms for its dot; a key played wakes it and the sounding voice
+keeps it going.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_engines.c   | 3 ++-
+ tests/frame_draw_test.c | 7 +++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index aecf7b9..b5b03ed 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -668,7 +668,8 @@ void env_framed(KApp *a, int second)
+                 {   const int x = (x0 + (int)((x1 - x0) * (fr >> 7) >> 8)) >> 4, y = g.y + g.h - lv / 128 * g.h / 256;
+                     g_rrect(&cv, x - 3, y - 3, 7, 7, 3, th.text); }
+             }
+-            plug_scope_on = 1;   /* (a note may come: drawn again soon, as the LFO's) */
++            if (a->playing || lv >= 0) plug_scope_on = 1;   /* (a note sounds or may come: drawn again soon, as the LFO's; stopped and
++                                                 * silent, no 100 ms redraws: a key played wakes the UI itself) */
+         }
+     }
+     frame_chain_end(a, ly, 0, 0);   /* (chain) its column at the right; where it goes and the rows' dots at the foot, right */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 5d6a5e8..61c12b7 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -524,6 +524,13 @@ int main(void)
+         k_open_page(&a, K_PAGE_ENV1); k_param_set(&a, K_PAGE_ENV1, 5, 30);
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         if (texts("Filter", pic.y, frame_band.y - 1) < 1 || texts("ENV 1", pic.y, frame_band.y - 1)) { fprintf(stderr, "ENV 1: the title again under it\n%s", recs); assert(0); }
++        a.clock_ms = 20000;   /* ENV 1 stopped, no note sounding: no 100 ms redraws for its dot; playing: they come */
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(!plug_scope_on);
++        a.playing = 1;
++        rec_begin(); ui_draw(&a, &c, a.clock_ms); rec_end();
++        assert(plug_scope_on);
++        a.playing = 0;
+     }
+     {   /* (MuckeFM) knob_glow: a knob turned by hand lights its label in the track's colour (100 %), then fades; one the playback changes
+          * (a step's lock while it plays: the band shows what sounds) at 50 %; one whose shown value stays the same not at all; a hand wins */

@@ -1,0 +1,210 @@
+From cbb9d77b206204dd3af9271b9630e07e78d21b6f Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 20:45:28 +0100
+Subject: [PATCH 169/179] Boot: "Update the instruments" QR screen when one of
+ ours is older or missing
+
+K_OWN (kreisel.c) holds MuckeFM's five instruments with the version this
+firmware knows as current (Mutter 15, Stier 10, Kiesel 6, Mops 9, Nebel 9);
+each release updates it. After the boot logo, when one of them is
+registered at an older version, or missing while others are here, the FM-1
+shows UPDATE THE INSTRUMENTS with the installer's code
+(https://marcvannuffel.github.io/MuckeFM/install/#s3) on every boot until
+updated, Boot QR on or off, until a key. None of ours at all still shows
+ADD THE INSTRUMENTS (k_own_outdated, K_QR_UPDATE).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c           | 32 ++++++++++++++++++++++++--------
+ src/kreisel.h           | 10 ++++++++--
+ src/ui/draw.c           | 11 ++++++-----
+ tests/core_test.c       | 35 +++++++++++++++++++++++++++++++++--
+ tests/frame_draw_test.c |  4 ++++
+ 5 files changed, 75 insertions(+), 17 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 85153e0..554cfbd 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -531,8 +531,22 @@ int k_key_playing(const KApp *a, int i) {
+ /* (MuckeFM) a new song's tracks on MuckeFM's own instruments, not on Fune's first engine: the first track a drum (Mutter or Kiesel),
+  * the others one each not on a track yet, picked at random, each on one of its factory presets, at random too. Only a song as k_init
+  * left it (every track on engine 0, no preset); none of ours installed: as it was */
+-static const uint32_t OWN[5] = {K_UID('m','u','t','r'), K_UID('k','i','e','s'), K_UID('s','t','i','r'), K_UID('m','o','p','s'), K_UID('n','e','b','l')};
+-int k_own_installed(void) { int i, n = 0; for (i = 0; i < 5; i++) n += k_engine_find(OWN[i]) >= 0; return n; }
++/* MuckeFM's five instruments and the version of each this firmware knows as current (KPlugin.version). EACH RELEASE UPDATES IT to the
++ * versions it ships (plugins/<name>/, the installer's): an FM-1 with an older one shows UPDATE THE INSTRUMENTS after the boot logo.
++ * The order is own_tracks': the drums (Mutter, Kiesel) first */
++const KOwn K_OWN[K_OWN_COUNT] = {
++    {K_UID('m','u','t','r'), 15},   /* Mutter */
++    {K_UID('k','i','e','s'), 6},    /* Kiesel */
++    {K_UID('s','t','i','r'), 10},   /* Stier */
++    {K_UID('m','o','p','s'), 9},    /* Mops */
++    {K_UID('n','e','b','l'), 9},    /* Nebel */
++};
++int k_own_installed(void) { int i, n = 0; for (i = 0; i < K_OWN_COUNT; i++) n += k_engine_find(K_OWN[i].uid) >= 0; return n; }
++int k_own_outdated(void) {   /* missing, or registered at a version below K_OWN's */
++    int i, n = 0;
++    for (i = 0; i < K_OWN_COUNT; i++) { const int e = k_engine_find(K_OWN[i].uid); n += e < 0 || k_plugin_at(e)->version < K_OWN[i].version; }
++    return n;
++}
+ static void own_tracks(KApp *a) {
+     static uint32_t calls;   /* (each new song another pick, even at the same clock) */
+     uint32_t x = a->tool_rng ^ (a->clock_ms * 2654435761u) ^ (++calls * 0x85EBCA6Bu);
+@@ -540,15 +554,15 @@ static void own_tracks(KApp *a) {
+     int t, i;
+     for (t = 0; t < K_TRACKS; t++) if (a->sound[t] != 0 || a->factory[t] >= 0 || a->preset_slot[t] >= 0) return;
+     for (t = 0; t < K_TRACKS; t++) {
+-        int pick[5], np = 0, again;
++        int pick[K_OWN_COUNT], np = 0, again;
+         for (again = 0; again < 2 && !np; again++)   /* (fewer installed than tracks: one twice) */
+-            for (i = 0; i < 5; i++)
+-                if ((t || i < 2) && (again || !(used >> i & 1u)) && k_engine_find(OWN[i]) >= 0) pick[np++] = i;
++            for (i = 0; i < K_OWN_COUNT; i++)
++                if ((t || i < 2) && (again || !(used >> i & 1u)) && k_engine_find(K_OWN[i].uid) >= 0) pick[np++] = i;
+         if (!np) continue;
+         x ^= x << 13; x ^= x >> 17; x ^= x << 5; if (!x) x = 0x2545F491u;
+         i = pick[x % (unsigned)np]; used |= 1u << i;
+-        k_track_engine(a, t, k_engine_find(OWN[i]));
+-        {   const int n = k_factory_count(OWN[i]);
++        k_track_engine(a, t, k_engine_find(K_OWN[i].uid));
++        {   const int n = k_factory_count(K_OWN[i].uid);
+             x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+             if (n > 0) k_factory_apply(a, t, (int)(x % (unsigned)n)); }
+     }
+@@ -1213,7 +1227,9 @@ static void setting_turn(KApp *a,int i,int d) { setting_turn_at(a,i,d,0); }   /*
+ void k_qr_show(KApp *a,int how) { a->qr=(uint8_t)how;a->qr_ms=0; }
+ /* (MuckeFM 0.8.1) a flash with the firmware alone (the hub's): none of our instruments, an empty FM-1. Its QR code to the installer's
+  * instruments step, Boot QR on or off, until a key (which does nothing else); one of ours here: the Companion's as Boot QR says */
+-void k_qr_boot(KApp *a) { if(!k_own_installed())k_qr_show(a,K_QR_ADD);else if(!a->set_v[K_SET_BOOT_QR])k_qr_show(a,K_QR_BOOT); }
++/* (0.8.1) one of ours older than K_OWN says, or missing while others are here: the same code under UPDATE, every boot until it is
++ * updated (a key: gone for this boot); none at all wins (ADD) */
++void k_qr_boot(KApp *a) { if(!k_own_installed())k_qr_show(a,K_QR_ADD);else if(k_own_outdated())k_qr_show(a,K_QR_UPDATE);else if(!a->set_v[K_SET_BOOT_QR])k_qr_show(a,K_QR_BOOT); }
+ static int qr_takes(KApp *a,const KAction *e) {   /* 1: the action was the one that shuts it */
+     const int boot=a->qr==K_QR_BOOT;
+     if(e->type==K_ACT_MASTER_DELTA||e->type==K_ACT_HOME_UP||e->type==K_ACT_PAGE_GROUP_UP||((e->type==K_ACT_KEY||e->type==K_ACT_STEP_HOLD)&&!e->b))return 0;   /* (the pot, a release) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 1075315..ab10b68 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -687,10 +687,16 @@ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (no
+ #define K_FOCUS_MS 150u            /* (MuckeFM) a step held this long: the other steps' lights out (k_step_focus) */
+ #define K_QR_BOOT_MS 2000u         /* (MuckeFM) the QR code after the boot logo stands this long (a key or a knob: gone at once, and it does its own) */
+ #define K_QR_EAT_MS 500u           /* (opened from the settings: the same turn of the knob does not shut it again) */
+-enum { K_QR_SHOW = 1, K_QR_BOOT, K_QR_ADD };   /* ADD (0.8.1): none of MuckeFM's instruments here: the installer's instruments step, until a key */
++enum { K_QR_SHOW = 1, K_QR_BOOT, K_QR_ADD, K_QR_UPDATE };   /* ADD (0.8.1): none of MuckeFM's instruments here: the installer's instruments
++                                                             * step, until a key; UPDATE: the same, one of ours older or missing */
+ void k_qr_show(KApp *app, int how);
++typedef struct { uint32_t uid; uint16_t version; } KOwn;
++#define K_OWN_COUNT 5
++extern const KOwn K_OWN[K_OWN_COUNT];   /* (MuckeFM) our five instruments and their current versions (kreisel.c: each release updates it) */
+ int k_own_installed(void);    /* (MuckeFM) how many of MuckeFM's five instruments (Mutter, Kiesel, Stier, Mops, Nebel) are here */
+-void k_qr_boot(KApp *app);    /* (MuckeFM) after the boot logo: none of ours here: K_QR_ADD (Boot QR on or off); else Boot QR on: K_QR_BOOT */
++int k_own_outdated(void);     /* (MuckeFM 0.8.1) how many of them are missing or older than K_OWN says */
++void k_qr_boot(KApp *app);    /* (MuckeFM) after the boot logo: none of ours here: K_QR_ADD; one missing or older: K_QR_UPDATE (both Boot QR
++                               * on or off); else Boot QR on: K_QR_BOOT */
+ enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
+ uint32_t k_hold_ms(const KApp *app, int which);
+ enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 1e29430..f25d54e 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -280,22 +280,23 @@ static const uint32_t QR_ADD_ROW[29] = {
+     0x15CD3074, 0x19F3E64, 0xF667FFC, 0x012851F, 0x1FCF935A, 0x104CA11A,
+     0x174DCDF6, 0x175533BB, 0x17500C25, 0x1058677A, 0x1FDBA752,
+ };
+-static void draw_qr(int add)
++static void draw_qr(int how)   /* (how: K_QR_*; ADD and UPDATE: the installer's code) */
+ {
+     enum { N = 29, QUIET = 4 };
++    const int add = how == K_QR_ADD || how == K_QR_UPDATE, upd = how == K_QR_UPDATE;
+     const uint32_t *row = add ? QR_ADD_ROW : QR_ROW;
+     const int room = cv.w < cv.h - 50 ? cv.w : cv.h - 50, cell = room / (N + 2 * QUIET) > 0 ? room / (N + 2 * QUIET) : 1;   /* (50: the title and the address) */
+     const int side = cell * (N + 2 * QUIET), x0 = (cv.w - side) / 2, y0 = 18, q = cell * QUIET;
+     int r, c;
+     g_fill(&cv, 0, 0, cv.w, cv.h, 0x0B0B0B);
+-    g_text_box(&cv, 0, 1, cv.w, 16, GF_M, add ? "ADD THE INSTRUMENTS" : "MUCKE FM Companion", 0xC8FF00, 0);
++    g_text_box(&cv, 0, 1, cv.w, 16, GF_M, upd ? "UPDATE THE INSTRUMENTS" : add ? "ADD THE INSTRUMENTS" : "MUCKE FM Companion", 0xC8FF00, 0);
+     g_fill(&cv, x0, y0, side, side, 0xFFFFFF);
+     for (r = 0; r < N; r++)
+         for (c = 0; c < N; c++)
+             if (row[r] >> (N - 1 - c) & 1u) g_fill(&cv, x0 + q + c * cell, y0 + q + r * cell, cell, cell, 0x000000);
+-    g_text_box(&cv, 0, y0 + side + 3, cv.w, 14, GF_S, add ? "Scan: five instruments and" : "marcvannuffel.github.io", 0xE8E6E1, 0);   /* (add: what it
++    g_text_box(&cv, 0, y0 + side + 3, cv.w, 14, GF_S, upd ? "Scan: new versions of the" : add ? "Scan: five instruments and" : "marcvannuffel.github.io", 0xE8E6E1, 0);   /* (add: what it
+                                                  * brings and how long, the address too long to type) */
+-    g_text_box(&cv, 0, y0 + side + 17, cv.w, 14, GF_S, add ? "the demo songs, about a minute" : "/MuckeFM/companion", 0xE8E6E1, 0);
++    g_text_box(&cv, 0, y0 + side + 17, cv.w, 14, GF_S, upd ? "instruments, about a minute" : add ? "the demo songs, about a minute" : "/MuckeFM/companion", 0xE8E6E1, 0);
+ }
+ void ui_draw_splash(uint32_t t_ms)
+ {
+@@ -449,7 +450,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     sk_row_pulsing = 0;
+     plug_scope_on = 0;
+     now = now_ms;
+-    if (a->qr) { draw_qr(a->qr == K_QR_ADD); return 2; }   /* (MuckeFM) over everything; looked at again every 100 ms (the boot's goes by itself) */
++    if (a->qr) { draw_qr(a->qr); return 2; }   /* (MuckeFM) over everything; looked at again every 100 ms (the boot's goes by itself) */
+     hue_app = a;
+     tint_theme(a);
+     busy = cards_step(a) | (a->playing != 0);   /* the beat dots move while playing */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 2e2d016..5b4d152 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1027,8 +1027,39 @@ int main(void){
+         mo = K_ENGINE[0]; mo.name = "MOPS"; mo.uid = K_UID('m','o','p','s');
+         assert(k_plugin_register(&pm) >= K_ENGINE_COUNT && k_own_installed() == 1);
+         k_init(&q); q.lay |= K_LAY_USB_AUDIO; q.set_v[K_SET_BOOT_QR] = 1;
+-        k_qr_boot(&q); assert(!q.qr);   /* one of ours, Boot QR Off: nothing */
+-        q.set_v[K_SET_BOOT_QR] = 0; k_qr_boot(&q); assert(q.qr == K_QR_BOOT);   /* Boot QR On: the Companion's, as before */
++        k_qr_boot(&q); assert(q.qr == K_QR_UPDATE);   /* one of ours (the others missing), Boot QR Off: update them */
++        k_plugin_reset();
++    }
++    {   /* (MuckeFM 0.8.1) update the instruments: one of ours older than this firmware's (K_OWN), or missing while others are here:
++         * the installer's code under UPDATE, every boot, Boot QR on or off, until a key; all current: as Boot QR says */
++        static KApp q;
++        static KEngine e[K_OWN_COUNT];
++        static KPlugin p[K_OWN_COUNT];
++        int i, j;
++        for (j = 0; j < 4; j++) {   /* 0: all current, 1: Mops older, 2: Kiesel missing, 3: Nebel newer than known */
++            k_plugin_reset();
++            for (i = 0; i < K_OWN_COUNT; i++) {
++                KPlugin r = {sizeof(KPlugin), K_PLUGIN_ABI, K_OWN[i].version, K_PLUG_SYNTH, &e[i], &q};
++                if (j == 2 && K_OWN[i].uid == K_UID('k','i','e','s')) continue;
++                e[i] = K_ENGINE[0]; e[i].name = "OWN"; e[i].uid = K_OWN[i].uid;
++                if (j == 1 && K_OWN[i].uid == K_UID('m','o','p','s')) r.version--;
++                if (j == 3 && K_OWN[i].uid == K_UID('n','e','b','l')) r.version++;
++                p[i] = r;
++                assert(k_plugin_register(&p[i]) >= K_ENGINE_COUNT);
++            }
++            assert(k_own_installed() == (j == 2 ? K_OWN_COUNT - 1 : K_OWN_COUNT));
++            assert(!k_own_outdated() == (j == 0 || j == 3));
++            k_init(&q); q.lay |= K_LAY_USB_AUDIO; q.set_v[K_SET_BOOT_QR] = 1;   /* Boot QR Off */
++            k_qr_boot(&q);
++            assert(q.qr == ((j == 1 || j == 2) ? K_QR_UPDATE : 0));
++            if (q.qr) {
++                k_tick(&q, 100); k_tick(&q, 100 + K_QR_BOOT_MS + 10); assert(q.qr == K_QR_UPDATE);   /* (no time out) */
++                act(&q, K_ACT_MASTER_DELTA, 1, 0, 90010); assert(q.qr);
++                act(&q, K_ACT_PLAY, 0, 0, 90020); assert(!q.qr && !q.playing);   /* (a key: gone, and nothing else) */
++            }
++            q.set_v[K_SET_BOOT_QR] = 0; k_qr_boot(&q);   /* Boot QR On: outdated wins over the Companion's */
++            assert(q.qr == ((j == 1 || j == 2) ? K_QR_UPDATE : K_QR_BOOT));
++        }
+         k_plugin_reset();
+     }
+     {   /* (MuckeFM 0.2.1) a step that plays, held to look at its length and let go: it stays on; a tap switches; an empty step held
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 7efc145..6b6357f 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -1162,6 +1162,10 @@ int main(void)
+         k_qr_show(&a, K_QR_ADD);
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         if (texts("ADD THE INSTRUMENTS", 0, 240) != 1 || texts("Scan", 0, 240) < 1 || texts("Companion", 0, 240)) { fprintf(stderr, "add: wrong screen\n%s", recs); assert(0); }
++        k_qr_show(&a, K_QR_UPDATE);   /* (0.8.1) one of ours older or missing: the same code under UPDATE */
++        rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++        if (texts("UPDATE THE INSTRUMENTS", 0, 240) != 1 || texts("new versions", 0, 240) != 1 || texts("ADD THE", 0, 240) || texts("Companion", 0, 240)) {
++            fprintf(stderr, "update: wrong screen\n%s", recs); assert(0); }
+         k_qr_show(&a, K_QR_BOOT);
+         rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+         assert(texts("Companion", 0, 240) == 1 && !texts("ADD THE", 0, 240));

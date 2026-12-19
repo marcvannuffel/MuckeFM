@@ -20,9 +20,9 @@ REC on, turn a knob: kept
 SEQ+PLAY tap tempo
 HOME+PLAY continue
 ### Soundpress SEL
-ALGORITHM instrument
+ALGORITHM instrument · SEL+ALGORITHM the bin
 PRESETS preset
-K1–K4 the 4 values
+K1–K4 the 4 values · SELECT next row (the dots)
 HOME+K value to default
 FX effects
 ### Stepspress SEQ
@@ -32,6 +32,7 @@ step+later note length
 step long step menu
 SEQ+white N N steps long
 ALGORITHM pattern A–H
+PRESETS tracker: the column
 ### Scenes & songhold GLO
 GLO+white launch scene
 GLO+empty keep as scene
@@ -76,7 +77,7 @@ Turn SELECT: pick a tool (fill, euclid, random …)
 K1–K4 set it, heard at once
 SAVE do it · HOME cancel
 Changed your mind: HOME+REC undoguide → tools, dice and undo
-dark key = hold it · light key = press · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
+dark key = hold it · light key = press · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder
@@ -88,8 +89,8 @@ VCA
 VCF-EG
 VCA-EG
 VCO-EG → pitch
-- SEL: SEQP VDCY FRQ1 EG1 / FRQ2 EG2 FM SYNC / WAVE LV1 LV2 NOIS
-- EDIT: CUT RES MODE VEG / FDCY NMOD ATK ADCY
+- SEL: FRQ1 EG1 FRQ2 EG2 / VDCY FM SYNC SEQP / WAVE LV1 LV2 NOIS / CUT RES MODE FDCY / VEG NMOD ATK ADCY
+- EDIT: empty: all twenty on SEL (five rows, the map).
 - ENV: not needed: own three EGs, restarted on every hit, whatever the note length.
 - live: CUT · VEG · FM · ADCY
 SEQ+white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
@@ -104,9 +105,9 @@ VCA
 F-CONTOUR
 L-CONTOUR
 GLID
-- SEL: OCT INTV BEAT BAL / WAVE DRV GLID LVL
-- EDIT: CUT EMPH CAMT KTRK / FATK FDCY FSUS REL / LATK LDCY LSUS VEL
-- ENV: not needed: both contours live on EDIT. LFO → FLT still works.
+- SEL: CUT EMPH CAMT KTRK / FATK FDCY FSUS REL / OCT INTV BEAT BAL
+- EDIT: WAVE DRV GLID LVL / LATK LDCY LSUS VEL
+- ENV: not needed: its own two contours (filter on SEL, loudness on EDIT). LFO → FLT still works.
 - live: CUT · EMPH · CAMT · GLID
 Preset Stier: the roar that purrs down while held. Also Tuba, Bass, Posaune, Variabel.
 Legato = single trigger: no restart, it just slides. GLID only while the voice still sounds.
@@ -130,8 +131,8 @@ VCA
 F-CONTOUR
 ENV 1
 OSC3 Lo = LFOMOD
-- SEL: OCT1 WAV1 OCT2 WAV2 / DET2 OCT3 WAV3 DET3 / LV2 LV3 NOIS MOD
-- EDIT: CUT EMPH CONT KTRK / FATK FDCY FSUS GLID
+- SEL: CUT EMPH CONT KTRK / FATK FDCY FSUS GLID / LV2 LV3 NOIS MOD
+- EDIT: OCT1 WAV1 OCT2 WAV2 / DET2 OCT3 WAV3 DET3
 - ENV: ENV 1 = loudness: A D S. R = DECAY switch (0 off, > 0 on).
 - live: CUT · EMPH · CONT · GLID
 OCT3 Lo = OSC 3 becomes the LFO: DET3 = rate, WAV3 = shape.
@@ -146,9 +147,9 @@ VCA
 ATK…REL
 ×6 VOICESLOW
 ENSEMBLEI II III
-- SEL: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT / ENS RATE MODE VEL
-- EDIT: BRIT KTRK FENV LOW / ATK DCY SUS REL
-- ENV: ENV 1 = the filter (A D S R), depth FENV. Volume is on EDIT.
+- SEL: BRIT KTRK FENV LOW / ATK DCY SUS REL / ENS RATE MODE VEL
+- EDIT: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT
+- ENV: ENV 1 = the filter (A D S R), depth FENV. The loudness contour is SEL row 2 (Env: ATK DCY SUS REL); OSC 2's level LV2 is EDIT row 2 (Mix).
 - live: BRIT · ENS · ATK · REL
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
 MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.

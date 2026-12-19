@@ -1,0 +1,598 @@
+From 91d25457439daac2a5b83d34c7a92c5a71099798 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:15:37 +0100
+Subject: [PATCH 144/179] Fune's engines in the frame, their pictures kept
+
+ANALOG, ORGAN, PHASE, FM2, TRIO, DRUM, LOFI and the Formant draw SEL and
+EDIT on the display frame: the title bar, the knob band (their items in
+rows of four) and the footer replace the engine's bar and panel boxes;
+fune_picture draws each engine's own picture into the picture rect
+(the oscillators' waves, the filter response, the drawbars and rotor,
+the phase shapes, FM2's operators and wave, the drum's hit and kit, the
+chip's scope, the Formant's mouth and glide). The gate that kept them
+unframed is gone. On bitmap-font builds the old FM-1 panels are no
+longer called (FM-1 app 560872 -> 546280 B).
+
+Test: fune_engines_framed (every engine, SEL and EDIT, every row: title,
+band labels, no knob outside the band, the picture drawn inside pic).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw.c           |  19 +++----
+ src/ui/draw_engines.c   | 109 ++++++++++++++++++++++++++++++++++--
+ src/ui/draw_formant.c   |  37 +++++++++++++
+ src/ui/draw_int.h       |  12 +++-
+ src/ui/draw_skin.c      | 120 +++++++++++++++++++++++++++++++++++++++-
+ src/ui/draw_synth.c     |   1 +
+ tests/frame_draw_test.c | 101 +++++++++++++++++++++++++++++----
+ 7 files changed, 370 insertions(+), 29 deletions(-)
+
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 70da694..a022e04 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -167,17 +167,10 @@ int tools_rail(const KApp *a) { return a && PW >= 600 && (a->page == K_PAGE_STEP
+ KRect frame_title, frame_band, frame_foot;
+ uint8_t ui_page_frame[K_PAGE_COUNT] = {[K_PAGE_SOUND] = 1, [K_PAGE_EDIT] = 1, [K_PAGE_ENV1] = 1, [K_PAGE_ENV2] = 1, [K_PAGE_LFO] = 1};
+ int ui_framed(void) { return cv.w == 240 && cv.h == 240; }
+-/* SEL and EDIT of one of Fune's own engines (their FM-1 panels: synth_view_kanalog ... drum_view_edit, the Formant's) are not on the
+- * frame yet: the flag is the page's, so the track's view is asked too, and those keep their panel until they move (the plan's Task
+- * 7). A plugin (MuckeFM's instruments, any other: the vanilla view or its own table) and a missing engine's page are on it */
+-static int view_framed(const KApp *a)
+-{
+-    if (a->page != K_PAGE_SOUND && a->page != K_PAGE_EDIT) return 1;
+-    return k_track_missing(a, a->track) || k_engine_source(a->sound[a->track]) != K_SRC_FUNE;
+-}
++/* (SEL and EDIT: every engine's on the frame, Fune's own too, their pictures kept: fune_picture) */
+ int ui_page_framed(const KApp *a)
+ {
+-    return a && ui_framed() && (unsigned)a->page < K_PAGE_COUNT && ui_page_frame[a->page] && !a->save_open && !a->menu_open && view_framed(a);   /* (the sheets
++    return a && ui_framed() && (unsigned)a->page < K_PAGE_COUNT && ui_page_frame[a->page] && !a->save_open && !a->menu_open;   /* (the sheets
+                                                  * that replace the page: not on the frame) */
+ }
+ static void layout_for(const KApp *a)
+@@ -482,8 +475,11 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         case K_PAGE_STEP: if (a->rows_view) pic_rows(a); else pic_step(a); notes_left(a); break;
+         case K_PAGE_DRUM: if (a->rows_view) pic_rows(a); else pic_drum(a); break;
+         case K_PAGE_ROLL: if (a->rows_view) pic_rows(a); else { pic_roll(a); busy |= roll_moving; } notes_left(a); break;
++#ifdef KREISEL_BITMAP_FONT   /* (the FM-1's 240 x 240: SEL and EDIT always on the frame, every engine's; the old panels, synth_view_kanalog ... drum_view_edit, not linked) */
++        case K_PAGE_SOUND: case K_PAGE_EDIT: formant_live = 0; sound_framed(a); busy |= formant_live; break;   /* (the Formant's mouth moves) */
++#else
+         case K_PAGE_SOUND:   /* an engine's own view, by its id (the UI's, never the engine's code); else the vanilla one */
+-            if (framed) { sound_framed(a); break; }   /* (MuckeFM) on the frame: a plugin's table or the vanilla view, the band under it */
++            if (framed) { formant_live = 0; sound_framed(a); busy |= formant_live; break; }   /* (MuckeFM) on the frame: a plugin's table, Fune's own picture or the vanilla view, the band under it */
+ #if K_WITH_SAMPLES && !defined(KREISEL_BITMAP_FONT)
+             if (sampler_view(a)) { busy |= sampler_live; break; }   /* (the Sampler: Linux and macOS) */
+ #endif
+@@ -497,7 +493,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+                 else sk_row_frame(a); }
+             break;
+         case K_PAGE_EDIT: {   /* EDIT: each engine's own view, else the vanilla one */
+-            if (framed) { sound_framed(a); break; }
++            if (framed) { formant_live = 0; sound_framed(a); busy |= formant_live; break; }
+             uint32_t u = k_engine_uid(a->sound[a->track]);
+             if (!plugin_layout_view(a) && !wide_panel_view(a) && !(u == K_UID('K', 'A', 'N', 'L') && edit_view_kanalog(a)) && !(u == K_UID('K', 'L', 'O', 'F') && lofi_view_edit(a)) &&
+                 !(u == K_UID('K', 'T', 'R', 'I') && edit_view_ktrio(a)) && !(u == K_UID('K', 'P', 'H', 'S') && edit_view_kphase(a)) &&
+@@ -506,6 +502,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+                 !(u == K_UID('D', 'R', 'U', 'M') && drum_view_edit(a))) pic_synth_vanilla(a);
+             else sk_row_frame(a);
+             break; }
++#endif
+ #ifdef KREISEL_BITMAP_FONT   /* (the FM-1's 240 x 240: ENV and LFO are always on the frame; the old panels, env1_view ... lfo_view, not linked) */
+         case K_PAGE_ENV1: env_framed(a, 0); break;
+         case K_PAGE_ENV2: env_framed(a, 1); break;
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 82b6c2b..b755c92 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -220,7 +220,7 @@ int edit_view_kphase(KApp *a)
+ }
+ /* FM2 uses PHASE's host-owned panel controls. The custom view is limited
+  * to 240x240; other sizes use the same generic descriptor-driven UI. */
+-static void kfm2_scope(const KApp *a, KRect r, int lit)
++static void kfm2_scope(const KApp *a, KRect r, uint32_t col)
+ {
+     const KVal *p = a->params[a->track][K_PAGE_SOUND] + 4;
+     const int ratio = p[2] < 0 ? 0 : p[2] > 7 ? 7 : p[2];   /* (RATIO, INDEX: the engine's 2 and 4) */
+@@ -233,7 +233,7 @@ static void kfm2_scope(const KApp *a, KRect r, int lit)
+         p16[2 * q] = (r.x + 8) * 16 + q * (r.w - 16) * 16 / 96;
+         p16[2 * q + 1] = (((r.y + r.h / 2) * 16 << 14) - g_isin(ph) * (r.h / 2 - 5) * 16) >> 14;
+     }
+-    g_curve16(&cv, p16, 97, 17, lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62));
++    g_curve16(&cv, p16, 97, 17, col);
+ }
+ /* FM2's SOUND (240 x 240): the engine's bar, then PITCH TUNE RATIO GLIDE | INDEX ENV FEEDBACK KEYTRK, the wave on a screen under them */
+ int synth_view_kfm2(KApp *a)
+@@ -248,7 +248,7 @@ int synth_view_kfm2(KApp *a)
+     for (i = 0; i < 8; i++) sk_control(a, K_PAGE_SOUND, i, SK_CX(i & 3), SK_LY(i / 4), SK_KY(i / 4), L[i], 1);
+     r = (KRect){wx + 11, SK_LY(2) + 4, whole.w - 23, sg_fm1 ? 46 : wy + whole.h - 3 - (SK_LY(2) + 4)};   /* (the FM-1's: 157, 46 tall) */
+     g_rrect_frame(&cv, r.x, r.y, r.w, r.h, 3, sk.lcd_edge, sk.lcd);
+-    kfm2_scope(a, r, 1);
++    kfm2_scope(a, r, SK_LCD_WAVE);
+     g_text(&cv, r.x + 5, r.y + 2, GF_S, "OP2 > OP1", SK_LCD_WAVE);
+     return 1;
+ }
+@@ -260,7 +260,7 @@ int edit_view_kfm2(KApp *a)
+     if (!sk_geom() || k_track_missing(a, a->track)) return 0;
+     sk_frame(a);
+     r = sk_screen(K_ENGINE_NAME_KFM2, "OP2 > OP1", 1);
+-    kfm2_scope(a, r, 1);
++    kfm2_scope(a, r, SK_LCD_WAVE);
+     sk_rows(a, K_PAGE_EDIT, L, 4);
+     return 1;
+ }
+@@ -559,3 +559,104 @@ void pic_env(KApp *a, int second)
+         g_text(&cv, keep.x + 8, top + 2, GF_S, phase_env_track(a) ? (k ? "DCA" : "DCW") : (k ? "ENV 2" : "ENV 1"), on ? th.accent : th.dim);
+     }
+ }
++
++/* ---------------------------------------------------------------- (MuckeFM) Fune's own engines on the display frame: their pictures
++ * in the picture (the title bar, the knob band and the footer are the frame's: draw_frame.c, sound_framed) */
++/* PHASE: SEL its two lines' waves, each bent as its DCW opens it; EDIT line 1's wave as its DCW opens it (shut, half way, where it is) */
++static void frame_phase(KApp *a, KRect r)
++{
++    const uint32_t hue = track_hue(a->track);
++    const int dv0 = k_param_get(a, K_PAGE_SOUND, 6), dv = dv0 < 0 ? 0 : dv0 > 127 ? 127 : dv0, wv = k_param_get(a, K_PAGE_SOUND, 4);
++    char rd[16];
++    KRect g;
++    int k, q, hh;
++    if (a->page != K_PAGE_EDIT) {
++        static const int IT[2] = {4, 8};
++        static const char *const LB[2] = {"L1", "L2"};
++        const int dcw[2] = {dv0, k_param_get(a, K_PAGE_SOUND, 10)};   /* (each line's DCW: its WAVE's item + 2) */
++        frame_waves(a, r, IT, LB, 2, 2, dcw);
++        return;
++    }
++    snprintf(rd, sizeof rd, "%d%%", (200 * dv + 127) / 254);
++    hh = frame_head(a, r, "DCW 1", rd);
++    g = frame_inner((KRect){r.x, (int16_t)(r.y + hh), r.w, (int16_t)(r.h - hh)});
++    g_fill(&cv, g.x, g.y + g.h / 2, g.w, 1, k_mix(th.bg, th.text, 9));
++    for (k = 0; k < 3; k++) {
++        int p16[2 * 121];
++        const uint32_t d16 = (uint32_t)dv * 65536u / 127u, d = k == 2 ? d16 : d16 * (uint32_t)k / 3u;
++        for (q = 0; q <= 120; q++) {   /* (two cycles) */
++            const int y = sk_wave_i(2, wv, (uint32_t)q * 65536u / 60u, d);
++            p16[2 * q] = g.x * 16 + q * g.w * 16 / 120;
++            p16[2 * q + 1] = ((g.y + g.h / 2) * 16 * 65536 - y * (g.h / 2) * 16) >> 16;
++        }
++        g_curve16(&cv, p16, 121, k == 2 ? 24 : 16, k == 2 ? hue : k_mix(th.bg, hue, 30 + k * 20));
++    }
++}
++/* FM2: its two operators, OP2 into OP1 (OP2 lit when its INDEX sends anything, its loop when FEEDBACK does), and the wave they make */
++static void frame_fm2(KApp *a, KRect r)
++{
++    const uint32_t hue = track_hue(a->track), dim = k_mix(th.bg, hue, 40);
++    const int ix = k_param_get(a, K_PAGE_SOUND, 4) > 0, fb = k_param_get(a, K_PAGE_SOUND, 6) > 0, x = r.x + 12, y = r.y + 1;
++    KRect g;
++    g_rrect_frame(&cv, x, y, 30, 14, 4, ix ? hue : th.line, th.bg);
++    g_text_box(&cv, x, y, 30, 14, GF_S, "OP2", ix ? th.text : th.mid, 0);
++    g_fill(&cv, x + 30, y + 7, 12, 1, ix ? hue : th.line);   /* the arrow into OP1 */
++    g_fill(&cv, x + 39, y + 5, 1, 5, ix ? hue : th.line); g_fill(&cv, x + 40, y + 6, 1, 3, ix ? hue : th.line);
++    g_rrect_frame(&cv, x + 42, y, 30, 14, 4, hue, th.bg);
++    g_text_box(&cv, x + 42, y, 30, 14, GF_S, "OP1", th.text, 0);
++    g_fill(&cv, x + 72, y + 7, 10, 1, hue);   /* out */
++    if (fb) { g_fill(&cv, x - 6, y + 7, 6, 1, dim); g_fill(&cv, x - 6, y + 3, 1, 4, dim); g_fill(&cv, x - 6, y + 3, 3, 1, dim); }   /* (OP2's loop) */
++    g = frame_inner((KRect){r.x, (int16_t)(r.y + 17), r.w, (int16_t)(r.h - 17)});
++    g_fill(&cv, g.x, g.y + g.h / 2, g.w, 1, k_mix(th.bg, th.text, 9));
++    kfm2_scope(a, (KRect){(int16_t)(g.x - 8), g.y, (int16_t)(g.w + 16), g.h}, hue);
++}
++/* DRUM: SEL the lane in hand's hit (its piece; its level struck over ATTACK, then falling as DECAY lets it; its pitch falling to the
++ * note over P.DEPTH and P.TIME, dim; a tick for the CLICK), EDIT the kit: its eight lanes' pieces, the one in hand in the track's colour */
++static int drum_pct(KApp *a, int i) { const KParamDesc *d = sk_desc(a, K_PAGE_SOUND, i); const int v = k_param_get(a, K_PAGE_SOUND, i); return d ? k_desc_pct(d, v) : v; }
++static void frame_drum(KApp *a, KRect r)
++{
++    const int t = a->track, ln = a->cur_lane[t] & (K_LANES - 1);
++    const KEngine *e = k_engine_at(a->sound[t]);
++    const uint32_t hue = track_hue(t);
++    int k, q;
++    if (a->page == K_PAGE_EDIT) {
++        const int lh = 14, y0 = r.y + (r.h - 4 * lh) / 2;
++        for (k = 0; k < K_LANES; k++) {
++            char b[16];
++            snprintf(b, sizeof b, "%d  %s", k + 1, e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][k][0])]);
++            g_text(&cv, r.x + 24 + (k / 4) * (r.w / 2), y0 + (k % 4) * lh, GF_S, b, k == ln ? hue : th.mid);
++        }
++        return;
++    }
++    {
++        const int hh = frame_head(a, r, e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][ln][0])], 0);
++        const KRect g = frame_inner((KRect){r.x, (int16_t)(r.y + hh), r.w, (int16_t)(r.h - hh)});
++        const int span = 12 - drum_pct(a, 5) / 10, ax = drum_pct(a, 7) * 12 / 10, pd = drum_pct(a, 8), pt = drum_pct(a, 9), ck = drum_pct(a, 6);
++        int p16[2 * 41];
++        if (g.w < 20 || g.h < 12) return;
++        for (q = 0; q <= 40; q++) {   /* the level, x in thousandths of the picture (the attack .12 at most), y in hundredths */
++            const int x = q * 25, y = x < ax ? x * 100 / ax : (int)(g_exp2(-(int32_t)(((uint32_t)span << 24) / 1000u * (uint32_t)(x - ax)), 16) * 100u >> 16);
++            p16[2 * q] = g.x * 16 + x * g.w * 16 / 1000;
++            p16[2 * q + 1] = (g.y + g.h) * 16 - y * g.h * 16 / 100;
++        }
++        frame_graph(a, g, p16, 41);
++        if (pd > 0) {
++            for (q = 0; q <= 40; q++) {   /* the pitch: .2 + .7 P.DEPTH, halving as P.TIME lets it */
++                const int x = q * 25, h8 = x * 16 * 256 / (pt + 4), y = 20 + (int)((uint32_t)(pd * 70 / 100) * g_exp2(-(int32_t)((h8 > 30 * 256 ? 30 * 256 : h8) << 16), 16) >> 16);
++                p16[2 * q + 1] = (g.y + g.h) * 16 - y * g.h * 16 / 100;
++            }
++            g_curve16(&cv, p16, 41, 16, k_mix(th.bg, hue, 45));
++        }
++        if (ck > 0) g_fill(&cv, g.x, g.y + g.h - g.h * ck / 100, 2, g.h * ck / 100, th.text);   /* the click: a tick at the strike */
++    }
++}
++int fune_picture(KApp *a, KRect r)
++{
++    const uint32_t u = k_engine_uid(a->sound[a->track]);
++    if (r.w < 80 || r.h < 40) return 0;
++    if (u == K_UID('K', 'P', 'H', 'S')) frame_phase(a, r);
++    else if (u == K_UID('K', 'F', 'M', '2')) frame_fm2(a, r);
++    else if (u == K_UID('D', 'R', 'U', 'M')) frame_drum(a, r);
++    else return skin_picture(a, r) || formant_picture(a, r);
++    return 1;
++}
+diff --git a/src/ui/draw_formant.c b/src/ui/draw_formant.c
+index 24b1585..a8520c1 100644
+--- a/src/ui/draw_formant.c
++++ b/src/ui/draw_formant.c
+@@ -388,3 +388,40 @@ int formant_view(KApp *a)
+     return 0;
+ #endif
+ }
++
++/* (MuckeFM) the Formant on the display frame (fune_picture): SEL its picture in a black screen (the mouth, the formants, the vowels'
++ * ruler), EDIT the glide (the vowel line, where the note starts and where it goes) in the track's colour; its knobs the band's */
++int formant_picture(KApp *a, KRect r)
++{
++    static const char *const V[5] = {"A", "E", "I", "O", "U"};
++    if (k_engine_uid(a->sound[a->track]) != K_FORMANT_UID) return 0;
++    if (a->page != K_PAGE_EDIT) {
++        KFormantState st;
++        const int sounding = voice_state(a, &st);
++        g_rrect_frame(&cv, r.x, r.y, r.w, r.h, 3, FM_DIM, FM_BG);
++        picture(r.x + 3, r.y + 3, r.w - 6, r.h - 6 - 14, 0, &st, sounding);
++        ruler(r.x + 10, r.y + r.h - 15, r.w - 20, 13, &st);
++        return 1;
++    }
++    {
++        const uint32_t lit = track_hue(a->track), dim = th.mid;
++        const int hh = frame_head(a, r, "Glide", 0), rx = r.x + 14, rw = r.w - 28, ly = r.y + hh + (r.h - hh) / 2 - 6;
++        const int x0 = rx + k_param_get(a, K_PAGE_SOUND, KFMT_VOWL) * rw / 127, x1 = rx + k_param_get(a, K_PAGE_EDIT, KFMT_VOW2 - 8) * rw / 127;   /* (EDIT's first value) */
++        int k;
++        g_fill(&cv, rx, ly, rw, 1, dim);
++        for (k = 0; k < 5; k++) {
++            const int lx = rx + k * rw / 4;
++            g_fill(&cv, lx, ly - 3, 1, 7, dim);
++            g_text(&cv, lx - g_text_w(GF_S, V[k]) / 2, ly + 8, GF_S, V[k], dim);
++        }
++        if (k_param_get(a, K_PAGE_EDIT, KFMT_MOVE - 8) && x1 != x0) {   /* it moves: a bar between, an arrowhead at the end */
++            const int dir = x1 > x0 ? 1 : -1;
++            g_fill(&cv, x0 < x1 ? x0 : x1, ly - 1, (x0 < x1 ? x1 - x0 : x0 - x1) + 1, 3, lit);
++            for (k = 1; k <= 4; k++) g_fill(&cv, x1 - dir * k, ly - 1 - k, 1, 2 * k + 3, lit);
++        }
++        g_fill(&cv, x0 - 4, ly - 4, 9, 9, lit);   /* where it starts */
++        g_fill(&cv, x0 - 2, ly - 2, 5, 5, th.bg);
++        g_fill(&cv, x0 - 1, ly - 1, 3, 3, lit);
++    }
++    return 1;
++}
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 8782b68..1c45d75 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -159,6 +159,7 @@ extern int sk_base;
+ extern int sk_cw;
+ #define KO_PITCH 9   /* a number's cell on a drawbar's shaft, px */
+ extern int ko_pitch;   /* KO_PITCH; 8 on a 320 x 170 screen (synth_view_korgan_wide) */
++extern int ko_frame;   /* (MuckeFM) the drawbars on the display frame: 1 no touch targets (the band has them), 2 also no row marked (EDIT) */
+ extern int ko_scale;
+ int ko_bar_h(void);
+ /* draw_sheets.c */
+@@ -377,7 +378,16 @@ void frame_close(KApp *a, const KBand *b);
+ void frame_graph(const KApp *a, KRect r, const int *p16, int n);
+ KRect frame_inner(KRect r);   /* the graph's room inside a picture (a margin round it) */
+ int frame_adsr16(KRect g, int A, int D, int H, int S, int R, int *p16);   /* an envelope in g: times A D H(old) R (any unit; H, R 0: none), the level S 0..100 after D; its points (16ths), their count */
+-void sound_framed(KApp *a);   /* SEL and EDIT on the frame (draw_synth.c): a plugin's table or the vanilla view */
++void sound_framed(KApp *a);   /* SEL and EDIT on the frame (draw_synth.c): a plugin's table, Fune's own engine's picture or the vanilla view */
++/* Fune's own engines' pictures on the frame's SEL and EDIT, in r (the picture under its rows): 1 drawn, 0 not one of them. The
++ * waves (ANALOG, TRIO, PHASE), the filter (their EDIT), the drawbars and the rotor (ORGAN), the chip's scope (LOFI), FM2's wave, the
++ * drum's hit and kit, the Formant's mouth and glide */
++int fune_picture(KApp *a, KRect r);   /* (draw_engines.c) */
++int skin_picture(KApp *a, KRect r);   /* ANALOG, TRIO, LOFI, ORGAN (draw_skin.c) */
++int formant_picture(KApp *a, KRect r);   /* (draw_formant.c) */
++/* waves on the frame side by side in r: item it[k]'s, its label lb[k] and name over it, kind as sk_wave_i's, dcw[k] (PHASE's DCW, 0..127) */
++void frame_waves(KApp *a, KRect r, const int *it, const char *const *lb, int n, int kind, const int *dcw);
++int frame_head(const KApp *a, KRect r, const char *left, const char *right);   /* a picture's heading line: left in the track's colour, right dim; its height */
+ void env_framed(KApp *a, int second);   /* ENV 1, ENV 2 on the frame (draw_engines.c) */
+ void lfo_framed(KApp *a);               /* LFO on the frame (draw_fx.c) */
+ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t faint, uint32_t dot);   /* the LFO's wave as it acts (draw_fx.c) */
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index a7b1bdb..453f934 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -701,6 +701,7 @@ static void ko_foot(int cx, int y, const char *f, uint32_t ink)   /* a footage:
+ }
+ int ko_scale = 1;   /* the drawbars drawn s pixels a pixel (a big screen's: switch_view_korgan); 1 elsewhere */
+ int ko_pitch = KO_PITCH;
++int ko_frame;
+ int ko_bar_h(void) { return 3 + ko_scale * (8 * ko_pitch + 16) + 14; }   /* a bar's height: the slot, the shaft out to 8, its cap and footage */
+ /* the drawbar after Doctor Ivanov's design (at a 9 px pitch): a 14 px shaft,
+  * white edges, dark inside, white numbers 8..1 on it, so pulled out to v it shows the bottom v numbers (1 just above the cap), as a
+@@ -723,9 +724,9 @@ static const uint32_t KO_BROWN_HI[8] = {0xAA4B0A, 0xA94806, 0xA94906, 0xAB4D0D,
+ void ko_drawbar(KApp *a, int i, int cx, int y0, int lit)
+ {
+     static const uint32_t CAP[9] = {0xA84704, 0xA84704, 0xFFEFD1, 0xFFEFD1, 0x383431, 0xFFEFD1, 0x383431, 0x383431, 0xFFEFD1};
+-    const int k = i - 3, p = ko_pitch, pad = (p - 7) / 2, hot = lit && (hot_param(a, i) || touched_recent(a, i));
++    const int k = i - 3, p = ko_pitch, pad = (p - 7) / 2, hot = lit && ko_frame != 2 && (hot_param(a, i) || touched_recent(a, i));
+     const int s = ko_scale < 1 ? 1 : ko_scale, v = k_param_get(a, K_PAGE_SOUND, i), n = v < 0 ? 0 : v > 8 ? 8 : v, x0 = cx - 7 * s, len = n * p * s;
+-    const uint32_t dim = KO_WELL, ink = hot ? 0xFFB347 : sk_in_row(a, i) ? sk_row_ink() : lit ? 0xF2E3C2 : k_mix(dim, 0xF2E3C2, 45);
++    const uint32_t dim = KO_WELL, ink = hot ? 0xFFB347 : ko_frame != 2 && sk_in_row(a, i) ? (ko_frame ? track_hue(a->track) : sk_row_ink()) : lit ? 0xF2E3C2 : k_mix(dim, 0xF2E3C2, 45);
+     const uint32_t W = hot ? 0xFFB347 : lit ? 0xFFFFFF : k_mix(dim, 0xFFFFFF, 55), D = lit ? 0x1F1A17 : k_mix(dim, 0x1F1A17, 55);
+     const uint32_t C = lit ? CAP[k] : k_mix(dim, CAP[k], 55), S = lit ? 0x412512 : k_mix(dim, 0x412512, 55);
+     int q, r, c;
+@@ -759,7 +760,7 @@ void ko_drawbar(KApp *a, int i, int cx, int y0, int lit)
+         g_fill(&cv, x0, cy + 16 * s, 14 * s, s, D);   /* (a dark line under the cap) */
+     }
+     ko_foot(cx, y0 + 3 + (8 * p + 16) * s + 1, KO_FOOT[k], ink);   /* the footage under the bar */
+-    k_set_bounds(a, K_NODE_PARAM, i, (KRect){cx - 7 * s - 3, y0, 14 * s + 6, ko_bar_h()});
++    if (!ko_frame) k_set_bounds(a, K_NODE_PARAM, i, (KRect){cx - 7 * s - 3, y0, 14 * s + 6, ko_bar_h()});
+ }
+ /* a sliding switch across, for a few names (ORGAN's PERC): its label at the left, a track with a place a name and the thumb on
+  * the one set, the names under their places (the one set bright) */
+@@ -962,3 +963,116 @@ void wide_head(KApp *a, KPage pg, int row, int mx, const KEngine *en, int t)
+         if (pg == K_PAGE_SOUND) k_set_bounds(a, K_NODE_SOUND, 0, (KRect){bx, by, ew, bh});
+     }
+ }
++/* ---------------------------------------------------------------- (MuckeFM) the pictures on the display frame (fune_picture)
++ * The engines' own pictures without their panels (the title bar, the band and the footer are the frame's): on its ground, their
++ * lines in the track's colour (the waves, the filter); ORGAN's drawbars and rotor and LOFI's chip screen in their own colours */
++int frame_head(const KApp *a, KRect r, const char *left, const char *right)
++{
++    int lw = 0;
++    if (left && left[0]) { lw = g_text_w(GF_S, left); g_text(&cv, r.x + 4, r.y, GF_S, left, track_hue(a->track)); }
++    if (right && right[0]) {   /* (where it fits beside the left) */
++        const int rw = g_text_w(GF_S, right);
++        if (r.x + 4 + lw + 8 + rw <= r.x + r.w - 4) g_text(&cv, r.x + r.w - 4 - rw, r.y, GF_S, right, th.mid);
++    }
++    return g_text_h(GF_S) + 2;
++}
++void frame_waves(KApp *a, KRect r, const int *it, const char *const *lb, int n, int kind, const int *dcw)
++{
++    const uint32_t hue = track_hue(a->track), grid = k_mix(th.bg, th.text, 9);
++    const int lh = g_text_h(GF_S), r0 = (a->win / 4) * 4, gy = r.y + lh + 3, gh = r.h - lh - 4;
++    int c, q, k;
++    for (c = 0; c < n; c++) {
++        const int x = r.x + r.w * c / n + 3, w = r.w * (c + 1) / n - r.w * c / n - 6, i = it[c], mine = i >= r0 && i < r0 + 4;
++        const uint32_t d16 = (uint32_t)(dcw ? (dcw[c] < 0 ? 0 : dcw[c] > 127 ? 127 : dcw[c]) : 0) * 65536u / 127u;
++        const int v = k_param_get(a, K_PAGE_SOUND, i);
++        const char *unit;
++        char val[16];
++        int p16[2 * 49];
++        ui_item_value(a, K_PAGE_SOUND, i, val, sizeof val, &unit);
++        if (val[0] && val[1] != '&') for (k = 1; val[k]; k++) if (val[k] >= 'A' && val[k] <= 'Z') val[k] = (char)(val[k] + 32);   /* "Saw" (S&T stays) */
++        g_text(&cv, x + 2, r.y, GF_S, lb[c], mine ? hue : th.mid);   /* its label (the row in hand's in the track's colour), its wave's name */
++        {   const int vw = g_text_w(GF_S, val);
++            if (g_text_w(GF_S, lb[c]) + vw + 8 <= w) g_text(&cv, x + w - 2 - vw, r.y, GF_S, val, th.text); }
++        g_rrect_frame(&cv, x, gy, w, gh, 4, mine ? k_mix(th.bg, hue, 45) : th.line, th.bg);
++        g_fill(&cv, x + 4, gy + gh / 2, w - 8, 1, grid);
++        for (q = 0; q <= 48; q++) {   /* one and a half of its wave (as sk_wave_w's) */
++            int yy = sk_wave_i(kind, v, (uint32_t)q * 2048u, d16);
++            yy = yy > 65536 ? 65536 : yy < -65536 ? -65536 : yy;
++            p16[2 * q] = (x + 6) * 16 + q * (w - 12) * 16 / 48;
++            p16[2 * q + 1] = ((gy + gh / 2) * 16 * 65536 - yy * (gh / 2 - 6) * 16) >> 16;
++        }
++        g_curve16(&cv, p16, 49, 24, hue);   /* (1.5 px) */
++    }
++}
++/* EDIT of ANALOG and TRIO: the filter's response (its type at the left, the cutoff and resonance at the right), as their panel's screen */
++static void frame_filter(KApp *a, KRect r, int kt, int kc, int kr)
++{
++    const KEngine *en = k_engine_at(a->sound[a->track]);
++    const KVal *P = a->params[a->track][K_PAGE_SOUND] + 4;
++    const int ft = k_param_clamp(&en->edit[kt], P[kt]);
++    char c1[16], c2[16], rd[36];
++    const char *u1, *u2;
++    int p16[2 * 61], hh;
++    KRect g;
++    ui_item_value(a, K_PAGE_EDIT, kc - en->page2, c1, sizeof c1, &u1);
++    ui_item_value(a, K_PAGE_EDIT, kr - en->page2, c2, sizeof c2, &u2);
++    snprintf(rd, sizeof rd, "%s%s  %s%s", c1, u1, c2, u2);
++    hh = frame_head(a, r, en->edit[kt].names ? wcase(en->edit[kt].names[ft]) : 0, rd);
++    g = frame_inner((KRect){r.x, (int16_t)(r.y + hh), r.w, (int16_t)(r.h - hh)});
++    filter_pts16(ft, P[kc], P[kr], g.x, g.w, g.y + g.h, g.h, p16);
++    frame_graph(a, g, p16, 61);
++}
++/* LOFI: the chip's screen, black, its wave's name in the pixel font and its scope in the colour of the row in hand (PULSE red,
++ * MOTION yellow, NOISE cyan; EDIT's red) */
++static void frame_lofi(KApp *a, KRect r)
++{
++    static const uint32_t C[3] = {0xF83800, 0xF8B800, 0x3CBCFC};
++    const int row = a->win / 4;
++    const uint32_t col = a->page == K_PAGE_EDIT ? C[0] : C[row >= 0 && row < 3 ? row : 0];
++    const char *unit;
++    char w[16];
++    int k;
++    g_rrect(&cv, r.x + 2, r.y, r.w - 4, r.h, 3, 0x6A6A6A);
++    g_rrect(&cv, r.x + 3, r.y + 1, r.w - 6, r.h - 2, 2, 0x000000);
++    ui_item_value(a, K_PAGE_SOUND, 0, w, sizeof w, &unit);
++    for (k = 0; w[k]; k++) if (w[k] >= 'a' && w[k] <= 'z') w[k] = (char)(w[k] - 32);   /* (the chip's font: capitals) */
++    g_pix8(&cv, r.x + 9, r.y + 6, w, lofi_dim(NES_WHITE, 1), 1);
++    lofi_scope(a->params[a->track][K_PAGE_SOUND] + 4, r.x + 10, r.y + 18, (r.w - 20) & ~1, r.h - 24, col);
++}
++/* ORGAN: its first row (ROTARY, VIB / CHO, PERC) as the panel drew them while that row is in hand; else, and on EDIT, the nine
++ * drawbars in their well (the row in hand's footages in the track's colour) */
++static void frame_organ(KApp *a, KRect r)
++{
++    static const char *const PRC[3] = {"0", "2", "3"};
++    const int edit = a->page == K_PAGE_EDIT;
++    sk_skin(a);
++    if (!edit && a->win < 4 && r.h >= 56) {
++        const int gap = (r.w - 156) / 4, px = r.x + r.w - gap - 52, ly = r.y + (r.h - 54) / 2;
++        ko_rotary_at(a, 0, -1, ly, r.x + gap + 26, ly + 51, 34);
++        ko_vibknob_at(a, 1, -1, ly, r.x + (r.w - 52) / 2 - 1, ly + 15);
++        sk_switch_at(a, K_PAGE_SOUND, 2, px + 24 - g_text_w(GF_S, "Perc") / 2, ly, px, ly + 20, 52, "Perc", PRC, 1);
++        return;
++    }
++    {
++        const int keep = ko_pitch, pt = (r.h - 39) / 8;
++        int k, bh, by;
++        ko_pitch = pt > KO_PITCH ? KO_PITCH : pt < 5 ? 5 : pt;   /* (a number's cell: as tall as the room lets it, 9 at most) */
++        bh = ko_bar_h(); by = r.y + (r.h - bh) / 2 + 1;
++        ko_frame = edit ? 2 : 1;
++        g_rrect_frame(&cv, r.x + 4, by - 3, r.w - 8, bh + 4, 5, 0x0B0806, KO_WELL);
++        for (k = 0; k < 9; k++) ko_drawbar(a, 3 + k, r.x + (r.w - 8 * 24) / 2 + k * 24, by, 1);
++        ko_frame = 0; ko_pitch = keep;
++    }
++}
++int skin_picture(KApp *a, KRect r)
++{
++    static const int AW[2] = {4, 6}, TW[3] = {4, 5, 6};
++    static const char *const WL[3] = {"W1", "W2", "W3"};
++    const uint32_t u = k_engine_uid(a->sound[a->track]);
++    const int edit = a->page == K_PAGE_EDIT;
++    if (u == K_UID('K', 'A', 'N', 'L')) { if (edit) frame_filter(a, r, 16, 12, 13); else frame_waves(a, r, AW, WL, 2, 0, 0); return 1; }   /* (TYPE, CUT, RES: the engine's 16, 12, 13) */
++    if (u == K_UID('K', 'T', 'R', 'I')) { if (edit) frame_filter(a, r, 11, 12, 13); else frame_waves(a, r, TW, WL, 3, 1, 0); return 1; }
++    if (u == K_UID('K', 'L', 'O', 'F')) { frame_lofi(a, r); return 1; }
++    if (u == K_UID('K', 'O', 'G', 'N')) { frame_organ(a, r); return 1; }
++    return 0;
++}
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 550fbc7..fa0a743 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -609,6 +609,7 @@ static void sound_picture(KApp *a, KRect r)
+     const int t = a->track;
+     if (k_track_missing(a, t)) { g_text_box(&cv, r.x, r.y, r.w, r.h, GF_M, gone_word(a, t), th.rec, 0); return; }
+     if (k_engine_uid(a->sound[t]) == K_UID('K', 'V', 'E', 'C')) { vector_xy_pad(a, r); return; }
++    if (fune_picture(a, r)) return;   /* (Fune's own engines: their pictures, the organ's drawbars ...) */
+     if (row_graph(a, r, 1)) return;
+     {   /* (nothing to draw from: the engine and the preset, named) */
+         const int lh = g_text_h(GF_M);
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 0b4658e..3eeeb50 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -25,7 +25,19 @@ void g_rec(const char *kind, const int *iv, int ni, const uint32_t *cv_, int nc,
+     for (i = 0; i < ni; i++) fprintf(g_rec_out, " %d", iv[i]);
+     fprintf(g_rec_out, "|%s\n", s ? s : "");
+ }
+-void g_rec_curve16(const int *p16, int n, int th16, uint32_t col, int base) { (void)p16; (void)n; (void)th16; (void)col; (void)base; fprintf(g_rec_out, "curve|\n"); }
++void g_rec_curve16(const int *p16, int n, int th16, uint32_t col, int base)   /* (its box: x y w h, from its points) */
++{
++    int i, x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20);
++    (void)th16; (void)col; (void)base;
++    for (i = 0; i < n; i++) {
++        const int x = p16[2 * i] >> 4, y = p16[2 * i + 1] >> 4;
++        if (x < x0) x0 = x;
++        if (x > x1) x1 = x;
++        if (y < y0) y0 = y;
++        if (y > y1) y1 = y;
++    }
++    if (n > 0) fprintf(g_rec_out, "curve %d %d %d %d|\n", x0, y0, x1 - x0 + 1, y1 - y0 + 1);
++}
+ 
+ /* the records of one drawing, one a line: "kind i0 i1 ...|text" */
+ static char recs[1 << 20];
+@@ -94,6 +106,39 @@ static int band_strays(void)
+     return texts(0, y, y + frame_band.h - 2) - texts(0, y + 2, y + 2) - texts(0, y + 41, y + 41);   /* (the footer's line box starts on the band's last row) */
+ }
+ 
++/* the records drawn in the picture (their top between the picture's and the band's) that leave it: their count, each printed. A
++ * record's box: x y w h for shapes, the two ends for a line, the centre and radius for a knob, a text's width from its font */
++static int out_of_pic(void)
++{
++    int n = 0;
++    const char *p = recs;
++    while (*p) {
++        const char *e = strchr(p, '\n'), *bar = strchr(p, '|');
++        char kind[16], txt[128];
++        int v[9] = {0}, k = 0, x, y, w, h, used;
++        const char *q;
++        size_t tl;
++        if (!e || !bar || bar > e) break;
++        if (sscanf(p, "%15[a-z]%n", kind, &used) != 1) { p = e + 1; continue; }
++        q = p + used;
++        while (k < 9 && q < bar) { int u2 = 0; if (sscanf(q, " %d%n", &v[k], &u2) != 1) break; q += u2; k++; }
++        tl = (size_t)(e - bar - 1) < sizeof txt - 1 ? (size_t)(e - bar - 1) : sizeof txt - 1;
++        memcpy(txt, bar + 1, tl); txt[tl] = 0;
++        x = v[0]; y = v[1]; w = v[2]; h = v[3];
++        if (!strcmp(kind, "text")) { w = g_text_w((GFont)v[2], txt); h = g_text_h((GFont)v[2]); }
++        else if (!strcmp(kind, "line")) { x = v[0] < v[2] ? v[0] : v[2]; y = v[1] < v[3] ? v[1] : v[3]; w = abs(v[2] - v[0]) + 1; h = abs(v[3] - v[1]) + 1; }
++        else if (!strcmp(kind, "knob") || !strcmp(kind, "knobskirt") || !strcmp(kind, "knobface")) { x = v[0] - v[2]; y = v[1] - v[2]; w = h = 2 * v[2] + 1; }
++        else if (!strcmp(kind, "pix")) { w = v[3] == 8 ? g_pix8_w(txt, v[2]) : g_pix5_w(txt, v[2]); h = v[3] * v[2]; }
++        else if (!strcmp(kind, "icon")) { w = h = v[2]; }
++        if (k >= 2 && y >= pic.y && y < frame_band.y && (x < pic.x || y + h > pic.y + pic.h || x + w > pic.x + pic.w || w < 0 || h < 0)) {
++            fprintf(stderr, "  out of the picture (%d %d %d %d): %.*s\n", pic.x, pic.y, pic.w, pic.h, (int)(e - p), p);
++            n++;
++        }
++        p = e + 1;
++    }
++    return n;
++}
++
+ int main(void)
+ {
+     static KApp a;
+@@ -103,7 +148,7 @@ int main(void)
+     {   /* title_strings: SOUND (its title SEL) on the frame: the page, the index, the instrument */
+         const char *name;
+         k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+-        a.sound[a.track] = test_engine(0);   /* (a vanilla engine: Fune's own views are not on the frame yet) */
++        a.sound[a.track] = test_engine(0);   /* (a vanilla engine) */
+         k_open_page(&a, K_PAGE_SOUND);
+         name = k_engine_at(a.sound[a.track])->name;
+         ui_page_frame[K_PAGE_SOUND] = 1;
+@@ -139,14 +184,50 @@ int main(void)
+             {   const int nd = k_hit_focus(&a, frame_band.x + frame_band.w / 8, frame_band.y + frame_band.h / 2);   /* (a touch on K1's knob: its item) */
+                 assert(nd >= 0 && a.focus[nd].kind == K_NODE_PARAM && a.focus[nd].index == a.win); }
+         }
+-        {   /* a Fune engine's own SOUND view keeps its look until it moves onto the frame (Task 7); its ENV is on the frame */
+-            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+-            a.sound[0] = k_engine_find(K_UID('K', 'A', 'N', 'L')); a.track = 0;
+-            k_open_page(&a, K_PAGE_SOUND);
+-            assert(!ui_page_framed(&a));
+-            k_open_page(&a, K_PAGE_ENV1);
+-            assert(ui_page_framed(&a));
+-        }
++    }
++    {   /* fune_engines_framed: Fune's own engines on SEL and EDIT, every row: the title (the page, the engine), the band's labels and
++         * nothing else in it, no knob outside it (their old panels gone), and their picture drawn, inside the picture */
++        static const uint32_t U[8] = {K_UID('K', 'A', 'N', 'L'), K_UID('K', 'O', 'G', 'N'), K_UID('K', 'P', 'H', 'S'), K_UID('K', 'F', 'M', '2'),
++                                      K_UID('K', 'T', 'R', 'I'), K_UID('D', 'R', 'U', 'M'), K_UID('K', 'L', 'O', 'F'), K_FORMANT_UID};
++        int u, p, r, i;
++        for (u = 0; u < 8; u++)
++            for (p = 0; p < 2; p++) {
++                const KPage pg = p ? K_PAGE_EDIT : K_PAGE_SOUND;
++                const int e = k_engine_find(U[u]);
++                const char *nm, *pw = p ? "EDIT" : "SEL";
++                int rows = 1;
++                assert(e >= 0);
++                nm = k_engine_at(e)->name;
++                for (r = 0; r < rows; r++) {
++                    KBand b;
++                    int drawn = 0;
++                    static const char *const KD[7] = {"curve", "line", "rect", "frame", "pix", "text", "textbox"};
++                    k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++                    a.track = 0; a.sound[0] = e;
++                    for (i = 0; i < k_engine_at(e)->nparams; i++) a.params[0][K_PAGE_SOUND][4 + i] = k_engine_at(e)->edit[i].def;
++                    k_open_page(&a, pg);
++                    a.win = r * 4;
++                    assert(a.page == pg);
++                    if (!ui_page_framed(&a)) { fprintf(stderr, "%s %s: not on the frame\n", nm, pw); assert(0); }
++                    k_band(&a, &b);
++                    rows = b.rows;
++                    rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++                    if (texts(pw, frame_title.y, frame_title.y + frame_title.h) != 1 || texts(nm, frame_title.y, frame_title.y + frame_title.h) < 1) {
++                        fprintf(stderr, "%s %s row %d: no title\n%s", nm, pw, r, recs); assert(0); }
++                    {   int act = 0;   /* (the band's labels: one a knob that turns something; a long one shortened, its first letter kept) */
++                        for (i = 0; i < 4; i++) if (b.k[i].active) { const char pre[2] = {b.k[i].label[0], 0}; act++; assert(texts(pre, frame_band.y + 2, frame_band.y + 2) >= 1); }
++                        assert(texts(0, frame_band.y + 2, frame_band.y + 2) == act); }
++                    assert(count("knob", 0, frame_band.y, frame_band.y + frame_band.h) == 4);
++                    if (count("knob", 0, 0, frame_band.y - 1) || band_strays() || out_of_pic()) {
++                        fprintf(stderr, "%s %s row %d: knobs %d, strays %d, outside the picture %d\n", nm, pw, r,
++                                count("knob", 0, 0, frame_band.y - 1), band_strays(), out_of_pic());
++                        assert(0);
++                    }
++                    for (i = 0; i < 7; i++) drawn += count(KD[i], 0, pic.y + 1, frame_band.y - 1);
++                    if (drawn < 3 || count("curve", 0, 0, 240) + count("line", 0, 0, 240) + count("pix", 0, 0, 240) + count("rect", 0, pic.y + 36, frame_band.y - 1) + (texts(0, pic.y + 36, frame_band.y - 1) >= 4) < 1) {
++                        fprintf(stderr, "%s %s row %d: no picture (%d)\n%s", nm, pw, r, drawn, recs); assert(0); }   /* (not the engine's name alone: the vanilla's last resort) */
++                }
++            }
+     }
+     {   /* plugin_layout_in_band: a table of eight knobs and a scope: two rows on the band, the scope in the picture */
+         KBand b;
