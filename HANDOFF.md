@@ -30,7 +30,9 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
   unter http://localhost:8137, Befehle über `tools/check/serve.sh cli press:SEQ shot:x …`.
   Dazu: `tools/check.sh tools/check/qr.py build/check/qr` (QR-Code beim Start und in den Einstellungen, mit zbarimg gelesen) und
   `tools/check.sh tools/check/hold.py build/check/hold` (ein gehaltener Step auf jeder Seite, gestoppt und laufend) und
-  `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`).
+  `tools/check/companion_plug.sh` (Companion verbindet beim Einstecken; FM-1 simuliert, nach `tools/build-web.sh`) und
+  `tools/check/plugin_room.sh` (Installer Schritt 2, `web/install/pass.js`, auf einem simulierten Plugin-Flash mit First-Fit:
+  jede Installations-Geschichte der veröffentlichten Sets, kein „no room“, solange Platz gemacht werden kann; nach `tools/build-kpl.sh`).
 
 ## 2. Wo was liegt
 

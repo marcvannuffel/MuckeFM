@@ -7,6 +7,7 @@ import * as P from "../app/fm1_plugins.js";
 import { pickPort, preferUsb, knownPort } from "../app/transfer/usbserial.js";
 import { Console, listSlots, push } from "../app/transfer/transfer.js";
 import { want, free } from "../lib/handoff.js";
+import { installAll } from "./pass.js";
 
 // (the Companion or the Archiv open in another tab holds the FM-1: asked to let go now, and before every button here; told when we leave)
 want("installer");
@@ -22,63 +23,14 @@ const WHY = { playing: "The FM-1 is playing: press STOP, then again.", noroom: "
   fetch: "Could not download it: are you online?" };
 let busy = false;
 
-// (MuckeFM) what step 2 does, in this order:
-//  1. tidy up: older versions of ours, and anything broken or left over (older, bad, refused, skipped), erased (none live is touched);
-//  2. ours, each at its latest version, beside the one still live (it replaces it at the next start); where there is no room, room is
-//     made from what is not ours (not live: erased; live: switched
-//     off, a restart first);
-//  3. the extras (EXTRAS), only where there is room left: none is pushed out for them;
-//  4. one restart at the end when a new version waits for it (no picking the FM-1 again: the page is done).
+// (MuckeFM) what step 2 does (pass.js, where the steps are told): tidy up, ours at their latest version (room made from what is not
+// ours where there is none), the extras where room is left, and one restart at the end when a new version waits for it
 const EXTRAS = [{ name: "Acid (303)", url: "../plugins/extra/acid.kpl" }, { name: "Macro", url: "../plugins/extra/macro.kpl" },
                 { name: "Vector", url: "../plugins/extra/vector.kpl" }];
-const LEFTOVER = new Set(["older", "bad", "refused", "skipped"]);
 async function fetchKpl(m) {
   const r = await fetch(m.url); if (!r.ok) throw Object.assign(new Error(m.name), { code: "fetch" });
   const data = new Uint8Array(await r.arrayBuffer());
   return { m, data, k: P.parseKpl(data) };
-}
-// one pass over a connected FM-1: tidy, ours, extras. -> counts, and whether a restart would free more (old versions live, one switched off)
-async function pass(io, ours) {
-  const ourUid = new Set(ours.map((o) => o.k.uidText)), latest = Object.fromEntries(ours.map((o) => [o.k.uidText, o.k.version]));
-  let dev = await P.listPlugs(io);
-  const r = { fresh: 0, had: 0, erased: 0, extra: [], blocked: null, restart: false };
-  const erase = async (p) => { say(`Making room: ${p.name || p.uid} v${p.v} out…`); await P.plugCmd(io, "erase", p.n); r.erased++; dev = await P.listPlugs(io); };
-  // 1. tidy up (one at a time: the numbers move after an erase)
-  for (;;) {
-    const p = dev.plugs.find((q) => q.state !== "live" && (LEFTOVER.has(q.state) || (ourUid.has(q.uid) && q.v < latest[q.uid])));
-    if (!p) break;
-    await erase(p);
-  }
-  // 2. ours
-  for (let i = 0; i < ours.length; i++) {
-    const { m, data, k } = ours[i];
-    if (dev.plugs.some((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad")) { r.had++; continue; }
-    while (!P.fits(k, dev).ok) {   // room from what is not ours: not live first (erased), then a live one (off: gone after a restart)
-      const other = dev.plugs.filter((p) => !ourUid.has(p.uid));
-      const idle = other.find((p) => p.state !== "live");
-      if (idle) { await erase(idle); continue; }
-      const live = other.find((p) => p.state === "live" && p.on);
-      if (live) { say(`Making room: ${live.name || live.uid} off (gone after a restart)…`); await P.plugCmd(io, "off", live.n); dev = await P.listPlugs(io); }
-      r.blocked = m.name;
-      r.restart = !!live || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]);
-      return r;
-    }
-    await P.install(io, data, (p) => { say(`${m.name} (${i + 1}/${ours.length})… ${Math.round(p * 100)}%`); $("bar2").value = Math.round((i + p) / ours.length * 80); });
-    r.fresh++; dev = await P.listPlugs(io);
-  }
-  // 3. the extras, where there is room (none is pushed out for them)
-  for (let i = 0; i < EXTRAS.length; i++) {
-    let x;
-    try { x = await fetchKpl(EXTRAS[i]); } catch (_) { continue; }
-    if (dev.plugs.some((p) => p.uid === x.k.uidText && p.v >= x.k.version && p.state !== "bad")) continue;
-    if (!P.fits(x.k, dev).ok) continue;
-    try {
-      await P.install(io, x.data, (p) => { say(`Extra: ${x.m.name}… ${Math.round(p * 100)}%`); $("bar2").value = 80 + Math.round((i + p) / EXTRAS.length * 20); });
-      r.extra.push(x.m.name); dev = await P.listPlugs(io);
-    } catch (e) { if (e.code !== "noroom" && e.code !== "full" && e.code !== "noram") throw e; }
-  }
-  r.restart = dev.plugs.some((p) => p.state === "new") || dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]);
-  return r;
 }
 // `reboot`, asked again while the FM-1 still writes a file (busy, right after the firmware's first start). 1 it restarts
 async function askReboot(io) {
@@ -144,26 +96,30 @@ async function go() {
     if (await P.isPlaying(io)) throw Object.assign(new Error("playing"), { code: "playing" });
     const ours = [];
     for (const m of list) ours.push(await fetchKpl(m));
-    const tot = { fresh: 0, had: 0, erased: 0, extra: [] };
+    const extras = [];
+    for (const m of EXTRAS) try { extras.push(await fetchKpl(m)); } catch (_) {}   // (an extra that does not come is left out)
     // check everything, install what is missing or older, and restart once at the end when something waits for it: the new versions
-    // went in beside the live ones (firmware from 14 Dec on: 16 places, 4 KB), so nothing has to go first. Only when the FM-1 is
-    // truly full does a restart come first (a live plugin that is not ours switched off), then the pass goes on once more
-    let r, restarts = 0, manual = false;
-    for (;;) {
-      r = await pass(io, ours);
-      tot.fresh += r.fresh; tot.erased += r.erased; tot.extra.push(...r.extra); tot.had = r.had;
-      if (!r.blocked || !r.restart || restarts >= 2) break;
-      const nio = await restart(io);
-      if (nio === 0) { manual = true; break; }        // (an older firmware: no `reboot`)
-      if (!nio) { io = null; throw Object.assign(new Error("gone"), { code: "gone" }); }
-      io = nio; restarts++;
-    }
+    // went in beside the live ones (firmware from 14 Dec on: 16 places, 4 KB), so nothing has to go first. Only when there is no
+    // unbroken room left does a restart come first (a live plugin switched off), then the pass goes on (pass.js installAll)
+    const ctx = { io, P, say, bar: (v) => { $("bar2").value = v; } };
+    const again = async (old) => {
+      const nio = await restart(old);
+      if (nio === null) { io = null; throw Object.assign(new Error("gone"), { code: "gone" }); }
+      if (nio) io = nio;
+      return nio;
+    };
+    const { r, tot, manual } = await installAll(ctx, ours, extras, again);
+    io = ctx.io;
     $("bar2").value = 100;
-    if (r.blocked && !r.restart) throw Object.assign(new Error(r.blocked), { code: "noroom" });
+    // blocked, and neither a restart nor anything else frees room: no room. Blocked while a restart would free room or new versions
+    // wait for one: said plainly, restart, then Install again
+    if (r.blocked && !r.restart && !r.waiting) throw Object.assign(new Error(r.blocked), { code: "noroom" });
     const done = `${tot.fresh} of ours installed${tot.had && !tot.fresh ? " (all there already)" : ""}${tot.erased ? `, ${tot.erased} old ones out` : ""}` +
                  (tot.extra.length ? `; extras: ${tot.extra.join(", ")}` : "");
-    if (r.blocked || manual)
-      say(`${done}. Restart the FM-1 once (off, on)${r.blocked ? ", then Install again: the rest goes on then" : ": then they are live"}.`, r.blocked ? "bad" : "ok");
+    if (r.blocked)
+      say(`Not all in yet (${r.blocked} is missing). Restart the FM-1 (off, on), then press Install again: the rest goes in then. So far: ${done}.`, "bad");
+    else if (manual)
+      say(`${done}. Restart the FM-1 once (off, on): then they are live.`, "ok");
     else if (r.restart) {   // the last step: one restart, nothing to pick again afterwards
       const ok = await rebootOnly(io); io = null;
       say(ok ? `Done: ${done}. The FM-1 restarts now (~10 s); then they are live – pick them with ALGORITHM on the SYNTH page.`
