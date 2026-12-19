@@ -18,7 +18,7 @@ for a, b in [
      '<a href="../cheatsheet.html">Cheatsheet</a> · <a href="https://github.com/marcvannuffel/MuckeFM">GitHub</a></p>'),
     # (Install everything: steps 1 to 3 in one go, web/install/all.js; the steps one by one stay below)
     ('<ol class="steps" id="steps">',
-     '<section class="panel" id="sall">\n    <h2><i>1–3</i>Everything at once</h2>\n'
+     '<section class="panel" id="sall">\n    <h2><i>1–3</i>All at once</h2>\n'
      '    <p>The firmware (skipped when the FM-1 already runs it), the instruments, the first songs ticked in step 3: one button, about five minutes. '
      'Leave the FM-1 plugged in and not playing; between the steps it restarts by itself. Stopped? Press it again: it goes on where it stopped. The steps one by one are below.</p>\n'
      '    <label class="agree"><input type="checkbox" id="agreeall"><span>At my own risk</span></label>\n'
