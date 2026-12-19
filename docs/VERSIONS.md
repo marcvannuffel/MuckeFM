@@ -3,11 +3,11 @@
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
 | **MuckeFM firmware** | **0.7.0 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000700`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 12 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 7 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 5 | `plugins/plaits/plaits.c` | the same |
-| Mops | 6 | `plugins/mops/mops.c` | the same |
-| Nebel | 6 | `plugins/nebel/nebel.c` | the same |
+| Mutter | 15 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 10 | `plugins/taurus/taurus.c` | the same |
+| Kiesel | 6 | `plugins/plaits/plaits.c` | the same |
+| Mops | 9 | `plugins/mops/mops.c` | the same |
+| Nebel | 9 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 

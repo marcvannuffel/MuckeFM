@@ -17,6 +17,7 @@ import { FM1 } from "./fm1.js";
 import { Bridge } from "./bridge.js";
 import * as H from "./help.js";
 import * as C from "./cues.js";
+import { installAll } from "./install_pass.js";
 
 export const SITE = process.env.MUCKEFM_SITE || "https://marcvannuffel.github.io/MuckeFM/";
 export const INSTRUMENTS = [["Mutter", "dfam"], ["Stier", "taurus"], ["Kiesel", "plaits"], ["Mops", "mops"], ["Nebel", "nebel"]];
@@ -338,18 +339,25 @@ export function makeServer(fm1 = new FM1()) {
       return text(await deliver(song, save_to, overwrite, null));
     }));
 
-  server.registerTool("fm1_install_instruments", { title: "Install the instruments", description: "Install MuckeFM's five instruments (Mutter, Stier, Kiesel, Mops, Nebel) from the website; ones already there at their version are kept. The FM-1 must not be playing.", inputSchema: {} },
+  server.registerTool("fm1_install_instruments", { title: "Install the instruments", description: "Install MuckeFM's five instruments (Mutter, Stier, Kiesel, Mops, Nebel) from the website, as the installer page does: ones already there at their version are kept, older versions erased, and where there is no room, plugins not from MuckeFM are erased or switched off (a restart of the FM-1 then frees them). The FM-1 must not be playing.", inputSchema: {} },
     tool(async () => {
       if ((await fm1.status()).playing) return fail({ user: true, message: "The FM-1 is playing: stop it first (fm1_play)." });
-      const have = (await fm1.instruments()).plugs, P = await import("../vendor/fm1_plugins.js"), out = [];
+      const P = await import("../vendor/fm1_plugins.js"), ours = [];
       for (const [name, file] of INSTRUMENTS) {
         const r = await fetch(new URL(`plugins/${file}.kpl`, SITE));
         if (!r.ok) throw Object.assign(new Error(`${name}: download failed (${r.status})`), { user: true });
-        const data = new Uint8Array(await r.arrayBuffer()), k = P.parseKpl(data);
-        if (have.some((p) => p.uid === k.uidText && p.v >= k.version && p.state !== "bad")) { out.push(`${name}: already there`); continue; }
-        await fm1.installInstrument(data); out.push(`${name}: installed`);
+        const data = new Uint8Array(await r.arrayBuffer());
+        ours.push({ m: { name }, data, k: P.parseKpl(data) });
       }
-      return text(out.join("\n") + "\n(One missing in the engine list: restart the FM-1 once.)");
+      // the installer page's step 2 (install_pass.js, from web/install/pass.js): older versions out, ours in, room made from plugins
+      // that are not MuckeFM's; no extras, and no restart from here (the user restarts the FM-1, then runs this again)
+      const said = [], ctx = { io: await fm1.connect(), P, say: (t) => { if (/^Making room/.test(t)) said.push(t); }, bar: () => {} };
+      const { r, tot } = await installAll(ctx, ours, [], async () => 0);
+      const out = [`${tot.fresh} installed, ${tot.had} already there${tot.erased ? `, ${tot.erased} old or not ours erased` : ""}.`, ...said];
+      if (r.blocked && !r.restart && !r.waiting) return fail({ user: true, message: out.join("\n") + `\nNo room left on the FM-1 for ${r.blocked}, and nothing more can be made free.` });
+      if (r.blocked) out.push(`Not all in yet (${r.blocked} is missing): restart the FM-1 (off, on), then run fm1_install_instruments again.`);
+      else if (r.restart) out.push("Restart the FM-1 once (off, on): then the new versions are live.");
+      return text(out.join("\n"));
     }));
 
   return server;

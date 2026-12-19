@@ -75,6 +75,25 @@ Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
 
+## Stand 19.12.2026 (Mutter 14): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, RES und VEG laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert. Jeder Schlag nimmt
+  die Werte sofort, Step-Locks und geladene Sounds klingen also wie gespeichert; geglättet wird nur innerhalb eines Schlags
+  (lange Ausklänge, Drones); ein Sprung um mehr als 24 kommt auch dort sofort. Gespeicherte Werte ändern sich nicht
+  (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher bei tiefem Cutoff ein
+  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und kleine hängende Reste (~−80 dB) nach dem Abschalten des Mixers. Die Presets
+  klingen gleich (±0,1 dB). Test: `tools/check/plugin_dsp.c`.
+- **CPU:** auf fm1-emu (Seq Bass, gehaltene Tasten, Auswahl am Bildschirm geprüft) ~22,6 k Instruktionen pro Block, ≥ 71 µs, alt und
+  neu gleich. Die deklarierten Kosten steigen darum von 45 auf 80 µs (Reserve: die Messung ist eine Untergrenze;
+  die ~11,5 k von früher stammten von einem älteren Image).
+
+## Stand 19.12.2026 (Mutter 15): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
+
 
 ## Stier
 
@@ -167,6 +186,25 @@ Seit 0.8.0 (der Rahmen des FM-1): oben ein Bild der Reihe in der Hand, Pillen f�
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Stier 9): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CAMT laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, statt pro Klick zu
+  springen. Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert),
+  ebenso ein Sprung um mehr als 24 von einem Block zum nächsten (Step-Lock auch auf einem Slide). Kleinere Schritte gleiten:
+  der Encoder (beschleunigt bis 8 pro Klick, 16 bei zwei Klicks zusammen), MIDI-CC, kleine Locks; eine aufgenommene Fahrt in
+  kleinen Schritten klingt leicht geglättet.
+  Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher erzeugte das Abrunden bei
+  tiefem Cutoff einen Gleichanteil, der grösser war als der Ton (bis CUT ~25 bei einer tiefen Note fast nur Gleichanteil), am
+  Ausgang als Wummern bei jedem Ein- und Ausschwingen. Am meisten betroffen: «Jungle Sub» (1 dB leiser, Spitze −4,6 dB; LVL dafür
+  120 → 127, sauberer Sub), «Dub Sub» −0,2 dB; alle anderen Presets ±0,1 dB. Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Stier 10): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Stier 9 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
 
 
 ## Kiesel
@@ -374,6 +412,26 @@ Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
 
+## Stand 19.12.2026 (Mops 8): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CONT laufen im DSP über einen Einpol pro Block (Zeitkonstante ~120 ms) zum gespeicherten Wert,
+  statt mit jedem Encoder-Klick zu springen (~0,9 Halbtöne pro Klick bei CUT): Filterfahrten ohne Treppen, EMPH ohne Klicken.
+  Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort: ein geladener Sound, ein Song und ein Step-Lock klingen wie
+  gespeichert. Ebenso springt ein Wert, der sich von einem Block zum nächsten um mehr als 24 bewegt (ein Step-Lock auch auf einem
+  Slide, ein geladener Sound); kleinere Schritte gleiten: der Encoder bewegt ihn beschleunigt um bis zu 8 pro Klick (16, wenn
+  zwei Klicks zusammenkommen), MIDI-CC um 1–2. Kleine Locks (bis 24) gleiten also auch, und eine aufgenommene Fahrt in kleinen
+  Schritten klingt leicht geglättet. Gespeicherte Werte ändern sich nicht.
+  Zustand im Speicher der Spur (`engine_t.mem`, `plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr unter dem Signal und runden (`plugins/common/mfm_ladder.h`). Vorher rundete jede
+  Stufe ab: bei tiefem Cutoff ein Gleichanteil so gross wie der Ton selbst (CUT 0: je nach Lauf −2300 bis −2900 bei ebenso grossem Pegel) und ein
+  Ausklang, der nach dem Abschalten des Mixers hängen blieb. Test: `tools/check/plugin_dsp.c` (in `tools/check-plugins.sh`).
+
+## Stand 19.12.2026 (Mops 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mops 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
+
 
 ## Nebel
 
@@ -494,3 +552,19 @@ Velocity-Kehrwerte, Ensemble-Raten, LOW-Koeffizienten).
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Nebel 8): Knob-Glättung
+
+- BRIT und LOW laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, einmal pro Spur (nicht pro Stimme;
+  BRIT im `block`-Hook, LOW in der Post-Stufe), zwischen den Tabellenpunkten interpoliert: Filterfahrten auf dem Pad ohne
+  Treppen. Jede neue Note nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert), ebenso ein Sprung um mehr
+  als 24 zwischen zwei Blöcken (kleinere, auch eine aufgenommene Fahrt, gleiten). Weil die Werte pro Spur gelten, springen sie auch für die klingenden Stimmen, wenn während einer
+  Knob-Fahrt eine neue Stimme einsetzt (ein Pad, auf dem man spielt, folgt dann in kleinen Schritten). Gespeicherte Werte ändern
+  sich nicht. Der Zustand liegt im Speicher der Spur (`Part`). Nebel hat keine Ladder, die Rundungskorrektur betrifft es nicht.
+  Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Nebel 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
