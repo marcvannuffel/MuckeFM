@@ -38,7 +38,7 @@ The user's reference is our own GLO pages (SONG, BUS): a titled box with the pag
   its four knobs below.
 - **Tips off by default** (the user, 2026-12-19). The settings row "Help" is renamed "Tips" and is Off out of the box, also on
   devices that already keep a settings record (a one-time move at the update). The footer takes over the tips' job. The drum-lane
-  hint and the SYNTH row balloon follow the same setting.
+  hint and the SYNTH row balloon follow the same setting. With Tips On the tips still appear as today.
 - **Tracker fix** (SEQ 3/3, the user found it 2026-12-19): today K1 picks the column (the track), so the BPM shown on K1 cannot be
   changed there. New: PRESETS picks the column, SELECT the row, K1..K4 are BPM, SWG, CLK, PROB as the band says.
 - **Live mode**: the same frame, its content large and readable (the scene, the locked Live FX in lime); it keeps its coloured
@@ -81,8 +81,18 @@ The user's reference is our own GLO pages (SONG, BUS): a titled box with the pag
 - The frame and its five parts as above; the page index rule; rows with pills, the map from five rows.
 - Knob arcs in the track colour (calm; position K1..K4 by order, not by colour). In the mixer each ring takes its own track's colour.
 - Tips Off by default with a migration of stored settings; the row renamed Tips.
-- The tracker's column on PRESETS.
-- Each stage is releasable on its own (additive): stage 1 the frame, tips and the tracker fix; then the page groups.
+- The tracker's column on PRESETS. The tracker's knob band shows what the page under it (STEP, DRUM, ROLL) sets on K1..K4;
+  K1 gets its value back, drum tracks too (Claude's call).
+- **Fune's own engines** (ANALOG, ORGAN, PHASE, FM2, TRIO, DRUM, LOFI, FORMANT; their FM-1 skins in draw_skin.c and
+  draw_engines.c) go into the frame too: their characteristic picture stays as the content (the organ's drawbars ...), they get
+  the title bar, the footer and the knob band in rows of four (the user, 2026-12-19).
+- **The knob widget everywhere takes the look of Fune's own FM-1 knobs** (sk_knob; the user finds them better), so all pages match.
+- **Short status messages** (Saved, tempo, octave, pattern, scene, undo, dirty, learn, linked ...) show for about a second in the
+  footer instead of as a balloon over the content; real questions (overwrite?, the save dialogs) stay boxes (the user, 2026-12-19).
+- **One release: 0.8.0** with everything, no release in between (the user, 2026-12-19). Stages are steps of the work, each
+  leaving the firmware working and tested, not releases. One announcement round on all channels at the end.
+- Other screen kinds may pick up the shared widgets; the browser build shows the FM-1 screen and follows it (Claude's call).
+- The canvas boards are the reference for every page's layout (Claude's call).
 
 ## Left to the builder
 
