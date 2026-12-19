@@ -1,0 +1,847 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Fune for a touch screen (a phone, a tablet), as a web app: the whole window is Fune's screen, touched directly.
+     The UI and the core are dist/kreisel.js (kreisel_web.c); the sound runs in an AudioWorklet (dist/kreisel_audio.js,
+     worklet.js). Songs and presets are kept in this browser. Alpha. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Fune">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>MuckeFM in the browser – play the FM-1 firmware without a device</title>
+<meta name="description" content="The MuckeFM firmware running in the browser: the demo songs, the five instruments, scenes and the live mode, played with the keyboard.">
+<link rel="canonical" href="https://marcvannuffel.github.io/MuckeFM/app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MuckeFM">
+<meta property="og:title" content="MuckeFM in the browser – play the FM-1 firmware without a device">
+<meta property="og:description" content="The MuckeFM firmware running in the browser: the demo songs, the five instruments, scenes and the live mode, played with the keyboard.">
+<meta property="og:url" content="https://marcvannuffel.github.io/MuckeFM/app/">
+<meta property="og:image" content="https://marcvannuffel.github.io/MuckeFM/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MuckeFM, live firmware for the M-VAVE FM-1">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="MuckeFM, a live firmware for the M-VAVE FM-1 groovebox, running in the browser: four tracks with a drum synth, acid bass line, bass and drums, a live mode to launch scenes, mute tracks and turn macros, an on-screen keyboard. A groovebox or sequencer app in a dark studio look.">
+<style>
+  :root { --bg: #0b0b0c; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; touch-action: none;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  #stage { position: fixed; left: env(safe-area-inset-left); top: env(safe-area-inset-top);
+           right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom);
+           display: flex; align-items: center; justify-content: center; }
+  #screen { display: block; touch-action: none; }   /* (its size: fit(), the proportions kept) */
+  /* the rail in the header's empty middle, the header's own size (--u: a unit in CSS pixels; --hh: the header's height in units, 24 or 32):
+     Glo and Seq and Home are held by a finger; then the file, MIDI and sound marks */
+  #rail { position: fixed; left: 50%; top: calc(var(--top, env(safe-area-inset-top)) + var(--u) * (var(--hh) - var(--bh)) / 2); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 3); z-index: 5; }
+  #rail.desk { left: calc(env(safe-area-inset-left) + var(--u) * 84); transform: none; }   /* (a desktop's header has the tempo in its middle: the rail sits after the preset's name) */
+  #rail button { all: unset; box-sizing: border-box; min-width: calc(var(--u) * 30); height: calc(var(--u) * var(--bh)); padding: 0 calc(var(--u) * 6); border-radius: calc(var(--u) * 5);
+                 background: #1b1c1f; color: #c2c6cc; font-family: -apple-system, system-ui, sans-serif; font-weight: 500; font-size: calc(var(--u) * 12); line-height: calc(var(--u) * var(--bh)); text-align: center; touch-action: none; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  #rail.desk button { min-width: calc(var(--u) * 26); padding: 0 calc(var(--u) * 4); }   /* (a little narrower: Live too before the tempo) */
+  #rail button.on { background: #e8e9eb; color: #0b0b0c; }
+  @media (hover: hover) and (pointer: fine) {   /* a mouse over a button: a little lighter (D9) */
+    #rail button:hover:not(.on):not(.lit) { background: #26282c; color: #e8e9eb; }
+    #filemenu button:hover { background: #3a3c42; }
+  }
+  #rail button.dim { color: #5a5d63; }
+  #rail button.spin svg { animation: spin 0.9s linear infinite; }
+  #rail button.lost { color: #e5484d; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #rail button.pulse { animation: pulse 1.4s ease-in-out infinite; }
+  #rail button[hidden] { display: none; }
+  @keyframes pulse { 50% { background: #3a3c42; } }
+  #rail svg { width: calc(var(--u) * 14); height: calc(var(--u) * 14); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  /* the page tabs (a desktop, a tablet): the current page's lit in the track's colour */
+  #rail button.tab { min-width: calc(var(--u) * 26); padding: 0 calc(var(--u) * 5); }
+  #rail button.tab.lit { background: var(--hue); color: #0b0b0c; }
+  #filemenu { position: fixed; left: 50%; top: calc(var(--top, env(safe-area-inset-top)) + var(--u) * (var(--hh) + 4)); transform: translateX(-50%); display: none; gap: 6px; z-index: 6; }
+  #filemenu.open { display: flex; }
+  #filemenu button { all: unset; box-sizing: border-box; height: 36px; padding: 0 14px; border-radius: 8px; background: #2a2b30; color: #e8e9eb; font: 600 14px/36px -apple-system, system-ui, sans-serif; cursor: pointer; }
+  /* a name written in place (D2: a double click on the preset's or the song's name, the right click's Name): over the name, its size */
+  #rename { position: fixed; display: none; z-index: 9; box-sizing: border-box; margin: 0; padding: 0 4px; border: 1px solid #e8e9eb; border-radius: 4px;
+            background: #0b0b0c; color: #e8e9eb; font: 500 14px/1 -apple-system, system-ui, sans-serif; text-transform: uppercase; outline: none;
+            -webkit-user-select: text; user-select: text; }
+  #tip { position: fixed; display: none; z-index: 8; padding: 4px 8px; border-radius: 5px; background: #e8e9eb; color: #0b0b0c; font: 500 12px/1.3 -apple-system, system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: #2a2b30; color: #e8e9eb;
+           font: 600 14px/1.3 -apple-system, system-ui, sans-serif; display: none; z-index: 7; }
+  #msg { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px;
+         color: #c2c6cc; font: 15px/1.5 -apple-system, system-ui, sans-serif; text-align: center; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="screen"></canvas></div>
+<div id="rail">
+  <button id="b-glo" aria-label="Scenes (hold)">Glo</button>
+  <button id="b-live" aria-label="Live FX">Live</button>
+  <button id="b-seq" aria-label="Tap tempo (hold, tap play)">Seq</button>
+  <button id="b-home" aria-label="Home (hold)">Home</button>
+  <button id="b-file" aria-label="Files"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+  <button id="b-link" aria-label="Link to an FM-1" hidden><svg viewBox="0 0 24 24"><circle cx="8.5" cy="12" r="5"/><circle cx="15.5" cy="12" r="5"/></svg></button>
+  <button id="b-midi" aria-label="MIDI" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r=".6"/><circle cx="16" cy="12" r=".6"/><circle cx="12" cy="8" r=".6"/><circle cx="9.5" cy="15.5" r=".6"/><circle cx="14.5" cy="15.5" r=".6"/></svg></button>
+  <button id="b-snd" aria-label="Audio" class="dim pulse"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="snd-x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+</div>
+<div id="filemenu"><button id="f-out">Export</button><button id="f-in">Import</button></div>
+<input id="f-pick" type="file" style="display:none">
+<div id="toast"></div>
+<div id="tip"></div>
+<input id="rename" maxlength="10" spellcheck="false" autocomplete="off" aria-label="Name">
+<div id="msg"></div>
+<script src="dist/kreisel_audio.js"></script>
+<script src="dist/kreisel.js"></script>
+<script src="mfm_plugins.js" onerror="0"></script>
+<script type="module" src="fm1_plugins_sheet.js"></script>
+<script type="module" src="fune_library.js"></script>
+<script>
+"use strict";
+const cv = document.getElementById('screen'), ctx = cv.getContext('2d'), msg = document.getElementById('msg');
+const store = { get(k, d) { try { const v = localStorage.getItem('fune.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('fune.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+const toastEl = document.getElementById('toast'); let toastT = 0;
+const toast = t => { toastEl.textContent = t; toastEl.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => toastEl.style.display = 'none', 2600); };
+const fail = t => { msg.style.display = 'flex'; msg.textContent = t; };
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});   // (version.js too, past the browser's cache: a new build is seen at once)
+
+(typeof KreiselModule === 'undefined' ? Promise.reject(new Error('no kreisel.js')) : KreiselModule()).then(M => {
+  const f = {};
+  const fn = (name, ret, args) => f[name] = M.cwrap('kw_' + name, ret, args);
+  fn('init_touch', 'number', ['number', 'number', 'number']); fn('resize_touch', 'number', ['number', 'number', 'number']);
+  fn('touch', null, ['number', 'number', 'number', 'number']); fn('wheel', null, ['number', 'number', 'number', 'number']);
+  fn('splash', null, ['number']);
+  fn('frame', 'number', ['number']); fn('rgba', 'number', []); fn('canvas_w', 'number', []); fn('canvas_h', 'number', []);
+  fn('live', 'number', ['number']); fn('live_scope_ptr', 'number', []); fn('live_scope_size', 'number', []);   // (Live FX's page)
+  fn('app_ptr', 'number', []); fn('app_size', 'number', []); fn('take_note', 'number', []); fn('playhead', null, ['number']);
+  fn('store_slot', 'number', ['number', 'number']); fn('store_cap', 'number', []); fn('store_put', null, ['number', 'number', 'number']);
+  fn('store_start', 'number', ['number']);
+  const now = () => Math.floor(performance.now()) >>> 0;
+
+  /* ---- the screen: one fixed size in units, 640 x 480 (the page 640 x 360 as the desktop's, the surface 120 under it), scaled
+   * to the window with its proportions kept and centred. Pixels
+   * a unit (s): whole, enough for the scale and the device's pixel ratio; the browser scales the rest ---- */
+  const UW = 640, UH = 520;   // (at least 640 across, 520 high: the page 360 high, the surface 160 under it: fitted to the height, contain)
+  const DESK = window.matchMedia('(pointer: fine)').matches;   // (a mouse: a desktop browser)
+  document.getElementById('rail').classList.toggle('desk', DESK);
+  let U = { w: 0, h: 0, s: 1 };
+  function measure() {
+    const st = document.getElementById('stage').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const W = st.width || window.innerWidth || UW, H = st.height || window.innerHeight || UH;   // (a page opened with no size yet, hidden or prerendered: drawn at the window's, or the units', until the resize)
+    const k = Math.min(W / UW, H / UH);   // (fitted to the height; a wider window: more units across, no bars at the sides)
+    const w = Math.max(UW, Math.floor(W / k));
+    const s = Math.max(1, Math.min(4, Math.ceil(dpr * k - 0.05)));
+    return { w, h: UH, s, cssW: Math.floor(w * k), cssH: Math.floor(UH * k) };
+  }
+  function place(m) {
+    cv.style.width = m.cssW + 'px'; cv.style.height = m.cssH + 'px';
+    const k = m.cssH / UH, r = document.documentElement.style;   // (the rail rides the header: its own height)
+    r.setProperty('--u', k + 'px'); r.setProperty('--hh', DESK ? 32 : 24); r.setProperty('--bh', DESK ? 28 : 21);
+    const st = document.getElementById('stage').getBoundingClientRect();   // (the screen is centred: a window taller than it leaves room above,
+    r.setProperty('--top', Math.max(0, st.top + (st.height - m.cssH) / 2) + 'px');   // so the rail rides the screen's header, not the window's top)
+  }
+  // (MuckeFM) the FM-1 view: #fm1 or #demo (or ?fm1=1): the device drawn round its own 240 x 240 screen, its controls as on the FM-1
+  // The plain address is #demo (what people type or shorten it to); ?desk=1 the computer's view
+  const DEMO = location.hash === '#demo' || (!location.hash && !location.search);
+  const FM1 = location.hash === '#fm1' || DEMO || new URLSearchParams(location.search).get('fm1') === '1';
+  if (FM1) f.splash(1);   // (MuckeFM) the boot logo first, as on the device
+  function fit(first) {
+    if (FM1) {
+      if (!first) return;
+      fn('init_fm1', 'number', ['number']);
+      if (!f.init_fm1(2)) { fail('Could not start: not enough memory.'); return; }
+      U = { w: 240, h: 240, s: 2 };
+      cv.width = 480; cv.height = 480;
+      img = ctx.createImageData(cv.width, cv.height);
+      dirty = true;
+      return;
+    }
+    const m = measure();
+    place(m);
+    if (!first && m.w === U.w && m.h === U.h && m.s === U.s) return;
+    U = m;
+    if (first) f.desktop(DESK ? 1 : 0);
+    if (!(first ? f.init_touch(m.w, m.h, m.s) : f.resize_touch(m.w, m.h, m.s))) { fail('Could not start: not enough memory.'); return; }
+    cv.width = m.w * m.s; cv.height = m.h * m.s;   // (the canvas is made at the next frame: its size is known from here)
+    img = ctx.createImageData(cv.width, cv.height);
+    dirty = true;
+  }
+  let img = null, dirty = true, busy = true;
+  function draw() {
+    busy = !!f.frame(now());
+    const p = f.rgba(), n = cv.width * cv.height * 4;
+    if (f.canvas_w() !== cv.width || f.canvas_h() !== cv.height) return;   // (a frame drawn before the new size took)
+    img.data.set(M.HEAPU8.subarray(p, p + n));
+    ctx.putImageData(img, 0, 0);
+  }
+  function loop() { audioPump(); if (window.funeLinked) seqPoll(); if (dirty || busy) { dirty = false; draw(); if (tabLit) tabLit(); liveSync(); renameOpen(); if (window.fm1Sync) window.fm1Sync(); } requestAnimationFrame(loop); }
+
+  /* ---- every finger (or a mouse) on the screen, in units: the surface keeps what each holds (draw_surface.c) ---- */
+  fn('finger', null, ['number', 'number', 'number', 'number', 'number']);
+  const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * U.w), Math.floor((e.clientY - r.top) / r.height * U.h)]; };
+  const fingers = new Set();
+  /* a desktop browser (a mouse: a fine pointer): the Mac app's ways too (platforms/sdl/input.c): hover, option-click to the
+   * default, a right click for what is under the pointer, the wheel, the keyboard (kw_key: a pad's keys, Space, T, Cmd+C V Z S,
+   * the computer's keys as a keyboard z s x d c ..) */
+  fn('desktop', null, ['number']); fn('hover', null, ['number', 'number', 'number']); fn('click', 'number', ['number', 'number', 'number', 'number']);
+  fn('right', null, ['number', 'number', 'number']); fn('key', 'number', ['number', 'number', 'number', 'number', 'number']); fn('fine', null, ['number']);
+  const PAGE_H = 360;   // (the page's height in units: the mouse's own ways are for the page, not the surface)
+  const held = new Set();   // (pointers taken by a click here: their drag and release go nowhere)
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); audioWake();
+    const [x, y] = at(e);
+    if (e.pointerType === 'mouse' && e.button === 2) { if (y < PAGE_H) { f.right(x, y, now()); dirty = true; } return; }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cv.setPointerCapture(e.pointerId);
+    if (DESK && e.pointerType === 'mouse') f.fine(e.shiftKey ? 1 : 0);   // (Shift: a drag turns finely)
+    if (DESK && e.pointerType === 'mouse' && y < PAGE_H && f.click(x, y, e.altKey ? 1 : 0, now())) { held.add(e.pointerId); dirty = true; return; }
+    fingers.add(e.pointerId);
+    f.finger(e.pointerId, 0, x, y, now()); dirty = true; audioPump();
+  });
+  cv.addEventListener('pointermove', e => {
+    const [x, y] = at(e);
+    if (DESK && e.pointerType === 'mouse') { f.fine(e.shiftKey ? 1 : 0); f.hover(y < PAGE_H ? x : -1, y < PAGE_H ? y : -1, e.buttons & 1); dirty = true; }
+    if (!fingers.has(e.pointerId)) return;
+    f.finger(e.pointerId, 1, x, y, now()); dirty = true; audioPump();
+  });
+  const up = e => {
+    held.delete(e.pointerId);
+    if (!fingers.has(e.pointerId)) return;
+    fingers.delete(e.pointerId);
+    const [x, y] = at(e); f.finger(e.pointerId, 2, x, y, now()); dirty = true; audioPump();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', e => { if (DESK && e.pointerType === 'mouse') { f.hover(-1, -1, 0); dirty = true; } });
+  cv.addEventListener('wheel', e => {   // the value under the pointer turns (up: more)
+    e.preventDefault();
+    const [x, y] = at(e), dy = e.deltaY || (e.shiftKey ? e.deltaX : 0);   // (Shift: the browser may turn the wheel sideways)
+    if (DESK) f.fine(e.shiftKey ? 1 : 0);   // (Shift: finely, four notches a step)
+    if (y < PAGE_H && dy) { f.wheel(x, y, dy < 0 ? 1 : -1, now()); dirty = true; audioPump(); }
+  }, { passive: false });
+  addEventListener('contextmenu', e => e.preventDefault());
+  /* tooltips: a mouse (a fine pointer only) at rest on a control for half a second: its name (the words are the core's: pagedefs.c) */
+  if (DESK) {
+    fn('tip', 'string', ['number', 'number']); fn('tip_named', 'string', ['string']);
+    const tipEl = document.getElementById('tip'); let tipT = 0;
+    const tipHide = () => { clearTimeout(tipT); tipEl.style.display = 'none'; };
+    const tipShow = (text, x, y) => { if (!text) return; tipEl.textContent = text; tipEl.style.display = 'block'; const w = tipEl.offsetWidth; tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, x + 12)) + 'px'; tipEl.style.top = (y + 22 > innerHeight - 24 ? y - 28 : y + 22) + 'px'; };
+    cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; tipHide(); if (e.buttons) return; const [x, y] = at(e); tipT = setTimeout(() => tipShow(f.tip(x, y), e.clientX, e.clientY), 500); });
+    cv.addEventListener('pointerleave', tipHide); cv.addEventListener('pointerdown', tipHide); cv.addEventListener('wheel', tipHide, { passive: true }); addEventListener('keydown', tipHide);
+    for (const [id, key] of [['b-glo', 'glo'], ['b-seq', 'seq'], ['b-home', 'home'], ['b-file', 'file'], ['b-midi', 'midi'], ['b-link', 'link'], ['b-snd', 'audio']]) {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(tipT); tipT = setTimeout(() => { const r = el.getBoundingClientRect(); tipShow(f.tip_named(key), r.left, r.bottom - 14); }, 500); });
+      el.addEventListener('pointerleave', tipHide); el.addEventListener('pointerdown', tipHide);
+    }
+  }
+  const KEYS = { ArrowUp: 1000, ArrowDown: 1001, ArrowLeft: 1002, ArrowRight: 1003, Enter: 1004, Escape: 1005, Tab: 1006, ' ': 1007,
+                 Delete: 1008, Backspace: 1008, PageUp: 1009, PageDown: 1010, '+': 1011, '=': 1011, '-': 1012, ContextMenu: 1013 };
+  const code = e => KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase().charCodeAt(0) : 0);
+  const mods = e => (e.metaKey || e.ctrlKey ? 1 : 0) | (e.shiftKey ? 2 : 0) | (e.altKey ? 4 : 0);
+  if (DESK) {
+    addEventListener('keydown', e => {
+      if (e.target === renEl) return;
+      audioWake();
+      if (e.key === 'Shift') f.fine(1);
+      if (e.key === 'Escape' && menu.classList.contains('open')) { menu.classList.remove('open'); e.preventDefault(); return; }   // (Esc: the file menu first)
+      const k = code(e);
+      if (k && f.key(k, 1, e.repeat ? 1 : 0, mods(e), now())) { e.preventDefault(); dirty = true; audioPump(); }
+    });
+    addEventListener('keyup', e => {
+      if (e.key === 'Shift') f.fine(0);
+      const k = code(e);
+      if (k && f.key(k, 0, 0, mods(e), now())) { e.preventDefault(); dirty = true; audioPump(); }
+    });
+  }
+
+  /* ---- a name written in place (D2): the core asks (kw_rename_take: what, where), the page puts an input over it; Enter or a click
+   * elsewhere keeps it (the core's K_ACT_NAME, a letter at a time: the Link carries it), Esc lets it go ---- */
+  fn('rename_take', 'number', []); fn('rename_box', 'number', ['number']); fn('rename_text', 'string', []); fn('rename_set', null, ['string', 'number']);
+  const renEl = document.getElementById('rename');
+  let renOn = false;
+  function renameOpen() {
+    if (renOn || !f.rename_take()) return;
+    const r = cv.getBoundingClientRect(), sx = r.width / U.w, sy = r.height / U.h;
+    const bx = f.rename_box(0), by = f.rename_box(1), bw = f.rename_box(2), bh = f.rename_box(3);
+    Object.assign(renEl.style, { left: (r.left + bx * sx) + 'px', top: (r.top + by * sy) + 'px', width: Math.max(140, bw * sx) + 'px', height: (bh * sy) + 'px',
+                                 fontSize: Math.max(11, Math.min(16, Math.round(bh * sy * 0.45))) + 'px', display: 'block' });
+    renEl.value = f.rename_text(); renOn = true;
+    renEl.focus(); renEl.select();
+  }
+  function renameClose(keep) {
+    if (!renOn) return;
+    renOn = false; renEl.style.display = 'none';
+    f.rename_set(renEl.value.toUpperCase().replace(/[^A-Z0-9 .-]/g, '').slice(0, 10), keep ? 1 : 0);
+    renEl.blur(); dirty = true; audioPump();
+  }
+  renEl.addEventListener('input', () => { const v = renEl.value.toUpperCase().replace(/[^A-Z0-9 .-]/g, ''); if (v !== renEl.value) renEl.value = v; });
+  renEl.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); renameClose(true); } else if (e.key === 'Escape') { e.preventDefault(); renameClose(false); } });
+  renEl.addEventListener('keyup', e => e.stopPropagation());
+  renEl.addEventListener('blur', () => renameClose(true));
+  renEl.addEventListener('pointerdown', e => e.stopPropagation());
+
+  /* ---- the sound (as index.html): the KApp's bytes and the live notes to the worklet; it answers the playhead ---- */
+  const au = { ctx: null, node: null, ready: false, last: null };
+  window.funeAudio = au; window.fune = { f, M, U: () => U, draw: () => draw() };   // (for a look from the console)
+  function audioPump() {
+    const notes = [];
+    for (let n; (n = f.take_note()) >= 0;) notes.push([n >> 16, (n >> 8) & 255, n & 255]);
+    if (window.funeLinked) return;   // (linked: the FM-1 plays the keys; the core sent them as they were played: k_link_emit, and this queue is only drained)
+    if (!au.ready) return;
+    const cur = new Uint8Array(M.HEAPU8.buffer, f.app_ptr(), f.app_size());
+    let same = au.last !== null;
+    const so = f.live_scope_ptr() - f.app_ptr(), se = so + f.live_scope_size();   // (the Live page's picture of the sound: not news for the sound)
+    if (same) for (let i = 0; i < cur.length; i++) if (cur[i] !== au.last[i] && (i < so || i >= se)) { same = false; break; }
+    if (same && !notes.length) return;
+    const m = {}, tr = [];
+    if (!same) { au.last = cur.slice(); m.app = au.last.buffer.slice(0); tr.push(m.app); }
+    if (notes.length) m.notes = notes;
+    au.node.port.postMessage(m, tr);
+  }
+  const bSnd = document.getElementById('b-snd');
+  function sndMark() {   // (a mark, no sentence: the speaker crossed and pulsing until the sound runs)
+    const on = !!au.ctx && au.ctx.state === 'running' && au.ready;
+    bSnd.classList.toggle('dim', !on); bSnd.classList.toggle('pulse', !on);
+    document.getElementById('snd-x').style.display = on ? 'none' : '';
+  }
+  async function audioStart() {
+    if (au.ctx || !window.AudioContext || !window.KREISEL_AUDIO_WASM || !window.AudioWorkletNode) return;
+    try {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // (iOS: sound with the ringer switch on silent)
+      au.ctx = new AudioContext({ latencyHint: 'interactive' });   // (no sampleRate asked: the device's own, the worklet reads it)
+      au.ctx.onstatechange = () => { sndMark(); if (au.ctx.state !== 'running' && !document.hidden) au.ctx.resume().catch(() => {}); };
+      const url = URL.createObjectURL(new Blob([window.KREISEL_WORKLET], { type: 'text/javascript' }));
+      await au.ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      au.node = new AudioWorkletNode(au.ctx, 'kreisel', { numberOfInputs: 0, outputChannelCount: [2] });
+      au.node.port.onmessage = ({ data }) => {
+        if (data.ready) { au.ready = true; au.last = null; audioPump(); sndMark(); }
+        else if (data.error) console.warn('fune audio:', data.error);
+        else if ('step' in data && data.step >= 0) { f.playhead(data.step); dirty = true; }
+        else if (data.live) { const b = new Uint8Array(data.live); if (b.length === f.live_scope_size()) { new Uint8Array(M.HEAPU8.buffer, f.live_scope_ptr(), b.length).set(b); dirty = true; } }
+      };
+      au.node.connect(au.ctx.destination);
+      const b = atob(window.KREISEL_AUDIO_WASM), w = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) w[i] = b.charCodeAt(i);
+      au.node.port.postMessage({ wasm: w.buffer }, [w.buffer]);
+      await au.ctx.resume();
+    } catch (e) { console.warn('fune audio unavailable:', e); au.ctx = null; }
+    sndMark();
+  }
+  // a browser starts sound on a gesture only: down, up and click all try (iOS counts the end of a touch, not its start)
+  function audioWake() { if (window.funeLinked) return; if (!au.ctx) audioStart(); else if (au.ctx.state !== 'running') au.ctx.resume().then(sndMark, () => {}); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && au.ctx && au.ctx.state !== 'running') au.ctx.resume().catch(() => {}); dirty = true; });
+  addEventListener('pointerup', audioWake, true); addEventListener('click', audioWake, true);
+  bSnd.addEventListener('click', audioWake); sndMark();
+  try { if (navigator.storage && navigator.storage.persist) addEventListener('pointerup', () => navigator.storage.persist().catch(() => {}), { once: true }); } catch (e) {}   // (the browser may not clear the songs when short of room)
+
+  /* ---- the rail: Glo and Seq are held by a finger (another finger plays or taps Play meanwhile), as the FM-1's page buttons ---- */
+  fn('hold', null, ['number', 'number', 'number']); fn('group_id', 'number', ['number']);
+  /* Live: the Live FX page (its pad and buttons on the canvas), up or down */
+  const liveSync = () => document.getElementById('b-live').classList.toggle('on', !!f.live(-1));   // (Esc closes it in the core: the button follows)
+  { const b = document.getElementById('b-live');
+    b.addEventListener('click', () => { audioWake(); b.classList.toggle('on', !!f.live(f.live(-1) ? 0 : 1)); dirty = true; audioPump(); }); }
+  const holds = [['b-glo', 1], ['b-seq', 0], ['b-home', -1]];
+  /* the page tabs Home Seq Sound Edit Env LFO FX Glo in the rail (a desktop, a tablet; a phone keeps Glo Seq Home and the list), each held
+   * as the FM-1's page button (a press opens its page, again the next of its family), the current page's lit in the track's colour */
+  const PHONE = Math.min(innerWidth, innerHeight) < 600;
+  let tabLit = null;
+  if (!PHONE) {
+    fn('page', 'number', []); fn('track_hue', 'number', []);
+    const rail = document.getElementById('rail'), before = document.getElementById('b-file');
+    rail.classList.add('desk');   // (after the preset's name on a tablet too: the tempo is at the right)
+    const TABS = [['b-home', 'Home', -1], ['b-seq', 'Seq', 0], ['t-sound', 'Sound', 2], ['t-edit', 'Edit', 5], ['t-env', 'Env', 3], ['t-lfo', 'LFO', 6], ['t-fx', 'FX', 4], ['b-glo', 'Glo', 1]];
+    for (const [id, word, g] of TABS) {
+      let b = document.getElementById(id);
+      if (!b) { b = document.createElement('button'); b.id = id; b.textContent = word; b.setAttribute('aria-label', word); holds.push([id, g]); }
+      b.classList.add('tab'); rail.insertBefore(b, before);
+    }
+    const TAB_OF = { 0: 'b-home', 10: 'b-home', 17: 'b-home', 1: 'b-seq', 2: 'b-seq', 3: 'b-seq', 5: 't-sound', 18: 't-edit', 6: 't-env', 7: 't-env', 8: 't-env', 13: 't-lfo', 9: 't-fx', 4: 'b-glo', 11: 'b-glo', 12: 'b-glo' };
+    let lastId = '', lastHue = -1;
+    tabLit = () => {   // (after each frame: the current page's tab in the track's colour)
+      const id = TAB_OF[f.page()] || '', hue = f.track_hue() >>> 0;
+      if (id === lastId && hue === lastHue) return;
+      lastId = id; lastHue = hue;
+      document.documentElement.style.setProperty('--hue', '#' + hue.toString(16).padStart(6, '0'));
+      for (const [tid] of TABS) document.getElementById(tid).classList.toggle('lit', tid === id);
+    };
+  }
+  holds.forEach(([id, g]) => {
+    const b = document.getElementById(id), grp = g < 0 ? -1 : f.group_id(g);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); audioWake(); b.setPointerCapture(e.pointerId); b.classList.add('on'); f.hold(grp, 1, now()); dirty = true; });
+    const rel = e => { if (!b.classList.contains('on')) return; b.classList.remove('on'); f.hold(grp, 0, now()); dirty = true; audioPump(); };
+    b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel); b.addEventListener('lostpointercapture', rel);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  /* ---- files: a .fune is the bytes a slot keeps (the desktop's), a song or a preset ---- */
+  fn('xbuf', 'number', []); fn('xcap', 'number', []); fn('export', 'number', []); fn('import', 'number', ['number']); fn('file_name', 'number', []);
+  const menu = document.getElementById('filemenu'), pick = document.getElementById('f-pick');
+  document.getElementById('b-file').addEventListener('click', () => menu.classList.toggle('open'));
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#filemenu, #b-file')) menu.classList.remove('open'); }, true);
+  function exportSong() {
+    menu.classList.remove('open');
+    const n = f.export();
+    if (n <= 0) { toast('Nothing to save'); return; }
+    const bytes = M.HEAPU8.slice(f.xbuf(), f.xbuf() + n);
+    const name = (M.UTF8ToString(f.file_name()).trim().replace(/[^A-Za-z0-9 _.-]/g, '') || 'song') + '.fune';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Saved ' + name);
+  }
+  fn('import_at', 'number', ['number', 'number', 'number']);
+  async function importFile(file, at) {   // at: where it was dropped, in units (D10: a preset on a track goes into that track)
+    menu.classList.remove('open');
+    try {
+      const u = new Uint8Array(await file.arrayBuffer());
+      if (!u.length || u.length > f.xcap()) { toast('Not a Fune file'); return; }
+      M.HEAPU8.set(u, f.xbuf());
+      const t = f.import_at(u.length, at ? at[0] : -1, at ? at[1] : -1), rc = t <= -100 ? t + 100 : 0;
+      dirty = true; audioPump();
+      toast(rc === 0 ? (t >= 0 ? (file.name.replace(/\.fune$/i, '') + ' on track ' + (t + 1)) : 'Opened ' + (M.UTF8ToString(f.file_name()) || file.name)) : rc === -3 ? 'Made by a newer Fune' : 'Not a Fune file');
+    } catch (e) { toast('Could not read it'); }
+  }
+  window.funeFile = { exportSong, importFile };
+  /* ---- (MuckeFM) the FM-1 drawn round its screen: MASTER, OCT, the page keys, HOME, SAVE on the left; SELECT, PRESETS, ALGORITHM,
+   * PLAY and REC on the right; K1..K4 under the screen; the 27 keys (F3..G5) below. Each sends what the FM-1's own does
+   * (platforms/fm1hw/fm1_main.c): a page key held and let go, an encoder's detents, a key with its strength. In the live mode the
+   * keys say what they do ---- */
+  function fm1View() {
+    fn('action', null, ['number', 'number', 'number', 'number']); fn('action_id', 'number', ['number']); fn('group_id', 'number', ['number']);
+    fn('stage_on', 'number', []); fn('step', 'number', ['number']);
+    const A = i => f.action_id(i), G = i => f.group_id(i);
+    const act = (t, a, b) => { audioWake(); f.action(t, a, b, now()); dirty = true; audioPump(); };
+    document.getElementById('rail').style.display = 'none';
+    document.getElementById('stage').style.display = 'none';
+    // the FM-1 to scale: 161.5 x 96.5 mm, its screen a 1.54-inch square (27.7 mm, 240 x 240); the places after Felucca's controls
+    // diagram (docs/controls.jpg in Felucca). M px a millimetre; the whole scaled to the window
+    const M = 6, mm = v => (v * M) + 'px';
+    const css = document.createElement('style');
+    css.textContent = `
+      body { background: radial-gradient(ellipse at 50% 30%, #2a2c31, #0b0b0c 75%); }
+      #fm1wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+      #fm1 { position: relative; width: ${mm(161.5)}; height: ${mm(96.5)}; flex: none; border-radius: ${mm(6)}; background: linear-gradient(#5e6166, #4a4d52);
+             box-shadow: 0 30px 80px #000a, inset 0 1px 0 #ffffff30, inset 0 -2px 0 #0006; font: 700 ${mm(1.7)}/1 -apple-system, system-ui, sans-serif; color: #c9c6bd; }
+      #fm1 .tray { position: absolute; border-radius: ${mm(2.2)}; background: #2b2c2f; box-shadow: inset 0 1px 2px #0008; }
+      #fm1 .lcdbox { position: absolute; border-radius: ${mm(2)}; background: #0b0b0c; box-shadow: inset 0 0 0 2px #000, 0 1px 0 #ffffff26; }
+      #fm1 canvas { position: absolute; width: ${mm(27.7)}; height: ${mm(27.7)}; pointer-events: none; }
+      #fm1 .brand { position: absolute; color: #8c8a85; letter-spacing: .5px; }
+      #fm1 .knob { position: absolute; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #6a6d74, #1c1d20 72%);
+             box-shadow: 0 3px 6px #000a, inset 0 1px 1px #ffffff33; cursor: ns-resize; touch-action: none; }
+      #fm1 .knob i { position: absolute; left: 50%; top: 9%; width: 2px; height: 32%; margin-left: -1px; border-radius: 1px; background: #e8e9eb; transform-origin: 50% 128%; }
+      #fm1 .lab { position: absolute; text-align: center; width: ${mm(20)}; margin-left: ${mm(-10)}; }
+      #fm1 .btn { position: absolute; border-radius: ${mm(1.4)}; background: linear-gradient(#4b4e54, #3b3d42); box-shadow: 0 2px 0 #1c1d20, inset 0 1px 0 #ffffff22;
+             display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; color: #9c9a94; font-size: ${mm(1.5)}; }
+      #fm1 .btn.down { transform: translateY(1px); box-shadow: 0 1px 0 #1c1d20; }
+      #fm1 .btn.on { color: #fff; box-shadow: 0 2px 0 #1c1d20, 0 0 8px #62d36e; }
+      #fm1 .btn.rec.on { box-shadow: 0 2px 0 #1c1d20, 0 0 8px #ff4d55; }
+      #fm1 .pill { position: absolute; border-radius: 999px; background: linear-gradient(#6a5557, #4f3f42); box-shadow: 0 2px 0 #1a1a1c, inset 0 0 0 1px #8f7c7e;
+             cursor: pointer; touch-action: none; display: flex; align-items: flex-end; justify-content: center; color: #e8dcdc; font-size: ${mm(1.35)}; padding-bottom: ${mm(1.2)}; box-sizing: border-box; }
+      #fm1 .pill::before { content: ''; position: absolute; top: 18%; bottom: 30%; left: 50%; width: 2px; margin-left: -1px; border-radius: 1px; background: #ffffff38; }
+      #fm1 .pill.lit { background: linear-gradient(var(--lit), #4f3f42); box-shadow: 0 2px 0 #1a1a1c, 0 0 10px var(--lit); }
+      #fm1 .pill.down { filter: brightness(.75); }
+      #fm1 .silk { position: absolute; text-align: center; width: ${mm(8)}; margin-left: ${mm(-4)}; color: #c9c6bd; font-size: ${mm(1.3)}; pointer-events: none; }
+      #fm1 .dot { position: absolute; width: ${mm(.9)}; height: ${mm(.9)}; border-radius: 50%; background: #c9c6bd80; }
+      #fm1 .hint { position: absolute; color: #8c8a85; font-weight: 500; }
+      #fm1 .btn.latched { color: #fff; box-shadow: 0 2px 0 #1c1d20, 0 0 8px #f2a33a; }
+      /* (MuckeFM) the demo songs over the device, a click each; under it the ways onto a real FM-1 */
+      #fm1wrap.songs { top: 62px; bottom: 34px; }
+      #fm1songs, #fm1links { position: fixed; left: 0; right: 0; display: flex; align-items: center; justify-content: safe center; gap: 8px; box-sizing: border-box;
+             padding: 0 14px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; white-space: nowrap; font: 600 12px/1 -apple-system, system-ui, sans-serif; color: #9c9a94; }
+      #fm1songs { top: 8px; height: 52px; }
+      #fm1links { bottom: 6px; height: 26px; gap: 16px; }
+      #fm1songs button { flex: none; min-width: 96px; padding: 8px 12px; border: 0; border-radius: 9px; background: #1b1c1f; color: #e8e9eb; font: 700 14px/1.1 -apple-system, system-ui, sans-serif;
+             text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px #ffffff1f; }
+      #fm1songs button small { display: block; margin-top: 4px; color: #9c9a94; font-weight: 500; font-size: 11px; }
+      #fm1songs button:hover, #fm1songs button:focus-visible { box-shadow: inset 0 0 0 1px #c8ff00; outline: 0; }
+      #fm1songs button.on { background: #c8ff00; color: #0b0b0c; }
+      #fm1songs button.on small { color: #2d3a00; }
+      #fm1links a { color: #c8ff00; text-decoration: none; }
+      @media (max-aspect-ratio: 4/5) {   /* (a phone held upright: room above the device, so all eight in sight) */
+        #fm1songs { height: auto; flex-wrap: wrap; } #fm1songs button { flex: 1 1 40%; }
+        #fm1links { height: auto; flex-wrap: wrap; justify-content: center; gap: 10px 16px; white-space: normal; bottom: 14px; }
+        #fm1wrap.songs { top: 244px; bottom: 60px; } }
+      #fm1links a:hover, #fm1links a:focus-visible { text-decoration: underline; }
+      #fm1help { position: fixed; z-index: 9; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none; width: min(640px, calc(100vw - 32px));
+             max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; padding: 18px 22px; border-radius: 12px; background: #17181bf2;
+             box-shadow: 0 20px 60px #000c, inset 0 0 0 1px #ffffff1a; color: #c9c6bd; font: 14px/1.45 -apple-system, system-ui, sans-serif; }
+      #fm1help.open { display: block; }
+      #fm1help h2 { margin: 0 0 8px; font-size: 17px; color: #e8e9eb; }
+      #fm1help dt { margin-top: 10px; color: #f2a33a; font-weight: 700; }
+      #fm1help dd { margin: 2px 0 0; }
+      #fm1help b, #fm1help a { color: #e8e9eb; }
+      #fm1help button { float: right; border: 0; border-radius: 6px; padding: 4px 10px; background: #3b3d42; color: #e8e9eb; font: inherit; cursor: pointer; }`;
+    document.head.appendChild(css);
+    const wrap = document.createElement('div'); wrap.id = 'fm1wrap';
+    const dev = document.createElement('div'); dev.id = 'fm1'; wrap.appendChild(dev); document.body.appendChild(wrap);
+    const el = (cls, x, y, w, h, html) => { const d = document.createElement('div'); d.className = cls; d.style.left = mm(x); d.style.top = mm(y);
+      if (w) d.style.width = mm(w); if (h) d.style.height = mm(h); if (html) d.innerHTML = html; dev.appendChild(d); return d; };
+    // trays, the screen
+    el('tray', 6, 39.8, 29, 8.6); el('tray', 88.2, 25.4, 68.8, 21.6); el('tray', 2.6, 54, 156.3, 40.3);
+    const box = el('lcdbox', 40.4, 4, 34.6, 34.6); box.appendChild(cv); cv.style.left = mm(3.45); cv.style.top = mm(3.45);
+    el('brand', 40.4, 40.6, 34.6, 0).innerHTML = '<span style="color:#c9c6bd">FM-1</span> &nbsp;MuckeFM';
+    el('hint', 100, 49.4, 57, 0).textContent = 'Mouse: hold FX or GLO ½ s, it stays held';
+    {   // the song as a file: out (Export), in (Import), as the file menu of the big view does
+      const fb = (x, t, fnc) => { const b = el('btn', x, 49.2, 13, 4); b.textContent = t; b.style.fontSize = mm(1.3); b.addEventListener('click', fnc); };
+      fb(6, 'EXPORT', () => window.funeFile.exportSong()); fb(21, 'IMPORT', () => document.getElementById('f-pick').click());
+      // (MuckeFM) HELP: the few holds that open the device up, and how a mouse holds a button
+      const hp = document.createElement('div'); hp.id = 'fm1help';
+      hp.innerHTML = `<button type="button">Close</button><h2>How to play</h2><dl>
+        <dt>Hear the whole song</dt><dd><b>GLO</b> once opens SONG (the chain of scenes); <b>PLAY</b> there plays the song, scene after scene.
+          PLAY on any other page loops what plays now.</dd>
+        <dt>Holding with a mouse</dt><dd>Press <b>FX</b>, <b>GLO</b>, <b>SEQ</b> or <b>HOME</b> for half a second: it stays held (lit). Now click
+          the keys. Click it again to let go. On a touch screen: hold it with one finger, tap with another.</dd>
+        <dt>FX held: Live FX (punch in)</dt><dd>A white key plays its effect while held; tapped twice it is locked (once more: off).
+          1 Low · 2 High · 3 Sweep · 4 Repeat · 5 Roll · 6 Stop · 7 Gate · 8 Crush · 9 Throw · 10 Echo · 11 Drop · 12 Kick · 13 Half ·
+          14 Fill · 15 Wide · 16 <b>Duck</b> (the pump). Black keys 1–5: the rate (1/4 · 1/8 · 1/16 · 1/32 · triplet); 6–11: the tracks
+          (all · 1 · 2 · 3 · 4 · all but the drums). KNOB1–4: depth, rate, colour, mix.</dd>
+        <dt>GLO held: scenes and tracks</dt><dd>A white key launches that scene (at the next bar). Black keys 1–4 mute, 6–9 solo tracks 1–4.
+          An empty white key keeps what plays now as a scene, with the locked Live FX.</dd>
+        <dt>Another track</dt><dd><b>HOME</b> held + turn <b>SELECT</b>; the page stays.</dd>
+        <dt>Live mode</dt><dd><b>HOME</b> held + <b>GLO</b>. White keys: scenes. Black 1–4 mute, 5–8 pick the track, 9 / 10 the song slot
+          before / after, 11 loads it. KNOB1–4: the track's macros, ALGORITHM its pattern. HOME alone leaves.</dd>
+        <dt>The demo songs</dt><dd>All eight stand above the FM-1: a click plays one, another click stops it (it replaces the song in hand). Six also go into this browser's empty song slots.</dd>
+        <dt>On a big screen</dt><dd><a href="?desk=1">The computer's view</a>: the same songs, every page with the mouse and the keyboard.</dd></dl>`;
+      document.body.appendChild(hp);
+      hp.querySelector('button').addEventListener('click', () => hp.classList.remove('open'));
+      addEventListener('keydown', e => { if (e.key === 'Escape') hp.classList.remove('open'); });
+      fb(81, 'HELP', () => hp.classList.toggle('open'));
+    }
+    const label = (x, y, t, cls) => { const l = el(cls || 'lab', x, y); l.textContent = t; return l; };
+    // a knob or an encoder: a drag up or down (9 px a detent) or the wheel
+    let scale = 1;
+    const knob = (x, y, d, name, step) => {
+      const k = el('knob', x - d / 2, y - d / 2, d, d, '<i></i>');
+      let ang = 0, y0 = 0, acc = 0;
+      const turn = n => { if (!n) return; ang += n * 15; k.firstChild.style.transform = 'rotate(' + ang + 'deg)'; step(n); };
+      k.addEventListener('pointerdown', e => { k.setPointerCapture(e.pointerId); y0 = e.clientY; acc = 0; audioWake(); });
+      k.addEventListener('pointermove', e => { if (!k.hasPointerCapture(e.pointerId)) return; acc += (y0 - e.clientY) / scale; y0 = e.clientY; const n = Math.trunc(acc / 9); if (n) { acc -= n * 9; turn(n); } });
+      k.addEventListener('wheel', e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+      label(x, y - d / 2 - 2.6, name);
+    };
+    // (MuckeFM) latch: a mouse held on a button that has a let-go (FX, GLO, SEQ, HOME ...) for half a second keeps it held; a click lets
+    // it go. A mouse cannot hold a button and click a key; a finger can, so touch is as it was
+    const btn = (x, y, w, h, name, down, up, cls) => {
+      const b = el('btn' + (cls ? ' ' + cls : ''), x - w / 2, y - h / 2, w, h); b.textContent = name;
+      let t0 = 0, mouse = false;
+      b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId);
+        if (b.classList.contains('latched')) { b.classList.remove('latched'); if (up) up(); return; }
+        b.classList.add('down'); t0 = performance.now(); mouse = e.pointerType === 'mouse'; down(); });
+      const let_go = () => { if (!b.classList.contains('down')) return; b.classList.remove('down');
+        if (up && mouse && performance.now() - t0 >= 500) { b.classList.add('latched'); return; }
+        if (up) up(); };
+      b.addEventListener('pointerup', let_go); b.addEventListener('pointercancel', let_go);
+      return b;
+    };
+    const page = g => [() => act(A(12), G(g), 0), () => act(A(13), G(g), 0)];
+    // the left: MASTER and SELECT, PRESETS and ALGORITHM, OCT- OCT+
+    knob(10.6, 11.9, 8, 'MASTER', d => act(A(16), d * 2, 0));
+    knob(28.3, 11.9, 8, 'SELECT', d => act(A(26), d, 0));
+    knob(10.6, 29.8, 8, 'PRESETS', d => act(A(15), d, 0));
+    knob(28.3, 29.8, 8, 'ALGORITHM', d => act(A(27), d, 0));
+    btn(13.6, 44.1, 11, 4.6, 'OCT-', () => act(A(17), -1, 0)); btn(27.4, 44.1, 11, 4.6, 'OCT+', () => act(A(17), 1, 0));
+    // the right: KNOB1..4, then FX SEL ENV LFO EDIT GLO and HOME SAVE ARP SEQ PLAY REC (the FM-1's SEL opens SOUND here)
+    [90.8, 109.3, 128.2, 146.8].forEach((x, i) => knob(x, 11.9, 8, 'KNOB' + (i + 1), d => act(A(11), i, d * 2)));
+    const BX = [93.4, 103.7, 114.0, 124.4, 134.7, 145.1];
+    [['FX', 4], ['SEL', 2], ['ENV', 3], ['LFO', 6], ['EDIT', 5], ['GLO', 1]].forEach(([n, g], i) => btn(BX[i], 30.6, 8.6, 7.6, n, ...page(g)));
+    btn(BX[0], 41.4, 8.6, 7.6, 'HOME', () => act(A(23), 0, 0), () => act(A(24), 0, 0));
+    btn(BX[1], 41.4, 8.6, 7.6, 'SAVE', () => act(A(19), 0, 0));
+    btn(BX[2], 41.4, 8.6, 7.6, 'ARP', ...page(7));
+    btn(BX[3], 41.4, 8.6, 7.6, 'SEQ', ...page(0));
+    const playB = btn(BX[4], 41.4, 8.6, 7.6, 'PLAY', () => act(A(8), 0, 0), null, 'play');
+    const recB = btn(BX[5], 41.4, 8.6, 7.6, 'REC', () => act(A(20), 0, 0), null, 'rec');
+    // the 27 pill keys, F3..G5: the lower row (the white keys, 0..15), the upper (the black keys, 16..26), legends as printed
+    const WX = Array.from({ length: 16 }, (_, i) => 8.8 + i * 9.54), AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];
+    const BXK = AFTER.map(i => (WX[i] + WX[i + 1]) / 2), LEG = ['OP1', 'OP2', 'OP3', 'OP4', 'OP5', 'OP6', 'PIT', 'GLO', 'MONO', 'POLY', ''];
+    const keys = [], words = [];
+    WX.forEach((x, i) => { keys[i] = el('pill', x - 3.3, 72.6, 6.6, 17.2); });
+    BXK.forEach((x, i) => { keys[16 + i] = el('pill', x - 3.3, 57.4, 6.6, 13); const s = el('silk', x, 70.9); s.textContent = LEG[i]; });
+    [3, 6, 10, 13].forEach(i => el('dot', (WX[i] + WX[i + 1]) / 2 - 0.45, 71.4));   // (the marks between the octaves' groups)
+    keys.forEach((k, id) => {
+      const down = e => { k.setPointerCapture(e.pointerId); k.classList.add('down'); act(A(22), id, 1 | 100 << 8); };
+      const up = () => { if (!k.classList.contains('down')) return; k.classList.remove('down'); act(A(22), id, 0); };
+      k.addEventListener('pointerdown', down); k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
+    });
+    // the keys' words in the live mode; the lit keys (the FM-1's LEDs: amber, green for PLAY) each frame
+    let stageWas = -1;
+    const TRACK = ['#ff2e9a', '#ff7a1a', '#22b5ff', '#c03cff'];
+    function fm1Sync() {
+      const st = f.stage_on();
+      if (st !== stageWas) {
+        stageWas = st;
+        keys.forEach((k, id) => { k.textContent = !st ? '' : id < 16 ? String(id + 1) : id < 20 ? 'M' + (id - 15) : id < 24 ? 'T' + (id - 19) : ['S-', 'S+', 'LOAD'][id - 24]; });
+      }
+      keys.forEach((k, id) => { const v = f.step(id); k.classList.toggle('lit', !!v); if (v) k.style.setProperty('--lit', id >= 16 && id < 24 && st ? TRACK[(id - 16) % 4] : '#f2a33a'); });
+      playB.classList.toggle('on', !!f.playing()); recB.classList.toggle('on', !!f.recording());
+    }
+    fn('playing', 'number', []); fn('recording', 'number', []);
+    window.fm1Sync = fm1Sync;
+    // (MuckeFM) the demo songs: a click opens one and plays it from its start (SONG's chain), the one that plays: stopped
+    let barH = 0;
+    if (DEMO) {
+      const bar = document.createElement('div'); bar.id = 'fm1songs'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'The demo songs');
+      const press = g => { act(A(12), G(g), 0); act(A(13), G(g), 0); };
+      let mine = null, asked = 0;
+      [['mucke-hard', 'Beton', 'industrial techno 146'], ['licht', 'Licht', 'melodic techno 124'], ['brecher', 'Brecher', 'drum and bass 174'], ['rost', 'Rost', 'slow and dusty 74'],
+       ['spirale', 'Spirale', 'modular goa 142'], ['mucke-techno', 'Nachtzug', 'techno 130'], ['mucke-acid', 'Mucke Acid', 'acid 128'], ['vier-muetter', 'Vier M\u00fctter', 'four djembes 112']].forEach(([file, name, what]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.append('\u25b6 ' + name); const k = document.createElement('small'); k.textContent = what; b.append(k);
+        b.addEventListener('click', async () => {
+          audioWake();
+          const was = !!f.playing(), n = ++asked;
+          if (was) act(A(8), 0, 0);
+          if (was && mine === b) return;
+          let d; try { d = await demoBytes('demo/' + file + '.krs'); } catch (e) { toast('The song could not be fetched'); return; }
+          if (n !== asked) return;   // (another one clicked meanwhile)
+          if (f.playing()) act(A(8), 0, 0);
+          if (f.stage_on()) f.stage(0);
+          await importFile(new File([d], file + '.krs')); mine = b;
+          act(A(23), 0, 0); act(A(24), 0, 0); press(1);   // (HOME, then GLO once: SONG, whose PLAY plays the chain)
+          act(A(8), 0, 0);
+        });
+        bar.append(b);
+      });
+      const links = document.createElement('div'); links.id = 'fm1links';
+      links.innerHTML = `<span>On your own FM-1:</span><a href="https://marcvannuffel.github.io/MuckeFM/install/">Install it, with the instruments and songs</a>
+        <a href="https://marcvannuffel.github.io/MuckeFM/companion/">Companion</a><a href="https://marcvannuffel.github.io/MuckeFM/companion/#claude">Claude plays it (MCP)</a>`;
+      document.body.append(bar, links); wrap.classList.add('songs'); barH = 96;
+      const sync = window.fm1Sync, all = [...bar.children];
+      window.fm1Sync = () => { sync(); const p = !!f.playing(); all.forEach(b => { const on = p && b === mine; if (on !== b.classList.contains('on')) { b.classList.toggle('on', on); b.firstChild.data = (on ? '\u25a0' : '\u25b6') + b.firstChild.data.slice(1); } }); };
+    }
+    // the whole device scaled to the window
+    const fitDev = () => { scale = Math.min(innerWidth / (161.5 * M + 40), (innerHeight - barH) / (96.5 * M + (barH ? 12 : 40))); dev.style.transform = 'scale(' + scale + ')'; };
+    addEventListener('resize', fitDev); fitDev();
+  }
+  document.getElementById('f-out').addEventListener('click', exportSong);
+  document.getElementById('f-in').addEventListener('click', () => pick.click());
+  pick.addEventListener('change', () => { if (pick.files[0]) importFile(pick.files[0]); pick.value = ''; });
+  const dropAt = e => { const [x, y] = at(e); return y >= 0 && y < PAGE_H && x >= 0 && x < U.w ? [x, y] : null; };
+  addEventListener('dragover', e => { e.preventDefault(); if (DESK) { const p = dropAt(e); f.hover(p ? p[0] : -1, p ? p[1] : -1, 0); dirty = true; } });   // (the track it would go to lit)
+  addEventListener('dragleave', () => { if (DESK) { f.hover(-1, -1, 0); dirty = true; } });
+  addEventListener('drop', e => { e.preventDefault(); if (DESK) f.hover(-1, -1, 0); const fl = e.dataTransfer && e.dataTransfer.files[0]; if (fl) importFile(fl, dropAt(e)); });
+  if ('launchQueue' in window) launchQueue.setConsumer(async lp => { for (const h of lp.files || []) importFile(await h.getFile()); });   // (an installed app opened on a .fune)
+
+  /* ---- Web MIDI in (Chrome, Edge, Android; not iPhone or iPad): notes and the clock, as a computer's port (kreisel_io.c) ---- */
+  fn('midi_buf', 'number', []); fn('midi', null, ['number', 'number']);
+  const bMidi = document.getElementById('b-midi'); let midiOk = null;
+  function midiMark() { let n = 0; if (midiOk) midiOk.inputs.forEach(i => { if (i.state === 'connected') n++; }); bMidi.classList.toggle('dim', !n); bMidi.classList.toggle('on', n > 0); bMidi.title = n + ' in'; }
+  function midiMsg(e) {
+    const d = e.data; if (!d || !d.length || d[0] === 0xF0 || d.length > 64) return;   // (SysEx: none)
+    M.HEAPU8.set(d, f.midi_buf()); f.midi(d.length, now()); dirty = true; audioPump();
+  }
+  async function midiStart() {
+    if (midiOk || !navigator.requestMIDIAccess) return;
+    try {
+      midiOk = await navigator.requestMIDIAccess({ sysex: false });
+      const hook = () => { midiOk.inputs.forEach(i => { i.onmidimessage = midiMsg; }); midiMark(); };
+      midiOk.onstatechange = hook; hook();
+    } catch (e) { midiOk = null; toast('MIDI is not allowed here'); }
+  }
+  if (navigator.requestMIDIAccess) {
+    bMidi.hidden = false; bMidi.classList.add('dim'); bMidi.addEventListener('click', () => { audioWake(); midiStart(); });
+    try { navigator.permissions.query({ name: 'midi' }).then(r => { if (r.state === 'granted') midiStart(); }).catch(() => {}); } catch (e) {}
+  }
+  window.funeMidi = { msg: d => midiMsg({ data: d }) };   // (for the tests: a message as the browser delivers it)
+
+  /* ---- the Link: this screen and an FM-1's console (Web Serial: Chrome, Edge) hold one song; actions go both ways (kreisel_link.h). The
+   * FM-1 gives the sound, so this one is silent while linked ---- */
+  fn('link_on', null, ['number']); fn('link_apply', null, ['number', 'number', 'number', 'number', 'number', 'number']); fn('link_crc', 'number', []);
+  fn('link_proto', 'number', []); fn('link_acts', 'number', []); fn('link_format', 'number', []); fn('link_tracks', 'number', []);
+  fn('link_songload', 'number', ['number']); fn('link_beat', null, ['number', 'number', 'number']);
+  fn('link_show', null, ['number', 'number', 'number', 'number']); fn('link_show_clear', null, []);
+  fn('seq_buf', 'number', []); fn('seq_export', 'number', ['number']); fn('seq_hash', 'number', ['number']);
+  const bLink = document.getElementById('b-link');
+  const L = { port: null, w: null, r: null, buf: '', ask: null, state: 'off', bad: 0, syncing: false };
+  const crc32 = (b) => { let c = -1; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1; } return (c ^ -1) >>> 0; };
+  function linkMark(st) { L.state = st; window.funeLinked = st === 'on'; bLink.classList.toggle('dim', st === 'off'); bLink.classList.toggle('on', st === 'on'); bLink.classList.toggle('spin', st === 'sync'); bLink.classList.toggle('lost', st === 'lost'); }
+  // each command has exactly one reply line, in order: a queue says whose it is (an act's ok is nobody's; the stream's a, b, c lines are not replies)
+  L.q = []; L.seq = { hash: [], dirty: new Set(), busy: false, last: 0, timer: 0 }; L.lock = Promise.resolve();
+  const exclusive = (fnc) => { const r = L.lock.then(fnc, fnc); L.lock = r.catch(() => {}); return r; };   // (the console's one transfer buffer: one exchange at a time)
+  const linkSend = (line, entry = null) => { if (L.w) { L.q.push(entry); L.w.write(new TextEncoder().encode(line + '\r')).catch(() => {}); } };
+  function linkAsk(cmd, timeout = 2000, more = null) {   // more(first line): how many lines follow it (plugs); the reply is then [lines]
+    return new Promise((ok, no) => {
+      const e = { ok, dead: false, more };
+      e.t = setTimeout(() => { e.dead = true; no(new Error('noreply')); }, timeout);
+      linkSend(cmd, e);
+    });
+  }
+  function linkLine(line) {
+    let m;
+    if ((m = /^a (\d+) (-?\d+) (-?\d+) (\d+) (\d+)$/.exec(line))) { f.link_apply(+m[1], +m[2], +m[3], +m[4], +m[5], now()); dirty = true; if (!L.seq.dirty.size && !L.seq.busy) seqBaseline(); return; }
+    if ((m = /^b (-?\d+) (\d)$/.exec(line))) { f.link_beat(+m[1], +m[2], now()); dirty = true; return; }
+    if ((m = /^c (\d+)$/.exec(line))) { linkCrc(+m[1]); return; }
+    if ((m = /^e (\d+) (-?\d+) (-?\d+) (-?\d+)$/.exec(line))) { f.link_show(+m[1], +m[2], +m[3], +m[4]); dirty = true; return; }   // (played on the FM-1: lit here only)
+    if (L.more) { const x = L.more; x.lines.push(line); if (x.lines.length > x.n) { L.more = null; if (!x.e.dead) { clearTimeout(x.e.t); x.e.ok(x.lines); } } return; }
+    const e = L.q.shift();   // a reply: the first command still unanswered
+    if (e && e.more) { const n = e.more(line); if (n > 0) { L.more = { e, n, lines: [line] }; return; } if (!e.dead) { clearTimeout(e.t); e.ok([line]); } return; }
+    if (e && !e.dead) { clearTimeout(e.t); e.ok(line); }
+  }
+  // The sequencer's data (notes, lanes, conditions, locks, hit timings) has no action of its own for every edit: a track whose data changed here
+  // is sent whole (seqput, songdata, seqload: the FM-1 replaces that track's data and nothing else). What this screen edited wins until the FM-1
+  // has taken it: no CRC repair while a track is waiting or was sent in the last 3 s.
+  const seqHashes = () => [0, 1, 2, 3].slice(0, f.link_tracks()).map(t => f.seq_hash(t));
+  function seqBaseline() { L.seq.hash = seqHashes(); }   // (what the two have in common now: not an edit of ours)
+  function seqPoll() {
+    if (L.state !== 'on' || L.syncing) return;
+    const h = seqHashes();
+    h.forEach((v, t) => { if (v !== L.seq.hash[t]) L.seq.dirty.add(t); });
+    if (L.seq.dirty.size && !L.seq.timer && !L.seq.busy) L.seq.timer = setTimeout(seqSend, 140);   // (the edit settles first: a drag is one send)
+  }
+  async function seqSend() {
+    L.seq.timer = 0;
+    if (L.seq.busy || L.state !== 'on') return;
+    L.seq.busy = true;
+    try {
+      while (L.seq.dirty.size && L.state === 'on') {
+        const t = L.seq.dirty.values().next().value; L.seq.dirty.delete(t);
+        const n = f.seq_export(t);
+        if (n <= 0) { toast('Too much to send for track ' + (t + 1)); L.seq.hash[t] = f.seq_hash(t); continue; }
+        const sent = f.seq_hash(t), bytes = M.HEAPU8.slice(f.seq_buf(), f.seq_buf() + n);
+        await exclusive(async () => {
+          let r = await linkAsk('seqput ' + n); if (!/^ok/.test(r)) throw new Error('seqput');
+          for (let o = 0; o < n; o += 24) { r = await linkAsk('songdata ' + Array.from(bytes.slice(o, o + 24), x => x.toString(16).padStart(2, '0')).join('')); if (!/^ok/.test(r)) throw new Error('songdata'); }
+          r = await linkAsk('seqload ' + (t + 1)); if (!/^ok/.test(r)) throw new Error('seqload ' + r);
+        });
+        L.seq.hash[t] = sent; L.seq.last = performance.now();
+      }
+    } catch (e) { toast('Could not send the sequence'); for (let t = 0; t < 4; t++) L.seq.hash[t] = -2; }   // (the FM-1 did not take it: it is still ours; the next poll sends it again)
+    L.seq.busy = false;
+    if (L.seq.dirty.size) L.seq.timer = setTimeout(seqSend, 140);
+  }
+  function linkCrc(theirs) {   // the song's own CRC, once a second: two different in a row, and this screen takes the FM-1's song again
+    if (L.syncing || L.state !== 'on') return;
+    if (L.seq.dirty.size || L.seq.busy || L.seq.timer || performance.now() - L.seq.last < 3000) { L.bad = 0; return; }   // (our edit first)
+    if ((f.link_crc() & 0xFFFF) === theirs) { L.bad = 0; return; }
+    if (++L.bad >= 2) linkPull().catch(() => {});
+  }
+  function linkPull() { return exclusive(linkPullNow); }
+  async function linkPullNow() {   // the FM-1's song now: songget, then slotdata 64 bytes at a time
+    L.syncing = true; const was = L.state; linkMark('sync');
+    try {
+      const r = await linkAsk('songget'), m = /^ok bytes=(\d+) crc=0x([0-9A-Fa-f]+)/.exec(r);
+      if (!m) throw new Error('songget');
+      const n = +m[1], out = new Uint8Array(n);
+      for (let off = 0; off < n; off += 64) {
+        const d = await linkAsk('slotdata ' + off), h = /^ok (\d+) ([0-9A-Fa-f]+)/.exec(d);
+        if (!h || +h[1] !== off) throw new Error('slotdata');
+        for (let i = 0; i < h[2].length / 2 && off + i < n; i++) out[off + i] = parseInt(h[2].substr(2 * i, 2), 16);
+      }
+      if (crc32(out) !== parseInt(m[2], 16)) throw new Error('crc');
+      if (n > f.xcap()) throw new Error('size');
+      M.HEAPU8.set(out, f.xbuf());
+      if (f.link_songload(n) !== 0) throw new Error('load');
+      L.bad = 0; dirty = true; seqBaseline(); L.seq.dirty.clear(); f.link_show_clear();
+      return true;
+    } finally { L.syncing = false; linkMark(was === 'sync' ? 'on' : was === 'off' ? 'on' : was); }
+  }
+  async function linkStop(lost) {
+    if (L.stopping) return;   // (the read loop ends while this closes the port: not a lost cable)
+    L.stopping = true;
+    try { await linkStop1(lost); } finally { L.stopping = false; }
+  }
+  async function linkStop1(lost) {
+    f.link_on(0); f.link_show_clear(); M.linkTx = null; M.linkEv = null; clearInterval(L.ping);
+    try { if (!lost && L.w) await Promise.race([linkAsk('link off', 600), new Promise(r => setTimeout(r, 700))]); } catch (e) {}
+    try { if (L.r) await L.r.cancel(); } catch (e) {}
+    try { if (L.r) L.r.releaseLock(); } catch (e) {}
+    try { if (L.w) L.w.releaseLock(); } catch (e) {}
+    try { if (L.port) await L.port.close(); } catch (e) {}
+    L.port = L.w = L.r = null; L.q = []; L.more = null; L.bad = 0; clearInterval(L.ping); clearTimeout(L.seq.timer); L.seq.timer = 0; L.seq.dirty.clear(); L.seq.busy = false;
+    if (au.ctx && au.ctx.state === 'suspended') au.ctx.resume().catch(() => {});   // (the sound comes back here)
+    if (lost) { linkMark('lost'); setTimeout(() => { if (L.state === 'lost') linkMark('off'); }, 2500); } else linkMark('off');
+    dirty = true;
+  }
+  async function linkStart(port) {
+    try {
+      L.port = port; await port.open({ baudRate: 115200 });
+      if (port.setSignals) await port.setSignals({ dataTerminalReady: true });
+      L.w = port.writable.getWriter(); L.r = port.readable.getReader(); L.buf = '';
+      (async () => {
+        const dec = new TextDecoder();
+        try { for (;;) { const { value, done } = await L.r.read(); if (done) break; L.buf += dec.decode(value, { stream: true }); let i; while ((i = L.buf.indexOf('\n')) >= 0) { const ln = L.buf.slice(0, i).trim(); L.buf = L.buf.slice(i + 1); if (ln) linkLine(ln); } } } catch (e) { /* unplugged */ }
+        if (L.port === port && L.state !== 'off') linkStop(true);   // (the cable out: this screen goes on alone, the sound back)
+      })();
+      await new Promise(r => setTimeout(r, 150)); L.buf = '';
+      linkMark('sync');
+      const info = await linkAsk('link on'), m = /^ok link proto=(\d+) acts=(\d+) format=(\d+) tracks=(\d+)/.exec(info);
+      if (!m || +m[1] !== f.link_proto() || +m[2] !== f.link_acts() || +m[4] !== f.link_tracks()) { await linkStop(false); toast(m ? 'The FM-1 has another version' : 'Not an FM-1 with the link'); return; }
+      try { const n = f.export(); if (n > 0) store.set('backup', b64(M.HEAPU8.slice(f.xbuf(), f.xbuf() + n))); } catch (e) {}   // (this screen's song kept before the FM-1's comes over)
+      await linkPull();
+      M.linkTx = (t, a, b, tr, pg) => linkSend('act ' + t + ' ' + a + ' ' + b + ' ' + tr + ' ' + pg);
+      M.linkEv = (k, a, b, tr) => linkSend('ev ' + k + ' ' + a + ' ' + b + ' ' + tr);   // (a key, a pad: as played; the FM-1 remembers what it turned on)
+      L.ping = setInterval(() => linkSend('ping'), 1000);   // (the FM-1 lets the notes go if it hears nothing for 3 s)
+      f.link_on(1);
+      if (au.ctx && au.ctx.state === 'running') au.ctx.suspend().catch(() => {});   // (the FM-1 gives the sound)
+      linkMark('on');
+      toast(M.UTF8ToString(f.file_name()) || 'FM-1');
+    } catch (e) { await linkStop(false); toast('Could not link'); }
+  }
+  /* the port picker: null when the user closed it; 'nopicker' thrown when the browser has none to show (an app's built-in browser:
+   * Web Serial there, but no picker, so the request is refused at once). Shared with the Plugins sheet */
+  window.funePickPort = async () => {
+    const t0 = performance.now();
+    try { return await navigator.serial.requestPort({}); }
+    catch (e) {
+      if (e.name === 'SecurityError' || (e.name === 'NotFoundError' && performance.now() - t0 < 400)) { const x = new Error('nopicker'); x.code = 'nopicker'; throw x; }
+      return null;
+    }
+  };
+  const NOPICK = 'This browser cannot reach USB: open Fune in Chrome or Edge';
+  async function linkToggle() {
+    if (L.state !== 'off' && L.state !== 'lost') { await linkStop(false); return; }
+    try {
+      let port = null;
+      const known = await navigator.serial.getPorts();
+      if (known.length === 1) port = known[0];
+      if (!port) port = await window.funePickPort();
+      if (!port) return;   // (the picker closed)
+      await linkStart(port);
+    } catch (e) { if (e.code === 'nopicker') toast(NOPICK); }
+  }
+  addEventListener('pagehide', () => { if (window.funeLinked) linkSend('link off'); });   // (a closed tab: the FM-1 lets the notes go at once; else after 3 s)
+  if (navigator.serial) { bLink.hidden = false; bLink.classList.add('dim'); bLink.addEventListener('click', () => linkToggle()); }
+  window.funeLink = { silence: () => clearInterval(L.ping), start: linkStart, stop: () => linkStop(false), state: () => L.state };   // (for the tests: a port-like object)
+  window.funeLink.io = { ask: (c, t) => linkAsk(c, t), askLines: (c, more, t) => linkAsk(c, t, more), run: exclusive };   // (the Plugins sheet on the Link's port: fm1_plugins_sheet.js)
+
+  /* ---- start: the screen, SAVE's slots kept in this browser, the song saved last or (nothing saved yet) an empty song ---- */
+  fit(true);
+  const b64 = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  const unb64 = t => { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  [[0, 6], [1, 24]].forEach(([k, n]) => { for (let i = 0; i < n; i++) {
+    const t = store.get('slot.' + k + '.' + i, null);
+    if (!t) continue;
+    try { const u = unb64(t); if (u.length <= f.store_cap()) { M.HEAPU8.set(u, f.store_slot(k, i)); f.store_put(k, i, u.length); } } catch (e) {}
+  } });
+  M.kreiselStored = (k, i, bytes, latest) => { if (bytes) { if (!store.set('slot.' + k + '.' + i, b64(bytes))) toast('Not kept: this browser is full'); } else { try { localStorage.removeItem('fune.slot.' + k + '.' + i); } catch (e) {} } store.set('latest', latest); };
+  const boot = f.store_start(store.get('latest', -1));   // (nothing saved: the empty song, a first start)
+  if (boot < 0) toast(boot === -3 ? 'Song made by a newer Fune' : 'Song not readable');   // (refused: the empty song; the saved one kept as it is)
+  addEventListener('resize', () => fit(false));
+  fn('stage', null, ['number']);
+  const demoBytes = path => window.MFM_DEMOS && window.MFM_DEMOS[path] ? Promise.resolve(unb64(window.MFM_DEMOS[path]).buffer)
+    : fetch(path).then(r => r.ok ? r.arrayBuffer() : Promise.reject());
+  if (FM1) fm1View();
+  {   // (MuckeFM) ?song=URL opens a song file (the demo set), ?live=1 starts in the live mode, ?page=song on SONG (PLAY there: the
+      // chain); #demo: the demo sets also go into the empty song slots 1-6 (the live mode's set: black keys 9 10 pick, 11 loads),
+      // the first opened, on SONG.
+      // window.MFM_DEMOS (a page that cannot fetch: path -> base64) stands in for the files
+    const q = new URLSearchParams(DEMO ? 'song=demo/licht.krs&page=song' : location.search);
+    const DEMOS = ['demo/licht.krs', 'demo/rost.krs', 'demo/brecher.krs', 'demo/spirale.krs', 'demo/mucke-hard.krs', 'demo/mucke-techno.krs'];
+    fn('action', null, ['number', 'number', 'number', 'number']); fn('action_id', 'number', ['number']); fn('group_id', 'number', ['number']);
+    const songPage = () => { const g = f.group_id(1); f.action(f.action_id(12), g, 0, now()); f.action(f.action_id(13), g, 0, now()); dirty = true; };   // (GLO pressed once)
+    const bytes = demoBytes;
+    const slots = DEMO ? Promise.all(DEMOS.map(d => bytes(d).catch(() => null))).then(list => {
+      let put = 0;
+      list.forEach((b, i) => { if (!b || b.byteLength > f.store_cap() || store.get('slot.0.' + i, null)) return;
+        M.HEAPU8.set(new Uint8Array(b), f.store_slot(0, i)); f.store_put(0, i, b.byteLength); put++; });
+      if (put) f.store_start(-1);   // (the store looked at again: the slots the sets went into are used now)
+    }) : Promise.resolve();
+    if (q.get('song')) slots.then(() => bytes(q.get('song')))
+      .then(b => importFile(new File([b], q.get('song').split('/').pop()))).then(() => { if (q.get('live') === '1') { f.stage(1); dirty = true; } else if (q.get('page') === 'song') songPage(); })
+      .catch(() => toast('The song could not be fetched'));
+    else if (q.get('live') === '1') f.stage(1);
+  }
+  draw(); draw(); loop();   // (the first frame places the focus rectangles)
+}).catch(e => fail('Fune could not start here (' + e.message + ').'));
+</script>
+</body>
+</html>
