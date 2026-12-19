@@ -333,7 +333,45 @@ static const KEngine NEBEL_DESC = {
 };
 
 #include "nebel_presets.h"
-/* the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+#include "../common/mfm_pic.h"
+/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: the oscillators, the mix, the
+ * ensemble; EDIT: the filter, the contour. The picture follows the row the knobs hold (KDraw.row): OSC 1 over OSC 2 (its
+ * interval), OSC 2, the sub and the drift as loud as they are set, the ensemble's three voices apart, the filter's band (LOW and
+ * BRIT), the contour */
+static const KWidget NB_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc", 2, N_OCT), MFM_ROW("Mix", 3, N_LV2), MFM_ROW("Ensemble", 4, N_ENS)};
+static const KWidget NB_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, N_BRIT), MFM_ROW("Env", 3, N_ATK)};
+static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    const int row = mfm_row(g);
+    MfmPen p;
+    if (n < N_N || !mfm_pen(&p, g)) return;
+    if (id == 1) {
+        if (row == 0) mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
+        else mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
+        return;
+    }
+    if (row == 0) {   /* OSC 1 (a saw, its register's cycles) over OSC 2 (its interval: x 1/2, 1, 3/2, 2) */
+        const int c1 = 2 + (v[N_OCT] & 3) % 3, c2 = c1 * (1 + (v[N_INTV] & 3)) / 2;
+        mfm_mid(&p, 72); mfm_mid(&p, 28);
+        mfm_wave(&p, MFM_SAW, c1, 0, 1000, 72, 20, 128, K_COL_ACCENT);
+        mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 20, 128, K_COL_ACCENT);
+    } else if (row == 1) {   /* OSC 2 (its pulse's width from PWM), the sub an octave under, the drift: each as loud as set */
+        const int pw = 32 + mfm_pct(v[N_PWM], 127) * 190 / 100;
+        mfm_mid(&p, 83); mfm_mid(&p, 50); mfm_mid(&p, 17);
+        mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, 4, 0, 1000, 83, 1 + mfm_pct(v[N_LV2], 127) * 13 / 100, pw, K_COL_ACCENT);
+        mfm_wave(&p, MFM_SQR, 2, 0, 1000, 50, 1 + mfm_pct(v[N_SUB], 127) * 13 / 100, 128, K_COL_ACCENT);
+        mfm_wave(&p, MFM_SINE, 1, 0, 1000, 17, 1 + mfm_pct(v[N_DRFT], 127) * 13 / 100, 128, K_COL_ACCENT);
+    } else {   /* the ensemble: three voices of one slow wave, apart by its depth (ENS) and its mode, as fast as RATE */
+        const int cyc = 1 + mfm_pct(v[N_RATE], 127) / 40, off = 8 + mfm_pct(v[N_ENS], 127) * (2 + (v[N_MODE] & 3)) / 8, amp = 10 + mfm_pct(v[N_ENS], 127) / 4;
+        int j, k;
+        mfm_mid(&p, 50);
+        for (j = 2; j >= 0; j--) {   /* (the first voice last: on top) */
+            for (k = 0; k <= 24; k++) mfm_to(&p, k * 1000 / 24, 50 + mfm_wave_at(MFM_SINE, k * 256 * cyc / 24 + j * off, 128) * amp / 100, j ? K_COL_LINE : K_COL_ACCENT, j ? 0 : 1);
+            mfm_lift(&p);
+        }
+    }
+}
+/* the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 #define NB_KN(k, x, y) {K_W_KNOB, 0, k, x, y, 1, 1, 0}
 static const KWidget NB_SOUND_W[] = {
     {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},     /* the oscilloscope: the track's sound */
@@ -347,15 +385,17 @@ static const KWidget NB_EDIT_W[] = {
     NB_KN(16, 0, 3), NB_KN(17, 1, 3), NB_KN(18, 2, 3), NB_KN(19, 3, 3),
 };
 static const KLayout NB_LAYOUTS[] = {
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof NB_SQ_SOUND_W / sizeof NB_SQ_SOUND_W[0]), NB_SQ_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof NB_SQ_EDIT_W / sizeof NB_SQ_EDIT_W[0]), NB_SQ_EDIT_W},
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof NB_SOUND_W / sizeof NB_SOUND_W[0]), NB_SOUND_W},
     {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof NB_EDIT_W / sizeof NB_EDIT_W[0]), NB_EDIT_W},
 };
 static const KPluginExt NEBEL_EXT = {
-    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, nebel_attach, NB_LAYOUTS, (uint8_t)(sizeof NB_LAYOUTS / sizeof NB_LAYOUTS[0]), 0,
+    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, nebel_attach, NB_LAYOUTS, (uint8_t)(sizeof NB_LAYOUTS / sizeof NB_LAYOUTS[0]), nb_draw,
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

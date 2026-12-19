@@ -49,7 +49,7 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 | EDIT 2 | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
 | ENV 1 | A (Filter-Attack) | D (Filter-Decay) | S (Filter-Sustain) | R (Filter-Release) |
 
-Beide Seiten zeigen das Oszilloskop über den Reglern (wie Mutter).
+Auf dem FM-1 (der Rahmen seit 0.8.0) oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SOUND: Osc, Mix, Ensemble; EDIT: Filter, Env), unten K1–K4: die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt, die drei Stimmen des Ensembles, das Filterband (LOW, BRIT), die Hüllkurve. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter).
 
 **Live-Modus (Makros K1 … K4):** BRIT, ENS, ATK, REL.
 

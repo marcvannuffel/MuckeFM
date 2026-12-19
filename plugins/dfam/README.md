@@ -50,7 +50,7 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+SOUND und EDIT auf dem FM-1 (der Rahmen seit 0.8.0): oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SOUND: VCO 1, VCO 2, Mixer; EDIT: Filter, Env), unten K1–K4. Das Bild: die Welle des VCO, wie ihre Hüllkurve den Ton fallen lässt; die Pegel; die Filterkurve; der Schlag des VCA. Auf anderen Bildschirmen das Oszilloskop über den Reglern.
 
 ## Steps: 8 oder 16 (oder jede Länge)
 

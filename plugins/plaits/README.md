@@ -87,7 +87,7 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
 
 - **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
-- Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.
+- Eigene DRUM-Seite: auf dem FM-1 (der Rahmen seit 0.8.0) die Lanes als Pillen, darunter die Reihen Tone und Level; das Bild ist der Schlag der Lane in der Hand (Bassdrum: fallender Sinus, Snare: Ton und Rauschen, Hats: Rauschen), auf der Reihe Level sein Umriss und 16 Schritte nach DENS. Auf anderen Bildschirmen das Oszilloskop über den Lane-Reglern.
 
 ## Stand 13.12.2026 (Kiesel 4)
 

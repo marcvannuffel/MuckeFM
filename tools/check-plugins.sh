@@ -23,4 +23,7 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work -e ONLY="$ONLY
     mkdir -p build/check/$n
     build/fune/fune-plugin-check "$so" --src plugins/$n/$n.c --wav build/check/$n/$n.wav \
       --json build/check/$n/$n.json --shots build/check/$n || echo "CHECK FAILED: $n"
-  done'
+  done
+  # our instruments on the FM-1 frame: tables for the square screen, named rows of four, a picture (tools/check/plugin_frame.c)
+  cc -O1 -std=gnu11 -Wall -Wextra -Ibuild/fune-src/sdk -Ibuild/fune-src/src tools/check/plugin_frame.c -o $B/plugin-frame -ldl
+  $B/plugin-frame $B/plugins/*.so || echo "CHECK FAILED: plugin-frame"'

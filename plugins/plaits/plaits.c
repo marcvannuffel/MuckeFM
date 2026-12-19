@@ -848,7 +848,53 @@ static const KEngine KS_DESC = {
     .gate = 1,
 };
 
-/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+#include "../common/mfm_pic.h"
+/* (MuckeFM) the FM-1's frame: the lanes are the host's pills (BD B2 SD ...), the picture over the knob band's two rows: TONE DCAY
+ * CHAR TUNE, then LVL DENS. The picture is the lane in hand's hit (KDraw.lane): a bass drum's falling sine, a snare's tone and
+ * noise, a hat's noise, its length from the lane's decay and DCAY, its pitch from the lane's note and TUNE. On the level's row the
+ * hit's outline as loud as LVL, under it sixteen steps, as many lit as DENS lets through */
+static const KWidget KI_SQ_W[] = {MFM_PICW(0), MFM_ROW("Tone", 2, E_TONE), {K_W_LABEL, 0, -1, 0, 3, 1, 1, "Level"}, MFM_KN(E_LVL, 1, 3), MFM_KN(E_DENS, 2, 3)};
+static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    const int lane = mfm_lane(g), m = LANES[lane].model, row = mfm_row(g);
+    const int d0 = (LANES[lane].decay >> 9) + (v[E_DCAY] - 64) * 3 / 4, d = d0 < 0 ? 0 : d0 > 127 ? 127 : d0;   /* (0 .. 127) */
+    const int f = (m == M_HH ? 215 : 236) + d * (m == M_HH ? 40 : 18) / 127;   /* (the fall a point, /256) */
+    const int noise = m == M_HH ? 100 : m == M_ASD || m == M_SSD ? 30 + v[E_CHAR] * 40 / 127 : 0;
+    int inc = 4 + (LANES[lane].note - 28) / 2 + v[E_TUNE] / 3, k, e = 25600, ph = 0, lvl = 100;
+    uint32_t s = 0x2545F491u;
+    MfmPen p;
+    (void)id;
+    if (n < E_N || !mfm_pen(&p, g)) return;
+    if (inc < 2) inc = 2;
+    if (row == 1) {   /* the level: the hit's outline, the density's steps */
+        const int top = p.h > 40 ? 82 : 76;
+        lvl = mfm_pct(v[E_LVL], 127);
+        for (k = 0; k < 16; k++) {
+            const int on = ((k * 7 + 3) & 15) * 127 / 16 < v[E_DENS];
+            const int x0 = mfm_px(&p, k * 1000 / 16), x1 = mfm_px(&p, (k + 1) * 1000 / 16);
+            p.g->fill(p.g, x0 + 1, p.y + p.h - 6, x1 - x0 - 2 > 1 ? x1 - x0 - 2 : 1, 5, on ? K_COL_ACCENT : K_COL_FAINT);
+        }
+        for (k = 0; k <= 40; k++) {
+            mfm_to(&p, k * 1000 / 40, 20 + (top - 20) * lvl / 100 * (e >> 8) / 100, K_COL_ACCENT, 1);
+            e = e * f >> 8; e = e * f >> 8;   /* (two of the hit's points a step) */
+        }
+        mfm_lift(&p);
+        return;
+    }
+    mfm_mid(&p, 50);
+    for (k = 0; k <= 80; k++) {   /* the hit: tone and noise, falling; a bass drum's pitch falls too (its punch: CHAR) */
+        const int a = e >> 8, sw = m == M_ABD || m == M_SBD ? a * (8 + v[E_CHAR] / 8) / 100 : 0;
+        int y = mfm_wave_at(MFM_SINE, ph, 128) * (100 - noise) / 100;
+        s = s * 1103515245u + 12345u;
+        y += ((int)(s >> 24) - 128) * noise / 128;
+        if (m == M_SBD) y = y > 60 ? 60 + (y - 60) / 3 : y < -60 ? -60 + (y + 60) / 3 : y;   /* (the synthetic one: clipped) */
+        mfm_to(&p, k * 1000 / 80, 50 + y * a / 210, K_COL_ACCENT, 1);
+        ph = (ph + inc + sw) & 255;
+        e = e * f >> 8;
+    }
+    mfm_lift(&p);
+}
+/* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 static const KWidget KI_SOUND_W[] = {
     {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
     {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
@@ -858,9 +904,10 @@ static const KWidget KI_SOUND_W[] = {
     {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
     {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
 };
-static const KLayout KI_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
-static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), 0, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 5, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KLayout KI_LAYOUTS[] = {{K_SCR_SQUARE, K_LPAGE_DRUM, 5, 4, (uint8_t)(sizeof KI_SQ_W / sizeof KI_SQ_W[0]), KI_SQ_W},
+                                     {K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
+static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), ks_draw, 0, 0, "Kiesel Drums", 0};
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

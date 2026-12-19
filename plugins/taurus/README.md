@@ -76,7 +76,7 @@ Quellen:
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+SOUND und EDIT auf dem FM-1 (der Rahmen seit 0.8.0): oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SOUND: VCO, Drive; EDIT: Filter, Filt Env, Amp Env), unten K1–K4. Das Bild: die beiden VCOs, die Welle in der Sättigung, die Filterkurve, die Hüllkurven. Auf anderen Bildschirmen das Oszilloskop über den Reglern.
 
 ## Stand 13.12.2026 (Stier 4)
 

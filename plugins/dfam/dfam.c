@@ -228,7 +228,47 @@ static const KEngine DFAM_DESC = {
 };
 
 #include "dfam_presets.h"
-/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+#include "../common/mfm_pic.h"
+/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: VCO 1, VCO 2, the mixer; EDIT: the
+ * filter, the envelopes. The picture follows the row the knobs hold (KDraw.row): a VCO's wave falling in pitch with its envelope
+ * (FRQ, EG, VDCY), the mixer's levels, the filter's curve (CUT RES MODE), the VCA's hit (ATK ADCY) */
+static const KWidget DF_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("VCO 1", 2, D_SEQP), MFM_ROW("VCO 2", 3, D_FRQ2), MFM_ROW("Mixer", 4, D_WAVE)};
+static const KWidget DF_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, D_CUT), MFM_ROW("Env", 3, D_FDCY)};
+/* a VCO's wave over the picture, its pitch falling from frq + eg with the VCO envelope (vdcy) */
+static void df_chirp(MfmPen *p, int sq, int frq, int eg, int vdcy)
+{
+    const int f = 228 + vdcy * 26 / 127, base = 8 + (frq + 60) / 6;   /* (the envelope's fall a point; the pitch: 8 .. 28 a point) */
+    int k, e = 256, ph = 0, last = 0;
+    mfm_mid(p, 50);
+    for (k = 0; k <= 64; k++) {
+        int inc = base + eg * e / 400, v;
+        inc = inc < 2 ? 2 : inc > 64 ? 64 : inc;
+        v = mfm_wave_at(sq ? MFM_SQR : MFM_TRI, ph, 128);
+        if (sq && k && v != last) mfm_to(p, k * 1000 / 64, 50 + last * 40 / 100, K_COL_ACCENT, 1);
+        mfm_to(p, k * 1000 / 64, 50 + v * 40 / 100, K_COL_ACCENT, 1);
+        last = v; ph = (ph + inc) & 255; e = e * f >> 8;
+    }
+    mfm_lift(p);
+}
+static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    const int row = mfm_row(g);
+    MfmPen p;
+    if (n < D_N || !mfm_pen(&p, g)) return;
+    if (id == 1) {
+        if (row == 0) { mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0); if (v[D_MODE] == 1) mfm_word(&p, "HP"); }
+        else mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
+        return;
+    }
+    if (row == 0) df_chirp(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3, v[D_FRQ1], v[D_EG1], v[D_VDCY]);
+    else if (row == 1) { df_chirp(&p, v[D_WAVE] >= 2, v[D_FRQ2], v[D_EG2], v[D_VDCY]); if (v[D_SYNC]) mfm_word(&p, "SYNC"); }
+    else {
+        static const char *const NM[3] = {"1", "2", "N"};
+        const int L[3] = {mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
+        mfm_bars(&p, 3, L, NM);
+    }
+}
+/* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 static const KWidget DF_SOUND_W[] = {
     {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
     {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
@@ -255,12 +295,15 @@ static const KWidget DF_EDIT_W[] = {
     {K_W_KNOB, 0, 18, 2, 3, 1, 1, 0},
     {K_W_KNOB, 0, 19, 3, 3, 1, 1, 0},
 };
-static const KLayout DF_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof DF_EDIT_W / sizeof DF_EDIT_W[0]), DF_EDIT_W}};
+static const KLayout DF_LAYOUTS[] = {
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof DF_SQ_SOUND_W / sizeof DF_SQ_SOUND_W[0]), DF_SQ_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof DF_SQ_EDIT_W / sizeof DF_SQ_EDIT_W[0]), DF_SQ_EDIT_W},
+    {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof DF_EDIT_W / sizeof DF_EDIT_W[0]), DF_EDIT_W}};
 static const KPluginExt DFAM_EXT = {
-    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), 0,
+    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 12, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 13, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

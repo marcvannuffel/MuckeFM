@@ -43,6 +43,10 @@ Engine als Loudness-Contour (`t->p[P_ATK]` …); die Routings von ENV 1 (ENV DES
 | EDIT 2 | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
 | ENV 1 | A (Loudness-Attack) | D (Loudness-Decay) | S (Loudness-Sustain) | R (DECAY-Schalter) |
 
+Auf dem FM-1 (der Rahmen seit 0.8.0) hat Mops eigene Seiten: oben ein Bild der Reihe in der Hand, Pillen für die Reihen
+(SOUND: Osc 1+2, Osc 3, Mixer; EDIT: Filter, Contour), unten K1–K4. Das Bild: die Wellen von OSC 1 und 2, OSC 3 (in Lo als
+LFO), die Pegel des Mixers, die Filterkurve aus CUT und EMPH, die Filter-Contour aus FATK FDCY FSUS.
+
 Live-Modus (Makros K1 … K4): CUT, EMPH, CONT, GLID (wie im Konzept für „Mini“: Cutoff, Emphasis, Contour, Glide).
 
 Factory-Presets (eigene Namen): „Fat Bass“, „Lead“, „Soft Pad“, „Brass“, „Sub“, „Pluck“, „Wobble“ (OSC 3 als LFO aufs Filter),

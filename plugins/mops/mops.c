@@ -318,14 +318,52 @@ static const KEngine MOPS_DESC = {
 };
 
 #include "mops_presets.h"
+#include "../common/mfm_pic.h"
+
+/* (MuckeFM) its pages on the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: OSC 1 and 2, OSC 3, the
+ * mixer; EDIT: the filter, its contour. The picture follows the row the knobs hold (KDraw.row): the oscillators' waves, the
+ * mixer's levels, the filter's curve from CUT and EMPH, the contour from FATK FDCY FSUS. Other screens: the host's vanilla view */
+static const KWidget MOPS_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc 1+2", 2, M_OCT1), MFM_ROW("Osc 3", 3, M_DET2), MFM_ROW("Mixer", 4, M_LV2)};
+static const KWidget MOPS_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, M_CUT), MFM_ROW("Contour", 3, M_FATK)};
+static const KLayout MOPS_LAYOUTS[] = {
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof MOPS_SOUND_W / sizeof MOPS_SOUND_W[0]), MOPS_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof MOPS_EDIT_W / sizeof MOPS_EDIT_W[0]), MOPS_EDIT_W},
+};
+static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    static const uint8_t W1[4] = {MFM_TRI, MFM_SAW, MFM_SQR, MFM_PLS}, W3[5] = {MFM_TRI, MFM_SAW, MFM_RSAW, MFM_SQR, MFM_PLS};
+    const int row = mfm_row(g);
+    MfmPen p;
+    if (n < M_N || !mfm_pen(&p, g)) return;
+    if (id == 1) {
+        if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
+        else mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+        return;
+    }
+    if (row == 0) {   /* OSC 1 over OSC 2, each its range's cycles (32' one .. 2' five); OSC 1 Off: its line flat */
+        mfm_mid(&p, 75); mfm_mid(&p, 25);
+        if (v[M_WAV1] >= 0 && v[M_WAV1] < 4) mfm_wave(&p, W1[v[M_WAV1]], 1 + (v[M_OCT1] & 7) % 5, 0, 1000, 75, 20, 32, K_COL_ACCENT);
+        mfm_wave(&p, W1[v[M_WAV2] & 3], 1 + (v[M_OCT2] & 7) % 5, 0, 1000, 25, 20, 32, K_COL_ACCENT);
+    } else if (row == 1) {   /* OSC 3: heard, or in Lo the modulation's slow wave */
+        const int lo = v[M_OCT3] <= 0;
+        mfm_mid(&p, 50);
+        mfm_wave(&p, W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], lo ? 1 : 1 + (v[M_OCT3] - 1) % 5, 0, 1000, 50, 40, 32, K_COL_ACCENT);
+        if (lo) mfm_word(&p, "LFO");
+    } else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
+        static const char *const NM[4] = {"1", "2", "3", "N"};
+        const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
+        mfm_bars(&p, 4, L, NM);
+    }
+}
 
 static const KPluginExt MOPS_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
+    .layouts = MOPS_LAYOUTS, .nlayouts = (uint8_t)(sizeof MOPS_LAYOUTS / sizeof MOPS_LAYOUTS[0]), .draw = mops_draw,
     .presets = MOPS_PRESETS, .npresets = (uint8_t)(sizeof MOPS_PRESETS / sizeof MOPS_PRESETS[0]),
     .long_name = "Mops",
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
                              FS, 4 + MFM_DRIFT_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */

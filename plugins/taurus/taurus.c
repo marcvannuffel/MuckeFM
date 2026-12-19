@@ -247,7 +247,47 @@ static const KPreset TAU_PRESETS[] = {
     {"Drive Bass", "OCT=-1 INTV=7 BEAT=9 BAL=50 WAVE=Saw DRV=127 GLID=8 LVL=116 CUT=46 EMPH=50 CAMT=60 KTRK=Full FATK=0 FDCY=40 FSUS=35 REL=0 LATK=0 LDCY=60 LSUS=112"},
 };
 
-/* (MuckeFM) the pages: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+#include "../common/mfm_pic.h"
+/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: the VCOs, the drive; EDIT: the
+ * filter, its contour, the loudness contour. The picture follows the row the knobs hold (KDraw.row): the two VCOs' waves (WAVE,
+ * INTV, BAL), the wave driven into the clip (DRV), the filter's curve (CUT EMPH), the contours (REL on: they release with their
+ * decay's time) */
+static const KWidget TA_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("VCO", 2, T_OCT), MFM_ROW("Drive", 3, T_WAVE)};
+static const KWidget TA_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, T_CUT), MFM_ROW("Filt Env", 3, T_FATK), MFM_ROW("Amp Env", 4, T_LATK)};
+static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
+{
+    const int row = mfm_row(g);
+    MfmPen p;
+    if (n < T_N || !mfm_pen(&p, g)) return;
+    if (id == 1) {
+        const int rel = v[T_REL] ? 1 : 0;
+        if (row == 0) mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+        else if (row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
+        else mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
+        return;
+    }
+    if (row == 0) {   /* VCO 1 over VCO 2 (its interval in cycles), each as loud as BAL gives it */
+        const int bal = mfm_pct(v[T_BAL], 127), c2 = 2 + v[T_INTV] / 6;
+        mfm_mid(&p, 72); mfm_mid(&p, 28);
+        mfm_wave(&p, v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, 2, 0, 1000, 72, 6 + 16 * (100 - bal) / 100, 128, K_COL_ACCENT);
+        mfm_wave(&p, v[T_WAVE] >= 1 ? MFM_SQR : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 6 + 16 * bal / 100, 128, K_COL_ACCENT);
+    } else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits */
+        const int kind = v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, amp = 24 + mfm_pct(v[T_DRV], 127) * 40 / 100;
+        int k;
+        mfm_mid(&p, 50);
+        for (k = 0; k < 1000; k += 50) {
+            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 90), mfm_px(&p, k + 20), mfm_py(&p, 90), K_COL_FAINT);
+            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 10), mfm_px(&p, k + 20), mfm_py(&p, 10), K_COL_FAINT);
+        }
+        for (k = 0; k <= 48; k++) {
+            int y = mfm_wave_at(kind, k * 256 * 3 / 48, 128) * amp / 100;
+            y = y > 40 ? 40 + (y - 40) / 4 : y < -40 ? -40 + (y + 40) / 4 : y;
+            mfm_to(&p, k * 1000 / 48, 50 + y, K_COL_ACCENT, 1);
+        }
+        mfm_lift(&p);
+    }
+}
+/* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 static const KWidget TA_SOUND_W[] = {
     {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
     {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
@@ -274,14 +314,17 @@ static const KWidget TA_EDIT_W[] = {
     {K_W_KNOB, 0, 18, 2, 4, 1, 1, 0},
     {K_W_KNOB, 0, 19, 3, 4, 1, 1, 0},
 };
-static const KLayout TA_LAYOUTS[] = {{K_SCR_ANY, K_LPAGE_SOUND, 4, 4, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 5, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
+static const KLayout TA_LAYOUTS[] = {
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 4, (uint8_t)(sizeof TA_SQ_SOUND_W / sizeof TA_SQ_SOUND_W[0]), TA_SQ_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 5, (uint8_t)(sizeof TA_SQ_EDIT_W / sizeof TA_SQ_EDIT_W[0]), TA_SQ_EDIT_W},
+    {K_SCR_ANY, K_LPAGE_SOUND, 4, 4, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 5, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
 static const KPluginExt TAU_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
-    .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]),
+    .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]), .draw = ta_draw,
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }
