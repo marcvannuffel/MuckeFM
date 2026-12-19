@@ -25,14 +25,15 @@ await page.waitForFunction(() => window.fune && window.fune.f && window.fune.f.p
 // the page's helpers: a press of a page group (down, up), a hold, HOME, a key, a knob
 await page.evaluate(() => {
   const f = window.fune.f, A = i => f.action_id(i), G = g => f.group_id(g), t = () => Math.floor(performance.now()) >>> 0;
-  const act = (ty, a, b) => { f.action(ty, a, b, t()); };
+  // (a redraw after each, as the page's own pointer does: the app draws only while dirty or busy, and a page at rest is neither)
+  const act = (ty, a, b) => { f.action(ty, a, b, t()); window.fune.draw(); };
   window.G = {
     press: g => { act(A(12), G(g), 0); act(A(13), G(g), 0); },
     down: g => act(A(12), G(g), 0), up: g => act(A(13), G(g), 0),
     home: () => { act(A(23), 0, 0); act(A(24), 0, 0); }, homeDown: () => act(A(23), 0, 0), homeUp: () => act(A(24), 0, 0),
     key: (id, on) => act(A(22), id, on ? 1 | 100 << 8 : 0),
     track: d => act(A(9), d, 0), select: d => act(A(26), d, 0), algo: d => act(A(27), d, 0), knob: (k, d) => act(A(11), k, d),
-    play: () => act(A(8), 0, 0), save: () => act(A(19), 0, 0), stage: on => f.stage(on), page: () => f.page(),
+    play: () => act(A(8), 0, 0), save: () => act(A(19), 0, 0), stage: on => { f.stage(on); window.fune.draw(); }, page: () => f.page(),
   };
 });
 const run = js => page.evaluate(js);

@@ -1,0 +1,63 @@
+From 25b7dd4e46b57e0960511b50f6a55be1d09262a9 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 10:56:03 +0100
+Subject: [PATCH 136/150] Tracker: PRESETS picks the column, K1 its value again
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        |  8 ++++----
+ tests/seqtool_test.c | 15 +++++++++++----
+ 2 files changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1c8950a..fc6b50e 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2823,10 +2823,10 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(a->group_held>=0)return;   /* (a page key held: SELECT opens its tools, above; nothing else moves) */
+     if(a->rows_view && (a->page==K_PAGE_ROLL||a->page==K_PAGE_DRUM||a->page==K_PAGE_STEP) &&
+-       (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||(e.type==K_ACT_PARAM_DELTA&&e.a==0))){
+-        /* the tracker as ROLL (2026-11-22): SELECT the row (the step), as down / up; K1 the
+-         * column (the track), as right / left, a column a detent (K2..K4 as before) */
+-        if(e.type==K_ACT_PARAM_DELTA){if(!e.b)return;e.type=e.b>0?K_ACT_RIGHT:K_ACT_LEFT;}
++       (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||(e.type==K_ACT_SOUND_DELTA&&e.a&&!e.b))){
++        /* the tracker as ROLL (2026-11-22): SELECT the row (the step), as down / up; PRESETS the
++         * column (the track), as right / left, a column a detent (2026-12-19: K1 was the column, now its own value again, as K2..K4) */
++        if(e.type==K_ACT_SOUND_DELTA)e.type=e.a>0?K_ACT_RIGHT:K_ACT_LEFT;
+         else e.type=e.type==K_ACT_FOCUS_NEXT?K_ACT_DOWN:K_ACT_UP;
+     }
+     if(a->rows_view && (a->page==K_PAGE_ROLL||a->page==K_PAGE_DRUM||a->page==K_PAGE_STEP) &&
+diff --git a/tests/seqtool_test.c b/tests/seqtool_test.c
+index 2cbf369..dc1a9ae 100644
+--- a/tests/seqtool_test.c
++++ b/tests/seqtool_test.c
+@@ -207,17 +207,24 @@ int main(void) {
+             k_dispatch(&r, (KAction){K_ACT_ACCEPT, 0, 0, 0}); assert(r.lane_on[1][r.cur_lane[1]] == (was ^ 2));
+         }
+         k_dispatch(&r, (KAction){K_ACT_LEFT, 0, 0, 0}); k_dispatch(&r, (KAction){K_ACT_LEFT, 0, 0, 0}); assert(r.track == 0);   /* (stops at the ends) */
+-        {   /* as ROLL (2026-11-22, F2): SELECT the row, K1 the column (the same row), a column a detent; the tempo left alone */
++        {   /* as ROLL (2026-11-22, F2): SELECT the row, K1 the column (the same row), PRESETS the column (K1 is its value again), a column a detent; the tempo left alone */
+             const int bpm = r.bpm;
+             k_dispatch(&r, (KAction){K_ACT_SELECT_DELTA, 1, 0, 0}); assert(r.track == 0 && r.cur[0] == 2);   /* SELECT: the next row */
+             k_dispatch(&r, (KAction){K_ACT_SELECT_DELTA, -1, 0, 0}); assert(r.track == 0 && r.cur[0] == 1);
+-            k_dispatch(&r, (KAction){K_ACT_KNOB_TURN, 0, 3, 100}); assert(r.track == 1 && r.cur[1] == 1);   /* K1: the next column */
+-            k_dispatch(&r, (KAction){K_ACT_KNOB_TURN, 0, -1, 200}); assert(r.track == 0 && r.cur[0] == 1);
+-            k_dispatch(&r, (KAction){K_ACT_KNOB_TURN, 0, -1, 300}); assert(r.track == 0);   /* (stops at the ends) */
++            k_dispatch(&r, (KAction){K_ACT_SOUND_DELTA, 1, 0, 100}); assert(r.track == 1 && r.cur[1] == 1);   /* PRESETS: the next column (2026-12-19) */
++            k_dispatch(&r, (KAction){K_ACT_SOUND_DELTA, -1, 0, 200}); assert(r.track == 0 && r.cur[0] == 1);
++            k_dispatch(&r, (KAction){K_ACT_SOUND_DELTA, -1, 0, 300}); assert(r.track == 0);   /* (stops at the ends) */
+             assert(r.bpm == bpm);
+             k_dispatch(&r, (KAction){K_ACT_SELECT_DELTA, -1, 0, 400}); k_dispatch(&r, (KAction){K_ACT_SELECT_DELTA, -1, 0, 500});
+             assert(r.cur[0] == K_STEPS - 1);   /* (the rows wrap, as ROLL's steps) */
+         }
++        {   /* (2026-12-19) K1 is its own value again: the tempo, not the column */
++            const int bpm0 = 100, tr = 0;
++            k_open_page(&r, K_PAGE_STEP); r.rows_view = 1; r.track = 0; r.bpm = 100;
++            k_dispatch(&r, (KAction){K_ACT_PARAM_DELTA, 0, 1, 600}); assert(r.bpm != bpm0 && r.track == tr);
++            k_open_page(&r, K_PAGE_DRUM); r.rows_view = 1; r.track = 1; r.bpm = 100;
++            k_dispatch(&r, (KAction){K_ACT_PARAM_DELTA, 0, 1, 700}); assert(r.bpm != 100 && r.track == 1);
++        }
+     }
+     {   /* a drum track: a tool on pattern A, then pattern B in hand: UNDO puts A's lane back, B's left alone */
+         KApp u; k_init(&u); u.sound[1] = K_ENGINE_COUNT - 1; u.track = 1; u.cur_lane[1] = 0; u.lane_on[1][0] = 0x0001;

@@ -124,7 +124,7 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 
 **Weiteres**
 - 27 Genre-Presets (Stier, Mutter, Mops, Nebel).
-- Tipps pro Seite (Einstellungen → Help).
+- Tipps pro Seite (Einstellungen → Display → Tips; seit 0.8.0 ab Werk aus, die Fusszeile jeder Seite nennt SELECT und PRESETS).
 - Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
 - Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite).
 - Die App im Browser (`app/`, die Play-Taste auf dem Firmware Hub) hat oben alle acht Demo-Songs als Knöpfe, unten die Links zu Installer, Companion und MCP; Prüfung `tools/check/webapp_songs.sh`.

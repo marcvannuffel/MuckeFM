@@ -1,0 +1,292 @@
+From 725e80930bafe84493eea089bc30a45c5f1824eb Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 11:28:57 +0100
+Subject: [PATCH 140/150] k_band review fixes: drum lanes, switch names, LEN on
+ STEP and DRUM
+
+- KBand gets the lanes of a drum track's SEL and EDIT (lanes, the lane
+  in hand from the keys, their names); SELECT still walks the value rows.
+  lane_label moves from ui/draw_seq.c to the core (kreisel_label.c).
+- An engine's 0/1 switch reads On/Off (or its names) in the band, as
+  the skins say it, not 0/1.
+- STEP's and DRUM's K3 is labelled LEN (it turns the track's length,
+  K_P_SEQLEN): their own descriptor table, so the cards and the band agree.
+- The row names skip a layout's SCOPE and PICTURE widgets; a static
+  assert that every page's rows fit the band; why the band reads fours.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c | 14 +++++++++++---
+ src/kreisel_frame.h |  5 +++++
+ src/kreisel_label.c | 23 +++++++++++++++++++++++
+ src/kreisel_label.h |  1 +
+ src/pagedefs.c      |  6 +++++-
+ src/ui/draw_int.h   |  1 -
+ src/ui/draw_seq.c   | 23 -----------------------
+ tests/frame_test.c  | 42 +++++++++++++++++++++++++++++++++++++++---
+ 8 files changed, 84 insertions(+), 31 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index a997902..19b5e68 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -173,7 +173,8 @@ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, in
+     x = k_param_get(a, pg, i);
+     *pct = clamp100(k_desc_pct(&pr.d, x));
+     if (!k) return 1;
+-    ui_ref_value(a, r, x, v, sizeof v, &unit);
++    if (pr.d.fmt == KF_ONOFF) { snprintf(v, sizeof v, "%s", k_switch_name(&pr.d, x)); unit = ""; }   /* (an engine's 0/1 as its skins say it: On, Off, its names) */
++    else ui_ref_value(a, r, x, v, sizeof v, &unit);
+     snprintf(k->label, sizeof k->label, "%s", label);
+     {   char vu[24];   /* (a list's name alone, as SYNTH's cards; cut at the band's nine) */
+         snprintf(vu, sizeof vu, "%s%s", v, pr.d.fmt == KF_ENUM ? "" : unit);
+@@ -216,6 +217,7 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+                 for (w = 0; w < L->n; w++) {
+                     const KWidget *x = &L->w[w];
+                     if (x->kind == K_W_LABEL) last = x->text ? x->text : "";
++                    else if (x->kind == K_W_SCOPE || x->kind == K_W_PICTURE) continue;   /* (their param is no value's: plug_widget)  */
+                     else if (x->param >= base + r * 4 && x->param < base + r * 4 + 4) { name = last; break; }
+                 }
+             } else if (base % 4 == 0 && base / 4 + r < 3 && en->page_title[base / 4 + r]) name = en->page_title[base / 4 + r];   /* (its rows of four over edit[]) */
+@@ -243,7 +245,8 @@ static void band_held(const KApp *a, KBand *b, int vis)
+             char t[16], vu[24];
+             if (!k_param_props(a, r, &pr)) continue;
+             snprintf(k->label, sizeof k->label, "%s", ui_item_name(a, pg, pg == K_PAGE_MIXER ? c : a->lock_win + c));
+-            ui_ref_value(a, r, v, t, sizeof t, &unit);
++            if (pr.d.fmt == KF_ONOFF) { snprintf(t, sizeof t, "%s", k_switch_name(&pr.d, v)); unit = ""; }   /* (an engine's 0/1 as its skins say it: On, Off, its names) */
++            else ui_ref_value(a, r, v, t, sizeof t, &unit);
+             snprintf(vu, sizeof vu, "%s%s", t, pr.d.fmt == KF_ENUM ? "" : unit);
+             snprintf(k->value, sizeof k->value, "%.9s", vu);
+             k->pct = (int16_t)clamp100(k_desc_pct(&pr.d, v));
+@@ -280,7 +283,7 @@ void k_band(const KApp *a, KBand *b)
+     b->rows = 1;
+     if (a->settings_open || a->save_open || a->menu_open || a->smenu_open || a->tools_open) return;   /* (a sheet, the step's menu, the tools: their own controls) */
+     if (pg == K_PAGE_SONG) { band_song(a, b); return; }
+-    if (vis < 1 || vis > 4) vis = 4;   /* (the band is the FM-1's four) */
++    if (vis < 1 || vis > 4) vis = 4;   /* (the band is the FM-1's four knobs: a screen that shows more cards, a wide one's SYNTH of everything, has no band; its window is still read in fours) */
+     if (a->hold_step >= 0 && (pg == K_PAGE_STEP || pg == K_PAGE_DRUM)) { band_held(a, b, vis); return; }   /* (as the cards: draw_cards.c) */
+     if (k_page_rowed(pg)) {
+         items = k_page_items(a, pg);
+@@ -298,4 +301,9 @@ void k_band(const KApp *a, KBand *b)
+             for (c = 0; c < 4 && c < vis; c++) { int pct = 0; if (band_item(a, pg, r * vis + c, items, 0, &pct)) b->map[r][c] = (uint8_t)pct; }
+     else for (c = 0; c < 4; c++) b->map[0][c] = (uint8_t)b->k[c].pct;
+     band_names(a, pg, b);
++    if ((pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && k_is_drum(a, a->track) && !k_track_missing(a, a->track)) {   /* a drum track: its lanes, the one in hand the keys' */
++        b->lanes = K_LANES;
++        b->lane = (uint8_t)(a->cur_lane[a->track] & (K_LANES - 1));
++        for (c = 0; c < K_LANES; c++) snprintf(b->lane_name[c], sizeof b->lane_name[c], "%.3s", lane_label(a, a->track, c));
++    }
+ }
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index 90b9df8..fdfd4b7 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -26,12 +26,17 @@ int k_status_text(const KApp *a, int balloon_kind, char *buf, size_t n);   /* th
+  * values has rows of four that SELECT walks: rows, the one in hand row, their names (a plugin layout's K_W_LABEL, an engine's
+  * page_title, an insert's effect; "" numbered) and the map (each row's four values 0..100, at most 8 rows; past a row's end 0). */
+ #define K_BAND_ROWS 8
++/* every page's rows fit (SELECT's rows are never clamped): the most items of an engine's page, the inserts (K_MAX_PARAMS), HOME's. (The wide
++ * screens' SYNTH of everything, K_SYNTH_ALL_MOD, has no band) */
++_Static_assert(K_ENGINE_PARAMS <= 4 * K_BAND_ROWS && K_MAX_PARAMS <= 4 * K_BAND_ROWS && K_HOME_ITEMS <= 4 * K_BAND_ROWS, "a page has more rows than the band");
+ typedef struct KBandKnob { char label[6]; char value[10]; int16_t pct; uint8_t bip, active; } KBandKnob;
+ typedef struct KBand {
+     KBandKnob k[4];
+     uint8_t rows, row;          /* rows of four on this page, the one on K1..K4 */
+     char row_name[K_BAND_ROWS][10];   /* pills: "Filter", "BD" ...; empty: numbered */
+     uint8_t map[K_BAND_ROWS][4];      /* 0..100 per value, for the map (rows >= 5) */
++    uint8_t lanes, lane;        /* a drum track's SEL and EDIT: its lanes (the keys pick one; SELECT still walks the rows), the one in hand; 0 none */
++    char lane_name[K_LANES][4]; /* "BD", "SD", "TM" ... (lane_label) */
+ } KBand;
+ void k_band(const KApp *a, KBand *b);
+ 
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index c97cdb7..63ec4a2 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -214,3 +214,26 @@ int k_desc_bip(const KParamDesc *d)
+ {
+     return (d->min < 0 && d->max > 0) || d->fmt == KF_LINK_FENV || d->fmt == KF_CENTER || d->fmt == KF_FXSEMI;
+ }
++/* a drum lane's name: its piece's (Kreisel's DRUM: "T8 TOM" -> "TM"), else the engine's lane names (moved from ui/draw_seq.c: the band's lanes too) */
++const char *lane_label(const KApp *a, int t, int l)
++{
++    const KEngine *e = k_engine_at(a->sound[t]);
++    static char b[K_LANES][3];
++    const char *nm, *sp;
++    if (e->uid != K_UID('D', 'R', 'U', 'M')) return e->lanes[l] ? e->lanes[l] : "-";
++    nm = e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][l][0])];
++    sp = strchr(nm, ' ');
++    sp = sp ? sp + 1 : nm;
++    b[l][0] = sp[0];
++    b[l][1] = !strcmp(sp, "TOM") ? 'M' : !strcmp(sp, "CNG") ? 'G' : sp[1];   /* TM, CG; SHA: SH */
++    if (!strcmp(sp, "TOM")) {   /* two toms or more: LT, (MT,) HT by their order, not TM twice (the a11y audit 2026-11-12) */
++        int k, n = 0, j = 0;
++        for (k = 0; k < K_LANES; k++) {
++            const char *o = e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][k][0])], *os = strchr(o, ' ');
++            if (!strcmp(os ? os + 1 : o, "TOM")) { if (k < l) j++; n++; }
++        }
++        if (n > 1) { b[l][0] = j == 0 ? 'L' : j == 1 && n > 2 ? 'M' : 'H'; b[l][1] = 'T'; }
++    }
++    b[l][2] = 0;
++    return b[l];
++}
+diff --git a/src/kreisel_label.h b/src/kreisel_label.h
+index fede370..6e77b15 100644
+--- a/src/kreisel_label.h
++++ b/src/kreisel_label.h
+@@ -27,5 +27,6 @@ uint32_t g_exp2(int32_t x24, int q);            /* 2^(x24 / 2^24) * 2^q, rounded
+ int k_desc_pct(const KParamDesc *d, int v);     /* where v sits in d's range, 0..100 (a list: by its names) */
+ int k_desc_bip(const KParamDesc *d);            /* its arc from the top centre: either side of 0 (LFO targets, TRN), the host's ENV -> filter, a centred value (a pan, DRUM's TUNE) */
+ const char *k_hit_name(int v);                  /* a drum step's hit strength, 0..2: Soft Mid Hard (a held step's K1) */
++const char *lane_label(const KApp *a, int t, int l);   /* a drum lane's two letters: its piece's (DRUM: "T8 TOM" -> "TM", toms LT MT HT), else the engine's lanes[] ("-") */
+ 
+ #endif
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index 784be0e..dde9ad7 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -52,12 +52,16 @@ static const KParamDesc SEQC[4] = {   /* STEP's and DRUM's cards: the clock's th
+                                        * value is a card's, not a tool's) */
+     {"BPM", KF_BPM, 40, 240, 120, 0, 0}, {"SWG", KF_PCT, 0, 100, 0, 0, 0}, {"CLK", KF_ENUM, 0, 2, 0, N_CLOCK, 0}, {"PROB", KF_ENUM, 0, K_CONDS - 1, 0, N_PROB, 0},
+ };
++static const KParamDesc SEQS[4] = {   /* (MuckeFM) STEP's and DRUM's own: the track's length where CLK was (kreisel_param.c: K_P_SEQLEN, SCL's LEN), so the
++                                       * cards and the band name what K3 turns; CLK stays on SONG and CLOCK */
++    {"BPM", KF_BPM, 40, 240, 120, 0, 0}, {"SWG", KF_PCT, 0, 100, 0, 0, 0}, {"LEN", KF_STEPS, 0, 15, 15, 0, 0}, {"PROB", KF_ENUM, 0, K_CONDS - 1, 0, N_PROB, 0},
++};
+ 
+ const KParamDesc *k_page_desc(KPage page)
+ {
+     switch (page) {
+     case K_PAGE_ROLL: return ROLL;
+-    case K_PAGE_STEP: case K_PAGE_DRUM: return SEQC;
++    case K_PAGE_STEP: case K_PAGE_DRUM: return SEQS;
+     case K_PAGE_SONG: return SEQC;   /* (the clock's: four entries, as every page's table is read; SONG has no cards, CLOCK counts three) */
+     case K_PAGE_LFO: return LFO;
+     case K_PAGE_ARP: return ARP;
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index dc0afde..39c6403 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -233,7 +233,6 @@ int cards_step(const KApp *a);
+ /* draw_seq.c */
+ int step_top(const KApp *a, int t, int pat, int st);
+ void pic_step(KApp *a);
+-const char *lane_label(const KApp *a, int t, int l);
+ void pic_drum(KApp *a);
+ int table_val(const KApp *a, KPage page, int i);
+ void pic_roll(KApp *a);
+diff --git a/src/ui/draw_seq.c b/src/ui/draw_seq.c
+index b56707b..cc0bf89 100644
+--- a/src/ui/draw_seq.c
++++ b/src/ui/draw_seq.c
+@@ -174,29 +174,6 @@ void pic_step(KApp *a)
+ /* DRUM: a row of 16 cells for each lane, coloured by what the lane is (kick and snare, hats, claps and cymbals, toms), a switched-on
+  * cell in the colour and an off one in a dark tint of it; the lane in hand has its name in a chip, the playhead lights its column.
+  * A bracket under the grid marks the length of the pattern. */
+-/* a drum lane's name: its piece's (Kreisel's DRUM: "T8 TOM" -> "TM"), else the engine's lane names */
+-const char *lane_label(const KApp *a, int t, int l)
+-{
+-    const KEngine *e = k_engine_at(a->sound[t]);
+-    static char b[K_LANES][3];
+-    const char *nm, *sp;
+-    if (e->uid != K_UID('D', 'R', 'U', 'M')) return e->lanes[l] ? e->lanes[l] : "-";
+-    nm = e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][l][0])];
+-    sp = strchr(nm, ' ');
+-    sp = sp ? sp + 1 : nm;
+-    b[l][0] = sp[0];
+-    b[l][1] = !strcmp(sp, "TOM") ? 'M' : !strcmp(sp, "CNG") ? 'G' : sp[1];   /* TM, CG; SHA: SH */
+-    if (!strcmp(sp, "TOM")) {   /* two toms or more: LT, (MT,) HT by their order, not TM twice (the a11y audit 2026-11-12) */
+-        int k, n = 0, j = 0;
+-        for (k = 0; k < K_LANES; k++) {
+-            const char *o = e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][k][0])], *os = strchr(o, ' ');
+-            if (!strcmp(os ? os + 1 : o, "TOM")) { if (k < l) j++; n++; }
+-        }
+-        if (n > 1) { b[l][0] = j == 0 ? 'L' : j == 1 && n > 2 ? 'M' : 'H'; b[l][1] = 'T'; }
+-    }
+-    b[l][2] = 0;
+-    return b[l];
+-}
+ static uint32_t lane_hue(const KApp *a, int t, int l)   /* by what the lane plays: kick and snare pink, metal orange, toms cyan, the rest purple */
+ {
+     const char *n = lane_label(a, t, l);
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index d4e5bd2..f23084b 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -179,7 +179,7 @@ static void band_env(void)
+ }
+ static void band_tracker(void)
+ {
+-    static const char *const L[4] = {"BPM", "SWG", "CLK", "PROB"};
++    static const char *const L[4] = {"BPM", "SWG", "LEN", "PROB"};
+     char want[16];
+     int c;
+     fresh(); k_open_page(&A, K_PAGE_STEP); A.rows_view = 1;
+@@ -192,6 +192,8 @@ static void band_tracker(void)
+     want_text(B.k[0].value, "120BPM", "tracker tempo");
+     assert(B.rows == 1 && B.row == 0);
+     act(K_ACT_PARAM_DELTA, 0, 1); k_band(&A, &B); want_text(B.k[0].value, "121BPM", "K1 turned");   /* (K1 turns what the band says) */
++    want_text(B.k[2].value, "16/16", "the track's length");
++    act(K_ACT_PARAM_DELTA, 2, -1); k_band(&A, &B); want_text(B.k[2].value, "15/16", "K3 turned: LEN");
+ }
+ static void band_rows_mutter_like(void)
+ {
+@@ -247,7 +249,7 @@ static void band_bipolar(void)
+ }
+ static void band_row_names(void)
+ {
+-    static const KWidget W[] = {{K_W_LABEL, 0, -1, 0, 0, 4, 1, "Osc"}, {K_W_KNOB, 0, 0, 0, 1, 1, 1, 0}, {K_W_KNOB, 0, 1, 1, 1, 1, 1, 0},
++    static const KWidget W[] = {{K_W_SCOPE, K_ST_FLAT, 4, 0, 0, 1, 1, 0}, {K_W_LABEL, 0, -1, 0, 0, 4, 1, "Osc"},   /* (a scope's param is no value's) */ {K_W_KNOB, 0, 0, 0, 1, 1, 1, 0}, {K_W_KNOB, 0, 1, 1, 1, 1, 1, 0},
+                                 {K_W_KNOB, 0, 2, 2, 1, 1, 1, 0}, {K_W_KNOB, 0, 3, 3, 1, 1, 1, 0}, {K_W_LABEL, 0, -1, 0, 2, 4, 1, "Filter"},
+                                 {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0}, {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0}, {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
+                                 {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0}};
+@@ -287,6 +289,40 @@ static void band_held_step(void)   /* a step held: K1..K4 lock its values, as it
+     on(dk, K_PAGE_DRUM); A.hold_step = 3; k_band(&A, &B);
+     want_text(B.k[0].label, "Hit", "a drum step's K1"); assert(B.k[0].active && B.k[0].value[0]);
+ }
++static void band_switch(void)   /* an engine's 0/1 switch reads as its skins say it (On, Off, its names), not 0 or 1 */
++{
++    int e, i, n = 0;
++    for (e = 0; e < k_engine_count(); e++) {
++        const KEngine *en = k_engine_at(e);
++        for (i = 0; i < en->page2; i++) {
++            const KParamDesc *d = &en->edit[i];
++            if (d->fmt != KF_ONOFF || d->max > 1) continue;
++            on(e, K_PAGE_SOUND);
++            while (A.win / 4 < i / 4) { const int w = A.win; act(K_ACT_FOCUS_NEXT, 0, 0); assert(A.win != w); }
++            k_band(&A, &B);
++            want_text(B.k[i % 4].value, k_switch_name(d, k_param_get(&A, K_PAGE_SOUND, i)), "a switch");
++            k_param_set(&A, K_PAGE_SOUND, i, d->max); k_band(&A, &B);
++            want_text(B.k[i % 4].value, k_switch_name(d, d->max), "a switch on");
++            n++;
++        }
++    }
++    assert(n > 0);
++}
++static void band_lanes(void)   /* a drum track's SEL: its lanes, the one in hand the keys'; SELECT still walks the value rows */
++{
++    const int dk = drum_engine();
++    int l;
++    on(dk, K_PAGE_SOUND); A.cur_lane[0] = 3; k_band(&A, &B);
++    assert(B.lanes == K_LANES && B.lane == 3 && B.row == 0);
++    for (l = 0; l < K_LANES; l++) { want_text(B.lane_name[l], lane_label(&A, 0, l), "a lane"); assert(B.lane_name[l][0]); }
++    act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
++    assert(B.row == 1 && B.lane == 3 && A.cur_lane[0] == 3);
++    act(K_ACT_LANE_SELECT, 5, 0); k_band(&A, &B);
++    assert(B.lane == 5);
++    on(dk, K_PAGE_EDIT); k_band(&A, &B); assert(B.lanes == K_LANES);
++    on(0, K_PAGE_SOUND); k_band(&A, &B); assert(B.lanes == 0);   /* (a synth: none) */
++    on(dk, K_PAGE_STEP); k_band(&A, &B); assert(B.lanes == 0);   /* (DRUM's grid names its lanes itself) */
++}
+ static void band_every_page(void)   /* every page, every engine: it fits, says nothing past its items, and a lit knob has a label */
+ {
+     int p, e, s, c, r;
+@@ -313,7 +349,7 @@ static void band_every_page(void)   /* every page, every engine: it fits, says n
+ int main(void)
+ {
+     frame_index(); frame_sub(); frame_foot(); frame_presets_footer(); frame_long_name(); status_kinds(); status_shows_and_goes(); status_with_tip();
+-    band_env(); band_tracker(); band_rows_mutter_like(); band_odd_counts(); band_bipolar(); band_row_names(); band_song(); band_held_step(); band_every_page();
++    band_env(); band_tracker(); band_rows_mutter_like(); band_odd_counts(); band_bipolar(); band_row_names(); band_song(); band_held_step(); band_switch(); band_lanes(); band_every_page();
+     puts("frame_test ok");
+     return 0;
+ }

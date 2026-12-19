@@ -1,0 +1,238 @@
+From 78f65c137bf328aa5749d97384ea6a525ba977b0 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 10:53:12 +0100
+Subject: [PATCH 135/150] Tips off by default; the settings row Tips; records
+ from 0.7 move to Tips Off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt             |  4 +++
+ src/kreisel.c              | 11 ++++----
+ src/kreisel_save.c         |  7 +++--
+ tests/core_test.c          |  8 +++---
+ tests/settings_tips_test.c | 56 ++++++++++++++++++++++++++++++++++++++
+ tests/ui_test.c            |  4 +--
+ 6 files changed, 76 insertions(+), 14 deletions(-)
+ create mode 100644 tests/settings_tips_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 476f2b2..7c619a5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -281,6 +281,10 @@ add_test(NAME kreisel_hist_test COMMAND kreisel_hist_test)
+ add_executable(kreisel_save_test tests/save_test.c)
+ target_link_libraries(kreisel_save_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_save_test COMMAND kreisel_save_test)
++
++add_executable(settings_tips_test tests/settings_tips_test.c)
++target_link_libraries(settings_tips_test PRIVATE kreisel_core)
++add_test(NAME settings_tips_test COMMAND settings_tips_test)
+ # the tests that play a song: tests/fixtures (read from the source tree; no song is compiled into an app)
+ foreach(T kreisel_song_test kreisel_link_test kreisel_audio_quality_test kreisel_hist_test)
+   target_compile_definitions(${T} PRIVATE K_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+diff --git a/src/kreisel.c b/src/kreisel.c
+index efb307b..1c8950a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -53,7 +53,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+ static const KTip TIP_HOME[]={
+     {"HOME + SELECT","change track, any page"},{"GLO + black key 1-4","mute a track"},{"GLO + black key 6-9","solo a track"},
+     {"HOME + GLO","live mode"},{"HOME + SEQ","white keys: steps or notes"},{"HOME + REC","undo (held: redo)"},{"HOME + PLAY","play on where it stopped"},
+-    {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Help: tips off)"},
++    {"HOME + K1-K4","a value to its default"},{"FX + white key","live FX, tap twice: lock"},{"HOME held 2 s","settings (Tips)"},
+     {"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_STEP[]={
+     {"SEQ + white key","track length 1-16"},{"step + later step","the note lasts to there"},{"step + later step 2x","copy the step there"},
+@@ -104,7 +104,7 @@ int k_tips(KPage page,const KTip **out) {
+ void k_tip_show(KApp *a,KPage page,uint32_t now) {
+     const KTip *t;
+     const int n=(unsigned)page<K_PAGE_COUNT?k_tips(page,&t):0;
+-    if(!n||a->set_v[K_SET_HELP])return;   /* (Help Off: none) */
++    if(!n||a->set_v[K_SET_HELP])return;   /* (Tips Off: none) */
+     if((a->tip_seen>>page&1u)&&now-a->tip_at[page]<K_TIP_AGAIN_MS)return;   /* (the same page again soon: none) */
+     if(!(a->tip_seen>>page&1u))a->tip_next[page]=(uint8_t)(page==K_PAGE_SOUND?0:(now/1000u+(uint32_t)page)%(uint32_t)n);   /* (the first: SYNTH's
+                                                  * rows; the others start anywhere, so a start does not always bring the same) */
+@@ -120,7 +120,7 @@ static const KTip TIP_LIVE[]={
+     {"ALGORITHM","the track's pattern A-H"},{"REC","mark the sound; again: back"},{"FX + white key","live FX, tap twice: lock"}};
+ void k_tip_stage(KApp *a,uint32_t now) {
+     const int n=(int)(sizeof TIP_LIVE/sizeof TIP_LIVE[0]);
+-    if(a->set_v[K_SET_HELP])return;   /* (Help Off: none) */
++    if(a->set_v[K_SET_HELP])return;   /* (Tips Off: none) */
+     a->tip_keys=TIP_LIVE[a->tip_live_next%n].keys;a->tip_what=TIP_LIVE[a->tip_live_next%n].what;
+     a->tip_live_next=(uint8_t)((a->tip_live_next+1)%n);
+     a->tip.kind=K_BALLOON_HINT;a->tip.in_ms=a->tip.held_ms=now;a->tip.dir=0;
+@@ -953,6 +953,7 @@ void k_init(KApp *a) {
+     memset(a,0,sizeof(*a));
+     {static const int TC[8]={7,1,4,6,3,2,5,0};for(t=0;t<K_TRACKS;t++)a->tcolor[t]=TC[t];}   /* Pink, Orange, Cyan, Purple, then the other four */
+     a->bpm=120;
++    a->set_v[K_SET_HELP]=1;   /* (MuckeFM) Tips: off on a fresh device (the row is 0 On, 1 Off) */
+     k_live_init(a);
+     for(t=0;t<K_TRACKS;t++){a->preset_slot[t]=-1;a->factory[t]=-1;}
+     a->shown=K_DEFAULT_SHOWN;
+@@ -1009,7 +1010,7 @@ void k_open_page(KApp *a,KPage p) {
+     if (p==K_PAGE_ENV2 && phase_envelopes(a)) {p=K_PAGE_ENV1;env2_half=1;}   /* PHASE: one page; ENV 2 opens its DCA row */
+     if (p==K_PAGE_ENV2 && ((a->lay&K_LAY_ENV_PAIR) || drum_kit(a))) p=K_PAGE_ENV1;
+     if (p==K_PAGE_ROLL && k_is_drum(a,a->track)) p=K_PAGE_DRUM;   /* a drum track has lanes, not a roll */
+-    if (p!=a->page) {a->tip.kind=0;k_tip_show(a,p,a->clock_ms);}   /* (MuckeFM: the page's next tip; Help Off: none) */
++    if (p!=a->page) {a->tip.kind=0;k_tip_show(a,p,a->clock_ms);}   /* (MuckeFM: the page's next tip; Tips Off: none) */
+     if (p!=a->page && p==K_PAGE_SOUND && !a->set_v[K_SET_HELP]) k_balloon_show(&a->balloon,K_BALLOON_HINT,a->clock_ms);   /* (SYNTH: how to move its rows; HELP OFF: none) */
+     else if (p!=a->page && K_PAGE_BALLOON) k_balloon_show(&a->balloon,K_BALLOON_PAGE,a->clock_ms);   /* a new page names itself for a moment */
+     a->page=p;a->focused=0;a->win=env2_half?8:0;a->touched=0;a->menu_open=0;a->menu_is_hold=0;a->menu_changed=0;roll_aim(a);layout(a);
+@@ -1030,7 +1031,7 @@ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","C
+ static const char *const SV_MIDI_IN[3]={"All","None","Named"}, *const SV_MIDI_CH[17]={"All","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
+ #endif
+ static const struct { const char *name; uint8_t tab, n; const char *const *v; } SETS[K_SETTINGS]={
+-    {"LEDs",0,3,SV_LEDS},{"Animation",0,2,SV_ONOFF},{"Screen off",0,5,SV_SCREEN},{"Help",0,2,SV_ONOFF},
++    {"LEDs",0,3,SV_LEDS},{"Animation",0,2,SV_ONOFF},{"Screen off",0,5,SV_SCREEN},{"Tips",0,2,SV_ONOFF},
+     {"Restore last",1,2,SV_ONOFF},{"Clear all",1,0,0},{"About",1,0,0},
+     {"Metronome",2,2,SV_OFFON},{"Sound",2,3,SV_CLICK},{"Count-in",2,2,SV_OFFON},
+ #if K_WITH_CONNECT
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index baaf93f..831a1a9 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -328,7 +328,7 @@ static int setting_in(KApp *a, int i, int v)
+     a->set_v[i] = keep;
+     return at != first;
+ }
+-/* the settings' record: "KRST", version 1, the count, a byte a row (a row the record does not have keeps its default; a value
++/* the settings' record: "KRST", version 2 (1 is read too: its Help On default moves to Tips Off), the count, a byte a row (a row the record does not have keeps its default; a value
+  * past a row's list is the record's fault: it comes in as the list's last) */
+ int k_settings_load(KApp *a)
+ {
+@@ -337,11 +337,12 @@ int k_settings_load(KApp *a)
+     int i, v;
+     if (!store || !store->read_settings) return -1;
+     n = store->read_settings(store->ctx, b, sizeof b);
+-    if (n < 6 || memcmp(b, "KRST", 4) || b[4] != 1u || 6 + (long)b[5] > n) return -1;
++    if (n < 6 || memcmp(b, "KRST", 4) || (b[4] != 1u && b[4] != 2u) || 6 + (long)b[5] > n) return -1;
+     for (i = 0; i < K_SETTINGS && i < b[5]; i++) {
+         for (v = b[6 + i]; v > 0 && !setting_in(a, i, v); v--) ;
+         a->set_v[i] = (uint8_t)v;
+     }
++    if (b[4] == 1u) a->set_v[K_SET_HELP] = 1;   /* (a 0.7 record: Help On was the default, not a choice) */
+     return 0;
+ }
+ int k_settings_save(const KApp *a)
+@@ -349,7 +350,7 @@ int k_settings_save(const KApp *a)
+     uint8_t b[K_SETTINGS_BYTES];
+     int i;
+     if (!store || !store->write_settings) return -1;
+-    memcpy(b, "KRST", 4); b[4] = 1u; b[5] = (uint8_t)K_SETTINGS;
++    memcpy(b, "KRST", 4); b[4] = 2u; b[5] = (uint8_t)K_SETTINGS;
+     for (i = 0; i < K_SETTINGS; i++) b[6 + i] = a->set_v[i];
+     return store->write_settings(store->ctx, b, (size_t)(6 + K_SETTINGS));
+ }
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 49112d4..9b46a46 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -15,10 +15,10 @@ static void eng(KApp *a,int d,unsigned ms){KPage pg=a->page;int w=a->win;a->page
+ int main(void){
+     KApp a; k_init(&a); a.set_v[K_SET_KEYS] = 1;k_open_page(&a,K_PAGE_STEP);
+     assert(a.page==K_PAGE_STEP && a.focus_count==20 && a.bpm==120);
+-    {KApp q;const KTip *t;const char *k1;int pg,n,i;k_init(&q);   /* (MuckeFM) the tips: a page opened shows its next one, round; not again soon; Help Off none */
++    {KApp q;const KTip *t;const char *k1;int pg,n,i;k_init(&q);   /* (MuckeFM) the tips: a page opened shows its next one, round; not again soon; Tips Off none (default now; On set here) */
+      for(pg=0;pg<K_PAGE_COUNT;pg++)for(n=k_tips((KPage)pg,&t),i=0;i<n;i++)assert(t[i].keys&&t[i].keys[0]&&t[i].what&&t[i].what[0]);
+      assert(k_tips(K_PAGE_STEP,&t)>=5&&k_tips(K_PAGE_SOUND,&t)>=6&&k_tips(K_PAGE_HOME,&t)>=6&&k_tips(K_PAGE_CLOCK,&t)==0);
+-     q.clock_ms=1000;k_open_page(&q,K_PAGE_SOUND);assert(k_tip_active(&q,1000)&&!strcmp(q.tip_keys,"SELECT"));   /* SYNTH: its rows first */
++     q.set_v[K_SET_HELP]=0;q.clock_ms=1000;k_open_page(&q,K_PAGE_SOUND);assert(k_tip_active(&q,1000)&&!strcmp(q.tip_keys,"SELECT"));   /* SYNTH: its rows first */
+      q.clock_ms=2000;k_open_page(&q,K_PAGE_STEP);assert(k_tip_active(&q,2000));k1=q.tip_keys;
+      assert(k_tip_active(&q,2000+K_TIP_MS)&&!k_tip_active(&q,2000+K_TIP_MS+K_BALLOON_OUT_MS+60));   /* it holds, then drops */
+      q.clock_ms=5000;k_open_page(&q,K_PAGE_FX);q.clock_ms=6000;k_open_page(&q,K_PAGE_STEP);assert(!k_tip_active(&q,6000));   /* again soon: none */
+@@ -550,7 +550,7 @@ int main(void){
+     }
+     {   /* SYNTH's rows: SOUND has the engine's first half from K1 (ANALOG: twelve, three rows), EDIT the rest; SELECT steps no
+          * further; the page says how to move its rows in a balloon */
+-        KApp w; k_init(&w); w.set_v[K_SET_KEYS] = 1; w.track = 0; k_open_page(&w, K_PAGE_SOUND); k_set_shown(&w, 4);
++        KApp w; k_init(&w); w.set_v[K_SET_HELP] = 0; w.set_v[K_SET_KEYS] = 1; w.track = 0; k_open_page(&w, K_PAGE_SOUND); k_set_shown(&w, 4);
+         assert(w.balloon.kind == K_BALLOON_HINT && k_engine_at(0)->nparams == 20 && k_engine_at(0)->page2 == 12 && k_engine_at(k_engine_find(K_UID('K','O','G','N')))->nparams == 18);
+         assert(!strcmp(k_engine_at(0)->edit[0].label, "PITCH") && !strcmp(k_engine_at(0)->edit[19].label, "VEL"));
+         w.sound[0] = k_engine_find(K_UID('K','O','G','N')); k_open_page(&w, K_PAGE_SOUND);   /* ORGAN: ROTR VIB PERC 16', then the other eight bars = three rows */
+@@ -772,7 +772,7 @@ int main(void){
+         static KApp r;int i;k_init(&r); r.set_v[K_SET_KEYS] = 1;for(i=0;i<600;i++){k_arp_note(&r,0,60,1000);assert(r.arp_n[0]);}
+     }
+     {   /* arrived at a drum track (another track, or this one's engine now DRUM): the black keys' hint, HELP ON; not on a synth track */
+-        static KApp r;k_init(&r); r.set_v[K_SET_KEYS] = 1;r.sound[1]=k_engine_find(K_UID('D','R','U','M'));
++        static KApp r;k_init(&r); r.set_v[K_SET_HELP] = 0; r.set_v[K_SET_KEYS] = 1;r.sound[1]=k_engine_find(K_UID('D','R','U','M'));
+         k_dispatch(&r,(KAction){K_ACT_TRACK_DELTA,1,0,2000});assert(r.hint.kind==K_BALLOON_HINT && r.hint.held_ms==2000);
+         k_dispatch(&r,(KAction){K_ACT_TRACK_DELTA,1,0,3000});assert(r.hint.held_ms==2000);   /* (a synth track: none new) */
+         r.set_v[K_SET_HELP]=1;k_dispatch(&r,(KAction){K_ACT_TRACK_DELTA,-1,0,4000});assert(r.hint.held_ms==2000);   /* HELP OFF: none */
+diff --git a/tests/settings_tips_test.c b/tests/settings_tips_test.c
+new file mode 100644
+index 0000000..7639dd4
+--- /dev/null
++++ b/tests/settings_tips_test.c
+@@ -0,0 +1,56 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
++/* (MuckeFM) the Tips setting: off on a fresh device; a record from 0.7 (version 1) had Help On as its default, so it moves to Tips Off */
++#include "kreisel.h"
++#include "kreisel_save.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++
++static uint8_t setmem[K_SETTINGS_BYTES]; static long setlen;
++static long m_rset(void *c, uint8_t *b, size_t cap) { (void)c; if (setlen > (long)cap) return -1; memcpy(b, setmem, (size_t)setlen); return setlen; }
++static int m_wset(void *c, const uint8_t *b, size_t n) { (void)c; memcpy(setmem, b, n); setlen = (long)n; return 0; }
++static const KStore STORE = {0, 0, 0, 0, 0, m_rset, m_wset};
++static KApp app;
++
++static void record(int version, int help)
++{
++    int i;
++    memset(setmem, 0, sizeof setmem);
++    memcpy(setmem, "KRST", 4); setmem[4] = (uint8_t)version; setmem[5] = (uint8_t)K_SETTINGS;
++    setmem[6 + K_SET_HELP] = (uint8_t)help;
++    for (i = 0; i < K_SETTINGS; i++) if (i != K_SET_HELP) setmem[6 + i] = 0;
++    setlen = 6 + K_SETTINGS;
++}
++static void fresh_device_tips_off(void)
++{
++    k_init(&app);
++    assert(app.set_v[K_SET_HELP] == 1);
++    assert(strcmp(k_setting_value(&app, K_SET_HELP), "Off") == 0);
++    assert(strcmp(k_setting_name(K_SET_HELP), "Tips") == 0);
++}
++static void v1_record_help_on_becomes_off(void)
++{
++    k_init(&app); record(1, 0);
++    assert(k_settings_load(&app) == 0);
++    assert(app.set_v[K_SET_HELP] == 1);
++}
++static void v2_record_tips_on_stays_on(void)
++{
++    k_init(&app); record(2, 0);
++    assert(k_settings_load(&app) == 0);
++    assert(app.set_v[K_SET_HELP] == 0);
++}
++static void save_writes_v2(void)
++{
++    k_init(&app); memset(setmem, 0, sizeof setmem);
++    assert(k_settings_save(&app) == 0);
++    assert(setmem[4] == 2);
++}
++int main(void)
++{
++    assert(k_store_set(&STORE) == 0);
++    fresh_device_tips_off(); v1_record_help_on_becomes_off(); v2_record_tips_on_stays_on(); save_writes_v2();
++    puts("settings_tips_test ok");
++    return 0;
++}
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 7abb59b..fbfadf1 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -97,9 +97,9 @@ int main(void)
+                     { fprintf(stderr, "tip too wide: %s / %s\n", t[i].keys, t[i].what); assert(0); }
+             }
+         for (n = k_tips_live(&t), i = 0; i < n; i++) if (ui_tip_w(t[i].keys, t[i].what) > 240 - 2 * 3) { fprintf(stderr, "live tip too wide: %s\n", t[i].keys); assert(0); }
+-        k_init(&b); b.clock_ms = 100; k_stage(&b, 1); assert(k_tip_active(&b, 100) && !strcmp(b.tip_keys, "HOME"));   /* (MuckeFM) the live mode: first how to leave it */
++        k_init(&b); b.set_v[K_SET_HELP] = 0; b.clock_ms = 100; k_stage(&b, 1); assert(k_tip_active(&b, 100) && !strcmp(b.tip_keys, "HOME"));   /* (MuckeFM) the live mode: first how to leave it */
+         k_stage(&b, 0); assert(!k_tip_active(&b, 100));
+-        k_init(&b); b.clock_ms = 100; k_open_page(&b, K_PAGE_STEP); assert(k_tip_active(&b, 100));
++        k_init(&b); b.set_v[K_SET_HELP] = 0; b.clock_ms = 100; k_open_page(&b, K_PAGE_STEP); assert(k_tip_active(&b, 100));
+         assert(ui_draw(&b, &c, 200) && ui_draw(&b, &c, 100 + K_TIP_MS + 100));
+         assert(!ui_draw(&b, &c, 100 + K_TIP_MS + K_BALLOON_OUT_MS + 400));
+         ui_draw_shutdown();

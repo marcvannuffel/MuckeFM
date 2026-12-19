@@ -58,8 +58,8 @@ Not tried by us; follow their instructions.
   stands still when stopped; green when a song (a song chain) is there, grey without one. While the song plays its chain's step stands after
   it (*3*); while one step loops (GLO + OCT, then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the
   track in hand plays there, and what comes, *2A › 3B* (a rest sign after the number, the half rest of notation, a little block on a line: the track
-  rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). On the FM-1 the top line has no page icon: the lit
-  buttons say the page. What comes is orange and
+  rests there; *3* alone: the scene leaves it as it is; no arrow: nothing changes). On the FM-1 the top line has no page icon: the title
+  bar under it names the page (and the lit buttons). What comes is orange and
   blinking while it waits for the bar, grey where the chain brings it next. Pick another track: the letters are that track's.
 - **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
   song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
@@ -85,7 +85,8 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Track length** (1–16 steps): hold SEQ + white key N.
+- **Track length** (1–16 steps): hold SEQ + white key N. On STEP and DRUM K3 (*LEN*) turns it too; K1 is the tempo (BPM), K2 the swing
+  (SWG), K4 the step's condition (PROB).
 - **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
   K3 (LEN), 1–16 steps. A step key switches when you let go of it (a tap); a step that plays, held a moment to see its
@@ -105,17 +106,45 @@ Not tried by us; follow their instructions.
   length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it. (Synth tracks: on a
   drum track there is no length, and any step key closes it.)
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
+  While the step is held the knob band shows its values: the locked ones bright, the others dim.
+- **The tracker** (SEQ, its third page; a drum track: the second): all four tracks as a table, a row per step. SELECT moves the row,
+  **PRESETS picks the column** (the track; since 0.8.0, before it was K1), K1–K4 are what the band says: BPM, SWG, LEN, PROB.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
 - **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
 
+## The screen: one frame on every page (0.8.0)
+
+Since 0.8.0 every page of the FM-1 has the same five parts, top to bottom:
+
+1. **The top line** as before: the track, the tape reel, the scene pill, the instrument, the tempo, the level and the battery.
+2. **The title bar**: the page's name in the track's colour (SEL, EDIT, ENV 1, STEP, SONG, BUS 1 …), then what the page is about
+   (the instrument and its preset, *Stier - FAT SAW*; *Pattern A - 16 steps*; *Tracker - pattern A*; *Reverb*), and at the right
+   the **page index**: which press of the same button this is. SEQ: 1/3 ROLL, 2/3 STEP, 3/3 the tracker (a drum track: 1/2 DRUM,
+   2/2 the tracker); GLO: 1/3 SONG, 2/3 BUS 1, 3/3 BUS 2; ENV 1/2 and 2/2; ARP 1/2, SCL 2/2; SEL, EDIT, LFO and FX 1/1. HOME and
+   the mixer show none.
+3. **The picture**: the page's own (the filter curve, the envelope, the LFO's wave, the steps, the roll, the scenes, the organ's
+   drawbars, the Formant's mouth …). A page with more than four values has **rows of four**: pills over the picture name them, the
+   row in hand filled in the track's colour, and SELECT walks them. With five rows (Mutter) a small **map** stands there instead: a
+   line a row, a bar a value, the row in hand in the track's colour.
+4. **The knob band**: always four knobs for K1–K4, left to right, each with its name, a ring in the track's colour and the value.
+   A knob that does nothing on this page is grey with *-*. A step held on STEP or DRUM: the band shows that step's values, the
+   locked ones bright, the others dim.
+5. **The footer**: what SELECT and PRESETS (or the page's other controls) do here, *SELECT row  PRESETS preset*. Short messages
+   show there for about a second instead of a box over the page: *Saved*, the octave (*Oct +1*), the tempo, *Pattern B*, *Undo*,
+   the preset. Real questions (overwrite?, the save dialogs) stay boxes in the middle.
+
+Lime is only for play and Live FX; everything else is drawn in the track's colour.
+
 ## Tips on the screen
 
-Each page you open shows one of its hidden key combinations under the header for four seconds, fading in and out (SYNTH: *SEL +
-PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...),
-the next one each time you open it, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it
-fades away. The keys are drawn as what they are: a **button** square (HOME, GLO), a **knob** round with a knob in it (K1–K4, SELECT,
-ALGORITHM, PRESETS), a **piano key** white or black (a step is a white key). Every tip says at its foot how to have none: **To switch
-them off**: settings (hold HOME) → Display → **Help: Off**. The other boxes (octave, preset, Saved …) fade in and out too.
+**Off out of the box** (since 0.8.0, also after the update): the footer names each page's controls. To have them: settings (hold
+HOME) → Display → **Tips: On**. Then each page you open shows one of its hidden key combinations under the header for four seconds,
+fading in and out (SYNTH: *SEL + PRESETS* Fune's factory sounds; STEP: *step + later step* the note's length, *a step held long* its
+menu; HOME: *GLO + black key* mute and solo ...), the next one each time you open it, round, so you learn them one by one. Opened
+again within 20 s: none; a knob turned: it fades away. The keys are drawn as what they are: a **button** square (HOME, GLO), a
+**knob** round with a knob in it (K1–K4, SELECT, ALGORITHM, PRESETS), a **piano key** white or black (a step is a white key). Every
+tip says at its foot how to have none again: *Tips off: HOME held > Tips* (settings → Display → **Tips: Off**). The SYNTH page's
+hint about its rows and the drum lanes' hint follow the same setting.
 
 ## "INIT" after picking another instrument
 
@@ -346,7 +375,8 @@ instrument has no ENV 1, the ENV key opens ENV 2 directly.
 
 ## MIDI
 
-The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (SEQ card *Clk*). Control change on
+The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (set from a computer: the MCP server's `fm1_midi_clock`; the FM-1's
+own knobs reach the tempo and the swing, not the clock source). Control change on
 the FM-1: CC 100 opens page N, CC 102 plays and stops; the other CCs onto the values (below).
 
 **The channels** (settings: hold HOME, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):

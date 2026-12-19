@@ -32,6 +32,7 @@ step+later note length
 step long step menu
 SEQ+white N N steps long
 ALGORITHM pattern A–H
+PRESETS tracker: the column
 ### Scenes & songhold GLO
 GLO+white launch scene
 GLO+empty keep as scene
@@ -76,7 +77,7 @@ Turn SELECT: pick a tool (fill, euclid, random …)
 K1–K4 set it, heard at once
 SAVE do it · HOME cancel
 Changed your mind: HOME+REC undoguide → tools, dice and undo
-dark key = hold it · light key = press · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
+dark key = hold it · light key = press · the screen's footer says what SELECT and PRESETS do on each page · tips: settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder
@@ -148,7 +149,7 @@ ATK…REL
 ENSEMBLEI II III
 - SEL: BRIT KTRK FENV LOW / ATK DCY SUS REL / ENS RATE MODE VEL
 - EDIT: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT
-- ENV: ENV 1 = the filter (A D S R), depth FENV. Volume is on SEL (row 2).
+- ENV: ENV 1 = the filter (A D S R), depth FENV. The loudness contour is SEL row 2 (Env: ATK DCY SUS REL); OSC 2's level LV2 is EDIT row 2 (Mix).
 - live: BRIT · ENS · ATK · REL
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
 MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.

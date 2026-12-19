@@ -27,13 +27,17 @@ skaliert zusätzlich über Fune die Lautstärke.
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | TONE (TIMBRE) | DCAY (MORPH) | CHAR (HARMONICS) | TUNE (±24 Halbtöne) |
-| SOUND 2 | LVL | | | |
+| SEL 1 Tone | TONE (TIMBRE) | DCAY (MORPH) | CHAR (HARMONICS) | TUNE (±24 Halbtöne) |
+| SEL 2 Level | LVL | DENS (Dichte: unter 127 fallen Schläge zufällig aus) | | |
 
 TONE, DCAY, CHAR: 0 und 127 erreichen Plaits' Enden, 64 ist die Lane-Einstellung (stückweise linear).
 CHAR heisst je Modell: BD/LT Attack-FM, Self-FM und ab der Hälfte Overdrive; B2 FM-Hüllkurve (Tiefe, dann Länge);
 SD/RS und S2 „Snappy“ (Rauschanteil); CH/OH Rauschanteil. Live-Makros: TONE, DCAY, CHAR, TUNE.
 Kein Kit-Parameter (die EDIT-Seite ist leer).
+
+Seit 0.8.0 (der Rahmen des FM-1): auf SEL oben die acht Lanes als Pillen (die in der Hand gefüllt; die schwarzen Tasten wählen
+sie), darunter die Reihen Tone und Level, als Bild die Form des Schlags der Lane, unten K1–K4 als Regler statt Textspalten. Die
+Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gelten weiter).
 
 ## Umsetzung
 
