@@ -1,0 +1,310 @@
+From 797f25b24599a44074d7a018261af13f227d7120 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 14:51:17 +0100
+Subject: [PATCH 151/151] Display frame final review fixes: SELECT per SEQ
+ page, footer messages, tracker stays put
+
+- Footer: ROLL "SELECT note" (roll_walk), STEP "SELECT step", DRUM "SELECT lane" (select_lane)
+- Loaded, Erased, Renamed, Cancelled, Keys, Unlinked, No presets go to the footer; their words live once in k_status_text
+- A refused PRESETS says "Changed: turn again"
+- seq_follow keeps the tracker on STEP (DRUM for a drum track), so its band stays BPM SWG LEN PROB
+- A SEL/EDIT half with no items says where its values are, no SELECT in its footer
+- The live mode's title shows the header pill's scenes; FX says "None" as its list
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c           | 10 ++++--
+ src/kreisel_frame.c     | 44 +++++++++++++++++---------
+ src/ui/draw_header.c    |  7 -----
+ src/ui/draw_synth.c     |  4 ++-
+ tests/frame_draw_test.c | 24 ++++++++++++++
+ tests/frame_test.c      | 69 +++++++++++++++++++++++++++++++++++++++--
+ 6 files changed, 130 insertions(+), 28 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index ae1fd18..cee7a8a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -623,9 +623,13 @@ static void layout(KApp *a);
+ static int page_rows(const KApp *a,KPage pg);
+ static void engine_step(KApp *a,int d,uint32_t ms);
+ static void seq_follow(KApp *a) {
+-    if ((a->page == K_PAGE_ROLL || a->page == K_PAGE_STEP) && !k_is_drum(a, a->track)) return;   /* a synth track: the roll and the steps both fit */
+-    if ((a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || a->page == K_PAGE_ROLL) && a->page != k_seq_page(a)) {
+-        a->page = k_seq_page(a); a->focused = 0; a->win = 0; a->touched = 0; layout(a);
++    const int seq = a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || a->page == K_PAGE_ROLL;
++    /* (MuckeFM) the tracker stays on its page (STEP, a drum track's DRUM: k_open_tracker), so its knobs stay BPM SWG LEN PROB however
++     * the track got there (through a drum track and back once landed on ROLL, TIME NOTE LEN VEL) */
++    const KPage want = a->rows_view ? (k_is_drum(a, a->track) ? K_PAGE_DRUM : K_PAGE_STEP) : k_seq_page(a);
++    if (!a->rows_view && (a->page == K_PAGE_ROLL || a->page == K_PAGE_STEP) && !k_is_drum(a, a->track)) return;   /* a synth track: the roll and the steps both fit */
++    if (seq && a->page != want) {
++        a->page = want; a->focused = 0; a->win = 0; a->touched = 0; layout(a);
+     } else if (k_page_rowed(a->page)) {   /* (MuckeFM) another engine or track: the row in hand within its rows (ORGAN's third row on a
+                                          * Formant had THROAT's pill lit over four empty knobs) */
+         const int vis = k_params_visible(a), rows = page_rows(a, a->page);
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 18753ee..b6c0b28 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -29,12 +29,14 @@ static void foot_of(const KApp *a, KFrame *f)
+     if (p == K_PAGE_ROLL || p == K_PAGE_STEP || p == K_PAGE_DRUM) {
+         if (a->rows_view) { l0 = "SELECT row"; l1 = "PRESETS column"; }
+         else if (a->hold_step >= 0 && p != K_PAGE_ROLL) { l0 = "K1-4 lock step"; l1 = "SELECT nudge"; }   /* (a step held: hold_dispatch) */
+-        else { l0 = "SELECT step"; l1 = "ALGORITHM pattern"; }
++        else { l0 = p == K_PAGE_ROLL ? "SELECT note" : p == K_PAGE_DRUM ? "SELECT lane" : "SELECT step"; l1 = "ALGORITHM pattern"; }   /* (ROLL: roll_walk, the notes of a step then the next; DRUM: select_lane) */
+     } else switch (p) {
+     case K_PAGE_HOME: l0 = "SELECT card"; l1 = "PRESETS preset"; break;
+     case K_PAGE_TRACKS: l0 = "SELECT row"; break;   /* (no PRESETS here: k_page_presets) */
+     case K_PAGE_MIXER: l0 = "SELECT row"; l1 = "PRESETS preset"; break;
+-    case K_PAGE_SOUND: case K_PAGE_EDIT: case K_PAGE_ENV1: case K_PAGE_ENV2: case K_PAGE_LFO: l0 = "SELECT row"; l1 = "PRESETS preset"; break;
++    case K_PAGE_SOUND: case K_PAGE_EDIT:   /* (a half with no items, all values on the other: nothing for SELECT, the picture says where) */
++        l0 = !k_track_missing(a, a->track) && k_page_items(a, p) == 0 ? "" : "SELECT row"; l1 = "PRESETS preset"; break;
++    case K_PAGE_ENV1: case K_PAGE_ENV2: case K_PAGE_LFO: l0 = "SELECT row"; l1 = "PRESETS preset"; break;
+     case K_PAGE_FX: l0 = "SELECT row"; l1 = "ALGORITHM effect"; break;
+     case K_PAGE_SONG: l0 = "SELECT entry"; break;
+     case K_PAGE_BUS1: case K_PAGE_BUS2: case K_PAGE_ARP: case K_PAGE_SCL: l0 = "SELECT row"; break;
+@@ -130,8 +132,12 @@ static int sheet_frame(const KApp *a, KFrame *f)
+ static void stage_frame(const KApp *a, KFrame *f)
+ {
+     const int sn = a->scene_now, sx = a->scene_next;
++    char pf[6], pt[6];
++    int waits;
+     snprintf(f->page, sizeof f->page, "LIVE");
+-    if (sx >= 0 && sx != sn) {
++    if (k_pill_pats(a, pf, pt, &waits)) {   /* (the header's pill: its words, "A > 2B") */
++        if (pt[0]) snprintf(f->sub, sizeof f->sub, "%s > %s", pf, pt); else snprintf(f->sub, sizeof f->sub, "%s", pf);
++    } else if (sx >= 0 && sx != sn) {
+         if (sn >= 0) snprintf(f->sub, sizeof f->sub, "Scene %d > %d", sn + 1, sx + 1); else snprintf(f->sub, sizeof f->sub, "Scene - > %d", sx + 1);
+     } else if (sn >= 0) snprintf(f->sub, sizeof f->sub, "Scene %d", sn + 1);
+     else snprintf(f->sub, sizeof f->sub, "No scene");
+@@ -155,10 +161,8 @@ void k_frame(const KApp *a, KFrame *f)
+         break;
+     case K_PAGE_FX: {
+         int slot = 0;
+-        const KPlugin *pl;
+         k_fx_item(a, a->win, &slot, 0);
+-        pl = k_effect_at(a->params[a->track][K_PAGE_FX][slot * 4]);
+-        snprintf(f->sub, sizeof f->sub, "FX %d" SEP "%s", slot + 1, pl && pl->desc ? pl->desc->name : "No effect");   /* (the insert in hand, as the canvas) */
++        snprintf(f->sub, sizeof f->sub, "FX %d" SEP "%s", slot + 1, fx_name(a->params[a->track][K_PAGE_FX][slot * 4]));   /* (the insert in hand, as the canvas; none: "None", as the list) */
+     } break;
+     case K_PAGE_SONG: snprintf(f->sub, sizeof f->sub, "Scenes" SEP "%d step%s", k_chain_len(a), k_chain_len(a) == 1 ? "" : "s"); break;
+     case K_PAGE_BUS1: case K_PAGE_BUS2: snprintf(f->sub, sizeof f->sub, "%s", a->page == K_PAGE_BUS1 ? "Reverb" : "Delay"); break;   /* (the bus's effect, as the canvas) */
+@@ -178,14 +182,15 @@ static void frame_status(const KApp *a, KFrame *f)
+     const KBalloon *b = &a->balloon;
+     st[0] = 0;
+     if (k_status_in_footer(b->kind) && k_balloon_active(b, now) && now - b->held_ms < K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS) {
++        const KPage p = a->page;
++        if ((b->kind == K_BALLOON_PRESET || b->kind == K_BALLOON_NO_PRESET) && !(a->lay & K_LAY_PRESET_POP) &&
++            (p == K_PAGE_SOUND || p == K_PAGE_EDIT || p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_LFO || K_IS_HOME(p))) {
++            f->status = 0;   /* (the page names the preset itself, as draw_balloon) */
++            return;
++        }
+         if (!k_status_text(a, b->kind, st, sizeof st)) switch (b->kind) {   /* (the texts the balloon shares: k_status_text; here the ones the footer says its own way) */
+-        case K_BALLOON_PRESET: {
+-            const KPage p = a->page;
+-            if (!(a->lay & K_LAY_PRESET_POP) && (p == K_PAGE_SOUND || p == K_PAGE_EDIT || p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_LFO || K_IS_HOME(p)))
+-                break;   /* (the page names the preset itself, as draw_balloon) */
+-            preset_text(a, a->track, st, sizeof st);
+-        } break;
+-        case K_BALLOON_DIRTY: snprintf(st, sizeof st, "Preset changed"); break;
++        case K_BALLOON_PRESET: preset_text(a, a->track, st, sizeof st); break;
++        case K_BALLOON_DIRTY: snprintf(st, sizeof st, "Changed: turn again"); break;   /* (PRESETS refused once, the preset in hand changed: one more turn while this is up lets the changes go, k_save_preset_walk; UNDO brings them back) */
+         default: break;
+         }
+     }
+@@ -195,8 +200,10 @@ int k_status_in_footer(int kind)
+ {
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+-    case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED: return 1;
+-    default: return 0;
++    case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_UNLINKED:
++    case K_BALLOON_NO_PRESET: return 1;
++    default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+ }
+ /* the words of the short messages the balloon and the footer share (one copy: draw_balloon calls it too). 1: written to buf */
+@@ -212,6 +219,13 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     case K_BALLOON_LEARN: snprintf(buf, n, "%s", a->learn_say); return 1;
+ #endif
+     case K_BALLOON_LINKED: snprintf(buf, n, "Linked"); return 1;
++    case K_BALLOON_UNLINKED: snprintf(buf, n, "Unlinked"); return 1;   /* (the balloon: the mark crossed before it) */
++    case K_BALLOON_LOADED: snprintf(buf, n, "Loaded"); return 1;
++    case K_BALLOON_ERASED: snprintf(buf, n, "Erased"); return 1;
++    case K_BALLOON_NAMED: snprintf(buf, n, "Renamed"); return 1;
++    case K_BALLOON_SAVE_OFF: snprintf(buf, n, "Cancelled"); return 1;
++    case K_BALLOON_NO_PRESET: snprintf(buf, n, "No presets"); return 1;
++    case K_BALLOON_KEYS: snprintf(buf, n, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); return 1;   /* (HOME + SEQ) */
+     default: return 0;
+     }
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index febd524..d9e3b3d 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -103,23 +103,16 @@ void draw_balloon(const KApp *a)
+     y = HEAD_H + 6;
+     if (!k_status_text(a, a->balloon.kind, b, sizeof b)) switch (a->balloon.kind) {   /* (the short messages' words: kreisel_frame.c, shared with the footer) */
+     case K_BALLOON_PRESET: case K_BALLOON_DIRTY: snprintf(b, sizeof b, "%s", trk_preset(a, a->track)); break;
+-    case K_BALLOON_NO_PRESET: snprintf(b, sizeof b, "No presets"); break;
+     case K_BALLOON_MISSING: {   /* (every one missing a newer version of an engine here: Update) */
+         int t, upd = 0, gone = 0;
+         for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t)) { if (k_track_newer(a, t)) upd = 1; else gone = 1; }
+         snprintf(b, sizeof b, "%s", upd && !gone ? "Update" : "No plugin");
+     } break;
+     case K_BALLOON_SAVE_FAIL: snprintf(b, sizeof b, "Not saved"); break;
+-    case K_BALLOON_LOADED: snprintf(b, sizeof b, "Loaded"); break;
+-    case K_BALLOON_ERASED: snprintf(b, sizeof b, "Erased"); break;
+-    case K_BALLOON_NAMED: snprintf(b, sizeof b, "Renamed"); break;
+     case K_BALLOON_STOP: snprintf(b, sizeof b, "Stop to save"); break;
+     case K_BALLOON_SAVE_WAIT: snprintf(b, sizeof b, "Save"); break;   /* (K2: the stop square and an arrow before it, below) */
+-    case K_BALLOON_SAVE_OFF: snprintf(b, sizeof b, "Cancelled"); break;
+     case K_BALLOON_FULL: case K_BALLOON_LOCKS_FULL: snprintf(b, sizeof b, "0"); break;   /* (K8: the drawn note before it, a red rim, a shake) */
+     case K_BALLOON_TRACKS: snprintf(b, sizeof b, "Song of more tracks"); break;
+-    case K_BALLOON_UNLINKED: snprintf(b, sizeof b, "Unlinked"); break; /* (the mark crossed) */
+-    case K_BALLOON_KEYS: snprintf(b, sizeof b, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); break;   /* (MuckeFM: HOME + SEQ) */
+     case K_BALLOON_OWN:   /* (MuckeFM: GLO + SAVE) */
+         if (a->own_said >= 0) snprintf(b, sizeof b, "Own pattern %c", 'A' + (a->own_said & K_PAT_M));
+         else snprintf(b, sizeof b, "%s", a->own_said == K_OWN_REST ? "Rests here" : a->own_said == K_OWN_NO_PAT ? "No free pattern" : "No free scene");
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index ac259ed..03cea3b 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -669,7 +669,9 @@ void sound_framed(KApp *a)
+         if (!L) L = k_plugin_layout(a->sound[t], edit ? K_LPAGE_EDIT : K_LPAGE_SOUND, scr);
+     }
+     r = frame_open(a, &b);
+-    if (L) plug_framed(a, L, r); else sound_picture(a, r);
++    if (!k_track_missing(a, t) && k_page_items(a, a->page) == 0)   /* (MuckeFM) a half with nothing on it (Mutter's EDIT): where its values are */
++        g_text_box(&cv, r.x, r.y + r.h / 2 - g_text_h(GF_M) / 2, r.w, g_text_h(GF_M), GF_M, edit ? "All values on SEL" : "All values on EDIT", th.mid, 0);
++    else if (L) plug_framed(a, L, r); else sound_picture(a, r);
+     if (!edit) k_set_bounds(a, K_NODE_SOUND, 0, frame_title);   /* (the engine: its name in the title, a touch there picks another) */
+     frame_close(a, &b);
+ }
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 80b96e9..0ca8b4f 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -608,6 +608,30 @@ int main(void)
+                 if (missing || bad) { fprintf(stderr, "page %d, %s: title or footer missing %d, others in their rects %d\n", pg, SN[s], missing, bad); assert(0); }
+             }
+     }
++    {   /* empty_half: an instrument with all its values on SEL (Mutter): its EDIT says so in the picture, and the other way round */
++        static KEngine d[2];
++        static KPlugin p[2];
++        int h;
++        for (h = 0; h < 2; h++) {
++            const uint32_t uid = K_UID('t', 's', 'h', (char)('0' + h));
++            int e = k_engine_find(uid);
++            const KPage pg = h ? K_PAGE_SOUND : K_PAGE_EDIT;
++            const char *say = h ? "All values on EDIT" : "All values on SEL";
++            if (e < 0) {
++                p[h] = *k_plugin_at(k_engine_find(K_UID('K', 'A', 'N', 'L')));
++                d[h] = *p[h].desc; d[h].uid = uid; d[h].name = h ? "Allon" : "Allsel";
++                d[h].page2 = (uint8_t)(h ? 0 : d[h].nparams);
++                p[h].desc = &d[h]; p[h].ext = 0;
++                e = k_plugin_register(&p[h]);
++            }
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.track = 0; a.sound[0] = e;
++            k_open_page(&a, pg);
++            assert(a.page == pg && ui_page_framed(&a) && k_page_items(&a, pg) == 0);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            if (texts(say, pic.y, frame_band.y - 1) != 1) { fprintf(stderr, "%s: no \"%s\" in the picture\n%s", h ? "SEL" : "EDIT", say, recs); assert(0); }
++        }
++    }
+     ui_draw_shutdown();
+     puts("kreisel frame draw tests: OK");
+     return 0;
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 1ded73d..19fc7fb 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -89,8 +89,9 @@ static void frame_long_name(void)
+ static void status_kinds(void)
+ {
+     static const int in[] = {K_BALLOON_SAVED, K_BALLOON_PRESET, K_BALLOON_OCTAVE, K_BALLOON_TEMPO, K_BALLOON_PATTERN,
+-                             K_BALLOON_UNDO, K_BALLOON_DIRTY, K_BALLOON_LEARN, K_BALLOON_LINKED};
+-    static const int out[] = {K_BALLOON_NONE, K_BALLOON_HINT, K_BALLOON_STOP, K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT,
++                             K_BALLOON_UNDO, K_BALLOON_DIRTY, K_BALLOON_LEARN, K_BALLOON_LINKED, K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED,
++                             K_BALLOON_SAVE_OFF, K_BALLOON_KEYS, K_BALLOON_UNLINKED, K_BALLOON_NO_PRESET};
++    static const int out[] = {K_BALLOON_NONE, K_BALLOON_HINT, K_BALLOON_STOP, K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_FAIL, K_BALLOON_COUNT,
+                               K_BALLOON_FULL, K_BALLOON_LOCKS_FULL, K_BALLOON_TRACKS, K_BALLOON_MISSING, K_BALLOON_SCENE};
+     size_t i;
+     for (i = 0; i < sizeof in / sizeof in[0]; i++) assert(k_status_in_footer(in[i]) == 1);
+@@ -363,10 +364,74 @@ static void band_every_page(void)   /* every page, every engine: it fits, says n
+     fresh(); k_open_page(&A, K_PAGE_STEP); A.smenu_open = 1; k_band(&A, &B);   /* (the step's menu: K1..K4 its rows) */
+     for (c = 0; c < 4; c++) assert(!B.k[c].active);
+ }
++#define want_foot(g, w) want_text(g, w, #g)
++/* ---------------------------------------------------------------- the final review's fixes */
++static void foot_seq_select(void)   /* SELECT on each SEQ page says what it moves (kreisel.c: roll_walk, select_lane, the step cursor) */
++{
++    const int dk = drum_engine();
++    fresh(); k_open_page(&A, K_PAGE_ROLL); k_frame(&A, &F); want_foot(F.foot[0], "SELECT note");
++    fresh(); k_open_page(&A, K_PAGE_STEP); k_frame(&A, &F); want_foot(F.foot[0], "SELECT step");
++    fresh(); A.sound[0] = (uint8_t)dk; k_open_page(&A, K_PAGE_DRUM); k_frame(&A, &F); want_foot(F.foot[0], "SELECT lane");
++}
++static void status_texts(void)   /* the short messages in the footer: the balloon's words (k_status_text, one copy) */
++{
++    static const struct { int kind; const char *text; } T[] = {
++        {K_BALLOON_LOADED, "Loaded"}, {K_BALLOON_ERASED, "Erased"}, {K_BALLOON_NAMED, "Renamed"}, {K_BALLOON_SAVE_OFF, "Cancelled"},
++        {K_BALLOON_UNLINKED, "Unlinked"}, {K_BALLOON_NO_PRESET, "No presets"}, {K_BALLOON_KEYS, "Keys: steps"}};
++    char b[32];
++    size_t i;
++    fresh();
++    for (i = 0; i < sizeof T / sizeof T[0]; i++) {
++        assert(k_status_in_footer(T[i].kind) == 1);
++        b[0] = 0; assert(k_status_text(&A, T[i].kind, b, sizeof b) == 1);
++        want_foot(b, T[i].text);
++    }
++    A.set_v[K_SET_KEYS] = 1; assert(k_status_text(&A, K_BALLOON_KEYS, b, sizeof b) == 1); want_foot(b, "Keys: notes");
++    fresh(); k_open_page(&A, K_PAGE_ROLL); A.clock_ms = 3000; k_balloon_show(&A.balloon, K_BALLOON_ERASED, 3000);
++    k_frame(&A, &F); assert(F.status && !strcmp(F.status, "Erased"));
++}
++static void status_dirty(void)   /* PRESETS refused once (the preset changed): the footer says a second turn lets the changes go */
++{
++    fresh(); k_open_page(&A, K_PAGE_ROLL); A.clock_ms = 3000; k_balloon_show(&A.balloon, K_BALLOON_DIRTY, 3000);
++    k_frame(&A, &F); assert(F.status); want_foot(F.status, "Changed: turn again");
++}
++static void tracker_follows(void)   /* the tracker stays the tracker (BPM SWG LEN PROB) through a drum track and back */
++{
++    const int dk = drum_engine();
++    KBand b;
++    fresh(); k_open_tracker(&A); assert(A.page == K_PAGE_STEP && A.rows_view);
++    k_track_engine(&A, 0, dk); assert(A.page == K_PAGE_DRUM && A.rows_view);
++    k_track_engine(&A, 0, 0);
++    if (A.page != K_PAGE_STEP) { printf("tracker back on a synth track: page %s\n", k_page_name(A.page)); assert(0); }
++    k_band(&A, &b); want_foot(b.k[0].label, "BPM");
++    fresh(); k_open_page(&A, K_PAGE_ROLL); k_track_engine(&A, 0, dk); k_track_engine(&A, 0, 0); assert(A.page == K_PAGE_ROLL);   /* (no tracker: ROLL as before) */
++}
++static void empty_page_foot(void)   /* a SEL or EDIT page with no items (all values on the other): no SELECT in its footer */
++{
++    static int e = -1;
++    if (e < 0) e = test_engine(8, 8, K_UID('t', 's', 't', 'E'), 0);
++    on(e, K_PAGE_EDIT); assert(k_page_items(&A, K_PAGE_EDIT) == 0); k_frame(&A, &F); want_foot(F.foot[0], "");
++    on(e, K_PAGE_SOUND); k_frame(&A, &F); want_foot(F.foot[0], "SELECT row");
++}
++static void live_title(void)   /* the live mode's title: the header pill's scene and the next (k_pill_pats) */
++{
++    fresh(); A.stage = 1; k_open_page(&A, K_PAGE_HOME); A.stage = 1;
++    A.playing = 1; A.scene_now = -1; A.scene_next = 1; A.scene[1][0] = 1;
++    k_frame(&A, &F); want_foot(F.page, "LIVE"); want_foot(F.sub, "A > 2B");
++    A.scene_now = 1; A.scene_next = -1; A.pattern[0] = 1; k_frame(&A, &F); want_foot(F.sub, "2B");
++    A.playing = 0; A.scene_now = -1; k_frame(&A, &F); want_foot(F.sub, "No scene");
++}
++static void fx_none(void)   /* an empty insert: "None" in the title, as the list */
++{
++    char want[32];
++    fresh(); k_open_page(&A, K_PAGE_FX); A.params[0][K_PAGE_FX][0] = 0; k_frame(&A, &F);
++    snprintf(want, sizeof want, "FX 1 - %s", fx_name(0)); want_foot(F.sub, want); want_foot(fx_name(0), "None");
++}
+ int main(void)
+ {
+     frame_index(); frame_sub(); frame_foot(); frame_presets_footer(); frame_long_name(); status_kinds(); status_shows_and_goes(); status_with_tip();
+     band_env(); band_tracker(); band_rows_mutter_like(); band_odd_counts(); band_bipolar(); band_row_names(); band_song(); band_held_step(); band_switch(); band_lanes(); band_engine_fewer_rows(); band_every_page();
++    foot_seq_select(); status_texts(); status_dirty(); tracker_follows(); empty_page_foot(); live_title(); fx_none();
+     puts("frame_test ok");
+     return 0;
+ }
