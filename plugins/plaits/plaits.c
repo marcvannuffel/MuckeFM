@@ -857,14 +857,16 @@ static const KWidget KI_SQ_W[] = {MFM_PICW(0), MFM_ROW("Tone", 2, E_TONE), {K_W_
 static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
     const int lane = mfm_lane(g), m = LANES[lane].model, row = mfm_row(g);
-    const int d0 = (LANES[lane].decay >> 9) + (v[E_DCAY] - 64) * 3 / 4, d = d0 < 0 ? 0 : d0 > 127 ? 127 : d0;   /* (0 .. 127) */
-    const int f = (m == M_HH ? 215 : 236) + d * (m == M_HH ? 40 : 18) / 127;   /* (the fall a point, /256) */
-    const int noise = m == M_HH ? 100 : m == M_ASD || m == M_SSD ? 30 + v[E_CHAR] * 40 / 127 : 0;
-    int inc = 4 + (LANES[lane].note - 28) / 2 + v[E_TUNE] / 3, k, e = 25600, ph = 0, lvl = 100;
+    int d, f, noise, inc, k, e = 25600, ph = 0, lvl = 100;
     uint32_t s = 0x2545F491u;
     MfmPen p;
     (void)id;
-    if (n < E_N || !mfm_pen(&p, g)) return;
+    if (n < E_N || !mfm_pen(&p, g)) return;   /* (before any value is read) */
+    d = (LANES[lane].decay >> 9) + (v[E_DCAY] - 64) * 3 / 4;
+    d = d < 0 ? 0 : d > 127 ? 127 : d;                                   /* (0 .. 127) */
+    f = (m == M_HH ? 215 : 236) + d * (m == M_HH ? 40 : 18) / 127;      /* (the fall a point, /256) */
+    noise = m == M_HH ? 100 : m == M_ASD || m == M_SSD ? 30 + v[E_CHAR] * 40 / 127 : 0;
+    inc = 4 + (LANES[lane].note - 28) / 2 + v[E_TUNE] / 3;
     if (inc < 2) inc = 2;
     if (row == 1) {   /* the level: the hit's outline, the density's steps */
         const int top = p.h > 40 ? 82 : 76;
