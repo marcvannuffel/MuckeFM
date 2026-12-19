@@ -14,7 +14,7 @@ createServer((q, r) => {
 
 function standIn(usb) {
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const answer = (c) => c === 'ver' ? 'fune 0.0.3 muckefm=0.3.0-test' : c === 'stat' ? 'stat page=0 track=1 playing=0 bpm=120 song=-' : c === 'usbaudio' ? 'usbaudio standard' : 'err';
+  const answer = (c) => c === 'ver' ? 'fune 0.0.3 muckefm=0.3.0-test' : c === 'stat' ? 'stat page=0 track=1 playing=0 bpm=120 song=-' : c === 'usbaudio' ? 'usbaudio standard' : c === 'plugs' && window.plugsReply ? window.plugsReply : 'err';
   const bus = new EventTarget(), list = [];
   let wait = [], out = [];
   const push = (s) => { const b = enc.encode(s); if (wait.length) wait.shift()(b); else out.push(b); };
@@ -64,6 +64,29 @@ for (const usb of [false, true]) {
   await inst.evaluate(() => window.ch.postMessage({ free: 'installer' })); await page.waitForTimeout(200);
   await page.evaluate(() => { window.unplug(1); window.plug(); });
   check('the installer done: connected again', await on());
+  check('no page errors', !errors.length, errors.join(' | '));
+  await ctx.close();
+}
+// the instrument banner: none of ours / one old and one missing / all current (the stand-in answers `plugs`; the versions are the site's)
+const sv = await (await fetch('http://localhost:8651/plugins/versions.json')).json();
+const ver = (name) => sv.find((x) => x.name === name);
+for (const [name, have, want] of [
+  ['none installed', {}, /Add the instruments/],
+  ['one old, one missing', { Mutter: 0, Stier: 0, Kiesel: 0, Mops: -1 }, /Update the instruments[\s\S]*Mops \d+ → \d+, Nebel missing/],
+  ['all current', { Mutter: 0, Stier: 0, Kiesel: 0, Mops: 0, Nebel: 0 }, null]]) {
+  const check = (n, ok, d = '') => { bad += !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} banner (${name}): ${n}${d ? `  (${d})` : ''}`); };
+  const rows = Object.entries(have).map(([nm, d], i) => `plug ${i} at=0 bytes=1 uid=${ver(nm).uid} v=${ver(nm).version + d} kind=0 ram=0 state=live on=1`);
+  const reply = `plugs n=${rows.length} live=0 free=0 ram=0 pool=0\r\n` + rows.join('\r\n');
+  const ctx = await browser.newContext(), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(standIn, false);
+  await page.addInitScript((r) => { window.plugsReply = r; }, reply);
+  await page.goto('http://localhost:8651/companion/'); await page.waitForTimeout(500);
+  check('hub line before connecting', await page.isVisible('#hubline'));
+  await page.evaluate(() => window.plug()); await page.waitForTimeout(2500);
+  const txt = (await page.isVisible('#insbanner')) ? await page.textContent('#insbanner') : '';
+  check(want ? 'banner shown' : 'no banner', want ? want.test(txt) : !txt, txt);
+  check('hub line gone when connected', !(await page.isVisible('#hubline')));
   check('no page errors', !errors.length, errors.join(' | '));
   await ctx.close();
 }

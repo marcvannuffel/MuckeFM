@@ -94,16 +94,31 @@ function onState(st) {
   }
 }
 function led(on, txt) { $("led").className = "dot" + (on ? " on" : ""); $("ledtxt").textContent = txt; }
-function gone() { $("fwupdate").hidden = true; if ($("usbmode")) $("usbmode").hidden = true; fm1Usb = ""; info.fw = info.ins = null; con = null; slots = null; drawSlots(); led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
+function gone() { $("fwupdate").hidden = true; if ($("usbmode")) $("usbmode").hidden = true; fm1Usb = ""; info.fw = info.ins = null; $("insbanner").hidden = true; if ($("hubline")) $("hubline").hidden = false; con = null; slots = null; drawSlots(); led(false, "FM-1 offline"); $("connect").textContent = "Connect FM-1"; showHelp(null); }
 // (the firmware: the console's ver against the website's version.json, as the Archiv does; a newer one: a line with the installer)
 const verName = (b) => { const m = /^(\d{1,2}\.\d+\.\d+)-\d{4}\./.exec(b || ""); return m ? `MuckeFM ${m[1]}` : b ? `build ${b}` : "an unknown firmware"; };
 // (one box: the firmware and the instruments; calm when all is current, lit with the installer's link when not)
 const info = { fw: null, ins: null };
+// (missing or old instruments, unmistakable: a big banner at the top. None of ours: "Add the instruments"; some: "Update the instruments", naming them)
+function drawBanner() {
+  const b = $("insbanner"), ins = info.ins;
+  b.hidden = true; info.banner = false;
+  if (!ins || !ins.length) return;
+  const todo = ins.filter((x) => x.status === "missing" || x.status === "update");
+  if (!todo.length) return;
+  const none = ins.every((x) => x.have == null), t = document.createElement("b"), d = document.createElement("span"), a = document.createElement("a");
+  t.textContent = none ? "Add the instruments" : "Update the instruments";
+  d.textContent = none ? "Five instruments and the demo songs, about a minute." : todo.map((x) => x.status === "missing" ? `${x.name} missing` : `${x.name} ${x.have} → ${x.latest}`).join(", ") + ".";
+  a.className = "btn"; a.href = "../install/"; a.textContent = none ? "Add the instruments →" : "Update in the installer →";
+  b.replaceChildren(t, d, a); b.hidden = false; info.banner = true;
+}
 function drawInfo() {
   const box = $("fwupdate"), parts = [];
+  drawBanner(); if ($("hubline")) $("hubline").hidden = !!con;
   if (info.fw) { const a = document.createElement("a"); a.href = "../install/"; a.textContent = "Update in the installer →";
     parts.push([`New firmware: ${verName(info.fw.latest)} (this FM-1: ${verName(info.fw.have)}). Back up your songs first (tab 5). `, a]); }
-  if (info.ins) { const bad = info.ins.some((x) => x.status !== "ok"), line = [instrumentLine(info.ins)];
+  info.insBad = !!info.banner;
+  if (info.ins && !info.banner) { const bad = info.ins.some((x) => x.status !== "ok"), line = [instrumentLine(info.ins)];
     if (bad) { const a = document.createElement("a"); a.href = "../install/#s3"; a.textContent = " Bring them in the installer →"; line.push(a); }
     parts.push(line); info.insBad = bad; }
   if (!parts.length) { box.hidden = true; return; }
