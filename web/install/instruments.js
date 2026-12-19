@@ -184,7 +184,7 @@ if (!navigator.serial && !navigator.usb) { $("ins").disabled = true; say("This b
 else $("ins").onclick = go;
 if (preferUsb()) {   // (Android's chooser lists the FM-1 small at the top, and its Connect stays grey until it is tapped: said before)
   const h = document.createElement("p"); h.className = "readout pickhint";
-  h.innerHTML = "<b>Then a list opens at the top.</b> Tap <b>MuckeFM</b> in it – only then does <b>Verbinden / Connect</b> light up. If <b>MuckeFM</b> shows twice (Android keeps the FM-1 from before its restart): Cancel, unplug the cable, plug it in again, Install again.";
+  h.innerHTML = "<b>Then a list opens at the top.</b> Tap <b>MuckeFM</b> in it – only then does <b>Verbinden / Connect</b> light up. If <b>MuckeFM</b> shows twice (Android keeps the FM-1 from before its restart): Cancel, unplug the cable, plug it in again, Install again. Making room may restart the FM-1 a few times: Continue each time.";
   $("ins").parentNode.before(h);
   const st = document.createElement("style"); st.textContent = ".pickhint { border-color: var(--go) !important; color: var(--head); margin-bottom: 12px; }"; document.head.append(st);
 }

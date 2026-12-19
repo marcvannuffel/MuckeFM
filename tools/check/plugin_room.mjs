@@ -80,7 +80,7 @@ class Dev {
   }
 }
 // the page's P on the simulated FM-1 (fits() is Fune's own)
-let ownOff = 0, maxRestarts = 0;   // (runs in which one of ours had to be switched off: the last resort)
+let ownOff = 0, maxRestarts = 0, sumRestarts = 0, runs = 0;   // (runs in which one of ours had to be switched off: the last resort)
 const SP = { fits: P.fits, listPlugs: async (io) => io.list(),
              plugCmd: async (io, verb, n) => { if (verb === "off" && ORDER.includes(io.sorted()[n - 1]?.uid)) ownOff++; io.cmd(verb, n); return "ok"; },
              install: async (io, k, progress) => {   // (a refusal from the FM-1 carries its reply, as fm1_plugins.js refusal() gives it)
@@ -109,7 +109,7 @@ async function run(dev, st, reboot) {
   const ctx = { io: dev, P: SP, say() {}, bar() {} };
   let n = 0;
   const { r, manual } = await installAll(ctx, asList(st, ORDER), asList(st, EXTRAS), async (io) => { io.boot(); n++; return io; });
-  maxRestarts = Math.max(maxRestarts, n);
+  maxRestarts = Math.max(maxRestarts, n); sumRestarts += n; runs++;
   if (r.blocked) throw err("blocked " + r.blocked);
   if (r.restart && reboot && !manual) dev.boot();
   if (reboot && !manual) for (const f of ORDER) if (st[f] && !dev.imgs.some((i) => i.uid === f && i.v >= st[f].version && i.state === "live"))
@@ -154,7 +154,7 @@ for (const target of ["555d044-dev", "now"]) {
   if (!sets[target]) { console.log(`${target}: no set (build/kpl missing: tools/build-kpl.sh)`); bad++; continue; }
   const mid = CHAIN.filter((c) => c !== target), fails = {}, first = {};
   let total = 0, early = 0;
-  ownOff = 0; maxRestarts = 0;
+  ownOff = 0; maxRestarts = 0; sumRestarts = 0; runs = 0;
   for (const sub of subsets(mid))
     for (const nr of [-1, ...sub.keys()]) {
       total++;
@@ -165,7 +165,7 @@ for (const target of ["555d044-dev", "now"]) {
   const n = Object.values(fails).reduce((a, b) => a + b, 0);
   bad += n;
   console.log(`${target}: ${total} histories, ${n} fail at the last run` + (n ? " " + JSON.stringify(fails) : "") +
-              ` (one of ours switched off to make room: ${ownOff} times; stopped at an earlier step: ${early}; at most ${maxRestarts} restarts in one run)`);
+              ` (one of ours switched off to make room: ${ownOff} times; stopped at an earlier step: ${early}; restarts per run: max ${maxRestarts}, mean ${(sumRestarts / Math.max(1, runs)).toFixed(3)} over ${runs} runs)`);
   for (const c in first) console.log(`  e.g. ${c}: ${first[c]}`);
   if (target === "now") console.log(`  (now: ${ORDER.map((f) => `${f} v${sets.now[f].version} ${sets.now[f].sectors} sectors`).join(", ")})`);
 }
