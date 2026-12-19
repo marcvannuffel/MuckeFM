@@ -5,8 +5,8 @@ Drafts for the portals, 2026-12-15. Release: https://github.com/marcvannuffel/Mu
 
 | Where | How | Status |
 | --- | --- | --- |
-| The Firmware Hub (thefirmwarehub.com) | form, then e-mail; see HUB-SUBMISSION.md | live 2026-12-15 |
-| FM-1 resource hub (github.com/aroum/fm1-custom-fw) | an issue, template "Add New Entry" (text below) | listed 2026-12-15 (issues/59, entry 83); update to 0.5.4: issues/63 (2026-12-17), comments for 0.5.5, 0.5.6 and 0.6.0 the same day, one for 0.6.1 + 0.6.2 on 2026-12-18, one for 0.7.0 the same day |
+| The Firmware Hub (thefirmwarehub.com) | form, then e-mail; see HUB-SUBMISSION.md | live 2026-12-15; text "firmware only, then the instruments" 2026-12-19 |
+| FM-1 resource hub (github.com/aroum/fm1-custom-fw) | an issue, template "Add New Entry" (text below) | listed 2026-12-15 (issues/59, entry 83); update to 0.5.4: issues/63 (2026-12-17), comments for 0.5.5, 0.5.6 and 0.6.0 the same day, one for 0.6.1 + 0.6.2 on 2026-12-18, one for 0.7.0 the same day, one for 0.8.5 on 2026-12-19 |
 | awesome-fm-1 (github.com/cicloid/awesome-fm-1) | a pull request, one line under Custom firmware / Open source | opened 2026-12-15: pull/56, line updated to 0.5.4 on 2026-12-17 |
 | r/MVaveFM1 (Reddit) | a video post (docs/hub/tour.mp4) | draft for 0.6.0 below; posted by Marc himself |
 | Elektronauts, thread "M-vave fm-1" | a reply in the thread | draft for 0.6.0 below; posted by Marc himself |
@@ -90,3 +90,18 @@ In the thread "M-vave fm-1". Current draft (0.6.0, 2026-12-17):
 Subject: `MUCKE FM – free live groovebox firmware for the M-VAVE FM-1`
 
 Body: the short text above, a screenshot or a video, and one line: "Independent project, not affiliated with M-VAVE."
+
+## 0.8.5 (2026-12-19)
+
+- Firmware Hub: reads fmhub.json itself (the "firmware only – then install the instruments" text since d70e53d); the card and the tour film are new.
+- GitHub release v0.8.5 (pre-release), README on main.
+- Resource hub: comment on issues/63 (2026-12-19).
+- awesome-fm-1: the line names no version, unchanged.
+- r/MVaveFM1 (posted by Marc himself, video docs/hub/tour.mp4):
+
+  Title: `MUCKE FM 0.8.5 – a new screen for the FM-1: the signal chain at a glance, knobs that glow, one-click install (open source)`
+
+  > MUCKE FM is a free, open-source live groovebox firmware for the FM-1, built on Fune. Five classics rebuilt in software, no samples. 0.8.5 redraws every page: one calm top line, the instrument's signal chain as icons with the stage you edit lit, the preset at the foot, four big knobs that glow when you turn them. The filters glide now, and the installer puts firmware, instruments and songs on in one click.
+  > Install: https://marcvannuffel.github.io/MuckeFM/install/ · Try it in the browser: https://marcvannuffel.github.io/MuckeFM/app/#demo
+
+- Elektronauts: the same text as a reply in the thread (posted by Marc himself).
