@@ -16,7 +16,7 @@ Cutoff = CUT + Keyboard-Tracking (KTRK: aus, 1/3, 2/3, voll; Bezug C4) + Filter-
 Cutoff-Modulation des Hosts (LFO → FLT).
 
 Zwei Contours wie beim Original, je Attack, Decay auf einen Sustain-Pegel:
-- **Filter-Contour:** FATK, FDCY, FSUS (EDIT-Seite).
+- **Filter-Contour:** FATK, FDCY, FSUS (SEL, zweite Reihe).
 - **Loudness-Contour:** die ENV-1-Seite des Tracks, A, D, S. **R ist der DECAY-Schalter:** R = 0 aus (Loslassen in 8 ms),
   R > 0 an (beide Contours klingen nach dem Loslassen mit ihrer Decay-Zeit aus). Der Wert von R über 0 spielt keine Rolle.
 
@@ -36,16 +36,17 @@ Engine als Loudness-Contour (`t->p[P_ATK]` …); die Routings von ENV 1 (ENV DES
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
-| SOUND 2 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
-| SOUND 3 | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
-| EDIT 1 | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
-| EDIT 2 | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 1 Filter | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
+| SEL 2 Contour | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 3 Mixer | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
+| EDIT 1 Osc 1+2 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
+| EDIT 2 Osc 3 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
 | ENV 1 | A (Loudness-Attack) | D (Loudness-Decay) | S (Loudness-Sustain) | R (DECAY-Schalter) |
 
-Auf dem FM-1 (der Rahmen seit 0.8.0) hat Mops eigene Seiten: oben ein Bild der Reihe in der Hand, Pillen für die Reihen
-(SOUND: Osc 1+2, Osc 3, Mixer; EDIT: Filter, Contour), unten K1–K4. Das Bild: die Wellen von OSC 1 und 2, OSC 3 (in Lo als
-LFO), die Pegel des Mixers, die Filterkurve aus CUT und EMPH, die Filter-Contour aus FATK FDCY FSUS.
+Seit 0.8.0 (der Rahmen des FM-1) hat Mops eigene Seiten: oben ein Bild der Reihe in der Hand, Pillen für die Reihen
+(SEL: Filter, Contour, Mixer; EDIT: Osc 1+2, Osc 3), unten K1–K4. Das Bild: die Wellen von OSC 1 und 2, OSC 3 (in Lo als
+LFO), die Pegel des Mixers, die Filterkurve aus CUT und EMPH, die Filter-Contour aus FATK FDCY FSUS. Songs, Presets und
+Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 Live-Modus (Makros K1 … K4): CUT, EMPH, CONT, GLID (wie im Konzept für „Mini“: Cutoff, Emphasis, Contour, Glide).
 

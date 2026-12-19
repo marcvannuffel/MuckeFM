@@ -24,11 +24,11 @@ des Tracks werden nicht gebraucht. Die Cutoff-Modulation des Hosts (LFO → FLT)
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
-| SOUND 2 | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
-| EDIT 1 | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
-| EDIT 2 | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
-| EDIT 3 | LATK | LDCY | LSUS | VEL |
+| SEL 1 Filter | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
+| SEL 2 Filt Env | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
+| SEL 3 VCO | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
+| EDIT 1 Drive | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
+| EDIT 2 Amp Env | LATK | LDCY | LSUS | VEL |
 
 Live-Modus (Makros): CUT, EMPH, CAMT, GLID.
 
@@ -76,7 +76,7 @@ Quellen:
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT auf dem FM-1 (der Rahmen seit 0.8.0): oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SOUND: VCO, Drive; EDIT: Filter, Filt Env, Amp Env), unten K1–K4. Das Bild: die beiden VCOs, die Welle in der Sättigung, die Filterkurve, die Hüllkurven. Auf anderen Bildschirmen das Oszilloskop über den Reglern.
+Seit 0.8.0 (der Rahmen des FM-1): oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SEL: Filter, Filt Env, VCO; EDIT: Drive, Amp Env), unten K1–K4. Das Bild: die Filterkurve, die Hüllkurven, die beiden VCOs, die Welle in der Sättigung. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 ## Stand 13.12.2026 (Stier 4)
 

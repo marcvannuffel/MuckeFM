@@ -24,8 +24,10 @@
 #include "../common/mfm_drift.h"
 #include "dfam_tables.h"
 
-enum { D_SEQP, D_VDCY, D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_FM, D_SYNC, D_WAVE, D_LV1, D_LV2, D_NOIS,
-       D_CUT, D_RES, D_MODE, D_VEG, D_FDCY, D_NMOD, D_ATK, D_ADCY, D_N };
+/* (MuckeFM 0.8.0) the order of the frame's rows, all on SEL: the VCOs, their tone, the mix, the filter, the envelopes (songs and
+ * presets find a value by its label: a new order loads them as they were; edit[] is written by these names) */
+enum { D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_VDCY, D_FM, D_SYNC, D_SEQP, D_WAVE, D_LV1, D_LV2, D_NOIS,
+       D_CUT, D_RES, D_MODE, D_FDCY, D_VEG, D_NMOD, D_ATK, D_ADCY, D_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
 #define DFAM_ATK (1 << 30)               /* in s[3]: the VCA's attack runs */
@@ -199,53 +201,54 @@ static const KEngine DFAM_DESC = {
     .uid = K_UID('m', 'u', 't', 'r'),
     .page_title = {"", "", ""},
     .edit = {
-        {"SEQP", KF_ENUM, 0, 2, 0, SEQP_N, 0},      /* the sequencer's pitch to VCO 1+2, none, VCO 2 */
-        {"VDCY", KF_PCT, 0, 127, 40, 0, 0},         /* VCO EG decay */
-        {"FRQ1", KF_SEMI, -60, 60, 0, 0, 0},       /* +- 5 octaves (manual: a ten-octave range) */
-        {"EG1", KF_BIPCT, -127, 127, 30, 0, 0},     /* VCO EG to VCO 1 */
-        {"FRQ2", KF_SEMI, -60, 60, 7, 0, 0},
-        {"EG2", KF_BIPCT, -127, 127, 10, 0, 0},
-        {"FM", KF_PCT, 0, 127, 20, 0, 0},           /* VCO 1 to VCO 2 */
-        {"SYNC", KF_ONOFF, 0, 1, 0, 0, 0},          /* VCO 2 hard-synced to VCO 1 */
-        {"WAVE", KF_ENUM, 0, 3, 0, WAVE_N, 0},      /* VCO 1, VCO 2: triangle or square */
-        {"LV1", KF_PCT, 0, 127, 100, 0, 0},
-        {"LV2", KF_PCT, 0, 127, 70, 0, 0},
-        {"NOIS", KF_PCT, 0, 127, 10, 0, 0},
-        {"CUT", KF_PCT, 0, 127, 70, 0, 0},
-        {"RES", KF_PCT, 0, 127, 40, 0, 0},
-        {"MODE", KF_ENUM, 0, 1, 0, MODE_N, 0},
-        {"VEG", KF_BIPCT, -127, 127, 60, 0, 0},     /* VCF EG depth (its height x velocity) */
-        {"FDCY", KF_PCT, 0, 127, 50, 0, 0},         /* VCF EG decay */
-        {"NMOD", KF_PCT, 0, 127, 0, 0, 0},          /* noise to the cutoff */
-        {"ATK", KF_ENUM, 0, 1, 0, ATK_N, 0},        /* VCA EG attack */
-        {"ADCY", KF_PCT, 0, 127, 55, 0, 0},         /* VCA EG decay */
+        [D_SEQP] = {"SEQP", KF_ENUM, 0, 2, 0, SEQP_N, 0},      /* the sequencer's pitch to VCO 1+2, none, VCO 2 */
+        [D_VDCY] = {"VDCY", KF_PCT, 0, 127, 40, 0, 0},         /* VCO EG decay */
+        [D_FRQ1] = {"FRQ1", KF_SEMI, -60, 60, 0, 0, 0},       /* +- 5 octaves (manual: a ten-octave range) */
+        [D_EG1] = {"EG1", KF_BIPCT, -127, 127, 30, 0, 0},     /* VCO EG to VCO 1 */
+        [D_FRQ2] = {"FRQ2", KF_SEMI, -60, 60, 7, 0, 0},
+        [D_EG2] = {"EG2", KF_BIPCT, -127, 127, 10, 0, 0},
+        [D_FM] = {"FM", KF_PCT, 0, 127, 20, 0, 0},           /* VCO 1 to VCO 2 */
+        [D_SYNC] = {"SYNC", KF_ONOFF, 0, 1, 0, 0, 0},          /* VCO 2 hard-synced to VCO 1 */
+        [D_WAVE] = {"WAVE", KF_ENUM, 0, 3, 0, WAVE_N, 0},      /* VCO 1, VCO 2: triangle or square */
+        [D_LV1] = {"LV1", KF_PCT, 0, 127, 100, 0, 0},
+        [D_LV2] = {"LV2", KF_PCT, 0, 127, 70, 0, 0},
+        [D_NOIS] = {"NOIS", KF_PCT, 0, 127, 10, 0, 0},
+        [D_CUT] = {"CUT", KF_PCT, 0, 127, 70, 0, 0},
+        [D_RES] = {"RES", KF_PCT, 0, 127, 40, 0, 0},
+        [D_MODE] = {"MODE", KF_ENUM, 0, 1, 0, MODE_N, 0},
+        [D_VEG] = {"VEG", KF_BIPCT, -127, 127, 60, 0, 0},     /* VCF EG depth (its height x velocity) */
+        [D_FDCY] = {"FDCY", KF_PCT, 0, 127, 50, 0, 0},         /* VCF EG decay */
+        [D_NMOD] = {"NMOD", KF_PCT, 0, 127, 0, 0, 0},          /* noise to the cutoff */
+        [D_ATK] = {"ATK", KF_ENUM, 0, 1, 0, ATK_N, 0},        /* VCA EG attack */
+        [D_ADCY] = {"ADCY", KF_PCT, 0, 127, 55, 0, 0},         /* VCA EG decay */
     },
     .macro = {D_CUT, D_VEG, D_FM, D_ADCY},          /* K1..K4 in the live mode: cutoff, VCF EG, FM, VCA decay */
     .nparams = D_N,
-    .page2 = D_CUT,                                 /* the VCOs and the mixer on SOUND, the filter and the VCA on EDIT */
+    .page2 = D_N,                                   /* (MuckeFM 0.8.0) all twenty on SEL, five rows (the frame's map); no EDIT */
     .nomod = K_NO_AMP_PAGE | K_LFO_FREE,  /* (no ENV 1: its own three envelopes; the LFO and ENV 2 reach the cutoff and the FM) */
     .gate = 1,
 };
 
 #include "dfam_presets.h"
 #include "../common/mfm_pic.h"
-/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: VCO 1, VCO 2, the mixer; EDIT: the
- * filter, the envelopes. The picture follows the row the knobs hold (KDraw.row): a VCO's wave falling in pitch with its envelope
- * (FRQ, EG, VDCY), the mixer's levels, the filter's curve (CUT RES MODE), the VCA's hit (ATK ADCY) */
-static const KWidget DF_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("VCO 1", 2, D_SEQP), MFM_ROW("VCO 2", 3, D_FRQ2), MFM_ROW("Mixer", 4, D_WAVE)};
-static const KWidget DF_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, D_CUT), MFM_ROW("Env", 3, D_FDCY)};
-/* a VCO's wave over the picture, its pitch falling from frq + eg with the VCO envelope (vdcy) */
-static void df_chirp(MfmPen *p, int sq, int frq, int eg, int vdcy)
+/* (MuckeFM) the FM-1's frame: all twenty values on SEL, five named rows (the frame's map over the picture): the VCOs, their tone,
+ * the mix, the filter, the envelopes. The picture follows the row the knobs hold (KDraw.row): the two VCOs' waves falling in
+ * pitch with their envelope (FRQ, EG, VDCY), the VCO envelope's fall (VDCY; SYNC said), the mixer's levels, the filter's curve
+ * (CUT RES MODE), the VCA's hit (ATK ADCY) */
+static const KWidget DF_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc", 2, D_FRQ1), MFM_ROW("Tone", 3, D_VDCY), MFM_ROW("Mix", 4, D_WAVE),
+                                        MFM_ROW("Filter", 5, D_CUT), MFM_ROW("Env", 6, D_VEG)};
+/* a VCO's wave across the picture around mid, its pitch falling from frq + eg with the VCO envelope (vdcy) */
+static void df_chirp(MfmPen *p, int sq, int frq, int eg, int vdcy, int mid, int amp)
 {
     const int f = 228 + vdcy * 26 / 127, base = 8 + (frq + 60) / 6;   /* (the envelope's fall a point; the pitch: 8 .. 28 a point) */
     int k, e = 256, ph = 0, last = 0;
-    mfm_mid(p, 50);
+    mfm_mid(p, mid);
     for (k = 0; k <= 64; k++) {
         int inc = base + eg * e / 400, v;
         inc = inc < 2 ? 2 : inc > 64 ? 64 : inc;
         v = mfm_wave_at(sq ? MFM_SQR : MFM_TRI, ph, 128);
-        if (sq && k && v != last) mfm_to(p, k * 1000 / 64, 50 + last * 40 / 100, K_COL_ACCENT, 1);
-        mfm_to(p, k * 1000 / 64, 50 + v * 40 / 100, K_COL_ACCENT, 1);
+        if (sq && k && v != last) mfm_to(p, k * 1000 / 64, mid + last * amp / 100, K_COL_ACCENT, 1);
+        mfm_to(p, k * 1000 / 64, mid + v * amp / 100, K_COL_ACCENT, 1);
         last = v; ph = (ph + inc) & 255; e = e * f >> 8;
     }
     mfm_lift(p);
@@ -254,51 +257,33 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
     const int row = mfm_row(g);
     MfmPen p;
+    (void)id;
     if (n < D_N || !mfm_pen(&p, g)) return;
-    if (id == 1) {
-        if (row == 0) { mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0); if (v[D_MODE] == 1) mfm_word(&p, "HP"); }
-        else mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
-        return;
-    }
-    if (row == 0) df_chirp(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3, v[D_FRQ1], v[D_EG1], v[D_VDCY]);
-    else if (row == 1) { df_chirp(&p, v[D_WAVE] >= 2, v[D_FRQ2], v[D_EG2], v[D_VDCY]); if (v[D_SYNC]) mfm_word(&p, "SYNC"); }
-    else {
+    if (row == 0) {   /* VCO 1 over VCO 2 */
+        df_chirp(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3, v[D_FRQ1], v[D_EG1], v[D_VDCY], 74, 22);
+        df_chirp(&p, v[D_WAVE] >= 2, v[D_FRQ2], v[D_EG2], v[D_VDCY], 26, 22);
+    } else if (row == 1) {   /* the VCO envelope: the pitch falling (an exponential, VDCY its speed), FM dotted under it */
+        int k, e = 256;
+        const int f = 228 + v[D_VDCY] * 26 / 127, fm = mfm_pct(v[D_FM], 127);
+        mfm_grid(&p);
+        for (k = 0; k <= 40; k++) { mfm_to(&p, k * 25, 8 + 88 * e / 256, K_COL_ACCENT, 1); e = e * f >> 8; }
+        mfm_lift(&p);
+        for (k = 0; k < 20; k++) mfm_dot(&p, k * 50 + 25, 4 + (k & 1 ? fm / 10 : 0), fm ? K_COL_ACCENT : K_COL_FAINT);
+        if (v[D_SYNC]) mfm_word(&p, "SYNC");
+    } else if (row == 2) {
         static const char *const NM[3] = {"1", "2", "N"};
         const int L[3] = {mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
         mfm_bars(&p, 3, L, NM);
-    }
+    } else if (row == 3) {
+        mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0);
+        if (v[D_MODE] == 1) mfm_word(&p, "HP");
+    } else mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
 }
-/* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
-static const KWidget DF_SOUND_W[] = {
-    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
-    {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 1, 1, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 2, 2, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 3, 3, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 8, 0, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 9, 1, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 10, 2, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 11, 3, 4, 1, 1, 0},
-};
-static const KWidget DF_EDIT_W[] = {
-    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
-    {K_W_KNOB, 0, 12, 0, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 13, 1, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 14, 2, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 15, 3, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 16, 0, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 17, 1, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 18, 2, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 19, 3, 3, 1, 1, 0},
-};
+/* (MuckeFM) the page on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
+static const KWidget DF_SOUND_W[] = {{K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0}, MFM_SROW(2, 0), MFM_SROW(3, 4), MFM_SROW(4, 8), MFM_SROW(5, 12), MFM_SROW(6, 16)};
 static const KLayout DF_LAYOUTS[] = {
-    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof DF_SQ_SOUND_W / sizeof DF_SQ_SOUND_W[0]), DF_SQ_SOUND_W},
-    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof DF_SQ_EDIT_W / sizeof DF_SQ_EDIT_W[0]), DF_SQ_EDIT_W},
-    {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof DF_EDIT_W / sizeof DF_EDIT_W[0]), DF_EDIT_W}};
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 7, (uint8_t)(sizeof DF_SQ_SOUND_W / sizeof DF_SQ_SOUND_W[0]), DF_SQ_SOUND_W},
+    {K_SCR_ANY, K_LPAGE_SOUND, 4, 7, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}};
 static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",

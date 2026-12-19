@@ -32,8 +32,10 @@
 #include "../common/mfm_drift.h"
 #include "mops_tables.h"
 
-enum { M_OCT1, M_WAV1, M_OCT2, M_WAV2, M_DET2, M_OCT3, M_WAV3, M_DET3, M_LV2, M_LV3, M_NOIS, M_MOD,
-       M_CUT, M_EMPH, M_CAMT, M_KTRK, M_FATK, M_FDCY, M_FSUS, M_GLID, M_N };
+/* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, its contour, the mixer; EDIT the oscillators (songs and presets
+ * find a value by its label: a new order loads them as they were; edit[] is written by these names) */
+enum { M_CUT, M_EMPH, M_CAMT, M_KTRK, M_FATK, M_FDCY, M_FSUS, M_GLID, M_LV2, M_LV3, M_NOIS, M_MOD,
+       M_OCT1, M_WAV1, M_OCT2, M_WAV2, M_DET2, M_OCT3, M_WAV3, M_DET3, M_N };
 enum { W_TRI, W_SAW, W_RSAW, W_SQR, W_PLS, W_OFF };     /* the waveforms, as the DSP knows them */
 #define P(k) (t->p[P_E0 + (k)])
 #define MOPS_ONE (1 << 24)
@@ -290,41 +292,41 @@ static const KEngine MOPS_DESC = {
     .uid = K_UID('m', 'o', 'p', 's'),
     .page_title = {"", "", ""},
     .edit = {
-        {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
-        {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
-        {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
-        {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
-        {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
-        {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
-        {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
-        {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
-        {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
-        {"LV3", KF_PCT, 0, 127, 0, 0, 0},
-        {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
-        {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
-        {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
-        {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
-        {"CONT", KF_PCT, 0, 127, 40, 0, 0},        /* the filter contour, up to +6 octaves */
-        {"KTRK", KF_ENUM, 0, 3, 2, KTRK_N, 0},     /* the cutoff follows the note */
-        {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 10 s */
-        {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 4 ms .. 30 s */
-        {"FSUS", KF_PCT, 0, 127, 50, 0, 0},
-        {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 3 ms .. 3 s, 0 off */
+        [M_OCT1] = {"OCT1", KF_ENUM, 0, 4, 2, RNG_N, 0},      /* OSC 1's range */
+        [M_WAV1] = {"WAV1", KF_ENUM, 0, 4, 1, WAV1_N, 0},     /* Off: OSC 1 out of the mixer */
+        [M_OCT2] = {"OCT2", KF_ENUM, 0, 4, 2, RNG_N, 0},
+        [M_WAV2] = {"WAV2", KF_ENUM, 0, 3, 1, WAV2_N, 0},
+        [M_DET2] = {"DET2", KF_INT, -50, 50, 7, 0, "ct"},     /* OSC 2 against OSC 1 */
+        [M_OCT3] = {"OCT3", KF_ENUM, 0, 5, 2, RNG3_N, 0},     /* Lo: OSC 3 is the modulation source, not heard */
+        [M_WAV3] = {"WAV3", KF_ENUM, 0, 4, 0, WAV3_N, 0},
+        [M_DET3] = {"DET3", KF_INT, -50, 50, -5, 0, "ct"},    /* in Lo: the rate, 0.2 .. 20 Hz (0: 2 Hz) */
+        [M_LV2] = {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* the mixer (OSC 1 at full when on) */
+        [M_LV3] = {"LV3", KF_PCT, 0, 127, 0, 0, 0},
+        [M_NOIS] = {"NOIS", KF_BIPCT, -63, 63, 0, 0, 0},      /* > 0 white, < 0 pink-ish */
+        [M_MOD] = {"MOD", KF_BIPCT, -63, 63, 0, 0, 0},       /* OSC 3 in Lo: > 0 to the filter, < 0 to the pitch */
+        [M_CUT] = {"CUT", KF_PCT, 0, 127, 45, 0, 0},         /* 20 Hz .. 14.5 kHz */
+        [M_EMPH] = {"EMPH", KF_PCT, 0, 127, 20, 0, 0},        /* resonance, self-oscillation near the top */
+        [M_CAMT] = {"CONT", KF_PCT, 0, 127, 40, 0, 0},        /* the filter contour, up to +6 octaves */
+        [M_KTRK] = {"KTRK", KF_ENUM, 0, 3, 2, KTRK_N, 0},     /* the cutoff follows the note */
+        [M_FATK] = {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 10 s */
+        [M_FDCY] = {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 4 ms .. 30 s */
+        [M_FSUS] = {"FSUS", KF_PCT, 0, 127, 50, 0, 0},
+        [M_GLID] = {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 3 ms .. 3 s, 0 off */
     },
     .macro = {M_CUT, M_EMPH, M_CAMT, M_GLID},      /* K1..K4 in the live mode: CUT EMPH CONT GLID */
     .nparams = M_N,
-    .page2 = M_CUT,                                /* the oscillators and the mixer on SOUND, the filter on EDIT */
+    .page2 = M_OCT1,                               /* (MuckeFM 0.8.0) the filter, its contour, the mixer on SEL; the oscillators on EDIT */
     .nomod = K_NOMOD_SHAPE | K_LFO_FREE,           /* (it reads the host's cutoff modulation; the LFO runs free across notes) */
 };
 
 #include "mops_presets.h"
 #include "../common/mfm_pic.h"
 
-/* (MuckeFM) its pages on the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: OSC 1 and 2, OSC 3, the
- * mixer; EDIT: the filter, its contour. The picture follows the row the knobs hold (KDraw.row): the oscillators' waves, the
- * mixer's levels, the filter's curve from CUT and EMPH, the contour from FATK FDCY FSUS. Other screens: the host's vanilla view */
-static const KWidget MOPS_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc 1+2", 2, M_OCT1), MFM_ROW("Osc 3", 3, M_DET2), MFM_ROW("Mixer", 4, M_LV2)};
-static const KWidget MOPS_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, M_CUT), MFM_ROW("Contour", 3, M_FATK)};
+/* (MuckeFM) its pages on the FM-1's frame: the picture over the knob band's rows, each row named. SEL: the filter, its contour,
+ * the mixer; EDIT: OSC 1 and 2, OSC 3. The picture follows the row the knobs hold (KDraw.row): the filter's curve from CUT and
+ * EMPH, the contour from FATK FDCY FSUS, the mixer's levels, the oscillators' waves. Other screens: the host's vanilla view */
+static const KWidget MOPS_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Filter", 2, M_CUT), MFM_ROW("Contour", 3, M_FATK), MFM_ROW("Mixer", 4, M_LV2)};
+static const KWidget MOPS_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Osc 1+2", 2, M_OCT1), MFM_ROW("Osc 3", 3, M_DET2)};
 static const KLayout MOPS_LAYOUTS[] = {
     {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof MOPS_SOUND_W / sizeof MOPS_SOUND_W[0]), MOPS_SOUND_W},
     {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof MOPS_EDIT_W / sizeof MOPS_EDIT_W[0]), MOPS_EDIT_W},
@@ -335,24 +337,25 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
     const int row = mfm_row(g);
     MfmPen p;
     if (n < M_N || !mfm_pen(&p, g)) return;
-    if (id == 1) {
+    if (id == 0) {
         if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
-        else mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+        else if (row == 1) mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+        else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
+            static const char *const NM[4] = {"1", "2", "3", "N"};
+            const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
+            mfm_bars(&p, 4, L, NM);
+        }
         return;
     }
     if (row == 0) {   /* OSC 1 over OSC 2, each its range's cycles (32' one .. 2' five); OSC 1 Off: its line flat */
         mfm_mid(&p, 75); mfm_mid(&p, 25);
         if (v[M_WAV1] >= 0 && v[M_WAV1] < 4) mfm_wave(&p, W1[v[M_WAV1]], 1 + (v[M_OCT1] & 7) % 5, 0, 1000, 75, 20, 32, K_COL_ACCENT);
         mfm_wave(&p, W1[v[M_WAV2] & 3], 1 + (v[M_OCT2] & 7) % 5, 0, 1000, 25, 20, 32, K_COL_ACCENT);
-    } else if (row == 1) {   /* OSC 3: heard, or in Lo the modulation's slow wave */
+    } else {   /* OSC 3: heard, or in Lo the modulation's slow wave */
         const int lo = v[M_OCT3] <= 0;
         mfm_mid(&p, 50);
         mfm_wave(&p, W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], lo ? 1 : 1 + (v[M_OCT3] - 1) % 5, 0, 1000, 50, 40, 32, K_COL_ACCENT);
         if (lo) mfm_word(&p, "LFO");
-    } else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
-        static const char *const NM[4] = {"1", "2", "3", "N"};
-        const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
-        mfm_bars(&p, 4, L, NM);
     }
 }
 

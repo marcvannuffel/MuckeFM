@@ -35,8 +35,10 @@
 #include "kreisel_sdk.h"
 #include "nebel_tables.h"
 
-enum { N_OCT, N_WAV2, N_INTV, N_DTUN, N_LV2, N_SUB, N_PWM, N_DRFT, N_ENS, N_RATE, N_MODE, N_VEL,
-       N_BRIT, N_KTRK, N_FENV, N_LOW, N_ATK, N_DCY, N_SUS, N_REL, N_N };
+/* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, the contour, the ensemble; EDIT the oscillators, their mix
+ * (songs and presets find a value by its label: a new order loads them as they were; edit[] is written by these names) */
+enum { N_BRIT, N_KTRK, N_FENV, N_LOW, N_ATK, N_DCY, N_SUS, N_REL, N_ENS, N_RATE, N_MODE, N_VEL,
+       N_OCT, N_WAV2, N_INTV, N_DTUN, N_LV2, N_SUB, N_PWM, N_DRFT, N_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define NB_ONE (1 << 24)
 #define NB_TOP 21810381                    /* the attack's target: 1.3 (it is cut at 1.0) */
@@ -305,57 +307,57 @@ static const KEngine NEBEL_DESC = {
     .uid = K_UID('n', 'e', 'b', 'l'),
     .page_title = {"", "", ""},
     .edit = {
-        {"OCT", KF_ENUM, 0, 2, 1, OCT_N, 0},       /* the voice's register */
-        {"WAV2", KF_ENUM, 0, 1, 0, WAV2_N, 0},     /* OSC 2: saw or pulse */
-        {"INTV", KF_ENUM, 0, 3, 1, INTV_N, "st"},  /* OSC 2 against OSC 1 */
-        {"DTUN", KF_INT, 0, 50, 12, 0, "ct"},      /* OSC 1 and OSC 2 apart */
-        {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* OSC 2's level (OSC 1 fixed) */
-        {"SUB", KF_PCT, 0, 127, 30, 0, 0},         /* the square an octave under OSC 1 */
-        {"PWM", KF_PCT, 0, 127, 50, 0, 0},         /* the pulse's width sweep (WAV2 Puls) */
-        {"DRFT", KF_PCT, 0, 127, 30, 0, 0},        /* a slow random drift of each voice's pitch */
-        {"ENS", KF_PCT, 0, 127, 90, 0, 0},         /* the ensemble: wet share and depth */
-        {"RATE", KF_PCT, 0, 127, 64, 0, 0},        /* its speed, x 0.33 .. 3 */
-        {"MODE", KF_ENUM, 0, 2, 1, MODE_N, 0},     /* I slow sweep, II slow + fast (strings), III deeper */
-        {"VEL", KF_PCT, 0, 127, 40, 0, 0},         /* the velocity's share of the level */
-        {"BRIT", KF_PCT, 0, 127, 75, 0, 0},        /* the low-pass, 120 Hz .. 15 kHz */
-        {"KTRK", KF_PCT, 0, 127, 64, 0, 0},        /* the cutoff follows the key */
-        {"FENV", KF_PCT, 0, 127, 20, 0, 0},        /* ENV 1 (the filter contour) to the cutoff, up to +5 octaves */
-        {"LOW", KF_PCT, 0, 127, 20, 0, 0},         /* the part's low cut, off, 20 .. 800 Hz */
-        {"ATK", KF_PCT, 0, 127, 60, 0, 0},         /* 2 ms .. 12 s */
-        {"DCY", KF_PCT, 0, 127, 80, 0, 0},         /* 5 ms .. 20 s */
-        {"SUS", KF_PCT, 0, 127, 110, 0, 0},
-        {"REL", KF_PCT, 0, 127, 75, 0, 0},         /* 8 ms .. 25 s */
+        [N_OCT] = {"OCT", KF_ENUM, 0, 2, 1, OCT_N, 0},       /* the voice's register */
+        [N_WAV2] = {"WAV2", KF_ENUM, 0, 1, 0, WAV2_N, 0},     /* OSC 2: saw or pulse */
+        [N_INTV] = {"INTV", KF_ENUM, 0, 3, 1, INTV_N, "st"},  /* OSC 2 against OSC 1 */
+        [N_DTUN] = {"DTUN", KF_INT, 0, 50, 12, 0, "ct"},      /* OSC 1 and OSC 2 apart */
+        [N_LV2] = {"LV2", KF_PCT, 0, 127, 100, 0, 0},        /* OSC 2's level (OSC 1 fixed) */
+        [N_SUB] = {"SUB", KF_PCT, 0, 127, 30, 0, 0},         /* the square an octave under OSC 1 */
+        [N_PWM] = {"PWM", KF_PCT, 0, 127, 50, 0, 0},         /* the pulse's width sweep (WAV2 Puls) */
+        [N_DRFT] = {"DRFT", KF_PCT, 0, 127, 30, 0, 0},        /* a slow random drift of each voice's pitch */
+        [N_ENS] = {"ENS", KF_PCT, 0, 127, 90, 0, 0},         /* the ensemble: wet share and depth */
+        [N_RATE] = {"RATE", KF_PCT, 0, 127, 64, 0, 0},        /* its speed, x 0.33 .. 3 */
+        [N_MODE] = {"MODE", KF_ENUM, 0, 2, 1, MODE_N, 0},     /* I slow sweep, II slow + fast (strings), III deeper */
+        [N_VEL] = {"VEL", KF_PCT, 0, 127, 40, 0, 0},         /* the velocity's share of the level */
+        [N_BRIT] = {"BRIT", KF_PCT, 0, 127, 75, 0, 0},        /* the low-pass, 120 Hz .. 15 kHz */
+        [N_KTRK] = {"KTRK", KF_PCT, 0, 127, 64, 0, 0},        /* the cutoff follows the key */
+        [N_FENV] = {"FENV", KF_PCT, 0, 127, 20, 0, 0},        /* ENV 1 (the filter contour) to the cutoff, up to +5 octaves */
+        [N_LOW] = {"LOW", KF_PCT, 0, 127, 20, 0, 0},         /* the part's low cut, off, 20 .. 800 Hz */
+        [N_ATK] = {"ATK", KF_PCT, 0, 127, 60, 0, 0},         /* 2 ms .. 12 s */
+        [N_DCY] = {"DCY", KF_PCT, 0, 127, 80, 0, 0},         /* 5 ms .. 20 s */
+        [N_SUS] = {"SUS", KF_PCT, 0, 127, 110, 0, 0},
+        [N_REL] = {"REL", KF_PCT, 0, 127, 75, 0, 0},         /* 8 ms .. 25 s */
     },
     .macro = {N_BRIT, N_ENS, N_ATK, N_REL},        /* K1..K4 in the live mode */
     .nparams = N_N,
-    .page2 = N_BRIT,                               /* the sources and the ensemble on SOUND, the filter and the contour on EDIT */
+    .page2 = N_OCT,                                /* (MuckeFM 0.8.0) the filter, the contour, the ensemble on SEL; the oscillators and their mix on EDIT */
     .nomod = K_LFO_FREE,                           /* (MuckeFM: the LFO runs free across notes) */
 };
 
 #include "nebel_presets.h"
 #include "../common/mfm_pic.h"
-/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: the oscillators, the mix, the
- * ensemble; EDIT: the filter, the contour. The picture follows the row the knobs hold (KDraw.row): OSC 1 over OSC 2 (its
- * interval), OSC 2, the sub and the drift as loud as they are set, the ensemble's three voices apart, the filter's band (LOW and
- * BRIT), the contour */
-static const KWidget NB_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc", 2, N_OCT), MFM_ROW("Mix", 3, N_LV2), MFM_ROW("Ensemble", 4, N_ENS)};
-static const KWidget NB_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, N_BRIT), MFM_ROW("Env", 3, N_ATK)};
+/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SEL: the filter, the contour, the ensemble;
+ * EDIT: the oscillators, their mix. The picture follows the row the knobs hold (KDraw.row): the filter's band (LOW and BRIT),
+ * the contour, the ensemble's three voices apart, OSC 1 over OSC 2 (its interval), OSC 2, the sub and the drift as loud as they
+ * are set */
+static const KWidget NB_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Filter", 2, N_BRIT), MFM_ROW("Env", 3, N_ATK), MFM_ROW("Ensemble", 4, N_ENS)};
+static const KWidget NB_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Osc", 2, N_OCT), MFM_ROW("Mix", 3, N_LV2)};
 static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
-    const int row = mfm_row(g);
+    const int row = mfm_row(g), pic = id == 0 ? (row == 0 ? 3 : row == 1 ? 4 : 2) : (row == 0 ? 0 : 1);   /* (0 osc, 1 mix, 2 ensemble, 3 filter, 4 contour) */
     MfmPen p;
     if (n < N_N || !mfm_pen(&p, g)) return;
-    if (id == 1) {
-        if (row == 0) mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
+    if (pic >= 3) {
+        if (pic == 3) mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
         else mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
         return;
     }
-    if (row == 0) {   /* OSC 1 (a saw, its register's cycles) over OSC 2 (its interval: x 1/2, 1, 3/2, 2) */
+    if (pic == 0) {   /* OSC 1 (a saw, its register's cycles) over OSC 2 (its interval: x 1/2, 1, 3/2, 2) */
         const int c1 = 2 + (v[N_OCT] & 3) % 3, c2 = c1 * (1 + (v[N_INTV] & 3)) / 2;
         mfm_mid(&p, 72); mfm_mid(&p, 28);
         mfm_wave(&p, MFM_SAW, c1, 0, 1000, 72, 20, 128, K_COL_ACCENT);
         mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 20, 128, K_COL_ACCENT);
-    } else if (row == 1) {   /* OSC 2 (its pulse's width from PWM), the sub an octave under, the drift: each as loud as set */
+    } else if (pic == 1) {   /* OSC 2 (its pulse's width from PWM), the sub an octave under, the drift: each as loud as set */
         const int pw = 32 + mfm_pct(v[N_PWM], 127) * 190 / 100;
         mfm_mid(&p, 83); mfm_mid(&p, 50); mfm_mid(&p, 17);
         mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, 4, 0, 1000, 83, 1 + mfm_pct(v[N_LV2], 127) * 13 / 100, pw, K_COL_ACCENT);

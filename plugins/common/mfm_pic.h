@@ -136,6 +136,8 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
 #define MFM_ROW(name, y, k) {K_W_LABEL, 0, -1, 0, (y), 1, 1, (name)}, MFM_KN((k), 1, (y)), MFM_KN((k) + 1, 2, (y)), \
                             MFM_KN((k) + 2, 3, (y)), MFM_KN((k) + 3, 4, (y))
 #define MFM_PICW(id) {K_W_PICTURE, K_ST_FLAT, (id), 0, 0, 5, 2, 0}
+/* other screens: a row of four knobs, no name (a grid of 4 columns, under a scope 4 x 2) */
+#define MFM_SROW(y, k) MFM_KN((k), 0, (y)), MFM_KN((k) + 1, 1, (y)), MFM_KN((k) + 2, 2, (y)), MFM_KN((k) + 3, 3, (y))
 /* a small word at the top left of the picture (what it shows: "LFO", "HP") */
 static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
 #endif

@@ -265,11 +265,24 @@ is the exception: switched on in the Companion, it goes through it.
 
 | Instrument | What | Version |
 | --- | --- | --- |
-| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 1 to 16 steps (8 as the original) | 12 |
-| Stier | bass voice after a 1970s bass-pedal synth | 7 |
-| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 5 |
-| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 6 |
-| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 6 |
+| Mutter | percussion voice after a semi-modular analog drum synth (two VCOs, ladder filter); 1 to 16 steps (8 as the original) | 13 |
+| Stier | bass voice after a 1970s bass-pedal synth | 8 |
+| Kiesel | drum kit (8 lanes: BD B2 SD S2 CH OH LT RS) after Plaits' drum models | 6 |
+| Mops | three-oscillator mono synth with a ladder filter; also the acid line of Mucke Acid | 7 |
+| Nebel | polyphonic pad: string machine and ensemble (6 voices) | 7 |
+
+Their rows of four (SELECT walks them; the most used first):
+
+| Instrument | SEL | EDIT |
+| --- | --- | --- |
+| Mutter | Osc (FRQ1 EG1 FRQ2 EG2), Tone (VDCY FM SYNC SEQP), Mix (WAVE LV1 LV2 NOIS), Filter (CUT RES MODE FDCY), Env (VEG NMOD ATK ADCY): all twenty, the map over the picture | – |
+| Mops | Filter (CUT EMPH CONT KTRK), Contour (FATK FDCY FSUS GLID), Mixer (LV2 LV3 NOIS MOD) | Osc 1+2 (OCT1 WAV1 OCT2 WAV2), Osc 3 (DET2 OCT3 WAV3 DET3) |
+| Stier | Filter (CUT EMPH CAMT KTRK), Filt Env (FATK FDCY FSUS REL), VCO (OCT INTV BEAT BAL) | Drive (WAVE DRV GLID LVL), Amp Env (LATK LDCY LSUS VEL) |
+| Nebel | Filter (BRIT KTRK FENV LOW), Env (ATK DCY SUS REL), Ensemble (ENS RATE MODE VEL) | Osc (OCT WAV2 INTV DTUN), Mix (LV2 SUB PWM DRFT) |
+| Kiesel | the lanes as pills, then Tone (TONE DCAY CHAR TUNE), Level (LVL DENS) | – |
+
+Since 0.8.0 (this order): songs, presets and step locks keep their values (they find a value by its name); a track's own MIDI
+CCs set before 0.8.0 on Mutter, Mops, Nebel or Stier point elsewhere: set them again (MIDI learn or `fm1_midi_setup`).
 
 Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno

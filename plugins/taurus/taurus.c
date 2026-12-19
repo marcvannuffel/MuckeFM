@@ -24,8 +24,10 @@
 #include "../common/mfm_drift.h"
 #include "taurus_tables.h"
 
-enum { T_OCT, T_INTV, T_BEAT, T_BAL, T_WAVE, T_DRV, T_GLID, T_LVL,
-       T_CUT, T_EMPH, T_CAMT, T_KTRK, T_FATK, T_FDCY, T_FSUS, T_REL, T_LATK, T_LDCY, T_LSUS, T_VEL, T_N };
+/* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, its contour, the VCOs; EDIT the drive, the loudness contour
+ * (songs and presets find a value by its label: a new order loads them as they were; edit[] is written by these names) */
+enum { T_CUT, T_EMPH, T_CAMT, T_KTRK, T_FATK, T_FDCY, T_FSUS, T_REL, T_OCT, T_INTV, T_BEAT, T_BAL,
+       T_WAVE, T_DRV, T_GLID, T_LVL, T_LATK, T_LDCY, T_LSUS, T_VEL, T_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define TAU_ONE (1 << 24)
 #define TAU_Y (1 << 17)                    /* a guard on the ladder's stages */
@@ -189,30 +191,30 @@ static const KEngine TAU_DESC = {
     .uid = K_UID('s', 't', 'i', 'r'),
     .page_title = {"", "", ""},
     .edit = {
-        {"OCT", KF_INT, -3, 1, 0, 0, "oct"},       /* the octave switch (the original: up an octave) */
-        {"INTV", KF_SEMI, -12, 12, 0, 0, 0},       /* VCO 2's interval (the original sets it inside, per preset) */
-        {"BEAT", KF_INT, 0, 50, 6, 0, "ct"},       /* VCO 2 detuned against VCO 1 */
-        {"BAL", KF_PCT, 0, 127, 64, 0, 0},         /* VCO 1 .. both .. VCO 2 */
-        {"WAVE", KF_ENUM, 0, 2, 0, WAVE_N, 0},
-        {"DRV", KF_PCT, 0, 127, 30, 0, 0},         /* the oscillators' level into the filter: a soft clip */
-        {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 5 ms .. 1.5 s, 0 off */
-        {"LVL", KF_PCT, 0, 127, 110, 0, 0},
-        {"CUT", KF_PCT, 0, 127, 40, 0, 0},         /* 20 Hz .. 10 kHz */
-        {"EMPH", KF_PCT, 0, 127, 40, 0, 0},        /* resonance */
-        {"CAMT", KF_PCT, 0, 127, 70, 0, 0},        /* the filter contour, up to +7 octaves */
-        {"KTRK", KF_ENUM, 0, 2, 2, KTRK_N, 0},     /* the cutoff follows the note */
-        {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 4 s */
-        {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 10 ms .. 10 s */
-        {"FSUS", KF_PCT, 0, 127, 30, 0, 0},
-        {"REL", KF_ONOFF, 0, 1, 1, 0, 0},          /* the DECAY switch: the release takes the decay's time, else 8 ms */
-        {"LATK", KF_PCT, 0, 127, 5, 0, 0},
-        {"LDCY", KF_PCT, 0, 127, 60, 0, 0},
-        {"LSUS", KF_PCT, 0, 127, 110, 0, 0},
-        {"VEL", KF_PCT, 0, 127, 0, 0, 0},          /* 0: no velocity (as the original) */
+        [T_OCT] = {"OCT", KF_INT, -3, 1, 0, 0, "oct"},       /* the octave switch (the original: up an octave) */
+        [T_INTV] = {"INTV", KF_SEMI, -12, 12, 0, 0, 0},       /* VCO 2's interval (the original sets it inside, per preset) */
+        [T_BEAT] = {"BEAT", KF_INT, 0, 50, 6, 0, "ct"},       /* VCO 2 detuned against VCO 1 */
+        [T_BAL] = {"BAL", KF_PCT, 0, 127, 64, 0, 0},         /* VCO 1 .. both .. VCO 2 */
+        [T_WAVE] = {"WAVE", KF_ENUM, 0, 2, 0, WAVE_N, 0},
+        [T_DRV] = {"DRV", KF_PCT, 0, 127, 30, 0, 0},         /* the oscillators' level into the filter: a soft clip */
+        [T_GLID] = {"GLID", KF_PCT, 0, 127, 0, 0, 0},         /* glide 5 ms .. 1.5 s, 0 off */
+        [T_LVL] = {"LVL", KF_PCT, 0, 127, 110, 0, 0},
+        [T_CUT] = {"CUT", KF_PCT, 0, 127, 40, 0, 0},         /* 20 Hz .. 10 kHz */
+        [T_EMPH] = {"EMPH", KF_PCT, 0, 127, 40, 0, 0},        /* resonance */
+        [T_CAMT] = {"CAMT", KF_PCT, 0, 127, 70, 0, 0},        /* the filter contour, up to +7 octaves */
+        [T_KTRK] = {"KTRK", KF_ENUM, 0, 2, 2, KTRK_N, 0},     /* the cutoff follows the note */
+        [T_FATK] = {"FATK", KF_PCT, 0, 127, 10, 0, 0},        /* 1 ms .. 4 s */
+        [T_FDCY] = {"FDCY", KF_PCT, 0, 127, 60, 0, 0},        /* 10 ms .. 10 s */
+        [T_FSUS] = {"FSUS", KF_PCT, 0, 127, 30, 0, 0},
+        [T_REL] = {"REL", KF_ONOFF, 0, 1, 1, 0, 0},          /* the DECAY switch: the release takes the decay's time, else 8 ms */
+        [T_LATK] = {"LATK", KF_PCT, 0, 127, 5, 0, 0},
+        [T_LDCY] = {"LDCY", KF_PCT, 0, 127, 60, 0, 0},
+        [T_LSUS] = {"LSUS", KF_PCT, 0, 127, 110, 0, 0},
+        [T_VEL] = {"VEL", KF_PCT, 0, 127, 0, 0, 0},          /* 0: no velocity (as the original) */
     },
     .macro = {T_CUT, T_EMPH, T_CAMT, T_GLID},      /* K1..K4 in the live mode */
     .nparams = T_N,
-    .page2 = T_CUT,                                /* the VCOs on SOUND, the filter and the contours on EDIT */
+    .page2 = T_WAVE,                               /* (MuckeFM 0.8.0) the filter, its contour, the VCOs on SEL; the drive and the loudness contour on EDIT */
     .nomod = K_NOMOD_SHAPE | K_NO_AMP_PAGE | K_LFO_FREE,   /* (it reads the host's cutoff modulation; no ENV 1: its own two contours) */
     .gate = 1,
 };
@@ -248,30 +250,28 @@ static const KPreset TAU_PRESETS[] = {
 };
 
 #include "../common/mfm_pic.h"
-/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SOUND: the VCOs, the drive; EDIT: the
- * filter, its contour, the loudness contour. The picture follows the row the knobs hold (KDraw.row): the two VCOs' waves (WAVE,
- * INTV, BAL), the wave driven into the clip (DRV), the filter's curve (CUT EMPH), the contours (REL on: they release with their
- * decay's time) */
-static const KWidget TA_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("VCO", 2, T_OCT), MFM_ROW("Drive", 3, T_WAVE)};
-static const KWidget TA_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Filter", 2, T_CUT), MFM_ROW("Filt Env", 3, T_FATK), MFM_ROW("Amp Env", 4, T_LATK)};
+/* (MuckeFM) the FM-1's frame: the picture over the knob band's rows, each row named. SEL: the filter, its contour, the VCOs; EDIT:
+ * the drive, the loudness contour. The picture follows the row the knobs hold (KDraw.row): the filter's curve (CUT EMPH), the
+ * contours (REL on: they release with their decay's time), the two VCOs' waves (WAVE, INTV, BAL), the wave driven into the clip
+ * (DRV) */
+static const KWidget TA_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Filter", 2, T_CUT), MFM_ROW("Filt Env", 3, T_FATK), MFM_ROW("VCO", 4, T_OCT)};
+static const KWidget TA_SQ_EDIT_W[] = {MFM_PICW(1), MFM_ROW("Drive", 2, T_WAVE), MFM_ROW("Amp Env", 3, T_LATK)};
 static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
     const int row = mfm_row(g);
     MfmPen p;
+    int rel;
     if (n < T_N || !mfm_pen(&p, g)) return;
-    if (id == 1) {
-        const int rel = v[T_REL] ? 1 : 0;
-        if (row == 0) mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
-        else if (row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
-        else mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
-        return;
-    }
-    if (row == 0) {   /* VCO 1 over VCO 2 (its interval in cycles), each as loud as BAL gives it */
+    rel = v[T_REL] ? 1 : 0;
+    if (id == 0 && row == 0) mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+    else if (id == 0 && row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
+    else if (id == 0) {   /* VCO 1 over VCO 2 (its interval in cycles), each as loud as BAL gives it */
         const int bal = mfm_pct(v[T_BAL], 127), c2 = 2 + v[T_INTV] / 6;
         mfm_mid(&p, 72); mfm_mid(&p, 28);
         mfm_wave(&p, v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, 2, 0, 1000, 72, 6 + 16 * (100 - bal) / 100, 128, K_COL_ACCENT);
         mfm_wave(&p, v[T_WAVE] >= 1 ? MFM_SQR : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 6 + 16 * bal / 100, 128, K_COL_ACCENT);
-    } else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits */
+    } else if (row == 1) mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
+    else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits */
         const int kind = v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, amp = 24 + mfm_pct(v[T_DRV], 127) * 40 / 100;
         int k;
         mfm_mid(&p, 50);
@@ -288,36 +288,12 @@ static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
     }
 }
 /* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
-static const KWidget TA_SOUND_W[] = {
-    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
-    {K_W_KNOB, 0, 0, 0, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 1, 1, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 2, 2, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 3, 3, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 4, 0, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 5, 1, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 6, 2, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 7, 3, 3, 1, 1, 0},
-};
-static const KWidget TA_EDIT_W[] = {
-    {K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0},   /* the oscilloscope: the track's sound */
-    {K_W_KNOB, 0, 8, 0, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 9, 1, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 10, 2, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 11, 3, 2, 1, 1, 0},
-    {K_W_KNOB, 0, 12, 0, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 13, 1, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 14, 2, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 15, 3, 3, 1, 1, 0},
-    {K_W_KNOB, 0, 16, 0, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 17, 1, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 18, 2, 4, 1, 1, 0},
-    {K_W_KNOB, 0, 19, 3, 4, 1, 1, 0},
-};
+static const KWidget TA_SOUND_W[] = {{K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0}, MFM_SROW(2, T_CUT), MFM_SROW(3, T_FATK), MFM_SROW(4, T_OCT)};
+static const KWidget TA_EDIT_W[] = {{K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0}, MFM_SROW(2, T_WAVE), MFM_SROW(3, T_LATK)};
 static const KLayout TA_LAYOUTS[] = {
-    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 4, (uint8_t)(sizeof TA_SQ_SOUND_W / sizeof TA_SQ_SOUND_W[0]), TA_SQ_SOUND_W},
-    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 5, (uint8_t)(sizeof TA_SQ_EDIT_W / sizeof TA_SQ_EDIT_W[0]), TA_SQ_EDIT_W},
-    {K_SCR_ANY, K_LPAGE_SOUND, 4, 4, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 5, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
+    {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof TA_SQ_SOUND_W / sizeof TA_SQ_SOUND_W[0]), TA_SQ_SOUND_W},
+    {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof TA_SQ_EDIT_W / sizeof TA_SQ_EDIT_W[0]), TA_SQ_EDIT_W},
+    {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
 static const KPluginExt TAU_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
     .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]), .draw = ta_draw,
