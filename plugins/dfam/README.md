@@ -85,3 +85,9 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 - **CPU:** auf fm1-emu (Seq Bass, gehaltene Tasten, Auswahl am Bildschirm geprüft) ~22,6 k Instruktionen pro Block, ≥ 71 µs, alt und
   neu gleich. Die deklarierten Kosten steigen darum von 45 auf 80 µs (Reserve: die Messung ist eine Untergrenze;
   die ~11,5 k von früher stammten von einem älteren Image).
+
+## Stand 19.12.2026 (Mutter 15): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.

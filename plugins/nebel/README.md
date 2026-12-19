@@ -127,3 +127,9 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
   Knob-Fahrt eine neue Stimme einsetzt (ein Pad, auf dem man spielt, folgt dann in kleinen Schritten). Gespeicherte Werte ändern
   sich nicht. Der Zustand liegt im Speicher der Spur (`Part`). Nebel hat keine Ladder, die Rundungskorrektur betrifft es nicht.
   Test: `tools/check/plugin_dsp.c`.
+
+## Stand 19.12.2026 (Nebel 9): neue Nummer für den Installer
+
+Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
+früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
+behalten. Darum eine Nummer höher.
