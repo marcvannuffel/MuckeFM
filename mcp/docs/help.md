@@ -432,7 +432,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.7.0 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.7.0-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.5 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.5-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

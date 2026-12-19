@@ -1,0 +1,262 @@
+From 0f4c48cc0995a1e07f2703de169251b1eeda129c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:37:52 +0100
+Subject: [PATCH 158/179] Signal chain icons: on the pixel grid, each
+ oscillator its own wave
+
+The icons are drawn on a 12-unit grid whose whole points are pixels'
+centres (13 x 13 px), every stroke 1.5 px anti-aliased (g_curve16: a
+straight one a crisp whole pixel), fills on whole pixels, the shapes
+symmetric where they are, between 1 and 11 high; the halos of the whole
+column first, then the icons, centred on the column's axis, 3 px apart at
+least (smaller in a short column, none left out). Each oscillator shows
+its own wave (the wave words in their order: Mops SAW SAW TRI, Phase SAW
+SQR, Trio SAW TRI PULSE), a sub its square; sines and curves smooth.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_frame.c     | 150 ++++++++++++++++++++++++----------------
+ src/ui/draw_int.h       |   2 +-
+ tests/frame_draw_test.c |   8 ++-
+ 3 files changed, 98 insertions(+), 62 deletions(-)
+
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 2099baf..7664478 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -171,64 +171,79 @@ static int chain_icon_kind(const char *n)
+     for (k = 0; k < sizeof K / sizeof K[0]; k++) if (!strncmp(n, K[k].p, strlen(K[k].p))) return K[k].k;
+     return CI_DOT;
+ }
+-/* the glyphs on a 12 grid at x, y, scaled to CHAIN_ICON; halo: the ground, wider, under the line (it reads over a curve) */
+-static void chain_poly(int x, int y, const int8_t *p, int n, uint32_t col, int halo)
++/* The glyphs, each drawn for its box at x, y on a 12-unit grid, in 1/16 px: a whole point of the grid a pixel's centre, 13 x 13 px at
++ * full size; every stroke 1.5 px round that centre (g_curve16: anti-aliased, a straight one a whole crisp pixel with a quarter at its
++ * edges, round ends); fills on whole pixels. The shapes between 1 and 11 high, centred on 6, symmetric where the shape is. In a short
++ * column smaller (ci_sz < 12: the points scaled in 16ths). The halo: the same strokes 2 px wider in the ground, drawn first */
++#define G16(v) ((v) * 16)
++static void chain_poly(int x, int y, const int16_t *p, int n, uint32_t col, int halo)   /* p: n points, x y in 1/16 px of the 12 grid */
+ {
+-    int p16[2 * 13], q;
+-    if (n > 13) n = 13;
+-    for (q = 0; q < n; q++) { p16[2 * q] = x * 16 + p[2 * q] * ci_sz * 16 / 12; p16[2 * q + 1] = y * 16 + p[2 * q + 1] * ci_sz * 16 / 12; }
+-    g_curve16(&cv, p16, n, halo ? 64 : 24, col);
++    int p16[2 * 26], q;
++    const int th = 24;   /* (1.5 px round a pixel's centre: a crisp line, its edges a quarter) */
++    if (n > 26) n = 26;
++    for (q = 0; q < n; q++) { p16[2 * q] = x * 16 + 8 + p[2 * q] * ci_sz / 12; p16[2 * q + 1] = y * 16 + 8 + p[2 * q + 1] * ci_sz / 12; }   /* (whole points: pixels' centres) */
++    g_curve16(&cv, p16, n, halo ? th + 32 : th, col);
+ }
+-static void chain_dot(int x, int y, int px, int py, int w, int h, uint32_t col, int halo)   /* a fill on the grid */
++static void chain_dot(int x, int y, int px, int py, int w, int h, uint32_t col, int halo)   /* a fill on whole pixels of the grid */
+ {
+     const int x0 = x + px * ci_sz / 12, y0 = y + py * ci_sz / 12, x1 = x + (px + w) * ci_sz / 12, y1 = y + (py + h) * ci_sz / 12;
+-    if (halo) g_fill(&cv, x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2, col);
+-    else g_fill(&cv, x0, y0, x1 - x0 > 0 ? x1 - x0 : 1, y1 - y0 > 0 ? y1 - y0 : 1, col);
++    const int ww = x1 - x0 > 0 ? x1 - x0 : 1, hh = y1 - y0 > 0 ? y1 - y0 : 1;
++    if (halo) g_fill(&cv, x0 - 1, y0 - 1, ww + 2, hh + 2, col);
++    else g_fill(&cv, x0, y0, ww, hh, col);
++}
++static int chain_sine(int16_t *p, int n, int cycles, int yc, int amp, int ph)   /* a sine over the 12 px, n points: its count */
++{
++    int q;
++    for (q = 0; q < n; q++) {
++        const uint32_t a = (uint32_t)(q * cycles) * (0xFFFFFFFFu / (uint32_t)(n - 1)) + (uint32_t)ph;
++        p[2 * q] = (int16_t)(q * 192 / (n - 1));
++        p[2 * q + 1] = (int16_t)(yc - g_isin(a) * amp / 16384);
++    }
++    return n;
+ }
+ static void chain_glyph(int kind, int wave, int x, int y, uint32_t col, int halo)
+ {
+-    static const int8_t MIX[] = {0, 1, 7, 6, 12, 6}, MIX2[] = {0, 11, 7, 6}, MIX3[] = {0, 6, 7, 6}, LP[] = {0, 4, 5, 4, 7, 2, 9, 7, 12, 11},
+-                        VOW[] = {0, 10, 2, 3, 4, 8, 7, 1, 9, 8, 12, 10}, ENV[] = {0, 11, 2, 1, 5, 5, 9, 5, 12, 11},
+-                        DRV[] = {0, 11, 3, 10, 5, 6, 7, 2, 9, 1, 12, 1}, CR[] = {0, 11, 0, 8, 3, 8, 3, 5, 6, 5, 6, 2, 9, 2, 9, 0, 12, 0},
+-                        BEND[] = {0, 11, 9, 1, 12, 11}, HIT[] = {0, 11, 1, 1, 3, 6, 6, 9, 12, 11},
+-                        RING[] = {4, 1, 8, 1, 11, 4, 11, 8, 8, 11, 4, 11, 1, 8, 1, 4, 4, 1}, ROT[] = {2, 10, 10, 2}, DROP[] = {0, 1, 4, 6, 12, 9};
++    static const int16_t SAW[] = {G16(0), G16(10), G16(6), G16(2), G16(6), G16(10), G16(12), G16(2), G16(12), G16(10)},
++        TRI[] = {G16(0), G16(10), G16(3), G16(2), G16(6), G16(10), G16(9), G16(2), G16(12), G16(10)},
++        SQR[] = {G16(0), G16(10), G16(0), G16(2), G16(6), G16(2), G16(6), G16(10), G16(12), G16(10), G16(12), G16(2)},
++        MIX1[] = {G16(0), G16(1), G16(6), G16(6), G16(12), G16(6)}, MIX2[] = {G16(0), G16(11), G16(6), G16(6)}, MIX3[] = {G16(0), G16(6), G16(6), G16(6)},
++        LP[] = {G16(0), G16(4), 72, G16(4), 104, 50, 120, 58, 136, 88, 160, 136, G16(12), G16(11)},
++        VOW[] = {G16(0), G16(11), 48, 24, 96, 136, 144, 24, G16(12), G16(11)},
++        ENV[] = {G16(0), G16(11), G16(2), G16(1), G16(5), G16(6), G16(9), G16(6), G16(12), G16(11)},
++        DRV[] = {0, 175, 16, 174, 32, 172, 48, 166, 64, 154, 80, 131, 96, 96, 112, 61, 128, 38, 144, 26, 160, 20, 176, 18, 192, 17},
++        CR[] = {G16(0), G16(11), G16(0), G16(8), G16(4), G16(8), G16(4), G16(5), G16(8), G16(5), G16(8), G16(2), G16(12), G16(2)},
++        BEND[] = {G16(0), G16(10), G16(9), G16(2), G16(12), G16(10)},
++        HIT[] = {G16(0), G16(11), G16(1), G16(1), 32, 64, 48, 95, 64, 117, 80, 131, 96, 140, 128, 151, 160, 156, 192, 158},
++        DROP[] = {0, 32, 16, 68, 32, 95, 48, 113, 64, 126, 96, 143, 128, 151, 192, 158},
++        ROT[] = {G16(3), G16(9), G16(9), G16(3)};
++    static const int8_t NOISE[] = {1, 5, 3, 1, 4, 8, 6, 3, 7, 10, 9, 6, 10, 1, 10, 9};
++    int16_t p[2 * 26];
+     int q;
+     switch (kind) {
+-    case CI_WAVE: {   /* two cycles of its wave */
+-        int8_t p[26];
+-        for (q = 0; q <= 12; q++) {
+-            const int f = (q % 6) * 65536 / 6, v = q == 12 ? lfo_wave16(wave, 0, 65535) : lfo_wave16(wave, 0, f);
+-            p[2 * q] = (int8_t)q; p[2 * q + 1] = (int8_t)(6 - v * 5 / 65536);   /* (lfo_wave16: +-65536) */
+-        }
+-        chain_poly(x, y, p, 13, col, halo);
++    case CI_WAVE:   /* its wave: a saw, a triangle, a pulse, two of each; a sine smooth */
++        if (wave == 1) chain_poly(x, y, TRI, 5, col, halo);
++        else if (wave == 3) chain_poly(x, y, SQR, 6, col, halo);
++        else if (wave == 4) for (q = 0; q < 8; q++) chain_dot(x, y, NOISE[2 * q], NOISE[2 * q + 1], 2, 2, col, halo);
++        else if (wave == 0) chain_poly(x, y, p, chain_sine(p, 25, 2, 96, 64, 0), col, halo);
++        else chain_poly(x, y, SAW, 5, col, halo);
+         break;
+-    }
+-    case CI_NOISE: {
+-        static const int8_t D[] = {1, 6, 3, 2, 4, 9, 6, 4, 7, 11, 8, 1, 9, 7, 11, 4, 2, 10, 11, 9};
+-        for (q = 0; q < 10; q++) chain_dot(x, y, D[2 * q], D[2 * q + 1], 1, 1, col, halo);
+-        break;
+-    }
+-    case CI_MIX: chain_poly(x, y, MIX, 3, col, halo); chain_poly(x, y, MIX2, 2, col, halo); chain_poly(x, y, MIX3, 2, col, halo); break;
+-    case CI_LOWPASS: chain_poly(x, y, LP, 5, col, halo); break;
+-    case CI_VOWEL: chain_poly(x, y, VOW, 6, col, halo); break;
++    case CI_NOISE: for (q = 0; q < 8; q++) chain_dot(x, y, NOISE[2 * q], NOISE[2 * q + 1], 2, 2, col, halo); break;
++    case CI_MIX: chain_poly(x, y, MIX1, 3, col, halo); chain_poly(x, y, MIX2, 2, col, halo); chain_poly(x, y, MIX3, 2, col, halo); break;
++    case CI_LOWPASS: chain_poly(x, y, LP, 7, col, halo); break;
++    case CI_VOWEL: chain_poly(x, y, VOW, 5, col, halo); break;
+     case CI_ENV: chain_poly(x, y, ENV, 5, col, halo); break;
+-    case CI_DRIVE: chain_poly(x, y, DRV, 6, col, halo); break;
+-    case CI_CRUSH: chain_poly(x, y, CR, 9, col, halo); break;
+-    case CI_ENS: {   /* two waves, a little apart */
+-        int8_t p[26];
+-        int k;
+-        for (k = 0; k < 2; k++) {
+-            for (q = 0; q <= 12; q++) { const int f = (q % 12) * 65536 / 12; p[2 * q] = (int8_t)q; p[2 * q + 1] = (int8_t)(3 + 6 * k - lfo_wave16(0, 0, f) * 2 / 65536); }
+-            chain_poly(x, y, p, 13, col, halo);
+-        }
+-        break;
+-    }
++    case CI_DRIVE: chain_poly(x, y, DRV, 13, col, halo); break;
++    case CI_CRUSH: chain_poly(x, y, CR, 7, col, halo); break;
++    case CI_ENS: chain_poly(x, y, p, chain_sine(p, 17, 2, 56, 24, 0), col, halo); chain_poly(x, y, p, chain_sine(p, 17, 2, 136, 24, 0x40000000), col, halo); break;
+     case CI_BEND: chain_poly(x, y, BEND, 3, col, halo); break;
+-    case CI_BARS: chain_dot(x, y, 1, 3, 2, 9, col, halo); chain_dot(x, y, 5, 6, 2, 6, col, halo); chain_dot(x, y, 9, 1, 2, 11, col, halo); break;
+-    case CI_HIT: chain_poly(x, y, HIT, 5, col, halo); break;
+-    case CI_ROTOR: chain_poly(x, y, RING, 9, col, halo); chain_poly(x, y, ROT, 2, col, halo); break;
+-    case CI_RING: chain_poly(x, y, RING, 9, col, halo); break;
+-    case CI_DROP: chain_poly(x, y, DROP, 3, col, halo); break;
++    case CI_BARS: chain_dot(x, y, 1, 4, 2, 8, col, halo); chain_dot(x, y, 5, 7, 2, 5, col, halo); chain_dot(x, y, 9, 1, 2, 11, col, halo); break;
++    case CI_HIT: chain_poly(x, y, HIT, 10, col, halo); break;
++    case CI_ROTOR: case CI_RING:   /* a circle, radius 5 round the box's centre (the rotor: a bar across it) */
++        for (q = 0; q <= 16; q++) { const uint32_t a = (uint32_t)q * 0x10000000u; p[2 * q] = (int16_t)(96 + g_isin(a + 0x40000000u) * 80 / 16384); p[2 * q + 1] = (int16_t)(96 - g_isin(a) * 80 / 16384); }
++        chain_poly(x, y, p, 17, col, halo);
++        if (kind == CI_ROTOR) chain_poly(x, y, ROT, 2, col, halo);
++        break;
++    case CI_DROP: chain_poly(x, y, DROP, 8, col, halo); break;
+     case CI_KIT: chain_dot(x, y, 1, 1, 4, 4, col, halo); chain_dot(x, y, 7, 1, 4, 4, col, halo); chain_dot(x, y, 1, 7, 4, 4, col, halo); chain_dot(x, y, 7, 7, 4, 4, col, halo); break;
+     default: chain_dot(x, y, 4, 4, 4, 4, col, halo); break;
+     }
+@@ -363,20 +378,39 @@ static int chain_labels(const KChain *c, const char *wave, int x0, int y, int xr
+     return used;
+ }
+ /* the icons in the column col, top to bottom, spread over its height (many: closer and smaller, none left out) */
+-static void chain_column(const KApp *a, const KChain *c, KRect col, int wkind)
++static int chain_wave_kind(const char *w)   /* a wave's word: lfo_wave16's kind (0 sine, 1 triangle, 2 saw, 3 square or pulse, 4 noise) */
++{
++    return !strncmp(w, "SI", 2) ? 0 : !strncmp(w, "TR", 2) ? 1 : !strncmp(w, "SQ", 2) || w[0] == 'P' ? 3 : !strncmp(w, "NO", 2) ? 4 : 2;
++}
++/* (each oscillator its own wave: the words' (k_wave_badge), one a oscillator in their order, else the first's kind for all) */
++static void chain_column(const KApp *a, const KChain *c, KRect col, int wkind, const char *wave)
+ {
+     const uint32_t hue = track_hue(a->track), faint = k_mix(th.bg, hue, 50);
+-    const int h = col.h - 4;
+-    int i, pitch = c->n > 1 ? (h - CHAIN_ICON) / (c->n - 1) : 0, y0;
++    const int h = col.h - 6;   /* (the strokes' ends and the halo: 3 px clear at the top and the foot) */
++    int i, pass, pitch = c->n > 1 ? (h - CHAIN_ICON) / (c->n - 1) : 0, y0, x, oscs = 0, segs = 0;
++    int8_t ok[K_CHAIN_MAX];
++    for (i = 0; i < c->n; i++) { ok[i] = -1; oscs += chain_osc(c, i); }
++    if (wave && wave[0]) {   /* (its words a wave each, in the oscillators' order: each icon its own) */
++        const char *p = wave, *sep;
++        for (segs = 1; (sep = strstr(p, " / ")) != 0; p = sep + 3) segs++;
++        if (segs == oscs)
++            for (i = 0, p = wave; i < c->n; i++)
++                if (chain_osc(c, i)) { ok[i] = (int8_t)chain_wave_kind(p); sep = strstr(p, " / "); p = sep ? sep + 3 : p; }
++    }
+     ci_sz = CHAIN_ICON;
+-    if (c->n > 1 && pitch < CHAIN_ICON + 1) { ci_sz = pitch - 1 < 7 ? 7 : pitch - 1; pitch = (h - ci_sz) / (c->n - 1); }
+-    if (pitch > 26) pitch = 26;   /* (few: not too far apart, the column centred) */
+-    y0 = col.y + 2 + (h - ci_sz - pitch * (c->n - 1)) / 2;
+-    for (i = 0; i < c->n; i++) {
+-        const int kind = chain_icon_kind(c->name[i]), on = ((c->lit | c->env_lit) >> i) & 1, x = col.x + (col.w - ci_sz) / 2, y = y0 + i * pitch;
+-        chain_glyph(kind, wkind, x, y, th.bg, 1);   /* (its halo) */
+-        chain_glyph(kind, wkind, x, y, on ? hue : faint, 0);
++    if (c->n > 1 && pitch < CHAIN_ICON + 3) {   /* (many: smaller, 3 px between two at least, none left out) */
++        ci_sz = pitch - 3 < 7 ? 7 : pitch - 3;
++        pitch = (h - ci_sz) / (c->n - 1);
+     }
++    if (pitch > 26) pitch = 26;   /* (few: not too far apart, the column centred) */
++    y0 = col.y + 3 + (h - ci_sz - pitch * (c->n - 1)) / 2;
++    x = col.x + (col.w - ci_sz) / 2;   /* (on the column's axis) */
++    for (pass = 0; pass < 2; pass++)   /* the halos first, all of them (one never cuts into the icon above it), then the icons */
++        for (i = 0; i < c->n; i++) {
++            const int kind = chain_icon_kind(c->name[i]), on = ((c->lit | c->env_lit) >> i) & 1;
++            const int wk = !strncmp(c->name[i], "SUB", 3) ? 3 : kind == CI_WAVE && chain_osc(c, i) && ok[i] >= 0 ? ok[i] : wkind;   /* (a sub: its square) */
++            chain_glyph(kind, wk, x, y0 + i * pitch, pass ? (on ? hue : faint) : th.bg, !pass);
++        }
+     ci_sz = CHAIN_ICON;
+ }
+ /* the page's chain (frame_open: whether it shows, its column) */
+@@ -404,11 +438,11 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+ {
+     const uint32_t hue = track_hue(a->track);
+     const int dw = chain_dots_w(), xr = fch_col.x - 3;
+-    char wb[48];
++    char wb[48] = "";
+     int k;
+     if (!fch_on) return;
+     if (!wave) { wkind = 2; if (!k_wave_badge(a, K_PAGE_SOUND, wb, sizeof wb, &wkind)) wkind = 2; }   /* (the oscillators' icons their wave) */
+-    chain_column(a, &fch, fch_col, wkind);
++    chain_column(a, &fch, fch_col, wkind, wave ? wave : wb);
+     if (label_y < 0) return;
+     for (k = 0; k < fch_rows && dw; k++) {   /* the rows, a dot each, the one in hand filled in the track's colour (the pills' place) */
+         const int x = xr - dw + 2 + k * CHAIN_DOT, y = label_y + (g_text_h(GF_S) - 4) / 2;
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index d4662b4..657ef20 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -369,7 +369,7 @@ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot);   /* the FM-1
+ void draw_title(const KApp *a, const KFrame *f, KRect r);
+ void draw_band(const KApp *a, const KBand *b, KRect r);
+ KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* a drum's lanes, then pills (rows 2..4) or the map (>= 5) at the picture's top; the picture left */
+-#define K_CHAIN_ICON 13   /* (chain) an icon's box (its glyph on a 12 grid, scaled to it) */
++#define K_CHAIN_ICON 12   /* (chain) an icon's box (its strokes' ends 1 px past it) */
+ #define K_CHAIN_COL 18    /* (chain) its column at the picture's right (frame_open: the rows and the picture the rest) */
+ int frame_chain_on(void);   /* (chain) the page drawn shows its chain (frame_open decides, once a frame) */
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind);   /* (chain) its icons, and the lit names at label_y (-1 none; wave: the oscillators' words, 0: read here) */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index e03b078..0f19ff2 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -184,7 +184,7 @@ static int out_of_pic(void)
+     return n;
+ }
+ /* (chain) the icon-sized curves in the chain's column at the picture's right (each drawn twice, its halo under it); first, last: their y */
+-static int ic_first, ic_last;
++static int ic_first, ic_last, ic_offaxis;   /* (ic_offaxis: icons not centred on the column's axis, 1 px aside at most) */
+ static int small_curves(void)
+ {
+     int n = 0;
+@@ -194,7 +194,9 @@ static int small_curves(void)
+         int x, y, w, h;
+         if (!e) break;
+         if (sscanf(p, "curve %d %d %d %d", &x, &y, &w, &h) == 4 && w <= K_CHAIN_ICON + 2 && h <= K_CHAIN_ICON + 2 && x >= pic.x + pic.w - K_CHAIN_COL - 2 && y >= pic.y && y < frame_band.y) {
+-            if (!n) ic_first = y;
++            const int ax = pic.x + pic.w - K_CHAIN_COL + K_CHAIN_COL / 2, mid = x + w / 2;
++            if (!n) { ic_first = y; ic_offaxis = 0; }
++            if (w >= 8 && (mid < ax - 2 || mid > ax + 1)) ic_offaxis++;
+             ic_last = y;
+             n++;
+         }
+@@ -820,7 +822,7 @@ int main(void)
+                     }
+                     p = e2 + 1;
+                 }
+-                if (icons < 3 || ic_first >= ic_last || boxes || (bb.rows > 1 && bb.rows <= 4 && (dots != bb.rows || lit_at != bb.row || pills))) {
++                if (icons < 3 || ic_first >= ic_last || ic_offaxis || boxes || (bb.rows > 1 && bb.rows <= 4 && (dots != bb.rows || lit_at != bb.row || pills))) {
+                     fprintf(stderr, "chain %u: icons %d (%d..%d), %d in the column or framed, dots %d (lit %d), pills %d\n%s", u, icons, ic_first, ic_last,
+                             boxes, dots, lit_at, pills, recs); assert(0); }
+             }

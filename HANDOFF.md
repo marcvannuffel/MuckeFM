@@ -77,7 +77,7 @@ git add -A && git commit && git push origin HEAD:main
 
 **Website (gh-pages):** ein zweiter Checkout des Branches `gh-pages` (z. B. `git worktree add ../muckefm-pages gh-pages`), dort alles
 ausser `.git` löschen, `site/.` hineinkopieren, `touch .nojekyll`, committen, `git push origin HEAD:gh-pages`.
-Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-33`).
+Nach Änderungen am Companion den Cache-Namen in `web/companion/sw.js` hochzählen (zurzeit `muckefm-companion-34`).
 
 **Alle Verbreitungskanäle mitziehen (Regel seit 17.12.2026):** Nach jedem Release, und wenn sich das Angebot ändert (Songs,
 Instrumente, Film), jeden Kanal auf denselben Stand bringen wie den Firmware Hub. Die Liste mit Stand und Texten steht in

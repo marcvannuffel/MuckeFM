@@ -1,0 +1,180 @@
+From 8f9e3693cd18f19c6d93401b56d61a585f92392e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 21:14:23 +0100
+Subject: [PATCH 170/179] Knob band: labels and values centred on their ink,
+ not their advance (g_text_ink, g_text_centre_x, g_text_box_ink); test
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_frame.c |  6 ++---
+ src/ui/gfx.c        | 53 +++++++++++++++++++++++++++++++++++++++++++++
+ src/ui/gfx.h        |  3 +++
+ tests/ui_test.c     | 22 +++++++++++++++++++
+ 4 files changed, 81 insertions(+), 3 deletions(-)
+
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index c4ab0e0..68267d5 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -98,14 +98,14 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+             const int it = a->win + i, by_hand = it < K_ITEM_SLOTS && (a->touched >> it & 1u) && now - a->touch_ms[it] < K_PLAY_HAND_MS + 150u;   /* (a hand's: its window and a frame more, the lock coming back no play glow) */
+             const int turned = turn_glow(a, it), moved = play_glow(a, key, i, k->value, by_hand), hand = b->held ? 0 : turned, play = b->held ? 0 : moved;   /* (a held step's values: followed, not lit) */
+             const int glow = hand > play ? hand : play;   /* (just turned: lit, then fading back; the playback's change softer) */
+-            g_text_box(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), k_mix(th.mid, hue, glow), 0);
++            g_text_box_ink(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), k_mix(th.mid, hue, glow));
+             sk.arc = faint ? k_mix(th.bg, hue, 40) : hue;
+             ui_knob(x0 + cw / 2, cy, k->pct, k->bip, 1, 0);
+-            g_text_box(&cv, x0, vy, cw, 15, GF_S, k->value, k_mix(faint ? th.mid : th.text, hue, glow), 0);
++            g_text_box_ink(&cv, x0, vy, cw, 15, GF_S, k->value, k_mix(faint ? th.mid : th.text, hue, glow));
+         } else {   /* (nothing here: grey, no arc, "-") */
+             sk.arc = sk.ring;
+             ui_knob(x0 + cw / 2, cy, 0, 0, 0, 0);
+-            g_text_box(&cv, x0, vy, cw, 15, GF_S, "-", th.dim, 0);
++            g_text_box_ink(&cv, x0, vy, cw, 15, GF_S, "-", th.dim);
+             play_glow(a, key, i, "-", 0);
+         }
+     }
+diff --git a/src/ui/gfx.c b/src/ui/gfx.c
+index cd140d8..bdda81b 100644
+--- a/src/ui/gfx.c
++++ b/src/ui/gfx.c
+@@ -451,6 +451,7 @@ static const uint8_t *glyph_px(const aafont_t *f, const aag_t *g, uint8_t *buf)
+     return glyph_keep[slot].px;
+ }
+ /* The pen is in 1/16 px; a glyph is baked at 1 << psh horizontal phases, and takes the one nearest the pen. */
++static int *ink_out;   /* g_text_ink: the ink's left and right edge (1/16 px from the pen origin) of the next run, else 0 */
+ static int run(GCanvas *c, int x, int y, const aafont_t *f, const char *s, uint32_t col)
+ {
+     int pen = 0, err = 0;
+@@ -474,6 +475,22 @@ static int run(GCanvas *c, int x, int y, const aafont_t *f, const char *s, uint3
+             pos = (pen + 8) & ~15;
+         }
+         err = pos - pen;
++        if (ink_out && g->bw && (unsigned)g->bw * g->bh <= sizeof buf) {   /* (the columns the glyph inks, the edge ones by their strongest coverage: a faint fringe is not an edge) */
++            const uint8_t *gp = glyph_px(f, g, buf);
++            int cx, cy, c0 = -1, c1 = -1, m0 = 0, m1 = 0;
++            for (cx = 0; cx < g->bw; cx++) {
++                int m = 0;
++                for (cy = 0; cy < g->bh; cy++) if (gp[cy * g->bw + cx] > m) m = gp[cy * g->bw + cx];
++                if (m > 15) m = 15;
++                if (m) { if (c0 < 0) { c0 = cx; m0 = m; } c1 = cx; m1 = m; }
++            }
++            if (c0 >= 0) {
++                const int o = ((pos >> 4) + g->bx) * 16;
++                const int l = o + c0 * 16 + 16 - m0 * 16 / 15, r = o + c1 * 16 + m1 * 16 / 15;
++                if (l < ink_out[0]) ink_out[0] = l;
++                if (r > ink_out[1]) ink_out[1] = r;
++            }
++        }
+         if (c && g->bw && (unsigned)g->bw * g->bh <= sizeof buf) {
+             int gx, gy, bx = x + (pos >> 4) + g->bx, by = y + g->by;
+             const int x0 = bx < 0 ? -bx : 0, x1 = bx + g->bw > c->w ? c->w - bx : g->bw;
+@@ -689,6 +706,7 @@ static void vdraw(GCanvas *c, int32_t pen16, int base, const vface_t *f, const v
+     }
+ }
+ /* the pen's end in 1/65536 px; draws when c is not NULL */
++static int *vink;   /* g_text_ink: as ink_out, for the outlines */
+ static int32_t vrun(GCanvas *c, int x, int y, GFont gf, const char *s, uint32_t col)
+ {
+     const vface_t *f = VM[gf].v;
+@@ -699,6 +717,13 @@ static int32_t vrun(GCanvas *c, int x, int y, GFont gf, const char *s, uint32_t
+         uint32_t ch = vfold(f, (uint8_t)*s);
+         const vglyph_t *g = vglyph(f, ch);
+         if (prev) pen += (int32_t)rdiv64(k_smul(vkern(f, prev, ch) * num, 65536), f->upm);
++        if (vink) {
++            int ip, bx, by, w, h;
++            if (vprep_i(((int32_t)x * 65536) + pen, f, g, num, f->upm, &ip, &bx, &by, &w, &h)) {
++                if ((ip + bx) * 16 < vink[0]) vink[0] = (ip + bx) * 16;
++                if ((ip + bx + w) * 16 > vink[1]) vink[1] = (ip + bx + w) * 16;
++            }
++        }
+         if (c) vdraw(c, ((int32_t)x * 65536) + pen, y + VM[gf].asc * vmul, f, g, num, col);
+         pen += (int32_t)rdiv64(k_smul(g->adv * num, 65536), f->upm);
+         prev = ch;
+@@ -742,6 +767,34 @@ void g_text_box(GCanvas *c, int x, int y, int w, int h, GFont f, const char *s,
+     g_text(c, tx, y + (h - TEXT_H[f]) / 2, f, s, col);
+ }
+ 
++/* the left and right edge of s's ink, in 1/16 px from the pen origin (the bitmap faces: the edge columns by their coverage); 0 when nothing is inked (spaces, an empty string).
++ * What a word's visible extent is: its width g_text_w counts the glyphs' side gaps, a trailing one too */
++int g_text_ink(GFont f, const char *s, int *l, int *r)
++{
++    int ink[2] = {INT32_MAX, INT32_MIN};
++#ifdef KREISEL_BITMAP_FONT
++    ink_out = ink; run(NULL, 0, 0, face(f), s, 0); ink_out = 0;
++#else
++    if (use_vector) { const int keep = vmul; vmul = 1; vink = ink; vrun(NULL, 0, 0, f, s, 0); vink = 0; vmul = keep; }
++    else { ink_out = ink; run(NULL, 0, 0, face(f), s, 0); ink_out = 0; }
++#endif
++    if (ink[0] > ink[1]) return 0;
++    if (l) *l = ink[0];
++    if (r) *r = ink[1];
++    return 1;
++}
++/* the x to draw s at so that its ink (not its advance) is centred in a cell x .. x + w, rounded to the nearest px */
++int g_text_centre_x(GFont f, const char *s, int x, int w)
++{
++    int l, r;
++    if (!g_text_ink(f, s, &l, &r)) return x + (w - g_text_w(f, s)) / 2;
++    return x + ((16 * w - (l + r) + 16) >> 5);   /* (the middle of the ink on the cell's: floor, the sum may be negative) */
++}
++/* g_text_box centred on its ink (the knob band's labels and values under and over their knobs) */
++void g_text_box_ink(GCanvas *c, int x, int y, int w, int h, GFont f, const char *s, uint32_t col)
++{ REC("textbox", I_(x, y, w, h, (int)f, 0), I_(col), s);
++    g_text(c, g_text_centre_x(f, s, x, w), y + (h - TEXT_H[f]) / 2, f, s, col);
++}
+ /* ------------------------------------------------------------- icons --- */
+ static void dot_line(GCanvas *c, int x0, int y0, int x1, int y1, int t, uint32_t col)   /* t px thick */
+ {
+diff --git a/src/ui/gfx.h b/src/ui/gfx.h
+index 2352671..ba095db 100644
+--- a/src/ui/gfx.h
++++ b/src/ui/gfx.h
+@@ -94,4 +94,7 @@ void g_knob_skirt(GCanvas *c, int cx, int cy, int r, int v, int bipolar, uint32_
+ void g_icon(GCanvas *c, int x, int y, int size, GIcon id, uint32_t col);
+ void g_icon2(GCanvas *c, int x, int y, int size, GIcon id, uint32_t bg, uint32_t fg);   /* the face, then the line work */
+ void g_text_box(GCanvas *c, int x, int y, int w, int h, GFont f, const char *s, uint32_t col, int align);   /* -1 left, 0 centre, 1 right; centred vertically */
++int g_text_ink(GFont f, const char *s, int *l, int *r);   /* its ink's left and right edge in 1/16 px from the pen origin (0: no ink) */
++int g_text_centre_x(GFont f, const char *s, int x, int w);   /* where to draw s to centre its ink (not its advance) in x .. x + w */
++void g_text_box_ink(GCanvas *c, int x, int y, int w, int h, GFont f, const char *s, uint32_t col);   /* g_text_box, centred on its ink */
+ #endif
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index ca33c0f..0005377 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -9,6 +9,7 @@
+ #include <assert.h>
+ #include <math.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ static void near(int got, int want) { assert(got >= want - 2 && got <= want + 2); }
+@@ -106,6 +107,27 @@ int main(void)
+         assert(!ui_draw(&b, &c, 100 + K_TIP_MS + K_BALLOON_OUT_MS + 400));
+         ui_draw_shutdown();
+     }
++    {   /* (MuckeFM) the knob band's text is centred on its ink, not its advance: the inked columns drawn sit within half a pixel of the cell's middle */
++        static const char *const word[] = {"CUT", "EMPH", "ATK", "REL", "35%", "1.0 ms", "-", "100%", "FLTR", "-12 dB", "A", "ENV REL"};
++        GCanvas c; size_t n;
++        assert(ui_draw_init(k_profile_find("fm1"), K_THEME_DARK));
++        assert(g_init(&c, 60, 20));
++        for (n = 0; n < sizeof word / sizeof word[0]; n++) {
++            int x, y, first = -1, last = -1, l, r;
++            const uint32_t bg = 0x101010;
++            g_fill(&c, 0, 0, 60, 20, bg);
++            g_text(&c, g_text_centre_x(GF_S, word[n], 0, 60), 2, GF_S, word[n], 0xFFFFFF);
++            for (x = 0; x < 60; x++)
++                for (y = 0; y < 20; y++) if (GPIX_RGB(c.px[y * c.w + x]) != bg) { if (first < 0) first = x; last = x; }
++            assert(first >= 0 && g_text_ink(GF_S, word[n], &l, &r));
++            const int ox = g_text_centre_x(GF_S, word[n], 0, 60);
++            assert(first >= ox + (l >> 4) - 1 && first <= ox + (l >> 4) + 1 && last >= ox + (r >> 4) - 1 && last <= ox + (r >> 4) + 1);   /* (the measure is the drawing, to a faint fringe column) */
++            assert(abs(2 * (16 * ox) + l + r - 16 * 60) <= 16);   /* (the ink's middle within half a pixel of the cell's) */
++        }
++        assert(g_text_centre_x(GF_S, "", 0, 60) == 30);   /* (nothing inked: the advance's middle) */
++        g_free(&c);
++        ui_draw_shutdown();
++    }
+     {   /* a line always ends: every slope between two points reaches the second (a loop that never ended hung the mixer) */
+         GCanvas c; int x, y;
+         assert(g_init(&c, 64, 64));

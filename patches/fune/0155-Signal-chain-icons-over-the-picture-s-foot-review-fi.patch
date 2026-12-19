@@ -1,0 +1,1026 @@
+From 721eaf2ff89bac242ccf5ed1b6082f258f535fb4 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 17:10:25 +0100
+Subject: [PATCH 155/179] Signal chain: icons over the picture's foot, review
+ fixes
+
+The chain is now a row of small icons (an oscillator its wave, the noise
+dots, the mixer, a low-pass, an envelope, a drive's S, the ensemble ...)
+over the picture's foot, no frames or lines, each in a halo of the ground;
+the lit stages in the track's colour with their names after the icons
+(the oscillators' waves, "FILT ENV"); the wave badge merges into it. A
+picture whose foot carries labels (the organ's footages, the vowels, a
+plugin's own pictures) keeps them: the icons go under it.
+
+Review fixes: Nebel's ensemble after the VCA (OSC > MIX > FILTER > AMP >
+ENS) and amplifier words light the stage named AMP (else VCA, DCA); rows
+light every stage their values reach (CUT, FDCY, NOIS, LEVEL ...); Retro's
+OUTPUT, the Formant's THROAT and Mutter's Env light what their values
+are; noise as a source (Mops, Retro, Lofi) and Lofi's TONE; short names
+instead of vowel stripping; no chain for Digital and FM2 (their pictures
+draw OP2 > OP1); whole-word matching; an unknown engine's chain only when
+its rows name an oscillator (samplers get none), read once per engine;
+ENV pages (ENV 2 of single-envelope instruments too) draw the chain.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_chain.c     | 149 ++++++++++++++++++++------------
+ src/kreisel_frame.h     |  19 ++--
+ src/ui/draw_engines.c   |   4 +-
+ src/ui/draw_frame.c     | 186 ++++++++++++++++++++++++++++------------
+ src/ui/draw_fx.c        |   3 +-
+ src/ui/draw_int.h       |   5 +-
+ src/ui/draw_synth.c     |  28 ++++--
+ tests/frame_draw_test.c | 128 ++++++++++++++-------------
+ tests/frame_test.c      |  75 +++++++++++-----
+ tests/sampler_test.c    |  12 +++
+ 10 files changed, 396 insertions(+), 213 deletions(-)
+
+diff --git a/src/kreisel_chain.c b/src/kreisel_chain.c
+index 6ab6523..3da9840 100644
+--- a/src/kreisel_chain.c
++++ b/src/kreisel_chain.c
+@@ -1,15 +1,17 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+-/* (MuckeFM) The signal chain over SEL's and EDIT's picture (kreisel_frame.h, KChain): an instrument's stages left to right, the ones
+- * the row in hand edits lit. Data only (the strip is the UI's: draw_frame.c draw_chain).
++/* (MuckeFM) The signal chain over SEL's and EDIT's picture, ENV's and LFO's (kreisel_frame.h, KChain): an instrument's stages left to
++ * right, the ones the page in hand edits lit. Data only (its icons are the UI's: draw_frame.c draw_chain).
+  *
+  * A known instrument's stages come from CH (by its id), as a line: stages side by side in a group ("OSC1 OSC2"), ">" between the
+- * groups, "~" after a stage an envelope shapes. Its rows light stages by their names (chain_word: the row's name a stage's, or its
+- * words: Osc, VCO, Wave, Pitch the oscillators; Mix, Levels the mixer; Filter, Cut, Tone the filter; Env, Contour an envelope ...),
+- * else by CH's own words for it: "Name=STAGE STAGE" ("~STAGE": its envelope), "#S0" SEL's first row, "#E0" EDIT's, "#V1" ENV 1's
+- * second (PHASE's DCW), "#W*" ENV 2's every row, "@FLT" where ENV or LFO goes by its label. An instrument not in CH: its stages from
+- * its rows' names (its page titles, its layouts' labels) by the same words, in the order a synth runs them; fewer than two: no strip
+- * (nothing is made up). */
++ * groups, "/" a stage's short name ("FILTER/FILT"), "~" after a stage an envelope shapes; "" no chain (an FM engine's picture draws
++ * its operators itself). A row lights, by CH's own words for it when it has them ("Name=STAGE ~STAGE": the stage, its envelope;
++ * "#S0" SEL's first row, "#E0" EDIT's, "#V1" ENV 1's second, "#W*" ENV 2's every row, "@FLT" where ENV or LFO goes by its label),
++ * else by its name's words (chain_word: its name a stage's; Osc, VCO, Wave, Pitch the oscillators; Mix, Levels the mixer; Filter,
++ * Cut, Tone the filter; Env, Contour an envelope; Amp, Out, VCA, Level the amplifier ...: whole words, from their start) and by its
++ * values' labels each (chain_item: CUT the filter, FDCY its envelope, NOIS the noise ...): every stage its values reach. An
++ * instrument not in CH: its stages from its rows' names by the same words, in the order a synth runs them, only when they name an
++ * oscillator (OSC, VCO, WAVE: a sampler's PITCH is none) and two stages at least: nothing is made up. */
+ #include "kreisel_frame.h"
+ #include "kreisel_engine.h"
+ #include "kreisel_label.h"
+@@ -20,29 +22,37 @@
+ 
+ static const struct { uint32_t uid; const char *stages, *rows; } CH[] = {
+     /* MuckeFM's own (plugins/): the rows their layouts name */
+-    {K_UID('m', 'o', 'p', 's'), "OSC1 OSC2 OSC3 > MIX > FILTER~ > AMP~", ""},
+-    {K_UID('s', 't', 'i', 'r'), "VCO > DRIVE > FILTER~ > AMP~", ""},
+-    {K_UID('m', 'u', 't', 'r'), "VCO1 VCO2 NOISE > MIX > FILTER~ > VCA~", "Tone=VCO1 VCO2"},
+-    {K_UID('n', 'e', 'b', 'l'), "OSC > MIX > FILTER > ENS > AMP~", ""},
+-    {K_UID('k', 'i', 'e', 's'), "LANE > HIT > LEVEL", "Tone=HIT;@TONE=HIT;@DCAY=HIT;@LVL=LEVEL"},
++    {K_UID('m', 'o', 'p', 's'), "OSC1 OSC2 OSC3 NOISE/N > MIX > FILTER/FILT~ > AMP~", ""},
++    {K_UID('s', 't', 'i', 'r'), "VCO > DRIVE/DRV > FILTER/FILT~ > AMP~", ""},
++    {K_UID('m', 'u', 't', 'r'), "VCO1 VCO2 NOISE/NOIS > MIX > FILTER/FILT~ > VCA~", "Tone=VCO1 VCO2;Env=~FILTER ~VCA"},
++    {K_UID('n', 'e', 'b', 'l'), "OSC > MIX > FILTER/FILT~ > AMP~ > ENS", ""},   /* (the ensemble after the voices: nebel.c's post stage) */
++    {K_UID('k', 'i', 'e', 's'), "LANE > HIT > LEVEL/LVL", "Tone=HIT;@TONE=HIT;@DCAY=HIT;@LVL=LEVEL"},
+     /* Fune's own engines (their page titles; a row of no title by its place) */
+-    {K_UID('K', 'A', 'N', 'L'), "OSC1 OSC2 SUB > FILTER~ > AMP~", "PITCH=OSC1 OSC2 SUB"},
+-    {K_UID('K', 'P', 'H', 'S'), "LINE1 LINE2 > DCW~ > COLOR > DCA~", "#V0=~LINE1 ~LINE2;#V1=~DCW;#V2=~DCA;#W*=~DCA"},
+-    {K_UID('K', 'T', 'R', 'I'), "OSC1 OSC2 OSC3 > MIX > FILTER~ > AMP~", ""},
+-    {K_UID('K', 'L', 'O', 'F'), "PULSE NOISE > CRUSH > AMP~", "PULSE=PULSE CRUSH;MOTION=PULSE;#E0=AMP;@PIT=PULSE;@SHP=PULSE"},
++    {K_UID('K', 'A', 'N', 'L'), "OSC1 OSC2 SUB NOISE/N > FILTER/FILT~ > AMP~", "PITCH=OSC1 OSC2 SUB;OUTPUT=~FILTER AMP"},
++    {K_UID('K', 'P', 'H', 'S'), "LINE1 LINE2 > DCW~ > COLOR/COL > DCA~", "#V0=~LINE1 ~LINE2;#V1=~DCW;#V2=~DCA;#W*=~DCA"},
++    {K_UID('K', 'T', 'R', 'I'), "OSC1 OSC2 OSC3 > MIX > FILTER/FILT~ > AMP~", "OUTPUT=~FILTER AMP"},
++    {K_UID('K', 'L', 'O', 'F'), "PULSE NOISE/NOIS > CRUSH/CRSH > TONE > AMP~", "PULSE=PULSE CRUSH;MOTION=PULSE;NOISE=NOISE TONE;#E0=AMP;@PIT=PULSE;@SHP=PULSE"},
+     {K_UID('K', 'O', 'G', 'N'), "BARS > PERC > ROTOR > AMP", "BARS 1=BARS;BARS 2=BARS"},
+-    {K_UID('K', 'F', 'M', '2'), "OP2 > OP1 > AMP~", "INDEX=OP2"},
+-    {K_UID('K', 'F', 'M', 'T'), "SOURCE > VOWEL > AMP~", "VOICE=VOWEL;THROAT=SOURCE;#E0=VOWEL;@VOWL=VOWEL;@SHFT=VOWEL;@RES=VOWEL;@BRTH=SOURCE;@TONE=SOURCE;@PIT=SOURCE"},
++    {K_UID('K', 'F', 'M', '2'), "", ""},   /* (Digital, FM2: their pictures draw OP2 > OP1) */
++    {K_UID('k', 'f', 'm', '2'), "", ""},
++    {K_UID('K', 'F', 'M', 'T'), "SOURCE/SRC > VOWEL > AMP~", "VOICE=VOWEL;THROAT=SOURCE AMP;#E0=VOWEL;@VOWL=VOWEL;@SHFT=VOWEL;@RES=VOWEL;@BRTH=SOURCE;@TONE=SOURCE;@PIT=SOURCE"},
+     {K_UID('D', 'R', 'U', 'M'), "LANE > HIT > PITCH~ > KIT", "#E0=KIT;#V*=HIT ~PITCH;@TONE=HIT;@DCAY=HIT;@LVL=LANE"},
+-    {K_UID('f', 'l', 'a', 't'), "OSC > FILTER > AMP~", "#S0=OSC;#E0=FILTER AMP"},
+-    {K_UID('k', 'f', 'm', '2'), "OP2 > OP1 > AMP~", "OPERATORS=OP2 OP1;#E0=AMP"},
++    {K_UID('f', 'l', 'a', 't'), "OSC > FILTER/FILT > AMP~", "#S0=OSC;#E0=FILTER AMP"},
++};
++/* a value's label: the stage it belongs to wherever it sits (a mixer's row with the noise's level lights the noise too) */
++static const struct { const char *l, *word; } ITEM[] = {
++    {"CUT", "Filter"}, {"RES", "Filter"}, {"EMPH", "Filter"},
++    {"FENV", "Filt Env"}, {"FATK", "Filt Env"}, {"FDCY", "Filt Env"}, {"FSUS", "Filt Env"}, {"FREL", "Filt Env"},
++    {"NOIS", "Noise"}, {"NOISE", "Noise"}, {"NLVL", "Noise"}, {"DRV", "Drive"}, {"DRIVE", "Drive"}, {"LEVEL", "Amp"},
+ };
+ 
+ static int up(int ch) { return ch >= 'a' && ch <= 'z' ? ch - 32 : ch; }
+-static int has(const char *s, const char *w)   /* w (capitals) somewhere in s, the case aside */
++static int letter(int ch) { ch = up(ch); return ch >= 'A' && ch <= 'Z'; }
++static int word(const char *s, const char *w)   /* a word of s starts with w (capitals), the case aside: "Amp Env" AMP, not "Ramp" */
+ {
+     size_t i, k;
+     for (i = 0; s[i]; i++) {
++        if (i && letter(s[i - 1])) continue;
+         for (k = 0; w[k] && s[i + k] && up(s[i + k]) == w[k]; k++) ;
+         if (!w[k]) return 1;
+     }
+@@ -65,31 +75,35 @@ static int stage_at(const KChain *c, const char *w, size_t wl)
+     for (i = 0; i < c->n; i++) if (same(c->name[i], w, wl)) return i;
+     return -1;
+ }
++static uint8_t bit_of(const KChain *c, const char *name) { const int k = stage_at(c, name, strlen(name)); return k >= 0 ? (uint8_t)(1u << k) : 0; }
+ static int starts(const char *s, const char *w) { for (; *w; s++, w++) if (up(*s) != *w) return 0; return 1; }
+ static int source_stage(const char *n) { return starts(n, "OSC") || starts(n, "VCO") || starts(n, "OP") || starts(n, "LINE"); }   /* an oscillator's */
+-static uint8_t last_env(const KChain *c)   /* the level's envelope: the last stage with one, else the last */
++static uint8_t amp_stage(const KChain *c)   /* the amplifier: AMP, else VCA, else DCA */
+ {
+-    int i;
+-    for (i = c->n - 1; i >= 0; i--) if (c->env >> i & 1) return (uint8_t)(1u << i);
+-    return c->n ? (uint8_t)(1u << (c->n - 1)) : 0;
++    const uint8_t m = bit_of(c, "AMP");
++    return m ? m : bit_of(c, "VCA") ? bit_of(c, "VCA") : bit_of(c, "DCA");
+ }
+-static uint8_t by_class(const KChain *c, const char *cls)
++static uint8_t last_env(const KChain *c)   /* the level's envelope: the amplifier's, else the last stage with one */
+ {
+-    const int k = stage_at(c, cls, strlen(cls));
+-    return k >= 0 ? (uint8_t)(1u << k) : 0;
++    const uint8_t m = amp_stage(c);
++    int i;
++    if (m && (c->env & m)) return m;
++    for (i = c->n - 1; i >= 0; i--) if (c->env >> i & 1) return (uint8_t)(1u << i);
++    return m;
+ }
+-/* the stages a row's (or a destination's) words name: lit those it edits, env those whose envelope it is */
+-static void chain_word(const KChain *c, const char *s, uint8_t *lit, uint8_t *env)
++/* the stages a row's (or a destination's) words name: lit those it edits, env those whose envelope it is. strict: PITCH is no
++ * oscillator (an instrument not in CH: a sampler's pitch) */
++static void chain_word(const KChain *c, const char *s, uint8_t *lit, uint8_t *env, int strict)
+ {
+     int i;
+     uint8_t m = 0;
+     if (!s || !s[0]) return;
+     for (i = 0; i < c->n; i++) if (same(s, c->name[i], strlen(c->name[i]))) { *lit |= (uint8_t)(1u << i); return; }   /* (its own name: SUB, ROTOR, LINE 1) */
+-    if (has(s, "ENV") || has(s, "CONTOUR")) {   /* an envelope: the filter's (Contour, Filt Env), else the level's (Env, Amp Env) */
+-        *env |= has(s, "FILT") || has(s, "CONTOUR") ? by_class(c, "FILTER") : last_env(c);
++    if (word(s, "ENV") || word(s, "CONTOUR")) {   /* an envelope: the filter's (Contour, Filt Env), else the level's (Env, Amp Env) */
++        *env |= word(s, "FILT") || word(s, "CONTOUR") ? bit_of(c, "FILTER") : last_env(c);
+         return;
+     }
+-    if (has(s, "OSC") || has(s, "VCO") || has(s, "WAVE") || has(s, "PITCH")) {   /* the oscillators: those of its numbers (Osc 1+2), else all */
++    if (word(s, "OSC") || word(s, "VCO") || word(s, "WAVE") || (!strict && word(s, "PITCH"))) {   /* the oscillators: those of its numbers (Osc 1+2), else all */
+         int digits = 0;
+         const char *p;
+         for (p = s; *p; p++)
+@@ -101,11 +115,17 @@ static void chain_word(const KChain *c, const char *s, uint8_t *lit, uint8_t *en
+         *lit |= m;
+         return;
+     }
+-    if (has(s, "MIX") || has(s, "LEVELS")) { *lit |= by_class(c, "MIX"); return; }
+-    if (has(s, "FILT") || has(s, "CUT") || has(s, "TONE")) { *lit |= by_class(c, "FILTER"); return; }
+-    if (has(s, "DRIVE") || has(s, "DIST")) { *lit |= by_class(c, "DRIVE"); return; }
+-    if (has(s, "ENSEMBLE") || has(s, "CHORUS")) { *lit |= by_class(c, "ENS"); return; }
+-    if (has(s, "AMP") || has(s, "OUT") || has(s, "VCA") || has(s, "LEVEL")) *lit |= c->n ? (uint8_t)(1u << (c->n - 1)) : 0;
++    if (word(s, "NOISE")) { *lit |= bit_of(c, "NOISE"); return; }
++    if (word(s, "MIX") || word(s, "LEVELS")) { *lit |= bit_of(c, "MIX"); return; }
++    if (word(s, "FILT") || word(s, "CUT") || word(s, "TONE")) { *lit |= bit_of(c, "FILTER"); return; }
++    if (word(s, "DRIVE") || word(s, "DIST")) { *lit |= bit_of(c, "DRIVE"); return; }
++    if (word(s, "ENSEMBLE") || word(s, "CHORUS")) { *lit |= bit_of(c, "ENS"); return; }
++    if (word(s, "AMP") || word(s, "OUT") || word(s, "VCA") || word(s, "LEVEL")) *lit |= amp_stage(c);
++}
++static void chain_item(const KChain *c, const char *l, uint8_t *lit, uint8_t *env)   /* a value's label: its stage (ITEM) */
++{
++    unsigned k;
++    if (l) for (k = 0; k < sizeof ITEM / sizeof ITEM[0]; k++) if (!strcmp(l, ITEM[k].l)) { chain_word(c, ITEM[k].word, lit, env, 1); return; }
+ }
+ /* CH's own words for key (its rows' line): the stages named after "key=", "~" an envelope's; 1 found */
+ static int chain_own(const KChain *c, const char *key, uint8_t *lit, uint8_t *env)
+@@ -134,13 +154,19 @@ static void chain_parse(KChain *c, const char *s)
+ {
+     int join = 0;
+     while (*s && c->n < K_CHAIN_MAX) {
+-        const char *e = s;
++        const char *e = s, *sl;
+         size_t l;
+         if (*s == ' ') { s++; continue; }
+         if (*s == '>') { join = 0; s++; continue; }
+-        while (*e && *e != ' ' && *e != '~') e++;
++        while (*e && *e != ' ' && *e != '~' && *e != '/') e++;
+         l = (size_t)(e - s) < sizeof c->name[0] - 1 ? (size_t)(e - s) : sizeof c->name[0] - 1;
+         memcpy(c->name[c->n], s, l); c->name[c->n][l] = 0;
++        memcpy(c->brief[c->n], c->name[c->n], sizeof c->brief[0] - 1); c->brief[c->n][sizeof c->brief[0] - 1] = 0;   /* (its name, five letters at most) */
++        if (*e == '/') {   /* its short name */
++            for (sl = ++e; *e && *e != ' ' && *e != '~'; e++) ;
++            l = (size_t)(e - sl) < sizeof c->brief[0] - 1 ? (size_t)(e - sl) : sizeof c->brief[0] - 1;
++            memcpy(c->brief[c->n], sl, l); c->brief[c->n][l] = 0;
++        }
+         if (join) c->join |= (uint8_t)(1u << c->n);
+         if (*e == '~') { c->env |= (uint8_t)(1u << c->n); e++; }
+         c->n++;
+@@ -148,10 +174,12 @@ static void chain_parse(KChain *c, const char *s)
+         s = e;
+     }
+ }
+-/* an instrument not in CH: its stages from the names its rows may have, in a synth's order; fewer than two: none */
++/* an instrument not in CH: its stages from the names its rows may have, in a synth's order; none without an oscillator named, none
++ * of fewer than two */
+ static void chain_guess(KChain *c, int engine)
+ {
+     static const char *const ORDER[] = {"OSC", "MIX", "DRIVE", "FILTER", "ENS", "AMP"};
++    static const char *const BRIEF[] = {"OSC", "MIX", "DRV", "FILT", "ENS", "AMP"};
+     const KEngine *en = k_engine_at(engine);
+     const char *names[24];
+     int n = 0, i, k, l, w;
+@@ -174,13 +202,15 @@ static void chain_guess(KChain *c, int engine)
+     chain_parse(&all, "OSC > MIX > DRIVE > FILTER~ > ENS > AMP~");   /* (every class: which the names reach) */
+     for (i = 0; i < n; i++) {
+         uint8_t lit = 0, env = 0;
+-        chain_word(&all, names[i], &lit, &env);
++        chain_word(&all, names[i], &lit, &env, 1);
+         want |= (uint8_t)(lit | env);
+         envs |= env;
+     }
++    if (!(want & 1)) return;   /* (no oscillator named: a sampler, a sound font) */
+     for (k = 0; k < 6; k++)
+         if (want >> k & 1) {
+             snprintf(c->name[c->n], sizeof c->name[0], "%s", ORDER[k]);
++            snprintf(c->brief[c->n], sizeof c->brief[0], "%s", BRIEF[k]);
+             if (envs >> k & 1) c->env |= (uint8_t)(1u << c->n);
+             c->n++;
+         }
+@@ -188,6 +218,9 @@ static void chain_guess(KChain *c, int engine)
+ }
+ int k_chain_stages(int engine, KChain *c)
+ {
++    static KChain guessed;   /* (the last instrument not in CH: its rows are read once, not every frame) */
++    static int g_engine = -1;
++    static uint32_t g_uid;
+     const uint32_t uid = k_engine_uid(engine);
+     unsigned k;
+     memset(c, 0, sizeof *c);
+@@ -195,13 +228,20 @@ int k_chain_stages(int engine, KChain *c)
+     if (engine < 0 || engine >= k_engine_count()) return 0;
+     for (k = 0; k < sizeof CH / sizeof CH[0]; k++)
+         if (CH[k].uid == uid) { c->def = (int8_t)k; chain_parse(c, CH[k].stages); return c->n; }
+-    chain_guess(c, engine);
++    if (engine != g_engine || uid != g_uid) {
++        memset(&guessed, 0, sizeof guessed);
++        guessed.def = -1;
++        chain_guess(&guessed, engine);
++        g_engine = engine; g_uid = uid;
++    }
++    *c = guessed;
+     return c->n;
+ }
+-void k_chain_light(KChain *c, KPage pg, int row, const char *name)
++void k_chain_light(KChain *c, KPage pg, int row, const char *name, const char *const *items, int nitems)
+ {
+     char key[8];
+     const char tag = pg == K_PAGE_SOUND ? 'S' : pg == K_PAGE_EDIT ? 'E' : pg == K_PAGE_ENV1 ? 'V' : pg == K_PAGE_ENV2 ? 'W' : 0;
++    int i;
+     if (tag) {
+         snprintf(key, sizeof key, "#%c%d", tag, row);
+         if (chain_own(c, key, &c->lit, &c->env_lit)) return;
+@@ -209,7 +249,8 @@ void k_chain_light(KChain *c, KPage pg, int row, const char *name)
+         if (chain_own(c, key, &c->lit, &c->env_lit)) return;
+     }
+     if (name && name[0] && chain_own(c, name, &c->lit, &c->env_lit)) return;
+-    chain_word(c, name, &c->lit, &c->env_lit);
++    chain_word(c, name, &c->lit, &c->env_lit, c->def < 0);
++    for (i = 0; i < nitems; i++) chain_item(c, items[i], &c->lit, &c->env_lit);   /* (and every stage its values reach) */
+ }
+ /* where ENV or LFO goes (its items past the fourth not at 0), by their labels: the stages it moves (env: as its envelope) */
+ static void chain_dest(const KApp *a, KChain *c, KPage pg, int env)
+@@ -219,8 +260,7 @@ static void chain_dest(const KApp *a, KChain *c, KPage pg, int env)
+     int i, k;
+     for (i = 4; i < n; i++) {
+         const char *l = ui_item_name(a, pg, i);
+-        char key[8];
+-        char v[12];
++        char key[8], v[12];
+         const char *unit = "";
+         uint8_t lit = 0, ev = 0;
+         if (!l || !l[0]) continue;
+@@ -228,22 +268,25 @@ static void chain_dest(const KApp *a, KChain *c, KPage pg, int env)
+         if (!v[0] || atoi(v) == 0) continue;   /* (at 0 it goes nowhere: as k_env_text says it) */
+         snprintf(key, sizeof key, "@%s", l);
+         if (!chain_own(c, key, &lit, &ev))
+-            for (k = 0; k < (int)(sizeof DW / sizeof DW[0]); k++) if (!strcmp(l, DW[k].l)) { chain_word(c, DW[k].word, &lit, &ev); break; }
++            for (k = 0; k < (int)(sizeof DW / sizeof DW[0]); k++) if (!strcmp(l, DW[k].l)) { chain_word(c, DW[k].word, &lit, &ev, 0); break; }
+         if (env) c->env_lit |= (uint8_t)(lit | ev); else c->lit |= (uint8_t)(lit | ev);
+     }
+ }
+ int k_chain(const KApp *a, const KBand *b, KChain *c)
+ {
+-    const KPage pg = a->page;
++    const KPage pg = a->page;   /* (the page drawn: ENV 1 of an instrument without it is ENV 2 already, k_open_page) */
+     const int t = a->track;
+     memset(c, 0, sizeof *c);
+     c->def = -1;
+     if (k_track_missing(a, t) || !k_chain_stages(a->sound[t], c)) return 0;
+     if (pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) {
+-        const int row = b->row < b->rows ? b->row : 0;
+-        k_chain_light(c, pg, row, b->row_name[row]);
++        const int row = b->row < b->rows ? b->row : 0, items = k_page_items(a, pg);
++        const char *it[4];
++        int n = 0, i;
++        for (i = row * 4; i < row * 4 + 4 && i < items; i++) it[n++] = ui_item_name(a, pg, i);
++        k_chain_light(c, pg, row, b->row_name[row], it, n);
+     } else if (pg == K_PAGE_ENV1 || pg == K_PAGE_ENV2) {
+-        k_chain_light(c, pg, b->row, "");   /* (an instrument's own words: PHASE's DCO DCW DCA, a drum's hit) */
++        k_chain_light(c, pg, b->row, "", 0, 0);   /* (an instrument's own words: PHASE's DCO DCW DCA, a drum's hit) */
+         if (!(c->lit | c->env_lit)) {
+             if (pg == K_PAGE_ENV1 && !k_is_drum(a, t)) c->env_lit |= last_env(c);   /* (ENV 1 is the level's always: k_env_text) */
+             chain_dest(a, c, pg, 1);
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index 1181de0..4278fe3 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -53,23 +53,24 @@ int k_wave_badge(const KApp *a, KPage pg, char *out, size_t n, int *kind);
+ typedef struct KEnvText { char seg[4][12]; char sus[12]; char dest[40]; } KEnvText;
+ void k_env_text(const KApp *a, int second, int row, KEnvText *e);
+ void k_env_time_text(int v, int attack, char *b, size_t n);   /* an envelope value's (0..100) time: an attack's rise, else a fall */
+-/* (MuckeFM) The signal chain over SEL's and EDIT's picture (and ENV's, LFO's): the instrument's stages left to right ("OSC1 OSC2 OSC3 >
+- * MIX > FILTER > AMP"), the ones the row in hand edits lit, an envelope's mark on the stage whose envelope it edits (Contour: the
+- * filter's; ENV 1: the level's and where it goes), the LFO's destinations lit. Bit i of a mask is stage i. kreisel_chain.c: a table by
+- * the instrument's id, the rows' names read by their words (Osc, Mix, Filter, Env ...); an instrument not in it named by its rows'
+- * words; n 0: nothing known, no strip */
++/* (MuckeFM) The signal chain on SEL, EDIT, ENV and LFO (drawn as a row of small icons: draw_frame.c draw_chain): the instrument's
++ * stages left to right (OSC1 OSC2 OSC3 NOISE, MIX, FILTER, AMP), the ones the page in hand edits lit, the stage whose envelope it
++ * edits (Contour: the filter's; ENV 1: the level's and where it goes), the LFO's destinations. Bit i of a mask is stage i.
++ * kreisel_chain.c: a table by the instrument's id, the rows read by their words and their values' labels; an instrument not in it
++ * named by its rows' words when they name an oscillator; n 0: nothing known, no chain */
+ #define K_CHAIN_MAX 8
+ typedef struct KChain {
+     uint8_t n;                        /* stages; 0 none */
+     char name[K_CHAIN_MAX][8];        /* "OSC1", "FILTER", "LINE1" */
+-    uint8_t join;                     /* stage i drawn beside the one before it (a group: OSC1 OSC2 OSC3), no arrow between */
+-    uint8_t env;                      /* stage i has an envelope of its own (its mark drawn, dim) */
++    char brief[K_CHAIN_MAX][6];       /* its short name: "FILT", "NOIS" */
++    uint8_t join;                     /* stage i in one group with the one before it (OSC1 OSC2 OSC3) */
++    uint8_t env;                      /* stage i has an envelope of its own */
+     uint8_t lit, env_lit;             /* what the page in hand edits: the stage, its envelope */
+     int8_t def;                       /* (the table's entry, -1 none) */
+ } KChain;
+ int k_chain_stages(int engine, KChain *c);                       /* the stages alone, nothing lit; their count */
+-void k_chain_light(KChain *c, KPage pg, int row, const char *name);   /* light what SEL's or EDIT's row (its name) edits */
+-int k_chain(const KApp *a, const KBand *b, KChain *c);           /* the page in hand (SEL, EDIT: b's row; ENV 1, ENV 2, LFO); 0: no strip */
++void k_chain_light(KChain *c, KPage pg, int row, const char *name, const char *const *items, int nitems);   /* light what SEL's or EDIT's row (its name, its values' labels) edits */
++int k_chain(const KApp *a, const KBand *b, KChain *c);           /* the page in hand (SEL, EDIT: b's row; ENV 1, ENV 2, LFO); 0: no chain */
+ /* FX's picture: what an insert's effect does, drawn from its values (draw_fx.c): its kind by the built-in effect's id (KANAL
+  * too); K_FXP_NONE an outside one (its own pictures, else its name) */
+ enum { K_FXP_NONE, K_FXP_FILTER, K_FXP_EQ, K_FXP_DRIVE, K_FXP_CLIP, K_FXP_GAIN, K_FXP_DELAY, K_FXP_REVERB, K_FXP_MOD, K_FXP_TREMOLO,
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 114d702..c7ad32f 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -565,7 +565,7 @@ static void env_drum_hit(KApp *a, KRect g)
+ void env_framed(KApp *a, int second)
+ {
+     KBand b;
+-    const KRect r = frame_chain(a, &b, frame_open(a, &b));   /* (chain) where the envelope goes, over its picture */
++    const KRect r = frame_open(a, &b);
+     const KVal *E1 = a->params[a->track][K_PAGE_ENV1], *E2 = a->params[a->track][K_PAGE_ENV2];
+     const uint32_t hue = track_hue(a->track), grid = k_mix(th.bg, th.text, 9);
+     const int phase = phase_env_track(a), lh = g_text_h(GF_S);
+@@ -581,6 +581,7 @@ void env_framed(KApp *a, int second)
+                 frame_graph(a, g, p16, n);
+             }
+         }
++        frame_chain(a, &b, r, r.y + r.h - 2);   /* (chain) over its foot */
+         frame_close(a, &b);
+         return;
+     }
+@@ -628,6 +629,7 @@ void env_framed(KApp *a, int second)
+             plug_scope_on = 1;   /* (a note may come: drawn again soon, as the LFO's) */
+         }
+     }
++    frame_chain(a, &b, r, g.y + g.h - 1);   /* (chain) where it goes, over the graph's foot (the times under it) */
+     frame_close(a, &b);
+ }
+ static void pic_env_graph(KApp *a, int second)
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 93692d9..7a91735 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -140,71 +140,147 @@ KRect draw_rows(const KApp *a, const KBand *b, KRect p)
+         return (KRect){p.x, (int16_t)(p.y + rows * pitch + 4), p.w, (int16_t)(p.h - rows * pitch - 4)};
+     }
+ }
+-/* (chain) the signal chain (k_chain) as a strip at r's top, one line (14): each stage a block, a group's side by side, a small arrow
+- * between the groups; the stages the page edits outlined in the track's colour on its tint (the pills above are filled: these are not
+- * rows to pick), the others dim; an envelope's mark (A D S R, small) after the word of a stage that has one, in the colour when it
+- * is what the page edits (the block outlined in it). Too wide: a group's numbers alone (OSC1 2 3), the words
+- * without their vowels (FILTER: FLTR), then tighter. Returns r under it */
+-#define CHAIN_H 14
+-static void chain_env_mark(int x, int y, uint32_t col)   /* 9 x 5: up, down to a level, held, down */
++/* (chain) the signal chain (k_chain) as a row of small icons over the picture's foot (no ground, no frames, no lines between them:
++ * the picture runs on under them), left to right at an even pitch: an oscillator its wave (the first oscillator's, k_wave_badge's),
++ * the noise a few dots, the mixer three lines meeting, a filter its low-pass, the amplifier its envelope, a drive its S, a crusher
++ * its steps, the ensemble two waves, the organ's bars, a drum's hit ... Each in a 1 px halo of the ground, so it reads over a
++ * curve. The stages the page edits in the track's colour, their names under them (an oscillator's: the waves, "SAW / TRI"; an
++ * envelope's: "FILT ENV"), the others the colour faint. ybot: the foot of the labels */
++enum { CI_WAVE, CI_NOISE, CI_MIX, CI_LOWPASS, CI_VOWEL, CI_ENV, CI_DRIVE, CI_CRUSH, CI_ENS, CI_BEND, CI_BARS, CI_HIT, CI_RING, CI_ROTOR,
++       CI_DROP, CI_KIT, CI_DOT };
++#define CHAIN_ICON K_CHAIN_ICON
++#define CHAIN_PITCH 20  /* (one icon's start to the next's) */
++static int chain_icon_kind(const char *n)
+ {
+-    g_line(&cv, x, y + 4, x + 2, y, 1, col);
+-    g_line(&cv, x + 2, y, x + 4, y + 2, 1, col);
+-    g_line(&cv, x + 4, y + 2, x + 6, y + 2, 1, col);
+-    g_line(&cv, x + 6, y + 2, x + 8, y + 4, 1, col);
++    static const struct { const char *p; uint8_t k; } K[] = {
++        {"OSC", CI_WAVE}, {"VCO", CI_WAVE}, {"LINE", CI_WAVE}, {"PULSE", CI_WAVE}, {"SUB", CI_WAVE}, {"SOURCE", CI_WAVE},
++        {"NOISE", CI_NOISE}, {"MIX", CI_MIX}, {"FILTER", CI_LOWPASS}, {"TONE", CI_LOWPASS}, {"VOWEL", CI_VOWEL},
++        {"AMP", CI_ENV}, {"VCA", CI_ENV}, {"DCA", CI_ENV}, {"LEVEL", CI_ENV}, {"DRIVE", CI_DRIVE}, {"COLOR", CI_DRIVE},
++        {"CRUSH", CI_CRUSH}, {"ENS", CI_ENS}, {"DCW", CI_BEND}, {"BARS", CI_BARS}, {"PERC", CI_HIT}, {"HIT", CI_HIT},
++        {"LANE", CI_RING}, {"ROTOR", CI_ROTOR}, {"PITCH", CI_DROP}, {"KIT", CI_KIT}, {"OP", CI_RING}};
++    unsigned k;
++    for (k = 0; k < sizeof K / sizeof K[0]; k++) if (!strncmp(n, K[k].p, strlen(K[k].p))) return K[k].k;
++    return CI_DOT;
+ }
+-KRect draw_chain(const KApp *a, const KChain *c, KRect r)
++/* the glyphs on a 12 grid at x, y, scaled to CHAIN_ICON; halo: the ground, wider, under the line (it reads over a curve) */
++static void chain_poly(int x, int y, const int8_t *p, int n, uint32_t col, int halo)
+ {
+-    const uint32_t hue = track_hue(a->track), off = k_mix(th.bg, th.text, 45);
+-    const int bh = 12, y = r.y + 1, mk = 11;   /* (mk: an envelope mark's room) */
+-    char nm[K_CHAIN_MAX][8];
+-    int i, pass, pad = 4, arrow = 9, x, total = 0, w[K_CHAIN_MAX];
+-    if (!c->n) return r;
+-    for (pass = 0; pass < 5; pass++) {   /* full words; a group's numbers alone (OSC1 2 3); tighter; without vowels; tightest */
+-        total = 0;
+-        pad = pass < 2 ? 4 : pass < 4 ? 3 : 2;
+-        arrow = pass < 2 ? 9 : pass < 4 ? 8 : 7;
+-        for (i = 0; i < c->n; i++) {
+-            const char *s = c->name[i];
+-            size_t k, o = 0, stem = 0;
+-            while (s[stem] && (s[stem] < '0' || s[stem] > '9')) stem++;
+-            if (pass && i && (c->join >> i & 1) && s[stem] && !strncmp(s, c->name[i - 1], stem) && c->name[i - 1][stem] >= '0' && c->name[i - 1][stem] <= '9')
+-                snprintf(nm[i], sizeof nm[i], "%s", s + stem);   /* (OSC2 beside OSC1: 2) */
+-            else if (pass >= 3 && stem > 4) {   /* (FILTER FLTR, NOISE NS: the first letter kept; VCA, MIX, VCO1 as they are) */
+-                for (k = 0; s[k] && o + 1 < sizeof nm[i]; k++) if (!k || !strchr("AEIOU", s[k])) nm[i][o++] = s[k];
+-                nm[i][o] = 0;
+-            } else snprintf(nm[i], sizeof nm[i], "%s", s);
+-            w[i] = g_text_w(GF_S, nm[i]) + 2 * pad + ((c->env | c->env_lit) >> i & 1 ? mk : 0);
+-            total += w[i] + (i ? (c->join >> i & 1 ? 2 : arrow) : 0);
++    int p16[2 * 13], q;
++    if (n > 13) n = 13;
++    for (q = 0; q < n; q++) { p16[2 * q] = x * 16 + p[2 * q] * CHAIN_ICON * 16 / 12; p16[2 * q + 1] = y * 16 + p[2 * q + 1] * CHAIN_ICON * 16 / 12; }
++    g_curve16(&cv, p16, n, halo ? 64 : 24, col);
++}
++static void chain_dot(int x, int y, int px, int py, int w, int h, uint32_t col, int halo)   /* a fill on the grid */
++{
++    const int x0 = x + px * CHAIN_ICON / 12, y0 = y + py * CHAIN_ICON / 12, x1 = x + (px + w) * CHAIN_ICON / 12, y1 = y + (py + h) * CHAIN_ICON / 12;
++    if (halo) g_fill(&cv, x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2, col);
++    else g_fill(&cv, x0, y0, x1 - x0 > 0 ? x1 - x0 : 1, y1 - y0 > 0 ? y1 - y0 : 1, col);
++}
++static void chain_glyph(int kind, int wave, int x, int y, uint32_t col, int halo)
++{
++    static const int8_t MIX[] = {0, 1, 7, 6, 12, 6}, MIX2[] = {0, 11, 7, 6}, MIX3[] = {0, 6, 7, 6}, LP[] = {0, 4, 5, 4, 7, 2, 9, 7, 12, 11},
++                        VOW[] = {0, 10, 2, 3, 4, 8, 7, 1, 9, 8, 12, 10}, ENV[] = {0, 11, 2, 1, 5, 5, 9, 5, 12, 11},
++                        DRV[] = {0, 11, 3, 10, 5, 6, 7, 2, 9, 1, 12, 1}, CR[] = {0, 11, 0, 8, 3, 8, 3, 5, 6, 5, 6, 2, 9, 2, 9, 0, 12, 0},
++                        BEND[] = {0, 11, 9, 1, 12, 11}, HIT[] = {0, 11, 1, 1, 3, 6, 6, 9, 12, 11},
++                        RING[] = {4, 1, 8, 1, 11, 4, 11, 8, 8, 11, 4, 11, 1, 8, 1, 4, 4, 1}, ROT[] = {2, 10, 10, 2}, DROP[] = {0, 1, 4, 6, 12, 9};
++    int q;
++    switch (kind) {
++    case CI_WAVE: {   /* two cycles of its wave */
++        int8_t p[26];
++        for (q = 0; q <= 12; q++) {
++            const int f = (q % 6) * 65536 / 6, v = q == 12 ? lfo_wave16(wave, 0, 65535) : lfo_wave16(wave, 0, f);
++            p[2 * q] = (int8_t)q; p[2 * q + 1] = (int8_t)(6 - v * 5 / 65536);   /* (lfo_wave16: +-65536) */
+         }
+-        if (total <= r.w - 4) break;
++        chain_poly(x, y, p, 13, col, halo);
++        break;
++    }
++    case CI_NOISE: {
++        static const int8_t D[] = {1, 6, 3, 2, 4, 9, 6, 4, 7, 11, 8, 1, 9, 7, 11, 4, 2, 10, 11, 9};
++        for (q = 0; q < 10; q++) chain_dot(x, y, D[2 * q], D[2 * q + 1], 1, 1, col, halo);
++        break;
+     }
+-    g_fill(&cv, r.x, r.y, r.w, CHAIN_H, th.bg);
+-    x = r.x + 2;
+-    for (i = 0; i < c->n; i++) {
+-        const int on = c->lit >> i & 1, env_on = c->env_lit >> i & 1, mark = (c->env | c->env_lit) >> i & 1;
+-        int bw;
+-        if (i && !(c->join >> i & 1)) {   /* the arrow: a small chevron in the gap */
+-            const int ax = x + (arrow - 3) / 2 - 1, cy = y + bh / 2;
+-            if (ax + 3 > r.x + r.w - 2) break;
+-            g_line(&cv, ax, cy - 2, ax + 2, cy, 1, th.dim);
+-            g_line(&cv, ax + 2, cy, ax, cy + 2, 1, th.dim);
+-            x += arrow - 2;
++    case CI_MIX: chain_poly(x, y, MIX, 3, col, halo); chain_poly(x, y, MIX2, 2, col, halo); chain_poly(x, y, MIX3, 2, col, halo); break;
++    case CI_LOWPASS: chain_poly(x, y, LP, 5, col, halo); break;
++    case CI_VOWEL: chain_poly(x, y, VOW, 6, col, halo); break;
++    case CI_ENV: chain_poly(x, y, ENV, 5, col, halo); break;
++    case CI_DRIVE: chain_poly(x, y, DRV, 6, col, halo); break;
++    case CI_CRUSH: chain_poly(x, y, CR, 9, col, halo); break;
++    case CI_ENS: {   /* two waves, a little apart */
++        int8_t p[26];
++        int k;
++        for (k = 0; k < 2; k++) {
++            for (q = 0; q <= 12; q++) { const int f = (q % 12) * 65536 / 12; p[2 * q] = (int8_t)q; p[2 * q + 1] = (int8_t)(3 + 6 * k - lfo_wave16(0, 0, f) * 2 / 65536); }
++            chain_poly(x, y, p, 13, col, halo);
+         }
+-        bw = x + w[i] > r.x + r.w - 2 ? r.x + r.w - 2 - x : w[i];   /* (still too wide: the last cut at the edge) */
+-        if (bw < 8) break;
+-        g_rrect_frame(&cv, x, y, bw, bh, 2, on || env_on ? hue : th.line, on ? k_mix(th.bg, hue, 28) : th.bg);
+-        g_text_box(&cv, x + pad, y, bw - 2 * pad - (mark ? mk : 0), bh, GF_S, nm[i], on || env_on ? th.text : off, 0);
+-        if (mark) chain_env_mark(x + bw - pad - 9, y + (bh - 5) / 2, env_on ? hue : on ? th.text : th.dim);
+-        x += bw + 2;
++        break;
++    }
++    case CI_BEND: chain_poly(x, y, BEND, 3, col, halo); break;
++    case CI_BARS: chain_dot(x, y, 1, 3, 2, 9, col, halo); chain_dot(x, y, 5, 6, 2, 6, col, halo); chain_dot(x, y, 9, 1, 2, 11, col, halo); break;
++    case CI_HIT: chain_poly(x, y, HIT, 5, col, halo); break;
++    case CI_ROTOR: chain_poly(x, y, RING, 9, col, halo); chain_poly(x, y, ROT, 2, col, halo); break;
++    case CI_RING: chain_poly(x, y, RING, 9, col, halo); break;
++    case CI_DROP: chain_poly(x, y, DROP, 3, col, halo); break;
++    case CI_KIT: chain_dot(x, y, 1, 1, 4, 4, col, halo); chain_dot(x, y, 7, 1, 4, 4, col, halo); chain_dot(x, y, 1, 7, 4, 4, col, halo); chain_dot(x, y, 7, 7, 4, 4, col, halo); break;
++    default: chain_dot(x, y, 4, 4, 4, 4, col, halo); break;
++    }
++}
++static void chain_halo_text(int x, int y, const char *s, int maxw, uint32_t col)   /* a word in a 1 px halo of the ground */
++{
++    static const int8_t O[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
++    int k;
++    for (k = 0; k < 4; k++) text_fit(x + O[k][0], y + O[k][1], GF_S, s, maxw, th.bg);
++    text_fit(x, y, GF_S, s, maxw, col);
++}
++static int chain_label(const KChain *c, int i0, int i1, const char *wave, char *out, size_t n)   /* the names of lit stages i0 .. i1 - 1, one line */
++{
++    size_t w = 0;
++    int i, waves = 0;
++    out[0] = 0;
++    for (i = i0; i < i1 && w + 1 < n; i++) {
++        const int on = c->lit >> i & 1, kind = chain_icon_kind(c->name[i]);
++        if (kind == CI_WAVE && strncmp(c->name[i], "SUB", 3) && strncmp(c->name[i], "SOURCE", 6) && wave && wave[0] && on) {   /* (the oscillators: their waves, once) */
++            if (!waves++) w += (size_t)snprintf(out + w, n - w, "%s%s", w ? " " : "", wave);
++            continue;
++        }
++        w += (size_t)snprintf(out + w, n - w, "%s%s%s", w ? " " : "", on ? c->name[i] : c->brief[i], on ? "" : " ENV");
++    }
++    return (int)(w < n ? w : n - 1);
++}
++void draw_chain(const KApp *a, const KChain *c, int x0, int ybot, int xr, const char *wave, int wkind)
++{
++    const uint32_t hue = track_hue(a->track), faint = k_mix(th.bg, hue, 50);
++    const int lh = g_text_h(GF_S), y = ybot - CHAIN_ICON;
++    int i, x = x0;
++    char s[64];
++    size_t w = 0;
++    if (!c->n) return;
++    for (i = 0; i < c->n; i++, x += CHAIN_PITCH) {
++        const int kind = chain_icon_kind(c->name[i]), on = ((c->lit | c->env_lit) >> i) & 1;
++        if (x + CHAIN_ICON > xr) break;
++        chain_glyph(kind, wkind, x, y, th.bg, 1);   /* (its halo) */
++        chain_glyph(kind, wkind, x, y, on ? hue : faint, 0);
++    }
++    s[0] = 0;
++    for (i = 0; i < c->n && w + 1 < sizeof s; i++) {   /* the lit runs' names, after the icons: "SAW / SAW  FILT ENV" */
++        int j = i;
++        if (!(((c->lit | c->env_lit) >> i) & 1)) continue;
++        while (j < c->n && (((c->lit | c->env_lit) >> j) & 1)) j++;
++        if (w) w += (size_t)snprintf(s + w, sizeof s - w, "  ");
++        if (w < sizeof s) w += (size_t)chain_label(c, i, j, wave, s + w, sizeof s - w);
++        i = j;
+     }
+-    return (KRect){r.x, (int16_t)(r.y + CHAIN_H), r.w, (int16_t)(r.h - CHAIN_H)};
++    x = x - CHAIN_PITCH + CHAIN_ICON + 6;
++    if (s[0] && xr - x > 12) chain_halo_text(x, y + (CHAIN_ICON - lh) / 2, s, xr - x, hue);
+ }
+-KRect frame_chain(const KApp *a, const KBand *b, KRect r)
++/* ENV and LFO: the chain at the picture's foot (ybot), where it goes lit */
++void frame_chain(const KApp *a, const KBand *b, KRect r, int ybot)
+ {
+     KChain ch;
+-    if (r.h < 90 || !k_chain(a, b, &ch) || !(ch.lit | ch.env_lit)) return r;   /* (a drum's ENV 2, an LFO going nowhere: none) */
+-    return draw_chain(a, &ch, r);
++    char wb[48];
++    int wk = 2;
++    if (r.h < 60 || !k_chain(a, b, &ch)) return;
++    if (!k_wave_badge(a, K_PAGE_SOUND, wb, sizeof wb, &wk)) wk = 2;   /* (the oscillators' icons their wave) */
++    draw_chain(a, &ch, r.x + 6, ybot, r.x + r.w - 4, 0, wk);
+ }
+ KRect frame_open(KApp *a, KBand *b)
+ {
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 4965fb8..8499afc 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -486,8 +486,9 @@ void pic_lfo(KApp *a) { lfo_graph(a, pic.x + 4, pic.y + 6, pic.w - 8, pic.h - 12
+ void lfo_framed(KApp *a)
+ {
+     KBand b;
+-    const KRect r = frame_chain(a, &b, frame_open(a, &b)), g = frame_inner(r);   /* (chain) where it goes, over its wave */
++    const KRect r = frame_open(a, &b), g = frame_inner(r);
+     if (g.w >= 20 && g.h >= 16) lfo_graph(a, g.x, g.y, g.w, g.h, track_hue(a->track), k_mix(th.bg, th.line, 70), 0xFFFFFF);
++    frame_chain(a, &b, r, r.y + r.h - 2);   /* (chain) where it goes, over the wave's foot */
+     frame_close(a, &b);
+ }
+ /* the wave in gx, gy, gw, gh: its line col, the bare shape faint behind it, a dot where the LFO is now */
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index e41b5e7..c4f7f10 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -369,8 +369,9 @@ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot);   /* the FM-1
+ void draw_title(const KApp *a, const KFrame *f, KRect r);
+ void draw_band(const KApp *a, const KBand *b, KRect r);
+ KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* a drum's lanes, then pills (rows 2..4) or the map (>= 5) at the picture's top; the picture left */
+-KRect draw_chain(const KApp *a, const KChain *c, KRect r);   /* (chain) the signal chain as a strip at r's top (14 tall); r under it */
+-KRect frame_chain(const KApp *a, const KBand *b, KRect r);   /* (chain) ENV and LFO: the strip when it lights something and leaves room; r under it */
++#define K_CHAIN_ICON 13   /* (chain) an icon's box (its glyph on a 12 grid, scaled to it) */
++void draw_chain(const KApp *a, const KChain *c, int x0, int ybot, int xr, const char *wave, int wkind);   /* (chain) its icons over a picture's foot (ybot), the lit ones' names after them; wave: the oscillators' words (k_wave_badge), wkind their shape */
++void frame_chain(const KApp *a, const KBand *b, KRect r, int ybot);   /* (chain) ENV and LFO: the icons at the picture's foot */
+ void draw_footer(const KApp *a, const KFrame *f, KRect r);
+ void frame_chrome(const KApp *a);   /* the title and the footer (k_frame) over the page or sheet drawn */
+ /* a page's drawer on the frame: frame_open takes the band (k_band), grounds the picture and draws its rows, returning the room left for
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 899d12e..8247d27 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -678,26 +678,36 @@ void sound_framed(KApp *a)
+     const KLayout *L = 0;
+     KBand b;
+     KRect r, bs = {0, 0, 0, 0};
+-    char wb[48];
+-    int wk = 2;
++    char wb[48] = "";
++    int wk = 2, chained = 0, ybot = 0;
++    KChain ch;
+     if (!k_track_missing(a, t)) {
+         const int scr = k_screen_kind(cv.w, cv.h);
+         if (!edit && k_is_drum(a, t)) L = k_plugin_layout(a->sound[t], K_LPAGE_DRUM, scr);   /* (a drum's: its lane page, as plugin_layout_view) */
+         if (!L) L = k_plugin_layout(a->sound[t], edit ? K_LPAGE_EDIT : K_LPAGE_SOUND, scr);
+     }
+     r = frame_open(a, &b);
+-    if (r.h >= 60 && k_page_items(a, a->page) > 0) {   /* (chain) the instrument's signal chain over the picture, the row's stages lit */
+-        KChain ch;
+-        if (k_chain(a, &b, &ch)) r = draw_chain(a, &ch, r);
+-    }
+-    if (r.h >= 44 && k_page_items(a, a->page) > 0 && k_wave_badge(a, edit ? K_PAGE_EDIT : K_PAGE_SOUND, wb, sizeof wb, &wk)) {   /* (the badge's strip, under the picture) */
+-        bs = (KRect){r.x, (int16_t)(r.y + r.h - 14), r.w, 13};
+-        r.h = (int16_t)(r.h - 15);
++    if (k_page_items(a, a->page) > 0) {
++        const int waves = k_wave_badge(a, edit ? K_PAGE_EDIT : K_PAGE_SOUND, wb, sizeof wb, &wk);
++        chained = r.h >= 44 && k_chain(a, &b, &ch);   /* (chain) the instrument's chain over the picture's foot, the wave its oscillators' words */
++        if (!chained && r.h >= 44 && waves) {   /* (no chain: the badge's strip, under the picture) */
++            bs = (KRect){r.x, (int16_t)(r.y + r.h - 14), r.w, 13};
++            r.h = (int16_t)(r.h - 15);
++        }
++        if (!waves) wb[0] = 0;
++        ybot = r.y + r.h - 2;
++        if (chained) {   /* a picture whose foot says something (the organ's footages, the vowels, a plugin's own pictures: Mops' mixer
++                          * 1 2 3 N): the icons under it, not over it; a curve, a wave runs on under them */
++            const uint32_t uid = k_engine_uid(a->sound[t]);
++            int any = 0;
++            if ((L && plug_own(L, &any) > 0) || uid == K_UID('K', 'O', 'G', 'N') || uid == K_UID('K', 'F', 'M', 'T')) r.h = (int16_t)(r.h - K_CHAIN_ICON - 3);
++        }
+     }
+     if (!k_track_missing(a, t) && k_page_items(a, a->page) == 0)   /* (MuckeFM) a half with nothing on it (Mutter's EDIT): where its values are */
+         g_text_box(&cv, r.x, r.y + r.h / 2 - g_text_h(GF_M) / 2, r.w, g_text_h(GF_M), GF_M, edit ? "All values on SEL" : "All values on EDIT", th.mid, 0);
+     else if (L) plug_framed(a, L, r); else sound_picture(a, r);
+     if (bs.h) wave_badge(a, bs, wb, wk);
++    if (chained) draw_chain(a, &ch, r.x + 6, ybot, r.x + r.w - 4, wb, wk);
+     if (!edit) k_set_bounds(a, K_NODE_SOUND, 0, frame_title);   /* (the engine: its name in the title, a touch there picks another) */
+     frame_close(a, &b);
+ }
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 86e09c3..d4763da 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -183,6 +183,20 @@ static int out_of_pic(void)
+     }
+     return n;
+ }
++/* (chain) the icon-sized curves at the picture's foot: the chain's icons (each drawn twice, its halo under it; the wave badge's glyph is 7 tall) */
++static int small_curves(void)
++{
++    int n = 0;
++    const char *p = recs;
++    while (*p) {
++        const char *e = strchr(p, '\n');
++        int x, y, w, h;
++        if (!e) break;
++        if (sscanf(p, "curve %d %d %d %d", &x, &y, &w, &h) == 4 && w <= K_CHAIN_ICON + 2 && h >= 9 && h <= K_CHAIN_ICON + 2 && y >= pic.y + pic.h - 40 && y < frame_band.y) n++;
++        p = e + 1;
++    }
++    return n;
++}
+ /* the frame's own records (the title and the footer, drawn alone from k_frame) taken out of the drawing in recs, once each: how many
+  * of them were missing. Then the records left that reach into the title's or the footer's rect, each printed: their count. The
+  * ground under everything (a whole-screen fill) and the header (above the title) are not counted */
+@@ -632,8 +646,8 @@ int main(void)
+             if (texts(say, pic.y, frame_band.y - 1) != 1) { fprintf(stderr, "%s: no \"%s\" in the picture\n%s", h ? "SEL" : "EDIT", say, recs); assert(0); }
+         }
+     }
+-    {   /* (polish) wave_badge_drawn: SEL of an engine with oscillators names their waves at the picture's foot, left, inside it (Retro:
+-         * SAW / SAW); a drum's SEL none; no lime */
++    {   /* (polish) wave_badge_drawn: SEL of an engine with oscillators names their waves at the picture's foot, inside it (Retro, its chain
++         * shown: its oscillators' waves after its icons, SAW / SAW); a drum's SEL none; no lime */
+         static const uint32_t U[2] = {K_UID('K', 'A', 'N', 'L'), K_UID('D', 'R', 'U', 'M')};
+         int u, i;
+         for (u = 0; u < 2; u++) {
+@@ -644,12 +658,12 @@ int main(void)
+             for (i = 0; i < k_engine_at(e)->nparams; i++) a.params[0][K_PAGE_SOUND][4 + i] = k_engine_at(e)->edit[i].def;
+             k_open_page(&a, K_PAGE_SOUND);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            if (u == 0 && count("text", "SAW / SAW", y0, frame_band.y - 1) != 1) { fprintf(stderr, "Retro: no badge at the picture's foot\n%s", recs); assert(0); }
++            if (u == 0 && count("text", "SAW / SAW", y0, frame_band.y - 1) < 1) { fprintf(stderr, "Retro: no badge at the picture's foot\n%s", recs); assert(0); }
+             if (u == 0) {   /* (at the left: from the picture's left edge) */
+                 const char *q = strstr(recs, "|SAW / SAW"), *l = q;
+                 int x = -1;
+                 while (l && l > recs && l[-1] != '\n') l--;
+-                assert(l && sscanf(l, "text %d", &x) == 1 && x >= pic.x && x < pic.x + 40);
++                assert(l && sscanf(l, "text %d", &x) == 1 && x >= pic.x && x < pic.x + pic.w);
+             }
+             if (u == 1 && texts("SAW", pic.y, frame_band.y - 1)) { fprintf(stderr, "DRUM: a badge\n"); assert(0); }
+             if (out_of_pic() || with_col(0xC8FF00, frame_title.y, 0)) { fprintf(stderr, "SEL %d: outside %d, lime %d\n", u, out_of_pic(), with_col(0xC8FF00, frame_title.y, 1)); assert(0); }
+@@ -739,89 +753,61 @@ int main(void)
+         if (texts("OP1", pic.y, frame_band.y - 1) != 1 || count("curve", 0, pic.y, frame_band.y - 1) < 1 || texts("PITCH", pic.y, pic.y + 16) != 1 || out_of_pic()) {
+             fprintf(stderr, "an FM plugin: no operators, wave or row name\n%s", recs); assert(0); }
+     }
+-    {   /* (chain) chain_drawn: SEL and EDIT draw the instrument's signal chain as a strip inside the picture, under the rows' pills (or a
+-         * drum's lanes and pills), over the picture and the wave badge, overlapping none of them; the stage the row edits filled in the
+-         * track's colour; no lime. An engine of no known chain: no strip */
+-        static const struct { uint32_t uid; KPage pg; const char *pill, *only, *lit, *badge; } C[] = {
+-            {K_UID('K', 'A', 'N', 'L'), K_PAGE_SOUND, "PITCH", "OSC1", "OSC1", "SAW / SAW"},   /* (only: a word the strip alone says) */
+-            {K_UID('K', 'A', 'N', 'L'), K_PAGE_EDIT, "OUTPUT", "OSC1", "FILTER", 0},
+-            {K_UID('K', 'O', 'G', 'N'), K_PAGE_SOUND, "BARS 1", "AMP", "ROTOR", 0},
+-            {K_UID('K', 'P', 'H', 'S'), K_PAGE_SOUND, "LINE 1", "DCW", "LINE1", 0},
+-            {K_UID('D', 'R', 'U', 'M'), K_PAGE_SOUND, "LANE", "KIT", "LANE", 0},
+-            {K_UID('K', 'F', 'M', 'T'), K_PAGE_SOUND, "THROAT", "SOURCE", "VOWEL", 0},
+-            {K_UID('K', 'T', 'R', 'I'), K_PAGE_EDIT, "OUTPUT", "AMP", "FILTER", 0}};
++    {   /* (chain) chain_drawn: SEL and EDIT draw the instrument's signal chain as icons over the picture's foot, inside the picture,
++         * above the band: no frames round them, no lines between them; the lit stages' names in the track's colour after them; the
++         * wave badge then in those words, not a strip of its own; no lime. An engine of no known chain: no icons */
++        static const struct { uint32_t uid; KPage pg; const char *label; } C[] = {
++            {K_UID('K', 'A', 'N', 'L'), K_PAGE_SOUND, "SAW / SAW"}, {K_UID('K', 'A', 'N', 'L'), K_PAGE_EDIT, "FILTER"},
++            {K_UID('K', 'O', 'G', 'N'), K_PAGE_SOUND, "ROTOR"}, {K_UID('K', 'P', 'H', 'S'), K_PAGE_SOUND, "SAW / SQR"},
++            {K_UID('D', 'R', 'U', 'M'), K_PAGE_SOUND, "LANE"}, {K_UID('K', 'F', 'M', 'T'), K_PAGE_SOUND, "VOWEL"},
++            {K_UID('K', 'T', 'R', 'I'), K_PAGE_EDIT, "FILTER"}};
+         const int th_s = g_text_h(GF_S);
+         unsigned u;
+         int i;
+         for (u = 0; u < sizeof C / sizeof C[0]; u++) {
+             const int e = k_engine_find(C[u].uid);
+-            int sy = -1, py = -1, by = -1;
++            const uint32_t hue = track_hue(1) & 0xFFFFFF, faint = k_mix(th.bg, track_hue(1), 50) & 0xFFFFFF;
++            int ly = -1, lx = -1, icons = 0, boxes = 0;
+             k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
+             a.track = 1; a.sound[1] = e;
+             for (i = 0; i < k_engine_at(e)->nparams; i++) a.params[1][K_PAGE_SOUND][4 + i] = k_engine_at(e)->edit[i].def;
+             k_open_page(&a, C[u].pg);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            {   /* the strip's line: where its own word is; the pill's; the badge's */
++            {   /* the label (its own colour, the last of its halo's copies), starting with the words wanted */
+                 const char *p = recs;
++                char want[10];
++                snprintf(want, sizeof want, "#%06x", (unsigned)hue);
+                 while (*p) {
+-                    const char *e2 = strchr(p, '\n'), *bar = strchr(p, '|');
+-                    char kind[16];
+-                    int x, y, w, h;
++                    const char *e2 = strchr(p, '\n'), *bar = strchr(p, '|'), *h;
++                    int x = 0, y = 0;
+                     if (!e2) break;
+-                    if (bar && bar < e2 && rec_box(p, e2, kind, &x, &y, &w, &h) && y >= pic.y && y < frame_band.y) {
+-                        const size_t tl = (size_t)(e2 - bar - 1);
+-                        if (tl == strlen(C[u].only) && !strncmp(bar + 1, C[u].only, tl)) sy = y;
+-                        if (py < 0 && tl == strlen(C[u].pill) && !strncmp(bar + 1, C[u].pill, tl)) py = y;   /* (its first: the strip may say it too) */
+-                        if (C[u].badge && tl == strlen(C[u].badge) && !strncmp(bar + 1, C[u].badge, tl)) by = y;
+-                    }
++                    if (bar && bar < e2 && !strncmp(p, "text ", 5) && (size_t)(e2 - bar - 1) >= strlen(C[u].label) && !strncmp(bar + 1, C[u].label, strlen(C[u].label)) &&
++                        (h = strstr(p, want)) && h < bar && sscanf(p, "text %d %d", &x, &y) == 2) { lx = x; ly = y; }
+                     p = e2 + 1;
+                 }
+             }
+-            if (sy < 0 || py < 0 || sy < py + 13 || sy + th_s > pic.y + pic.h || (C[u].badge && (by < 0 || sy + 14 > by)) ||
+-                out_of_pic() || with_col(0xC8FF00, frame_title.y, 0)) {
+-                fprintf(stderr, "chain %u: strip at %d, pill at %d, badge at %d (picture %d..%d), outside %d\n%s", u, sy, py, by, pic.y, pic.y + pic.h,
+-                        out_of_pic(), recs); assert(0); }
+-            {   /* nothing reaches into the strip (14 tall, its blocks 1 under its top) from above or below it (the pills, the picture, the badge): what is on it is
+-                 * on it whole. (The picture's ground, the whole picture, aside) */
++            if (ly < 0 || ly < pic.y + pic.h - 34 || ly + th_s > frame_band.y || lx < pic.x || lx >= pic.x + pic.w || out_of_pic() || with_col(0xC8FF00, frame_title.y, 0)) {
++                fprintf(stderr, "chain %u: label \"%s\" at %d %d (picture %d..%d), outside %d\n%s", u, C[u].label, lx, ly, pic.y, pic.y + pic.h, out_of_pic(), recs); assert(0); }
++            {   /* its icons on the label's line: curves (or fills) in the colour or its faint; no frame, no long line there */
+                 const char *p = recs;
+-                int bad = 0;
+                 while (*p) {
+                     const char *e2 = strchr(p, '\n');
+                     char kind[16];
+                     int x, y, w, h;
+                     if (!e2) break;
+-                    if (rec_box(p, e2, kind, &x, &y, &w, &h) && y >= pic.y && y < frame_band.y && !(w >= pic.w && h >= 40) &&
+-                        y < sy + 13 && y + h > sy - 1 && (y < sy - 1 || y + h > sy + 13)) {
+-                        fprintf(stderr, "  across the strip (%d): %.*s\n", sy, (int)(e2 - p), p);
+-                        bad++;
++                    if (rec_box(p, e2, kind, &x, &y, &w, &h) && y + h >= ly - 4 && y <= ly + th_s + 2 && x < lx) {
++                        char hs[10], fs[10];
++                        snprintf(hs, sizeof hs, "#%06x", (unsigned)hue); snprintf(fs, sizeof fs, "#%06x", (unsigned)faint);
++                        const char *hc = strstr(p, hs), *fc = strstr(p, fs);
++                        if (!strcmp(kind, "curve") || (hc && hc < e2) || (fc && fc < e2)) icons++;
++                        if (!strcmp(kind, "frame") && y >= ly - 4) boxes++;
+                     }
+                     p = e2 + 1;
+                 }
+-                if (bad) { fprintf(stderr, "chain %u: %d across the strip\n", u, bad); assert(0); }
+-            }
+-            {   /* the lit stage: its block on the track's colour's tint on the strip's line, its word on it */
+-                const uint32_t hue = k_mix(th.bg, track_hue(1), 28) & 0xFFFFFF;   /* (its tint: the block outlined on it) */
+-                char want[10];
+-                snprintf(want, sizeof want, "#%06x", (unsigned)hue);
+-                {
+-                    const char *p = recs;
+-                    int lit = 0, word = 0;
+-                    while (*p) {
+-                        const char *e2 = strchr(p, '\n'), *bar = strchr(p, '|'), *h;
+-                        char kind[16];
+-                        int x, y, w, hh;
+-                        if (!e2) break;
+-                        if (bar && bar < e2 && rec_box(p, e2, kind, &x, &y, &w, &hh) && y >= sy - 3 && y <= sy + 3) {
+-                            if (!strcmp(kind, "frame") && (h = strstr(p, want)) && h < bar) lit++;
+-                            if ((size_t)(e2 - bar - 1) == strlen(C[u].lit) && !strncmp(bar + 1, C[u].lit, strlen(C[u].lit))) word++;
+-                        }
+-                        p = e2 + 1;
+-                    }
+-                    if (lit < 1 || word != 1) { fprintf(stderr, "chain %u: lit blocks %d, \"%s\" %d\n%s", u, lit, C[u].lit, word, recs); assert(0); }
+-                }
+             }
++            if (icons < 3 || boxes) { fprintf(stderr, "chain %u: icons %d, frames %d on its line\n%s", u, icons, boxes, recs); assert(0); }
+         }
+-        {   /* an engine of no known chain (Lofi's rows under another id): no strip, the picture where it was */
++        {   /* an engine of no known chain (Lofi's rows under another id): no icons, no names */
+             static KEngine d;
+             static KPlugin p;
+             int e = k_engine_find(K_UID('c', 'h', 'd', 'n'));
+@@ -834,7 +820,27 @@ int main(void)
+             a.track = 0; a.sound[0] = e;
+             k_open_page(&a, K_PAGE_SOUND);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
+-            if (texts("AMP", pic.y, frame_band.y - 1) || texts("OSC", pic.y, frame_band.y - 1)) { fprintf(stderr, "no chain known: a strip\n%s", recs); assert(0); }
++            if (small_curves()) { fprintf(stderr, "no chain known: icons\n%s", recs); assert(0); }
++        }
++        {   /* an instrument with ENV 2 alone (ENV 1 hidden: Mutter, Stier): its ENV page is ENV 2, and draws the chain */
++            static KEngine d;
++            static KPlugin p;
++            KBand bb;
++            KChain ch;
++            int e = k_engine_find(K_UID('c', 'h', 'e', '2'));
++            if (e < 0) {
++                p = *k_plugin_at(k_engine_find(K_UID('K', 'A', 'N', 'L')));
++                d = *p.desc; d.uid = K_UID('c', 'h', 'e', '2'); d.name = "Envtwo"; d.nomod |= K_NO_AMP_PAGE; p.desc = &d; p.ext = 0;
++                e = k_plugin_register(&p);
++            }
++            k_init(&a); k_set_shown(&a, fm1->shown); k_set_layout(&a, k_profile_layout(fm1));
++            a.track = 0; a.sound[0] = e;
++            k_open_page(&a, K_PAGE_ENV1);
++            assert(a.page == K_PAGE_ENV2);
++            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            k_band(&a, &bb);
++            if (!k_chain(&a, &bb, &ch) || small_curves() < 3 || out_of_pic()) {
++                fprintf(stderr, "ENV 2 alone: no chain\n%s", recs); assert(0); }
+         }
+     }
+     ui_draw_shutdown();
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 3f470b1..ecff9fa 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -602,39 +602,65 @@ static int copy_engine(uint32_t from, uint32_t uid, int untitled)   /* an outsid
+     if (untitled) d[k].page_title[0] = d[k].page_title[1] = d[k].page_title[2] = "";
+     return k_plugin_register(&p[k++]);
+ }
+-static void chain_light_is(uint32_t uid, KPage pg, int row, const char *name, const char *want)
++/* a row's lights: its name and its values' labels ("CUT EMPH CONT KTRK", space-separated) */
++static void chain_light_is(uint32_t uid, KPage pg, int row, const char *name, const char *items, const char *want)
+ {
+     KChain c;
+     const int e = copy_engine(K_UID('K', 'A', 'N', 'L'), uid, 1);
++    char buf[48], *it[4], *p;
++    int n = 0;
++    snprintf(buf, sizeof buf, "%s", items);
++    for (p = strtok(buf, " "); p && n < 4; p = strtok(0, " ")) it[n++] = p;
+     assert(k_chain_stages(e, &c) > 0);
+-    k_chain_light(&c, pg, row, name);
++    k_chain_light(&c, pg, row, name, (const char *const *)it, n);
+     if (strcmp(chain_lit(&c), want)) { printf("chain %s row %d \"%s\": lit \"%s\", wanted \"%s\"\n", chain_line(&c), row, name, chain_lit(&c), want); assert(0); }
+ }
+ static void chain(void)
+ {
+     KChain c;
+     int e;
+-    /* Mops (its own table: a stand-in under its id): OSC1 OSC2 OSC3 > MIX > FILTER > AMP; SEL's Filter lights FILTER alone, Contour the
+-     * filter's envelope; EDIT's Osc 1+2 the first two oscillators */
++    /* Mops (its own table: a stand-in under its id): OSC1 OSC2 OSC3 NOISE > MIX > FILTER > AMP; SEL's Filter lights FILTER alone,
++     * Contour the filter's envelope, the Mixer the mixer and the noise (NOIS); EDIT's Osc 1+2 the first two oscillators */
+     e = copy_engine(K_UID('K', 'A', 'N', 'L'), K_UID('m', 'o', 'p', 's'), 1);
+-    assert(k_chain_stages(e, &c) == 6);
+-    want_text(chain_line(&c), "OSC1 OSC2 OSC3 > MIX > FILTER~ > AMP~", "Mops' chain");
+-    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 0, "Filter", "FILTER");
+-    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 1, "Contour", "~FILTER");
+-    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 2, "Mixer", "MIX");
+-    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_EDIT, 0, "Osc 1+2", "OSC1 OSC2");
+-    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_EDIT, 1, "Osc 3", "OSC3");
+-    /* Mutter's map: Osc Tone Mix Filter Env */
+-    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 0, "Osc", "VCO1 VCO2");
+-    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 1, "Tone", "VCO1 VCO2");
+-    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 2, "Mix", "MIX");
+-    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 3, "Filter", "FILTER");
+-    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 4, "Env", "~VCA");
++    assert(k_chain_stages(e, &c) == 7);
++    want_text(chain_line(&c), "OSC1 OSC2 OSC3 NOISE > MIX > FILTER~ > AMP~", "Mops' chain");
++    want_text(c.brief[3], "N", "Mops' noise, short"); want_text(c.brief[5], "FILT", "the filter, short");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 0, "Filter", "CUT EMPH CONT KTRK", "FILTER");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 1, "Contour", "FATK FDCY FSUS GLID", "~FILTER");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 2, "Mixer", "LV2 LV3 NOIS MOD", "NOISE MIX");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_EDIT, 0, "Osc 1+2", "OCT1 WAV1 OCT2 WAV2", "OSC1 OSC2");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_EDIT, 1, "Osc 3", "DET2 OCT3 WAV3 DET3", "OSC3");
++    /* Mutter's map: Osc Tone Mix Filter Env (Filter's FDCY its envelope; Env's VEG the filter's, ATK ADCY the VCA's) */
++    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 0, "Osc", "FRQ1 EG1 FRQ2 EG2", "VCO1 VCO2");
++    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 1, "Tone", "VDCY FM SYNC SEQP", "VCO1 VCO2");
++    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 2, "Mix", "WAVE LV1 LV2 NOIS", "NOISE MIX");
++    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 3, "Filter", "CUT RES MODE FDCY", "FILTER ~FILTER");
++    chain_light_is(K_UID('m', 'u', 't', 'r'), K_PAGE_SOUND, 4, "Env", "VEG NMOD ATK ADCY", "~FILTER ~VCA");
+     /* Stier: Filt Env the filter's envelope, Amp Env the level's, VCO and Drive their stages */
+-    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_SOUND, 1, "Filt Env", "~FILTER");
+-    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_SOUND, 2, "VCO", "VCO");
+-    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_EDIT, 1, "Amp Env", "~AMP");
+-    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_EDIT, 0, "Drive", "DRIVE");
++    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_SOUND, 1, "Filt Env", "FATK FDCY FSUS REL", "~FILTER");
++    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_SOUND, 2, "VCO", "OCT INTV BEAT BAL", "VCO");
++    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_EDIT, 1, "Amp Env", "LATK LDCY LSUS VEL", "~AMP");
++    chain_light_is(K_UID('s', 't', 'i', 'r'), K_PAGE_EDIT, 0, "Drive", "WAVE DRV GLID LVL", "DRIVE");
++    /* Nebel: OSC > MIX > FILTER > AMP > ENS (its ensemble after the voices); Env the amplifier's, Ensemble the ensemble */
++    e = copy_engine(K_UID('K', 'A', 'N', 'L'), K_UID('n', 'e', 'b', 'l'), 1);
++    k_chain_stages(e, &c);
++    want_text(chain_line(&c), "OSC > MIX > FILTER~ > AMP~ > ENS", "Nebel's chain");
++    chain_light_is(K_UID('n', 'e', 'b', 'l'), K_PAGE_SOUND, 1, "Env", "ATK DCY SUS REL", "~AMP");
++    chain_light_is(K_UID('n', 'e', 'b', 'l'), K_PAGE_SOUND, 2, "Ensemble", "ENS RATE MODE VEL", "ENS");
++    chain_light_is(K_UID('n', 'e', 'b', 'l'), K_PAGE_SOUND, 0, "Filter", "BRIT KTRK FENV LOW", "FILTER ~FILTER");
++    /* Retro's OUTPUT (TYPE ENV LEVEL VEL): the filter's envelope and the amplifier; its SUB row the noise too (NOIS) */
++    chain_light_is(K_UID('K', 'A', 'N', 'L'), K_PAGE_EDIT, 1, "OUTPUT", "TYPE ENV LEVEL VEL", "~FILTER AMP");
++    chain_light_is(K_UID('K', 'A', 'N', 'L'), K_PAGE_SOUND, 2, "SUB", "SUB SUBP NOIS COLOR", "SUB NOISE");
++    /* the Formant's THROAT (TONE VIB VRAT LEVEL): the source and the level */
++    chain_light_is(K_UID('K', 'F', 'M', 'T'), K_PAGE_SOUND, 1, "THROAT", "TONE VIB VRAT LEVEL", "SOURCE AMP");
++    /* Lofi's NOISE row: the noise and the TONE after the crush */
++    chain_light_is(K_UID('K', 'L', 'O', 'F'), K_PAGE_SOUND, 2, "NOISE", "NOISE NLVL COLOR TONE", "NOISE TONE");
++    /* whole words, from their start: "Ramp", "Route", "Sample" are no amplifier, output or oscillator */
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 0, "Ramp", "", "");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 0, "Route", "", "");
++    chain_light_is(K_UID('m', 'o', 'p', 's'), K_PAGE_SOUND, 0, "Sample", "", "");
++    /* Digital and FM2: their pictures draw their operators: no chain */
++    assert(k_chain_stages(k_engine_find(K_UID('K', 'F', 'M', '2')), &c) == 0);
+     /* Organ, the engine itself on the track: BARS > PERC > ROTOR > AMP; the rows SELECT walks */
+     e = k_engine_find(K_UID('K', 'O', 'G', 'N'));
+     on(e, K_PAGE_SOUND); k_band(&A, &B);
+@@ -655,10 +681,13 @@ static void chain(void)
+     want_text(chain_lit(&c), "FILTER", "its EDIT row CUT");
+     on(e, K_PAGE_SOUND); act(K_ACT_SELECT_DELTA, 1, 0); k_band(&A, &B); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "OSC", "its SEL row OSC");
+-    /* one of rows that say nothing of a chain (Lofi's PULSE MOTION NOISE under another id): no strip */
++    /* one of rows that say nothing of a chain (Lofi's PULSE MOTION NOISE under another id): none */
+     e = copy_engine(K_UID('K', 'L', 'O', 'F'), K_UID('c', 'h', 'k', 'n'), 0);
+     on(e, K_PAGE_SOUND); k_band(&A, &B);
+     assert(k_chain(&A, &B, &c) == 0 && k_chain_stages(e, &c) == 0);
++    /* PITCH names no oscillator (a sampler's): Digital's rows PITCH INDEX OUTPUT under another id, none */
++    e = copy_engine(K_UID('K', 'F', 'M', '2'), K_UID('c', 'h', 'k', 'p'), 0);
++    assert(k_chain_stages(e, &c) == 0);
+     /* ENV 1: the level's envelope, and the filter's once FLT turns; LFO: where it goes */
+     on(k_engine_find(K_UID('K', 'A', 'N', 'L')), K_PAGE_ENV1); k_band(&A, &B); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "~AMP", "Retro ENV 1");
+@@ -666,6 +695,8 @@ static void chain(void)
+     want_text(chain_lit(&c), "~FILTER ~AMP", "Retro ENV 1 into the filter");
+     on(k_engine_find(K_UID('K', 'A', 'N', 'L')), K_PAGE_LFO); k_param_set(&A, K_PAGE_LFO, 5, 20); k_band(&A, &B); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "FILTER", "Retro LFO into the filter");
++    on(k_engine_find(K_UID('K', 'L', 'O', 'F')), K_PAGE_LFO); k_param_set(&A, K_PAGE_LFO, 4, 20); k_band(&A, &B);   /* Lofi: PIT the pulse */
++    assert(k_chain(&A, &B, &c) > 0); want_text(chain_lit(&c), "PULSE", "Lofi LFO into the pitch");
+     /* PHASE's ENV 1 rows: DCO the lines', DCW its own, DCA the level's */
+     on(k_engine_find(K_UID('K', 'P', 'H', 'S')), K_PAGE_ENV1); k_band(&A, &B); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "~LINE1 ~LINE2", "PHASE ENV 1 DCO");
+diff --git a/tests/sampler_test.c b/tests/sampler_test.c
+index 3cc2fd1..57b10a9 100644
+--- a/tests/sampler_test.c
++++ b/tests/sampler_test.c
+@@ -15,6 +15,7 @@
+ #include "sample/k_slice.h"
+ #include "sf2_make.h"
+ #include "k_formant.h"
++#include "kreisel_frame.h"
+ #include <assert.h>
+ #include <math.h>
+ #include <stdio.h>
+@@ -485,6 +486,17 @@ int main(void)
+     assert(k_plugin_register_host(&K_SAMPLER_PLUGIN) == K_PLUG_E_TAKEN);
+     assert(k_plugin_register_host(&K_GRANULAR_PLUGIN) >= K_ENGINE_COUNT);
+     assert(k_plugin_register_host(&K_SF2_PLUGIN) >= K_ENGINE_COUNT);
++    {   /* (MuckeFM, the display frame's signal chain: kreisel_chain.c) a sampler names no oscillator: no chain made up for it */
++        int k, seen = 0;
++        KChain c;
++        for (k = 0; k < k_engine_count(); k++) {
++            const char *nm = k_engine_at(k)->name;
++            if (!nm || (strcmp(nm, "Sampler") && strcmp(nm, "Granular") && strcmp(nm, "SoundFont"))) continue;
++            seen++;
++            if (k_chain_stages(k, &c)) { fprintf(stderr, "%s: a chain of %d stages\n", nm, c.n); assert(0); }
++        }
++        assert(seen == 3);
++    }
+     test_recorder();
+     test_engine();
+     test_song();

@@ -1,0 +1,314 @@
+From 9fb33de0b794671807cff7e6f9e3a2e7d7f125e5 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:35:33 +0100
+Subject: [PATCH 174/179] Inserts' time: a KANAL at rest is charged 4 us, not
+ 14
+
+A new song's four KANALs at their defaults take their bypass yet were charged
+56 us of the 120 the inserts may take together: one room left no time for a
+filter or a drive (NO CPU). k_fx_kanal_rests (bands at 0 dB, DJ filter off) is
+now the one test for both the KANAL's bypass and its charge: 4 us at rest, its
+full 14 once turned. A turned KANAL is placed after the others; one running whose
+time rises past the limit is the one left out (NO CPU) and comes back at rest.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/fx_kanal.c   | 24 +++++++++++++++----
+ src/kreisel_fx.c | 62 ++++++++++++++++++++++++++++++++++++++----------
+ src/kreisel_fx.h |  8 +++++++
+ tests/fx_test.c  | 58 ++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 135 insertions(+), 17 deletions(-)
+
+diff --git a/src/fx_kanal.c b/src/fx_kanal.c
+index 006c8af..ca96774 100644
+--- a/src/fx_kanal.c
++++ b/src/fx_kanal.c
+@@ -16,6 +16,7 @@
+ #include "kreisel_plugin_ui.h"
+ #include "kreisel_effect.h"
+ #include "fx_kanal_tables.h"
++#include "kreisel_fx.h"
+ 
+ #define SH 8   /* the signal inside, Q15 << 8: headroom for the states, room under them for quiet tails */
+ 
+@@ -26,6 +27,7 @@ typedef struct {
+     int32_t mix;           /* (MuckeFM) the EQ's share of the output, Q15 0 .. 32767: faded over a block into and out of its
+                             * bypass (all at 50), which has the crossover's phase turn the bypass has not: no step either way */
+     uint8_t filt, res, flat, dj_on;
++    uint8_t lv[3];         /* (MuckeFM) the bands' values 0 .. 100 (k_fx_kanal_rests) */
+ } Kanal;
+ 
+ /* x * c >> 15 for a Q15 coefficient c (-32767 .. 32767) in two 32-bit products (no 64-bit multiply: the FM-1's is out of line) */
+@@ -54,6 +56,16 @@ static inline void xo_tick(Svf *f, const uint16_t *a, int32_t x, int32_t *lp, in
+ }
+ static int pct(int32_t v) { v = v < 0 ? 0 : v > 32767 ? 32767 : v; return (int)((v * 100 + 16384) >> 15); }   /* 0 .. 100 */
+ 
++/* (MuckeFM) at rest: every band at 0 dB, the DJ filter off. Its bypass asks this, and so does the inserts' time (kreisel_fx.c
++ * charges it K_FX_KANAL_REST_COST then): the two cannot disagree */
++static int band_rests(int p) { return KANAL_GAIN[p] == 16384; }
++static int filt_rests(int p) { return !KANAL_DJ[p][0][1]; }
++static int pc(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
++int k_fx_kanal_rests(int filt, int low, int mid, int high)
++{
++    return filt_rests(pc(filt)) && band_rests(pc(low)) && band_rests(pc(mid)) && band_rests(pc(high));
++}
++
+ static void k_flat(Kanal *s) { s->flat = s->gt[0] == 16384 && s->gt[1] == 16384 && s->gt[2] == 16384 && s->g[0] == 16384 && s->g[1] == 16384 && s->g[2] == 16384; }
+ 
+ static void kanal_set(void *st, unsigned id, int32_t v)
+@@ -62,13 +74,13 @@ static void kanal_set(void *st, unsigned id, int32_t v)
+     const int p = pct(v);
+     switch (id) {
+     case 0: {
+-        const int on = KANAL_DJ[p][0][1] != 0;
++        const int on = !filt_rests(p);
+         if (on && !s->dj_on) s->dj.ic1 = s->dj.ic2 = 0;   /* (from off: from rest) */
+         if (on && s->dj_on && (p < 50) != (s->filt < 50)) s->dj.ic1 = s->dj.ic2 = 0;   /* (low-pass to high-pass in one turn) */
+         s->filt = (uint8_t)p; s->dj_on = (uint8_t)on;
+         break;
+     }
+-    case 1: case 2: case 3: s->gt[id - 1] = KANAL_GAIN[p]; k_flat(s); break;
++    case 1: case 2: case 3: s->lv[id - 1] = (uint8_t)p; s->gt[id - 1] = KANAL_GAIN[p]; k_flat(s); break;
+     case 4: s->res = (uint8_t)((p * (KANAL_NRES - 1) + 50) / 100); break;
+     default: break;
+     }
+@@ -88,7 +100,7 @@ static void kanal_init(void *st, void *mem, uint32_t fs)
+     Kanal *s = (Kanal *)st;
+     (void)mem; (void)fs;
+     s->gt[0] = s->gt[1] = s->gt[2] = 16384;
+-    s->filt = 50; s->res = 0; s->dj_on = 0;
++    s->filt = 50; s->res = 0; s->dj_on = 0; s->lv[0] = s->lv[1] = s->lv[2] = 50;
+     kanal_reset(st);
+ }
+ static void kanal_process(void *st, const int32_t *in, int32_t *out, unsigned n)
+@@ -97,7 +109,11 @@ static void kanal_process(void *st, const int32_t *in, int32_t *out, unsigned n)
+     unsigned i, b;
+     int32_t g[3], gd[3], mix = s->mix, md;
+     const int32_t want = s->flat ? 0 : 32767;
+-    if (s->flat && !mix && !s->dj_on) { if (out != in) for (i = 0; i < n; i++) out[i] = in[i]; for (i = 0; i < 7; i++) s->x[i].ic1 = s->x[i].ic2 = 0; return; }
++    if (k_fx_kanal_rests(s->filt, s->lv[0], s->lv[1], s->lv[2]) && s->flat && !mix) {   /* (at rest, its gains arrived, faded out) */
++        if (out != in) for (i = 0; i < n; i++) out[i] = in[i];
++        for (i = 0; i < 7; i++) s->x[i].ic1 = s->x[i].ic2 = 0;
++        return;
++    }
+     for (b = 0; b < 3; b++) {   /* eased over ~3 blocks, and ramped inside the block (MuckeFM: a block's step was a zipper) */
+         const int32_t d = s->gt[b] - s->g[b], to = s->g[b] + (d > 4 || d < -4 ? d >> 2 : d);
+         g[b] = s->g[b]; gd[b] = n ? (to - g[b]) / (int32_t)n : 0; s->g[b] = to;
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index f8dfdef..a1a670c 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -112,6 +112,7 @@ typedef struct {
+     const PendelDSP *pd;   /* a built-in's Pendel effect (its idle step, pd_fx_idle), 0 an outside plugin's */
+     uint8_t zout, zknown;  /* its last block's output was silent; its memory is known to be zero (idle took the last block) */
+     uint8_t nocpu;         /* (MuckeFM) left out: the inserts' time together (K_FX_INSERT_COST) */
++    uint16_t cost;         /* (MuckeFM) the time it was charged (KANAL: less at rest, k_fx_kanal_rests) */
+ } FxSlot;
+ static FxSlot slots[FX_ROWS][FX_SLOTS];
+ static uint16_t balance[FX_TRACKS][2];   /* a track's left and right after its inserts (GAIN's PAN), Q12; 0 0: centred */
+@@ -145,35 +146,67 @@ void k_fx_bind(const void *owner)
+     if (fx_owner == owner) return;
+     k_fx_forget(); fx_owner = owner;
+ }
++/* (MuckeFM) the time an insert is charged: its cost; KANAL at rest (its bypass: k_fx_kanal_rests) K_FX_KANAL_REST_COST */
++static uint32_t fx_cost(const KApp *app, unsigned t, unsigned s, int type)
++{
++    const KPlugin *p = k_effect_at(type);
++    if (!p) return 0;
++    if (type == (int)K_FX_BUILTINS + 1 && t < FX_TRACKS && p->cost > K_FX_KANAL_REST_COST) {
++        const KVal *v = app->params[t][K_PAGE_FX];
++        if (k_fx_kanal_rests(v[k_fx_store_param((int)s, 0)], v[k_fx_store_param((int)s, 1)], v[k_fx_store_param((int)s, 2)],
++                             v[k_fx_store_param((int)s, 3)]))
++            return K_FX_KANAL_REST_COST;
++    }
++    return p->cost;
++}
+ /* Place the effects asked for: all of them (full), or only the slots whose type changed (the rest kept as they run). The device's
+- * budget counts every slot that runs. 0: a changed slot found no room in the pool (the caller packs them all again) */
+-static int fx_place(int desired[FX_ROWS][FX_SLOTS], int full)
++ * budget counts every slot that runs, each at its time now (cost). 0: a changed slot found no room in the pool (the caller packs
++ * them all again). (MuckeFM) A KANAL turned (its full time) is placed after the rest, track by track; one running whose time rose
++ * keeps running if the time is there, and is left out (NO CPU) if not: the others are not moved for it */
++static int fx_place(int desired[FX_ROWS][FX_SLOTS], uint16_t cost[FX_ROWS][FX_SLOTS], int full)
+ {
+     const KDeviceCaps *caps = k_plugin_caps();
+     uint32_t budget_used = 0, cost_used[FX_ROWS] = {0}, inserts_used = 0;   /* (inserts_used: the tracks' rows, not the buses) */
+-    unsigned t, s;
++    unsigned t, s, pass;
+     for (t = 0; t < FX_ROWS && !full; t++)
+         for (s = 0; s < FX_SLOTS; s++)
+             if (slots[t][s].dsp && slots[t][s].type == desired[t][s]) {
+                 const KPlugin *p = k_effect_at(slots[t][s].type);
+-                if (p) { budget_used += p->ram; cost_used[t] += p->cost; if (t < FX_TRACKS) inserts_used += p->cost; }
++                if (p) budget_used += p->ram;
++                if (p && cost[t][s] <= slots[t][s].cost) {   /* (one whose time rose: weighed below, in its turn) */
++                    slots[t][s].cost = cost[t][s];
++                    cost_used[t] += cost[t][s]; if (t < FX_TRACKS) inserts_used += cost[t][s];
++                }
+             }
++    for (pass = 0; pass < 2; pass++)   /* (the turned KANALs last) */
+     for (t = 0; t < FX_ROWS; t++)
+         for (s = 0; s < FX_SLOTS; s++) {
+             FxSlot *node = &slots[t][s];
+             const KPlugin *p = k_effect_at(desired[t][s]);
++            const uint32_t c = cost[t][s];
+             const KEffectDSP *d;
+             size_t extra;
+             void *state, *mem;
++            int room;
++            if ((desired[t][s] == (int)K_FX_BUILTINS + 1 && c > K_FX_KANAL_REST_COST) != (int)pass) continue;
++            room = !caps || (cost_used[t] <= caps->cost && c <= caps->cost - cost_used[t]);
++            if (room && t < FX_TRACKS && insert_cost && c > insert_cost - (inserts_used < insert_cost ? inserts_used : insert_cost))
++                room = -1;   /* (the inserts together past their time) */
++            if (!full && node->type == desired[t][s] && node->dsp && c > node->cost) {   /* running, its time rose */
++                if (room > 0) { node->cost = (uint16_t)c; cost_used[t] += c; if (t < FX_TRACKS) inserts_used += c; }
++                else { node->dsp = 0; node->state = 0; node->nocpu = room < 0; node->cost = (uint16_t)c; }   /* (its state stays in
++                                                                                 * the pool until the next packing; at rest it comes in anew) */
++                continue;
++            }
+             if (!full && node->type == desired[t][s] && (node->dsp || !desired[t][s])) continue;   /* (one left out for want of room
+                                                                                  * is tried again: failing, they are all packed anew) */
+             memset(node, 0, sizeof *node);   /* (its old state stays in the pool until the next packing) */
+             node->type = desired[t][s];
++            node->cost = (uint16_t)c;
+             if (!p || !p->dsp) continue;
+-            if (caps && (k_plugin_fits(p, caps, budget_used) ||
+-                cost_used[t] > caps->cost || p->cost > caps->cost - cost_used[t]))
++            if (caps && (k_plugin_fits(p, caps, budget_used) || !room))
+                 continue; /* the device cannot safely run this instance */
+-            if (t < FX_TRACKS && insert_cost && p->cost > insert_cost - (inserts_used < insert_cost ? inserts_used : insert_cost)) {
++            if (room < 0) {
+                 node->nocpu = 1;   /* (the inserts together past their time: the earlier tracks' and slots' kept) */
+                 continue;
+             }
+@@ -189,8 +222,8 @@ static int fx_place(int desired[FX_ROWS][FX_SLOTS], int full)
+             d->init(state, mem, K_AUDIO_FS);
+             for (unsigned k = 0; k < 2 + K_FX_EXTRA_PER_SLOT; k++) node->v[k] = -1;
+             budget_used += p->ram;
+-            cost_used[t] += p->cost;
+-            if (t < FX_TRACKS) inserts_used += p->cost;
++            cost_used[t] += c;
++            if (t < FX_TRACKS) inserts_used += c;
+         }
+     return 1;
+ }
+@@ -206,24 +239,27 @@ void k_fx_sync(const KApp *app)
+ {
+     int dirty = 0, bpm;
+     int desired[FX_ROWS][FX_SLOTS];
++    uint16_t cost[FX_ROWS][FX_SLOTS];   /* (MuckeFM) each one's time now (a KANAL's turns with its values: placed again) */
+     if (!app || !fx_owner) return;
+     for (unsigned t = 0; t < FX_TRACKS; t++)
+         for (unsigned s = 0; s < FX_SLOTS; s++) {
+             int n = app->params[t][K_PAGE_FX][s * 4u];
+             desired[t][s] = (n > 0 && n <= k_effect_count()) ? n : 0;
+-            if (desired[t][s] != slots[t][s].type) dirty = 1;
++            cost[t][s] = (uint16_t)fx_cost(app, t, s, desired[t][s]);
++            if (desired[t][s] != slots[t][s].type || cost[t][s] != slots[t][s].cost) dirty = 1;
+         }
+     for (unsigned s = 0; s < FX_SLOTS; s++) {   /* a bus runs while a track sends to it (its room and time only then) */
+         int want = 0;
+         for (unsigned t = 0; t < FX_TRACKS && s < 2; t++) want |= app->params[t][K_PAGE_MIXER][2 + s] > 0;
+         desired[FX_BUS_ROW][s] = want ? (s ? FX_BUS2_TYPE : FX_BUS1_TYPE) : 0;
+-        if (desired[FX_BUS_ROW][s] != slots[FX_BUS_ROW][s].type) dirty = 1;
++        cost[FX_BUS_ROW][s] = (uint16_t)fx_cost(app, FX_BUS_ROW, s, desired[FX_BUS_ROW][s]);
++        if (desired[FX_BUS_ROW][s] != slots[FX_BUS_ROW][s].type || cost[FX_BUS_ROW][s] != slots[FX_BUS_ROW][s].cost) dirty = 1;
+     }
+-    if (dirty && !fx_place(desired, 0)) {   /* the slots that changed, from the pool's free end: the others keep their state (a
++    if (dirty && !fx_place(desired, cost, 0)) {   /* the slots that changed, from the pool's free end: the others keep their state (a
+                                              * delay's tail on another track went on). Out of room: every slot anew, packed */
+         used = 0;
+         memset(slots, 0, sizeof(slots));
+-        (void)fx_place(desired, 1);
++        (void)fx_place(desired, cost, 1);
+     }
+     bpm = app->bpm < 20 ? 20 : app->bpm > 255 ? 255 : app->bpm;
+     for (unsigned t = 0; t < FX_TRACKS; t++) {
+diff --git a/src/kreisel_fx.h b/src/kreisel_fx.h
+index 070116e..496832c 100644
+--- a/src/kreisel_fx.h
++++ b/src/kreisel_fx.h
+@@ -30,6 +30,14 @@ int k_fx_slot_runs(unsigned track, unsigned slot, int type);   /* (MuckeFM) 0: t
+ #endif
+ void k_fx_set_insert_cost(uint32_t us);   /* (tests: another limit; K_FX_INSERT_COST at start) */
+ int k_fx_slot_nocpu(unsigned track, unsigned slot, int type);   /* 1: that insert is left out for the limit above (NO CPU) */
++/* (MuckeFM) KANAL (the channel strip, type K_FX_BUILTINS + 1) at rest: its three bands at 0 dB and its DJ filter off (values
++ * 0 .. 100: FILT LOW MID HIGH). Exactly then it takes its bypass (fx_kanal.c asks this same test), and the limit above charges
++ * it K_FX_KANAL_REST_COST, not its cost: a new song's four KANALs left as they are take little (the FM-1, 0.8.5: they were
++ * charged 56 us and a drive was NO CPU after one room). Turned, its full cost; past the limit it is the one left out (NO CPU),
++ * the others run on. Placed anew (a song loaded, the pool packed), the turned KANALs come last */
++int k_fx_kanal_rests(int filt, int low, int mid, int high);
++#define K_FX_KANAL_REST_COST 4u   /* (us a block: the bypass, a copy or nothing in place, and its track's three passes over the
++                                   * 32 frames in k_fx_process_track: ~3 from the code, the turned KANAL measured 12 on the FM-1; rounded up) */
+ /* 1: the track is balanced after its inserts (GAIN's PAN), *l and *r its left and right gains (Q12, 4096 unity); 0: centred */
+ int k_fx_track_balance(unsigned track, int32_t *l, int32_t *r);
+ int k_fx_bus_active(unsigned bus);   /* bus 0 (the reverb) or 1 (the delay) runs: a track sends to it */
+diff --git a/tests/fx_test.c b/tests/fx_test.c
+index 7ad0ab6..b5b13d4 100644
+--- a/tests/fx_test.c
++++ b/tests/fx_test.c
+@@ -141,6 +141,64 @@ int main(void)
+         assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 3) && k_fx_slot_runs(2, 0, 4));
+         k_fx_set_insert_cost(K_FX_INSERT_COST);
+     }
++    /* (MuckeFM) KANAL is charged what it takes: at rest (its bands at 0 dB, the DJ filter off: its bypass, the same test,
++     * k_fx_kanal_rests) K_FX_KANAL_REST_COST, its full cost once a band or the filter is turned. A new song's four KANALs then
++     * leave room for a room, a filter and a drive (FM-1, 0.8.5: the drive was NO CPU after one room). A KANAL turned past the
++     * limit is the one left out (NO CPU), the others run on; it comes in again at rest. Placed anew (a song loaded), the turned
++     * KANALs come last, track by track */
++    {
++        const int kanal = K_FX_TYPES - 1;
++        const KPlugin *kan = k_effect_at(kanal), *rev = k_effect_at(4), *flt = k_effect_at(6), *dst = k_effect_at(1);
++        const uint32_t limit = 120;   /* (the FM-1's K_FX_INSERT_COST) */
++        const int low = k_fx_store_param(1, 1);   /* the second insert's LOW */
++        uint8_t bytes[16384];
++        KApp loaded;
++        size_t size;
++        assert(kan && rev && flt && dst && kan->cost > K_FX_KANAL_REST_COST);
++        assert(k_fx_kanal_rests(50, 50, 50, 50));
++        assert(!k_fx_kanal_rests(50, 20, 50, 50) && !k_fx_kanal_rests(50, 50, 50, 80) && !k_fx_kanal_rests(30, 50, 50, 50));
++        assert(4 * kan->cost + rev->cost + flt->cost + dst->cost > limit);   /* (as it was charged) */
++        k_plugin_set_caps(NULL);
++        k_fx_set_insert_cost(limit);
++        k_init(&app);
++        k_strip_defaults(&app);
++        for (int t = 0; t < 4; t++) assert(app.params[t][K_PAGE_FX][4] == kanal);
++        app.params[0][K_PAGE_FX][0] = 4; app.params[0][K_PAGE_FX][3] = 100;   /* REV */
++        app.params[1][K_PAGE_FX][0] = 6; app.params[1][K_PAGE_FX][3] = 100;   /* FILTER */
++        app.params[2][K_PAGE_FX][0] = 1; app.params[2][K_PAGE_FX][3] = 100;   /* DIST */
++        k_audio_init(&audio, K_AUDIO_FS);
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 6) && k_fx_slot_runs(2, 0, 1));
++        for (int t = 0; t < 4; t++) assert(k_fx_slot_runs(t, 1, kanal) && !k_fx_slot_nocpu(t, 1, kanal));
++        app.params[3][K_PAGE_FX][low] = 20;   /* track 4's LOW down: its full cost, still inside (3 x rest + 14 + 85) */
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(3, 1, kanal) && !k_fx_slot_nocpu(3, 1, kanal));
++        app.params[2][K_PAGE_FX][low] = 20;   /* track 3's too: past the limit, that KANAL is left out, nothing else */
++        k_audio_sync(&audio, &app);
++        assert(!k_fx_slot_runs(2, 1, kanal) && k_fx_slot_nocpu(2, 1, kanal));
++        assert(k_fx_slot_runs(3, 1, kanal) && k_fx_slot_runs(0, 1, kanal) && k_fx_slot_runs(1, 1, kanal));
++        assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 6) && k_fx_slot_runs(2, 0, 1));
++        app.params[2][K_PAGE_FX][low] = 50;   /* back at rest: in again */
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(2, 1, kanal) && !k_fx_slot_nocpu(2, 1, kanal));
++        app.params[2][K_PAGE_FX][0] = 0;      /* the drive out: room for track 3's turned KANAL */
++        app.params[2][K_PAGE_FX][low] = 20;
++        k_audio_sync(&audio, &app);
++        assert(k_fx_slot_runs(2, 1, kanal) && k_fx_slot_runs(3, 1, kanal));
++        app.params[2][K_PAGE_FX][0] = 1;      /* the drive back: no room left for it (the KANALs run) */
++        k_audio_sync(&audio, &app);
++        assert(!k_fx_slot_runs(2, 0, 1) && k_fx_slot_nocpu(2, 0, 1));
++        size = k_song_save(&app, bytes, sizeof bytes);   /* saved with two turned KANALs: loaded, they cost their full time */
++        assert(size > 0);
++        k_init(&loaded);
++        assert(k_song_load(&loaded, bytes, size) == K_SONG_OK);
++        k_audio_init(&audio, K_AUDIO_FS);
++        k_audio_sync(&audio, &loaded);
++        assert(k_fx_slot_runs(0, 0, 4) && k_fx_slot_runs(1, 0, 6) && k_fx_slot_runs(2, 0, 1));
++        assert(k_fx_slot_runs(0, 1, kanal) && k_fx_slot_runs(1, 1, kanal) && k_fx_slot_runs(2, 1, kanal));
++        assert(!k_fx_slot_runs(3, 1, kanal) && k_fx_slot_nocpu(3, 1, kanal));   /* (2 x 4 + 85 + 14: the second turned one past) */
++        k_fx_set_insert_cost(K_FX_INSERT_COST);
++    }
+     /* Both insert slots can expose independent extended parameter rows.
+      * Those values survive a song round-trip at fixed legacy-compatible indexes. */
+     {

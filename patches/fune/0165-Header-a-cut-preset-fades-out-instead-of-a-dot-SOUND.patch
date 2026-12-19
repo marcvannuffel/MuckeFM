@@ -1,0 +1,82 @@
+From fddcf5f780426957a708d0e5187b4e1e14fa8e60 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 19:25:14 +0100
+Subject: [PATCH 165/179] Header: a cut preset fades out instead of a dot;
+ SOUNDS_SURE status matches the dialog; test for the hand window's end (no
+ play glow)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c     |  3 ++-
+ src/ui/draw_header.c    |  7 ++++++-
+ tests/frame_draw_test.c | 18 ++++++++++++++++++
+ 3 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index c577353..b59fe4c 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -115,7 +115,8 @@ static int sheet_frame(const KApp *a, KFrame *f)
+         if (a->name_open) foot2(f, "SELECT letter", "SAVE done");
+         else if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER) {   /* a question: it and its answers, one toast, until answered (over a balloon: frame_status's goes) */
+             foot2(f, "SAVE yes", "HOME no");
+-            snprintf(ask, sizeof ask, "%s %d?|SAVE yes|HOME no", a->save_act == K_SAVE_SURE ? "Erase" : a->save_act == K_SAVE_OVER ? "Overwrite" : "Load", sel + 1);
++            snprintf(ask, sizeof ask, "%s %d?|SAVE yes|HOME no", a->save_act == K_SAVE_SURE ? "Erase" : a->save_act == K_SAVE_OVER ? "Overwrite" :
++                     a->save_act == K_SAVE_SOUNDS_SURE ? "Sounds of song" : "Load", sel + 1);   /* (the dialog's own question) */
+             frame_status(a, f);
+             f->status = ask;
+             return 1;
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 5f54a17..d661eae 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -668,7 +668,12 @@ static void header_title(const KApp *a, int x, int xr, int ty)
+         n = strlen(s);
+         while (n && g_text_w(GF_S, s) + 5 > xr - x) s[--n] = 0;
+         if (n && (f.preset[n] == ' ' || s[n - 1] == ' ')) { while (n && s[n - 1] == ' ') s[--n] = 0; if (n) s[--n] = 0; }   /* (cut at a space: a letter more, never a whole word left that reads as another name) */
+-        if (n) { const int e = g_text(&cv, x, ty, GF_S, s, th.text); g_fill(&cv, e + 2, ty + g_text_h(GF_S) - 5, 2, 2, th.mid); }
++        if (n) {   /* the cut marked by a fade: the last four columns of the text dissolve into the bar (no dot, no glyph looks like it) */
++            const int e = g_text(&cv, x, ty, GF_S, s, th.text), th_ = g_text_h(GF_S), ground = k_mix(th.bg, 0xFFFFFF, 6);
++            static const uint8_t fade[4] = {60, 120, 180, 235};
++            int k, y;
++            if (e - x > 6) for (k = 0; k < 4; k++) for (y = 0; y < th_; y++) g_hline_a(&cv, e - 5 + k, ty + y, 1, ground, fade[k]);
++        }
+         k_frame_preset_cut = 1;   /* (its PRESETS toast says it whole) */
+         return;
+     }
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 60584a7..58d3569 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -542,6 +542,22 @@ int main(void)
+         assert(col == mid);
+         a.touched |= 1u; a.touch_ms[0] = a.clock_ms = 30000; a.step = 2; col = K1_COL();   /* (a hand's turn as the lock goes: the hand wins) */
+         if (col != hue) { fprintf(stderr, "hand: K1 %06x, not %06x\n%s", (unsigned)col, (unsigned)hue, recs); assert(0); }
++        {   /* the hand window: while playing, a hand's turn shows the hand's value; when the window ends and the step's lock reappears
++             * no 50 % glow; a later real lock change glows */
++            const int hv = pr.lo + (pr.hi - pr.lo) / 3, lv2 = pr.lo + 2 * (pr.hi - pr.lo) / 3;
++            a.touched = 0; a.step = 1; a.clock_ms = 38000; col = K1_COL(); a.clock_ms = 40000; col = K1_COL();   /* (step 2's lock shown, seen and settled) */
++            assert(col == mid);
++            k_param_set(&a, K_PAGE_SOUND, 0, hv); a.touched |= 1u; a.touch_ms[0] = a.clock_ms = 41000; col = K1_COL();   /* (a hand's turn) */
++            assert(col == hue);
++            assert(k_param_get(&a, K_PAGE_SOUND, 0) == hv);
++            a.clock_ms = 41000 + K_PLAY_HAND_MS + 100; col = K1_COL();   /* (the window over, a frame of grace: the lock back, no glow) */
++            assert(col == mid);
++            a.clock_ms = 41000 + K_PLAY_HAND_MS + 400; col = K1_COL();   /* (grace over) */
++            if (col != mid) { fprintf(stderr, "hand window end: K1 %06x, not %06x\n%s", (unsigned)col, (unsigned)mid, recs); assert(0); }
++            assert(k_lock_set(&a, 0, 1, 0, 0, lv2));
++            a.clock_ms += 100; col = K1_COL();   /* (a real lock change glows) */
++            if (col != k_mix(mid, hue, 50)) { fprintf(stderr, "later lock: K1 %06x, not %06x\n%s", (unsigned)col, (unsigned)k_mix(mid, hue, 50), recs); assert(0); }
++        }
+         a.playing = 0; a.step = -1; a.touched = 0;
+ #undef K1_COL
+     }
+@@ -602,6 +618,8 @@ int main(void)
+         assert(fq.status && !strncmp(fq.status, "Erase 3?", 8));
+         a.save_act = K_SAVE_LOAD_SURE; k_frame(&a, &fq);
+         assert(fq.status && !strncmp(fq.status, "Load 3?", 7));
++        a.save_act = K_SAVE_SOUNDS_SURE; k_frame(&a, &fq);   /* (the dialog asks "Sounds of song 3?": the status, what consumers read, the same) */
++        assert(fq.status && !strncmp(fq.status, "Sounds of song 3?", 17));
+         a.save_open = 0; a.save_act = 0;
+     }
+     {   /* the band: four knobs, an inactive one grey with "-"; none while K1..K4 are Live FX's (FX held) */
