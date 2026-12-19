@@ -26,4 +26,7 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$ROOT:/work" -w /work -e ONLY="$ONLY
   done
   # our instruments on the FM-1 frame: tables for the square screen, named rows of four, a picture (tools/check/plugin_frame.c)
   cc -O1 -std=gnu11 -Wall -Wextra -Ibuild/fune-src/sdk -Ibuild/fune-src/src tools/check/plugin_frame.c -o $B/plugin-frame -ldl
-  $B/plugin-frame $B/plugins/*.so || echo "CHECK FAILED: plugin-frame"'
+  $B/plugin-frame $B/plugins/*.so || echo "CHECK FAILED: plugin-frame"
+  # our instruments, their DSP played directly: the ladder DC and tail, the knob smoothing (tools/check/plugin_dsp.c)
+  cc -O1 -std=gnu11 -Wall -Wextra -Ibuild/fune-src/sdk -Ibuild/fune-src/src tools/check/plugin_dsp.c -o $B/plugin-dsp -ldl -lm
+  $B/plugin-dsp $B/plugins/*.so || echo "CHECK FAILED: plugin-dsp"'

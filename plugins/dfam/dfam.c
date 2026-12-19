@@ -15,13 +15,15 @@
  *   ADCY). The velocity sets the height of all three (manual: it "sets the amplitude of all three envelope generators").
  * With FRQ at 0 a VCO plays the host's note (C4 = C4). The sequencer's pitch (the host's note, relative to C4) goes to both VCOs, none or VCO 2 only (SEQP), as the panel's switch.
  *
- * State: ph[0] ph[1] the two VCOs' phases; s[0] s[1] s[4] s[5] the ladder's stages, s[2] VCO EG, s[3] VCF EG with the VCA's
+ * State: ph[0] ph[1] the two VCOs' phases; s[0] s[1] s[4] s[5] the ladder's stages (MFM_LQ bits under the signal), s[2] VCO EG, s[3] VCF EG with the VCA's
  * attack flag in bit 30 (DFAM_ATK), s[6] VCA EG, s[7] the noise's seed. (The host restores ph[] and the kept s[] after note_on
  * on a retrigger, never s[2] s[3]: what note_on must set lives there, so a retrigger re-runs the attack.) The envelopes are Q24. Mono (poly 1): each note restarts the one voice;
  * the ladder, the VCA's level and the noise are kept (keep), so a retrigger does not click. The voice lives as long as the VCA
  * sounds: the amp hook holds the host's envelope open meanwhile (as Mini does). */
 #include "kreisel_sdk.h"
 #include "../common/mfm_drift.h"
+#include "../common/mfm_ladder.h"
+#include "../common/mfm_smooth.h"
 #include "dfam_tables.h"
 
 /* (MuckeFM 0.8.0) the order of the frame's rows, all on SEL: the VCOs, their tone, the mix, the filter, the envelopes (songs and
@@ -31,7 +33,7 @@ enum { D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_VDCY, D_FM, D_SYNC, D_SEQP, D_WAVE, D_LV1
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
 #define DFAM_ATK (1 << 30)               /* in s[3]: the VCA's attack runs */
-#define DFAM_Y (1 << 17)                 /* a guard on the ladder's stages */
+#define DFAM_Y (1 << (17 + MFM_LQ))      /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #define DFAM_DRIVE 8                     /* the mixer drives the ladder's input: high levels saturate it, as on the original
                                             (fitted to recorded DFAM kicks: spectral centroid 240-400 Hz, refs: REFERENZEN.md) */
 #define DFAM_OCT_MAX ((DFAM_G_N - 2) * 16)
@@ -48,7 +50,7 @@ static int32_t dfam_g(int32_t oct)
 
 static void dfam_note_on(track_t *t, voice_t *v)
 {
-    (void)t;
+    mfm_sm_snap(t);                      /* (MuckeFM, Mutter 14) each hit takes CUT RES VEG at once: a step's lock, a recalled sound (mfm_smooth.h) */
     if (!v->env_out) {   /* a voice from silence: the filter and the VCA from rest (a retrigger keeps them: keep) */
         v->s[0] = v->s[1] = v->s[4] = v->s[5] = 0;
         v->s[6] = 0;
@@ -81,14 +83,18 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t b2 = 60 * 16 + P(D_FRQ2) * 16 + (seqp != 1 ? seq16 : 0);
     const int32_t vq = (int32_t)v->vel;                                       /* the velocity: the height of all three EGs */
     const int32_t eg1 = D127(D127(P(D_EG1) * 960) * vq), eg2 = D127(D127(P(D_EG2) * 960) * vq);     /* +- 60 semitones, in 1/16 */
-    const int32_t veg = D127(P(D_VEG) * (int32_t)v->vel);                     /* the velocity scales the VCF EG */
-    const int32_t egf = D127(veg * 2048);                                     /* +- 8 octaves, Q8 */
+    /* (MuckeFM, Mutter 14) CUT RES VEG as the DSP reads them: within a hit they glide to the stored values (~120 ms) */
+    const int32_t sv[MFM_SM_N] = {P(D_CUT), P(D_RES), P(D_VEG)};
+    int32_t zb[MFM_SM_N];
+    const int32_t *z = mfm_sm_step(t, sv, zb, MFM_SM_N);
+    /* the velocity scales the VCF EG: +- 8 octaves, Q8 (gliding: VEG x velocity with 8 bits more; landed: as it always was) */
+    const int32_t egf = (z[2] & 0xFFFF) ? mulsh_32(mulsh_32((z[2] >> 8) * vq, 258, 15) * 2048, 258, 15) >> 8 : D127(D127((z[2] >> 16) * vq) * 2048);
     /* the host's cutoff modulation (LFO FLT, ENV 2, ENV DEST: 0 .. 127 << 8, CUT's own scale), without the host's accent (velocity over
      * 100 opens the filter with its envelope, which this one holds open: a constant brightening, where the velocity already scales
      * VEG here, as on the original). kreisel_audio.c's own formula, taken off again */
     const int32_t acc = v->vel > 100 ? (m->envq15 * ((((int32_t)v->vel - 100) * 8 * 7282) >> 16)) >> 7 : 0;   /* (x / 9 for x <= 216, exactly: no divide) */
-    const int32_t base = D127(P(D_CUT) * 2551) + (((m->cutoff - acc) * 2551) >> 15);   /* 20 Hz .. 20 kHz, octaves Q8 */
-    const uint32_t k0 = (uint32_t)D127(P(D_RES) * 20480);                   /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
+    const int32_t base = (mfm_d127(z[0], 2551) >> 8) + (((m->cutoff - acc) * 2551) >> 15);   /* 20 Hz .. 20 kHz, octaves Q8 */
+    const uint32_t k0 = (uint32_t)(mfm_d127(z[1], 20480) >> 8);           /* feedback 0 .. 5, Q12: self-oscillates from ~80 % (manual: past 3 o'clock) */
     const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the ladder thins the bass as the resonance rises, as the
                                                * original's does (it was + k / 2, which hid that) */
     uint32_t k;
@@ -162,14 +168,14 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
             mix = mulq15(o1, l1) + mulq15(o2, l2) + mulq15(nz, ln);
             ge = g + (((g >> 1) * ((nz * nmod) >> 15)) >> 14);            /* the noise moves the cutoff */
             ge = clamp(ge, 0, 62000);
-            x = softclip(mulsh_32(mix * DFAM_DRIVE, gin, 12) - mulsh_32(y4, k, 12));
-            y1 += mulsh_32(x - y1, (uint32_t)ge, 16);
-            y2 += mulsh_32(y1 - y2, (uint32_t)ge, 16);
-            y3 += mulsh_32(y2 - y3, (uint32_t)ge, 16);
-            y4 += mulsh_32(y3 - y4, (uint32_t)ge, 16);
+            x = softclip(mulsh_32(mix * DFAM_DRIVE, gin, 12) - mulsh_32(y4 >> MFM_LQ, k, 12));
+            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)ge);
+            y2 += mfm_lad(y1 - y2, (uint32_t)ge);
+            y3 += mfm_lad(y2 - y3, (uint32_t)ge);
+            y4 += mfm_lad(y3 - y4, (uint32_t)ge);
             y1 = clamp(y1, -DFAM_Y, DFAM_Y); y2 = clamp(y2, -DFAM_Y, DFAM_Y);
             y3 = clamp(y3, -DFAM_Y, DFAM_Y); y4 = clamp(y4, -DFAM_Y, DFAM_Y);
-            acc += hp ? x - 4 * y1 + 6 * y2 - 4 * y3 + y4 : y4;
+            acc += hp ? x + ((-4 * y1 + 6 * y2 - 4 * y3 + y4) >> MFM_LQ) : y4 >> MFM_LQ;
         }
         s = soft_knee(acc >> 1, 49152);                                  /* (the two samples' mean: the saturated ladder peaks near
                                                                             full scale, -3 dBFS after the voice level) */
@@ -190,6 +196,7 @@ static const engine_t DFAM_DSP = {
     .amp = dfam_amp,
     .poly = 1,
     .keep = 0xF3,            /* s[0] s[1] s[4] s[5] the ladder, s[6] the VCA, s[7] the noise */
+    .mem = sizeof(MfmSmooth),   /* (Mutter 14) the part's smoothed CUT RES VEG (mfm_smooth.h) */
 };
 
 static const char *const SEQP_N[] = {"1+2", "Aus", "2", 0};
@@ -285,10 +292,10 @@ static const KLayout DF_LAYOUTS[] = {
     {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 7, (uint8_t)(sizeof DF_SQ_SOUND_W / sizeof DF_SQ_SOUND_W[0]), DF_SQ_SOUND_W},
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 7, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}};
 static const KPluginExt DFAM_EXT = {
-    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, 0, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
+    sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, mfm_attach, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 13, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
-                             FS, MFM_DRIFT_RAM, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 14, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 45, 0, 0, &DFAM_EXT};         /* fm1-emu: ~11.5 k instructions a block, >= 36 us (measure/dfam.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

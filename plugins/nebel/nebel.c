@@ -33,6 +33,8 @@
  * own RAM: the drift's noise generator, the host pointer (8 bytes). */
 #include <stddef.h>
 #include "kreisel_sdk.h"
+#define MFM_SM_OWN                         /* (Nebel 8) its smoothed values live in its own part (Part) */
+#include "../common/mfm_smooth.h"
 #include "nebel_tables.h"
 
 /* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, the contour, the ensemble; EDIT the oscillators, their mix
@@ -55,6 +57,27 @@ enum { N_BRIT, N_KTRK, N_FENV, N_LOW, N_ATK, N_DCY, N_SUS, N_REL, N_ENS, N_RATE,
 static int32_t nb_seed = 0x6A09E667;       /* the drift's noise (xorshift32): one for all parts */
 static const KHostApi *host;
 static void nebel_attach(const KHostApi *h) { host = h; }
+
+/* The part's memory (KHostApi.part_mem, interface 1.5): the ensemble's line, and (Nebel 8) BRIT and LOW as the DSP reads them,
+ * gliding to the stored values (~120 ms, mfm_smooth.h); a new note takes them at once */
+#define NB_DL 512                         /* the delay line: 11.6 ms */
+#define NB_DM (NB_DL - 1)
+#define NB_TAIL 20                        /* blocks the post stage rings on after its input falls silent (the line is 16) */
+typedef struct {
+    int16_t buf[NB_DL];                   /* the line, at half the sum's scale */
+    uint32_t ls, lf;                      /* the slow and the fast LFO's phases */
+    int32_t d[3];                         /* the taps' delays at the last block's end, Q16 samples (0: none yet) */
+    int32_t lp;                           /* the low cut's low-pass (Q8 over the signal) */
+    int32_t wlp;                          /* (MuckeFM) the delay line's top cut (Q8 over the signal) */
+    uint16_t wr, tail;
+    int32_t zb, zl;                       /* (Nebel 8) BRIT and LOW as the DSP reads them, Q16 */
+    uint8_t rb, rl;                       /* 0: take BRIT, LOW at once (a new note; the part just taken: zeroed) */
+} Part;                                   /* 1068 bytes, under K_PART_MEM */
+static Part *nb_part(const void *t)
+{
+    return host && host->size >= offsetof(KHostApi, part_mem) + sizeof host->part_mem && host->part_mem ?
+           (Part *)host->part_mem(t) : 0;
+}
 
 /* the polyBLEP's reciprocal at a pitch (1/16 semitone, 0 .. 2047): 2^42 / pitch_inc(p), from the top octave's table shifted as
  * pitch_inc shifts (no divide); x = ((ph >> 12) * rcp) >> 15 is then ph / inc in Q15 */
@@ -87,7 +110,8 @@ static inline int32_t nb_saw(uint32_t ph, uint32_t inc, uint32_t rcp)
 
 static void nebel_note_on(track_t *t, voice_t *v)
 {
-    (void)t;
+    Part *q = nb_part(t);
+    if (q) q->rb = q->rl = 0;   /* (Nebel 8) a new note: BRIT and LOW at once (a recalled sound, a step's lock) */
     if (!v->env_out) {   /* a voice from silence: everything from rest, the oscillators and the LFO from phases of their own */
         v->s[0] = v->s[1] = v->s[2] = v->s[4] = v->s[7] = 0;
         v->s[5] = (int32_t)(noise32(&nb_seed) >> 17) - 16384;   /* (a drift of its own from the start) */
@@ -136,6 +160,15 @@ static int32_t nebel_amp(track_t *t, voice_t *v, int32_t adsr)
 
 static const int16_t INTV_16[4] = {-192, 0, 112, 192};   /* OSC 2's interval: -12, 0, +7, +12 semitones in 1/16 semitone */
 
+/* (Nebel 8) once a block and part, before its voices: BRIT a block on towards its stored value (a new note: at once) */
+static void nebel_block(track_t *t)
+{
+    Part *q = nb_part(t);
+    if (!q) return;
+    mfm_glide(&q->zb, clamp(P(N_BRIT), 0, 127), !q->rb);
+    q->rb = 1;
+}
+
 static void nebel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int pulse = P(N_WAV2) != 0;
@@ -171,8 +204,12 @@ static void nebel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     {
         const int32_t kt = ((((m->pitch16 - 60 * 16) * 683) >> 13) * clamp(P(N_KTRK), 0, 127)) >> 7;
         const int32_t fe = ((v->s[4] >> 12) * clamp(P(N_FENV), 0, 127) * 80) >> 19;   /* up to +5 octaves */
-        const int32_t c = clamp(32 + D127(clamp(P(N_BRIT), 0, 127) * 112) + kt + fe + (m->cutoff >> 8), 0, NEBEL_G_N - 1);
-        const int32_t g1 = NEBEL_G[c];
+        /* (Nebel 8) BRIT as it glides (nebel_block), 1/16 octaves with 8 bits more, between the table's points while it moves;
+         * landed, the table's point as it always was */
+        const Part *q = nb_part(t);
+        const int32_t zb = q && q->rb ? q->zb : clamp(P(N_BRIT), 0, 127) << 16, bq = mfm_d127(zb, 112), bf = (zb & 0xFFFF) ? bq & 255 : 0;
+        const int32_t c = clamp(32 + (bq >> 8) + kt + fe + (m->cutoff >> 8), 0, NEBEL_G_N - 1);
+        const int32_t g1 = c < NEBEL_G_N - 1 ? NEBEL_G[c] + (((NEBEL_G[c + 1] - NEBEL_G[c]) * bf) >> 8) : NEBEL_G[c];
         g = v->s[7] ? v->s[7] : g1;
         dg = (g1 - g) >> 5;
         v->s[7] = g1;
@@ -218,17 +255,7 @@ static void nebel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
 }
 
 /* ---------------------------------------------------------------------------------------- the ensemble (once a part) --- */
-#define NB_DL 512                         /* the delay line: 11.6 ms */
-#define NB_DM (NB_DL - 1)
-#define NB_TAIL 20                        /* blocks the post stage rings on after its input falls silent (the line is 16) */
-typedef struct {
-    int16_t buf[NB_DL];                   /* the line, at half the sum's scale */
-    uint32_t ls, lf;                      /* the slow and the fast LFO's phases */
-    int32_t d[3];                         /* the taps' delays at the last block's end, Q16 samples (0: none yet) */
-    int32_t lp;                           /* the low cut's low-pass (Q8 over the signal) */
-    int32_t wlp;                          /* (MuckeFM) the delay line's top cut (Q8 over the signal) */
-    uint16_t wr, tail;
-} Part;                                   /* 1056 bytes, under K_PART_MEM */
+/* (the part's memory, its line and the rest: above, beside the host's pointer) */
 
 /* the modes: centre delay, the slow and the fast sweep's depth, in samples Q8 (44.1 samples a ms); the longest tap,
  * 8 + 2.5 + 0.4 ms = 481 samples, stays inside the line */
@@ -238,15 +265,19 @@ static const int32_t ENS_F[3] = {0, 11 * 256, 18 * 256};
 
 static uint32_t nebel_post(track_t *t, int32_t *out, uint32_t n)
 {
-    Part *q = host && host->size >= offsetof(KHostApi, part_mem) + sizeof host->part_mem && host->part_mem ?
-              (Part *)host->part_mem(t) : 0;
+    Part *q = nb_part(t);
     const int32_t ens = clamp(P(N_ENS), 0, 127), mode = clamp(P(N_MODE), 0, 2);
-    const int32_t glow = (int32_t)(NEBEL_LOW[clamp(P(N_LOW), 0, 127)] >> 1);   /* Q15 */
+    int32_t glow;                                                         /* the low cut, Q15 */
     const int32_t gd = 4096 - ens * 28, gw = ens * 24;   /* dry, wet (Q12; the wet is three taps at half scale). (MuckeFM) ENS at the
                                                         * top almost all delayed (an eighth dry), as the string machines' ensemble */
     int32_t d0, d1, d2, s0, s1, s2, lp, any = 0;
     uint32_t wr, i;
     if (!q) return 0;
+    {   /* (Nebel 8) LOW as it glides to its stored value (a new note: at once), between the table's values while it moves */
+        const int32_t zl = mfm_glide(&q->zl, clamp(P(N_LOW), 0, 127), !q->rl), li = zl >> 16, lf = (zl >> 8) & 255;
+        glow = (li < 127 ? NEBEL_LOW[li] + (((NEBEL_LOW[li + 1] - NEBEL_LOW[li]) * lf) >> 8) : NEBEL_LOW[li]) >> 1;
+        q->rl = 1;
+    }
     /* the LFOs a block on; each tap's delay at the block's end, ramped from the last */
     {
         const uint32_t mul = NEBEL_EMUL[clamp(P(N_RATE), 0, 127)];
@@ -295,6 +326,7 @@ static const engine_t NEBEL_DSP = {
     .amp = nebel_amp,
     .mem = sizeof(Part),
     .post = nebel_post,
+    .block = nebel_block,     /* (Nebel 8) BRIT gliding, once a part and block */
     .keep = 0xF3,            /* s[0] s[1] the low-pass, s[4] the filter contour, s[5] the drift, s[6] the PWM LFO, s[7] its coefficient */
 };
 
@@ -397,7 +429,7 @@ static const KPluginExt NEBEL_EXT = {
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

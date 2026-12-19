@@ -22,6 +22,8 @@
  * open meanwhile (as Mutter does). */
 #include "kreisel_sdk.h"
 #include "../common/mfm_drift.h"
+#include "../common/mfm_ladder.h"
+#include "../common/mfm_smooth.h"
 #include "taurus_tables.h"
 
 /* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, its contour, the VCOs; EDIT the drive, the loudness contour
@@ -30,7 +32,7 @@ enum { T_CUT, T_EMPH, T_CAMT, T_KTRK, T_FATK, T_FDCY, T_FSUS, T_REL, T_OCT, T_IN
        T_WAVE, T_DRV, T_GLID, T_LVL, T_LATK, T_LDCY, T_LSUS, T_VEL, T_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define TAU_ONE (1 << 24)
-#define TAU_Y (1 << 17)                    /* a guard on the ladder's stages */
+#define TAU_Y (1 << (17 + MFM_LQ))         /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #ifndef TAU_IN
 #define TAU_IN 14                          /* the ladder's input at a quarter of the mix: headroom for the resonance in the tanh */
 #endif
@@ -69,14 +71,16 @@ static int32_t tau_env(int32_t e, uint32_t *fl, uint32_t bit, uint32_t atk, uint
 
 static void tau_note_on(track_t *t, voice_t *v)
 {
-    (void)t;
     if (!v->env_out) {   /* a voice from silence: the filter, the contours and the glide from rest (a retrigger keeps them) */
         v->s[0] = v->s[1] = v->s[4] = v->s[5] = 0;
         v->s[6] = v->s[7] = 0;
         v->ph[2] = 0;
         v->s[2] = 0;
     }
-    if (!v->legato) v->s[2] = (int32_t)(F_FATK | F_LATK);   /* single triggering: a legato note restarts no contour */
+    if (!v->legato) {   /* single triggering: a legato note restarts no contour */
+        v->s[2] = (int32_t)(F_FATK | F_LATK);
+        mfm_sm_snap(t);   /* (MuckeFM, Stier 9) and takes CUT EMPH CAMT at once: a recalled sound, a step's lock (mfm_smooth.h) */
+    }
 }
 
 /* the host's envelope: held at full while a key is held or the loudness contour sounds (the voice stays), then the voice is
@@ -101,11 +105,15 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int32_t bal = clamp(P(T_BAL), 0, 127);
     const int32_t l1 = bal > 64 ? (127 - bal) * 512 : 32767, l2 = bal < 64 ? bal * 512 : 32767;   /* Q15: both full at the middle */
     const uint32_t gdrv = 4096u + (uint32_t)clamp(P(T_DRV), 0, 127) * 160u;     /* the drive's gain 1 .. 6, Q12 */
-    const uint32_t k0 = (uint32_t)D127(clamp(P(T_EMPH), 0, 127) * 18432);      /* feedback 0 .. 4.5, Q12 (the edge of self-oscillation near the top) */
+    /* (MuckeFM, Stier 9) CUT EMPH CAMT as the DSP reads them: they glide to the stored values (~120 ms), a new note has them at once */
+    const int32_t sv[MFM_SM_N] = {clamp(P(T_CUT), 0, 127), clamp(P(T_EMPH), 0, 127), clamp(P(T_CAMT), 0, 127)};
+    int32_t zb[MFM_SM_N];
+    const int32_t *z = mfm_sm_step(t, sv, zb, MFM_SM_N);
+    const uint32_t k0 = (uint32_t)(mfm_d127(z[1], 18432) >> 8);              /* feedback 0 .. 4.5, Q12 (the edge of self-oscillation near the top) */
     const uint32_t gin = 4096u + (k0 >> 3);   /* (MuckeFM) a little make-up only: the bass thins as the emphasis rises, as on the original */
     uint32_t k;
-    const int32_t base = D127(clamp(P(T_CUT), 0, 127) * 2304);                /* 20 Hz .. 10 kHz, octaves Q8 */
-    const int32_t camt = D127(clamp(P(T_CAMT), 0, 127) * 1792);               /* the contour: up to +7 octaves */
+    const int32_t base = mfm_d127(z[0], 2304) >> 8;                           /* 20 Hz .. 10 kHz, octaves Q8 */
+    const int32_t camt = mfm_d127(z[2], 1792) >> 8;                           /* the contour: up to +7 octaves */
     const int32_t lvl = clamp(P(T_LVL), 0, 127) * 258;                       /* Q15 */
     const uint32_t rel = P(T_REL) ? 0u : TAU_REL_FAST;
     const int32_t det = P(T_INTV) * (1 << 20) + clamp(P(T_BEAT), 0, 50) * 10486;  /* VCO 2: semitones (16 << 16) + cents (1/100 of it) */
@@ -154,15 +162,15 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
             const int32_t o2 = sq2 ? osc_pulse(ph2, u2, 0x80000000u) : osc_saw(ph2, u2);
             const int32_t mix = (mulq15(o1, l1) + mulq15(o2, l2)) >> 1;
             const int32_t pre = softclip(mulsh_32(mix, gdrv, 12));
-            const int32_t x = softclip(mulsh_32(pre, gin, TAU_IN) - mulsh_32(y4, k, 12));
+            const int32_t x = softclip(mulsh_32(pre, gin, TAU_IN) - mulsh_32(y4 >> MFM_LQ, k, 12));
             ph1 += u1; ph2 += u2;
-            y1 += mulsh_32(x - y1, (uint32_t)g, 16);
-            y2 += mulsh_32(y1 - y2, (uint32_t)g, 16);
-            y3 += mulsh_32(y2 - y3, (uint32_t)g, 16);
-            y4 += mulsh_32(y3 - y4, (uint32_t)g, 16);
+            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)g);
+            y2 += mfm_lad(y1 - y2, (uint32_t)g);
+            y3 += mfm_lad(y2 - y3, (uint32_t)g);
+            y4 += mfm_lad(y3 - y4, (uint32_t)g);
             y1 = clamp(y1, -TAU_Y, TAU_Y); y2 = clamp(y2, -TAU_Y, TAU_Y);
             y3 = clamp(y3, -TAU_Y, TAU_Y); y4 = clamp(y4, -TAU_Y, TAU_Y);
-            acc += y4;
+            acc += y4 >> MFM_LQ;
         }
         s = soft_knee(acc << 1, 49152);                                    /* (x 2 the two samples' sum: back from the quarter in) */
         s = clamp(s, -65535, 65535);
@@ -182,6 +190,7 @@ static const engine_t TAU_DSP = {
     .amp = tau_amp,
     .poly = 1,               /* mono: every note on one voice, legato and glide */
     .keep = 0xF3,            /* s[0] s[1] s[4] s[5] the ladder, s[6] s[7] the contours */
+    .mem = sizeof(MfmSmooth),   /* (Stier 9) the part's smoothed CUT EMPH CAMT (mfm_smooth.h) */
 };
 
 static const char *const WAVE_N[] = {"Saw", "S+Q", "Sqr", 0};   /* VCO 1 + VCO 2: both saw, saw + square, both square */
@@ -296,11 +305,12 @@ static const KLayout TA_LAYOUTS[] = {
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
 static const KPluginExt TAU_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
+    .attach = mfm_attach,
     .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]), .draw = ta_draw,
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
-                            FS, MFM_DRIFT_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 9, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+                            FS, MFM_DRIFT_RAM + MFM_SM_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }
