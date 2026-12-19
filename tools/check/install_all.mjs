@@ -80,5 +80,16 @@ function fm1(o = {}) {
   check("firmware asked synchronously", d.st.log[0] === "firmware", d.st.log.join(" "));
   await p;
 }
+{ // instruments.js (needs a browser: checked in its source): the single steps are locked while Install everything runs, an early return lets go of the link, the tap button comes early on a computer that never allowed the port
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(join(ROOT, "web/install/instruments.js"), "utf8");
+  check("locked: clicks on ins/song/find/go swallowed while running", /running && e\.target\.closest\("#ins, #song, #find, #go"\)\) \{ e\.preventDefault\(\); e\.stopImmediatePropagation\(\)/.test(src));
+  check("locked: ins and song disabled for the run, kept so by their own finally", /running = true; \$\("ins"\)\.disabled = true; \$\("song"\)\.disabled = true/.test(src) && /\$\("ins"\)\.disabled = running/.test(src) && /\$\("song"\)\.disabled = running/.test(src));
+  check("locked: lifted when the run ends", /running = false; \$\("ins"\)\.disabled = false; \$\("song"\)\.disabled = false/.test(src));
+  check("busy early return closes link.io", /if \(busy\) \{ if \(link && link\.io\) link\.io\.close\(\)/.test(src));
+  check("tap button after NEVER_TRIES failed tries (computer, never seen)", /NEVER_TRIES = 4/.test(src) && /tap && !seen && !preferUsb\(\) && t \+ 1 >= NEVER_TRIES\) break/.test(src));
+  const pass = readFileSync(join(ROOT, "web/install/pass.js"), "utf8");
+  check("MAX_RESTARTS is 4", /^const MAX_RESTARTS = 4;/m.test(pass));
+}
 console.log(bad ? `${bad} FAILED` : "all ok");
 process.exit(bad ? 1 : 0);

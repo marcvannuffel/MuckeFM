@@ -26,6 +26,15 @@ const WHY = { playing: "The FM-1 is playing: press STOP, then again.", noroom: "
   full: "The FM-1 holds no more plugins (an older firmware: eight; install the firmware first, step 1).", garbled: "The line was garbled: try again.", noreply: "No answer from the FM-1: unplug, plug in, try again.",
   fetch: "Could not download it: are you online?" };
 let busy = false;
+// Install everything runs: the single steps' buttons (here and page.js's Connect/Install) do nothing until it ends
+let running = false;
+document.addEventListener("click", (e) => {
+  if (running && e.target.closest("#ins, #song, #find, #go")) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+// (once a port was ever seen: the FM-1 is only slow to come back, no tap needed; never seen: a tap is what Chrome needs)
+let seen = false;
+const known = async () => { const p = await knownPort(); if (p) seen = true; return p; };
+const NEVER_TRIES = 4;   // failed tries before the tap button shows on a computer that never allowed the port
 
 // (MuckeFM) what step 2 does (pass.js, where the steps are told): tidy up, ours at their latest version (room made from what is not
 // ours where there is none), the extras where room is left, and one restart at the end when a new version waits for it
@@ -65,8 +74,9 @@ async function restart(io) {
 // the FM-1 on its console: `tries` times a second the allowed one, then (tap) up to three taps on Continue. -> { port, io } or null
 async function reach(tries, tap) {
   for (let t = 0; t < tries; t++) {   // (it comes back on USB after its boot: the same allowed device)
-    const port = await knownPort();
+    const port = await known();
     if (port) try { const io = await P.consoleIo(port); await io.ask("ver", 1500); return { port, io }; } catch (_) {}
+    if (tap && !seen && !preferUsb() && t + 1 >= NEVER_TRIES) break;   // (never allowed on this computer: no waiting 30 s for nothing)
     if (t < tries - 1) await sleep(1000);
   }
   // Android: the FM-1 back after its restart is a new device to Chrome (no serial number: the permission went with the old one),
@@ -94,7 +104,7 @@ function tapToPick() {
 // step 2. link: { port, io } already open (Install everything), else the FM-1 is asked for here.
 // -> { ok, why, names, restarted, note } (what Install everything goes on with; the button itself only shows the page)
 async function go(link) {
-  if (busy) return { ok: false, why: "Another step is still running." };
+  if (busy) { if (link && link.io) link.io.close().catch(() => {}); return { ok: false, why: "Another step is still running." }; }
   const list = window.MFM_PLUGINS || [];
   let io = link ? link.io : null, port = link ? link.port : null, out = { ok: false };
   say("");   // (an older message goes)
@@ -150,7 +160,7 @@ async function go(link) {
         (WHY[e.code] || "Stopped: " + e.message) + (e.code === "noroom" ? ` (${e.message})` : ""), "bad");
     out = { ok: false };
   } finally {
-    busy = false; $("ins").disabled = false;
+    busy = false; $("ins").disabled = running;
     if (io) io.close().catch(() => {});
   }
   if (!out.ok) out.why = $("status2").textContent;
@@ -198,7 +208,7 @@ async function song(given) {
   } catch (e) {
     say3({ playing: "The FM-1 is playing: press STOP, then again.", busy: "The FM-1 is still writing another file: a moment, then again.", garbled: "The line was garbled: try again." }[e.code] || "Stopped: " + (e.reply || e.message), "bad");
   } finally {
-    busy = false; $("song").disabled = false;
+    busy = false; $("song").disabled = running;
     if (con) con.close().catch(() => {});
   }
   return out || fail();
@@ -234,6 +244,8 @@ async function everything() {
   }, 250);
   document.documentElement.classList.add("allrun"); top = $("barall");
   $("all").disabled = true; $("barall").hidden = false; $("barall").value = 0;
+  running = true; $("ins").disabled = true; $("song").disabled = true;
+  known();   // (not awaited: step 1 must start inside the click; tells reach() whether the port was ever allowed)
   try {
     // (back after a restart: first a moment, so the FM-1 that is just going down is not taken for the one coming back)
     const back = async (fresh) => { if (fresh) await sleep(4000); return reach(fresh ? (preferUsb() ? 12 : 30) : 1, true); };
@@ -241,6 +253,7 @@ async function everything() {
                                         instruments: go, songs: song }, tell);
     if (r.ok) { $("all").textContent = "Install everything again"; light("s5"); }
   } finally {
+    running = false; $("ins").disabled = false; $("song").disabled = false;
     clearInterval(feed); top = null; document.documentElement.classList.remove("allrun");
     $("all").disabled = !$("agreeall").checked;
   }

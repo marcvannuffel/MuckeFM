@@ -157,9 +157,9 @@ export async function pass(ctx, ours, extras = []) {
 
 // the passes: check everything, install what is missing or older; when a pass is blocked and a restart would free room, the FM-1
 // restarts (restart(io) -> the console again, or 0: this firmware cannot restart from here) and the pass goes on. Each restart frees
-// something (one plugin not ours switched off at a time, so the others stay where room allows): at most MAX_RESTARTS.
+// something (all the plugins not ours that are needed switched off at once, since 33f8e7e): at most MAX_RESTARTS.
 // -> { r: the last pass, tot, manual }; ctx.io is the console in use afterwards
-const MAX_RESTARTS = 8;
+const MAX_RESTARTS = 4;
 export async function installAll(ctx, ours, extras, restart) {
   const tot = { fresh: 0, had: 0, erased: 0, extra: [] };
   let r, restarts = 0, manual = false;
