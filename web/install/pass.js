@@ -45,6 +45,11 @@ export function holeAfter(dev, sectors) {
   if (at + sectors > area) return -1;
   return longest([...sp, { off: at, len: sectors }].sort((a, b) => a.off - b.off), area);
 }
+// the longest run of free sectors once image p is gone (erased)
+export function holeWithout(dev, p) {
+  const len = p.bytes >= 64 ? Math.ceil(p.bytes / SECTOR) : 1;
+  return hole({ ...dev, free: dev.free + len * SECTOR, plugs: dev.plugs.filter((q) => q !== p) });
+}
 // whether k goes in now: Fune's fits() (the sums, the list's places) and one unbroken run of flash for it
 export const fitsNow = (P, k, dev) => P.fits(k, dev).ok && hole(dev) >= k.sectors;
 
@@ -55,12 +60,15 @@ export async function pass(ctx, ours, extras = []) {
   let dev = await P.listPlugs(io);
   const r = { fresh: 0, had: 0, erased: 0, extra: [], blocked: null, restart: false, waiting: false };
   const erase = async (p) => { say(`Making room: ${p.name || p.uid} v${p.v} out…`); await P.plugCmd(io, "erase", p.n); r.erased++; dev = await P.listPlugs(io); };
-  const oldLive = () => dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && p.v < latest[p.uid]);
   const off = async (p) => { say(`Making room: ${p.name || p.uid} off (gone after a restart)…`); await P.plugCmd(io, "off", p.n); dev = await P.listPlugs(io); };
+  // a new version written beside the live one of its id: the FM-1 loads it from the next start (plugend: refused, err -4 K_PLUG_E_TAKEN)
+  const waits = (p) => p.state === "new" || (p.state === "refused" && p.err === -4 &&
+    dev.plugs.some((q) => q.uid === p.uid && q.state === "live" && q.v < p.v));
+  // a restart frees room: a live one switched off goes (off, then erased), a live one with a newer copy waiting becomes older (erased)
+  const restartFrees = () => dev.plugs.some((p) => p.state === "live" && (!p.on || dev.plugs.some((q) => q !== p && q.uid === p.uid && q.v > p.v && q.on && waits(q))));
   // room for k: from what is not ours, one not live erased (-> true: try again), else a live one switched off (gone after a restart)
-  // and the pass ends blocked. A restart then frees room when something was switched off, or when an older one of ours is live beside
-  // its new version (that goes live, the older is erased). Nothing of that left: k's own older version, still live, is switched off
-  // (k is missing from the next start until it goes in, right after it), its flash and RAM free then
+  // and the pass ends blocked: a restart frees room then (restartFrees). When none would: k's own older version, still live, is
+  // switched off (k is missing from the next start until it goes in, right after it), if its flash then leaves k a gap
   const makeRoom = async (k, name) => {
     const other = dev.plugs.filter((p) => !ourUid.has(p.uid));
     const idle = other.find((p) => p.state !== "live");
@@ -68,18 +76,18 @@ export async function pass(ctx, ours, extras = []) {
     const live = other.find((p) => p.state === "live" && p.on);
     if (live) await off(live);
     r.blocked = name;
-    r.restart = other.some((p) => p.state === "live" && !p.on) ||
-      dev.plugs.some((p) => ourUid.has(p.uid) && p.state === "live" && dev.plugs.some((q) => q.uid === p.uid && q.state === "new"));
+    r.restart = restartFrees();
     if (!r.restart) {
       const own = dev.plugs.find((p) => p.uid === k.uidText && p.state === "live" && p.on && p.v < k.version);
-      if (own) { await off(own); r.restart = true; }
+      if (own && holeWithout(dev, own) >= k.sectors) { await off(own); r.restart = true; }
     }
-    r.waiting = dev.plugs.some((p) => p.state === "new");
+    r.waiting = dev.plugs.some(waits);
     return false;
   };
-  // 1. tidy up (one at a time: the numbers move after an erase)
+  // 1. tidy up (one at a time: the numbers move after an erase); a new version waiting for the restart stays
   for (;;) {
-    const p = dev.plugs.find((q) => q.state !== "live" && (LEFTOVER.has(q.state) || (ourUid.has(q.uid) && q.v < latest[q.uid])));
+    const keep = (q) => waits(q) && (!ourUid.has(q.uid) || q.v >= latest[q.uid]);
+    const p = dev.plugs.find((q) => q.state !== "live" && !keep(q) && (LEFTOVER.has(q.state) || (ourUid.has(q.uid) && q.v < latest[q.uid])));
     if (!p) break;
     await erase(p);
   }
@@ -93,7 +101,7 @@ export async function pass(ctx, ours, extras = []) {
         await P.install(io, data, (p) => { say(`${m.name} (${i + 1}/${ours.length})… ${Math.round(p * 100)}%`); bar(Math.round((i + p) / ours.length * 80)); });
         break;
       } catch (e) {   // (refused before anything is written: the RAM's gaps, or an older firmware's eight places)
-        if (!NOROOM.has(e.code)) throw e;
+        if (!NOROOM.has(e.code) || e.reply === undefined) throw e;   // (the FM-1 said so: not linkKpl on a broken .kpl)
         dev = await P.listPlugs(io);
         if (await makeRoom(k, m.name)) continue;
         return r;
@@ -110,23 +118,25 @@ export async function pass(ctx, ours, extras = []) {
     try {
       await P.install(io, x.data, (p) => { say(`Extra: ${x.m.name}… ${Math.round(p * 100)}%`); bar(80 + Math.round((i + p) / extras.length * 20)); });
       r.extra.push(x.m.name); dev = await P.listPlugs(io);
-    } catch (e) { if (!NOROOM.has(e.code)) throw e; dev = await P.listPlugs(io); }
+    } catch (e) { if (!NOROOM.has(e.code) || e.reply === undefined) throw e; dev = await P.listPlugs(io); }
   }
-  r.waiting = dev.plugs.some((p) => p.state === "new");
-  r.restart = r.waiting || oldLive();
+  r.waiting = dev.plugs.some(waits);
+  r.restart = r.waiting || restartFrees();
   return r;
 }
 
 // the passes: check everything, install what is missing or older; when a pass is blocked and a restart would free room, the FM-1
-// restarts (restart(io) -> the console again, or 0: this firmware cannot restart from here) and the pass goes on, at most twice.
+// restarts (restart(io) -> the console again, or 0: this firmware cannot restart from here) and the pass goes on. Each restart frees
+// something (one plugin not ours switched off at a time, so the others stay where room allows): at most MAX_RESTARTS.
 // -> { r: the last pass, tot, manual }; ctx.io is the console in use afterwards
+const MAX_RESTARTS = 8;
 export async function installAll(ctx, ours, extras, restart) {
   const tot = { fresh: 0, had: 0, erased: 0, extra: [] };
   let r, restarts = 0, manual = false;
   for (;;) {
     r = await pass(ctx, ours, extras);
     tot.fresh += r.fresh; tot.erased += r.erased; tot.extra.push(...r.extra); tot.had = r.had;
-    if (!r.blocked || !r.restart || restarts >= 2) break;
+    if (!r.blocked || !r.restart || restarts >= MAX_RESTARTS) break;
     const nio = await restart(ctx.io);
     if (nio === 0) { manual = true; break; }        // (an older firmware: no `reboot`)
     ctx.io = nio; restarts++;

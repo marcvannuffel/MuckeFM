@@ -46,7 +46,7 @@ class Dev {
     return { n: s.length, live: s.filter((i) => i.state === "live").length, free: (REGION - s.reduce((a, i) => a + i.len, 0)) * SECTOR,
              ram: s.reduce((a, i) => a + (i.state === "bad" ? 0 : ram4(i.ram)), 0), pool: POOL, boot: "loaded", xip: 1,
              plugs: s.map((i, j) => ({ n: j + 1, at: PL_LO + i.off * SECTOR, bytes: i.bytes, uid: i.uid, v: i.v, kind: 0, ram: i.ram,
-                                       state: i.state, on: i.on, err: null, engine: null, name: i.state === "live" ? i.uid : null })) };
+                                       state: i.state, on: i.on, err: i.err ?? null, engine: null, name: i.state === "live" ? i.uid : null })) };
   }
   put(k) {                // plugput: refused before anything is written
     if (this.imgs.length >= PL_MAX) throw err("full");
@@ -54,7 +54,9 @@ class Dev {
     if (off === null) throw err("noroom");
     const ramAt = k.ramNeed ? this.rplace(ram4(k.ramNeed)) : 0;
     if (ramAt === null) throw err("noram");
-    this.imgs.push({ uid: k.uidText, v: k.version, bytes: k.size, len, ram: k.ramNeed, off, ramAt, state: "new", on: true });
+    // plugend -> pl_take: loaded at once; an id already live waits for the next start, listed refused err=-4 (K_PLUG_E_TAKEN)
+    const taken = this.imgs.some((j) => j.uid === k.uidText && j.state === "live");
+    this.imgs.push({ uid: k.uidText, v: k.version, bytes: k.size, len, ram: k.ramNeed, off, ramAt, state: taken ? "refused" : "live", err: taken ? -4 : null, on: true });
   }
   cmd(verb, n) {
     const i = this.sorted()[n - 1];
@@ -65,6 +67,7 @@ class Dev {
   }
   boot() {                // pl_boot: the highest version switched on goes live, the others of its uid are older
     for (const i of this.imgs) {
+      i.err = null;
       if (!i.on) { i.state = "off"; continue; }
       const best = Math.max(...this.imgs.filter((j) => j.uid === i.uid && j.on).map((j) => j.v));
       i.state = i.v === best ? "live" : "older";
@@ -77,10 +80,13 @@ class Dev {
   }
 }
 // the page's P on the simulated FM-1 (fits() is Fune's own)
-let ownOff = 0;   // (runs in which one of ours had to be switched off: the last resort)
+let ownOff = 0, maxRestarts = 0;   // (runs in which one of ours had to be switched off: the last resort)
 const SP = { fits: P.fits, listPlugs: async (io) => io.list(),
              plugCmd: async (io, verb, n) => { if (verb === "off" && ORDER.includes(io.sorted()[n - 1]?.uid)) ownOff++; io.cmd(verb, n); return "ok"; },
-             install: async (io, k, progress) => { progress(0); io.put(k); progress(1); return {}; } };
+             install: async (io, k, progress) => {   // (a refusal from the FM-1 carries its reply, as fm1_plugins.js refusal() gives it)
+               progress(0);
+               try { io.put(k); } catch (e) { e.reply = `err plugput ${e.code}`; throw e; }
+               progress(1); return {}; } };
 
 // the sets: "<commit> main/|dev/ <file> <version> <size> <ram>"; "now": build/kpl and Fune's catalog, as tools/build-web.sh puts them on
 const sets = {};
@@ -101,7 +107,9 @@ const asList = (st, names) => names.filter((f) => st[f]).map((f) => ({ m: { name
 // one install run (installAll, with its restarts), then the restart the page gives at the end (rebootOnly), unless `reboot` is off
 async function run(dev, st, reboot) {
   const ctx = { io: dev, P: SP, say() {}, bar() {} };
-  const { r, manual } = await installAll(ctx, asList(st, ORDER), asList(st, EXTRAS), async (io) => { io.boot(); return io; });
+  let n = 0;
+  const { r, manual } = await installAll(ctx, asList(st, ORDER), asList(st, EXTRAS), async (io) => { io.boot(); n++; return io; });
+  maxRestarts = Math.max(maxRestarts, n);
   if (r.blocked) throw err("blocked " + r.blocked);
   if (r.restart && reboot && !manual) dev.boot();
   if (reboot && !manual) for (const f of ORDER) if (st[f] && !dev.imgs.some((i) => i.uid === f && i.v >= st[f].version && i.state === "live"))
@@ -120,22 +128,33 @@ function* subsets(a) { for (let b = 1; b < 1 << a.length; b++) yield a.filter((_
 let bad = 0;
 // hole(): the longest run of free sectors, read from `plugs`
 if (hole) {
-  const d = new Dev(), k = (uid, size) => ({ uidText: uid, version: 1, size, ramNeed: 0 });
+  const d = new Dev(), k = (uid, size, v = 1) => ({ uidText: uid, version: v, size, ramNeed: 0 });
   const eq = (a, b, what) => { if (a !== b) { console.log(`FAIL hole: ${what}: ${a}, not ${b}`); bad++; } };
   eq(hole(d.list()), REGION, "empty");
-  d.put(k("a", 3 * SECTOR)); d.put(k("b", 2 * SECTOR + 1)); d.put(k("c", 100));
+  d.put(k("a", 3 * SECTOR)); d.put(k("a", 2 * SECTOR + 1, 2)); d.put(k("c", 100));   // (a v2 waits beside the live a: refused)
+  eq(d.list().plugs[1].state + d.list().plugs[1].err, "refused-4", "a new version beside the live one is refused, err -4");
   eq(hole(d.list()), REGION - 7, "three in a row");
   d.cmd("erase", 2);
   eq(hole(d.list()), REGION - 7, "a gap of 3 in front of the free end");
   d.put(k("d", (REGION - 7) * SECTOR));
   eq(hole(d.list()), 3, "only the gap left");
 }
+// a "no RAM" that is not the FM-1's (linkKpl's, a broken .kpl: no reply) is an error, nothing is erased for it
+{
+  const d = new Dev(), x = { uidText: "extra/acid", version: 1, size: SECTOR, ramNeed: 0, sectors: 1, name: "x" };
+  d.put(x);
+  const k = { uidText: "dfam", version: 1, size: SECTOR, ramNeed: 0, sectors: 1, name: "dfam" };
+  const P2 = { ...SP, install: async () => { throw Object.assign(new Error("noram"), { code: "noram" }); } };
+  let code = null;
+  try { await installAll({ io: d, P: P2, say() {}, bar() {} }, [{ m: { name: "dfam" }, data: k, k }], [], async (io) => io); } catch (e) { code = e.code; }
+  if (code !== "noram" || d.imgs.length !== 1) { console.log(`FAIL a broken .kpl's noram: ${code}, ${d.imgs.length} images left`); bad++; }
+}
 const CHAIN = ["bbe5d32", "37e78b2", "fd1f066", "ae98b7e", "1478ffe", "f4550d0", "4305170", "0586c8d-dev", "15196cc-dev", "555d044-dev"];
 for (const target of ["555d044-dev", "now"]) {
   if (!sets[target]) { console.log(`${target}: no set (build/kpl missing: tools/build-kpl.sh)`); bad++; continue; }
   const mid = CHAIN.filter((c) => c !== target), fails = {}, first = {};
   let total = 0, early = 0;
-  ownOff = 0;
+  ownOff = 0; maxRestarts = 0;
   for (const sub of subsets(mid))
     for (const nr of [-1, ...sub.keys()]) {
       total++;
@@ -146,7 +165,7 @@ for (const target of ["555d044-dev", "now"]) {
   const n = Object.values(fails).reduce((a, b) => a + b, 0);
   bad += n;
   console.log(`${target}: ${total} histories, ${n} fail at the last run` + (n ? " " + JSON.stringify(fails) : "") +
-              ` (one of ours switched off to make room: ${ownOff} times; stopped at an earlier step: ${early})`);
+              ` (one of ours switched off to make room: ${ownOff} times; stopped at an earlier step: ${early}; at most ${maxRestarts} restarts in one run)`);
   for (const c in first) console.log(`  e.g. ${c}: ${first[c]}`);
   if (target === "now") console.log(`  (now: ${ORDER.map((f) => `${f} v${sets.now[f].version} ${sets.now[f].sectors} sectors`).join(", ")})`);
 }
