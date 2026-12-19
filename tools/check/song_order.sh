@@ -1,11 +1,12 @@
 #!/bin/sh
 # A song, a user preset and step locks written with our instruments as a git ref built them load with the same values under the
 # work tree's (tools/check/song_order.c: values found by their label, whatever their order or page). In Docker (muckefm/dev).
-#   tools/check/song_order.sh [ref]     ref: the old build (default HEAD)
+#   tools/check/song_order.sh [ref]     ref: the old build (default 92bd7fd: the values in their order before 0.8.0's regrouping;
+#                                       HEAD would compare the work tree with itself)
 # Output: build/song-order/ (the old sources, both plugin builds, the files written).
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-REF="${1:-HEAD}"
+REF="${1:-92bd7fd}"
 O="$ROOT/build/song-order"
 rm -rf "$O" && mkdir -p "$O/old" "$O/files"
 git -C "$ROOT" archive "$REF" plugins | tar -x -C "$O/old"

@@ -88,8 +88,8 @@ VCA
 VCF-EG
 VCA-EG
 VCO-EG → pitch
-- SEL: SEQP VDCY FRQ1 EG1 / FRQ2 EG2 FM SYNC / WAVE LV1 LV2 NOIS
-- EDIT: CUT RES MODE VEG / FDCY NMOD ATK ADCY
+- SEL: FRQ1 EG1 FRQ2 EG2 / VDCY FM SYNC SEQP / WAVE LV1 LV2 NOIS / CUT RES MODE FDCY / VEG NMOD ATK ADCY
+- EDIT: empty: all twenty on SEL (five rows, the map).
 - ENV: not needed: own three EGs, restarted on every hit, whatever the note length.
 - live: CUT · VEG · FM · ADCY
 SEQ+white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
@@ -104,9 +104,9 @@ VCA
 F-CONTOUR
 L-CONTOUR
 GLID
-- SEL: OCT INTV BEAT BAL / WAVE DRV GLID LVL
-- EDIT: CUT EMPH CAMT KTRK / FATK FDCY FSUS REL / LATK LDCY LSUS VEL
-- ENV: not needed: both contours live on EDIT. LFO → FLT still works.
+- SEL: CUT EMPH CAMT KTRK / FATK FDCY FSUS REL / OCT INTV BEAT BAL
+- EDIT: WAVE DRV GLID LVL / LATK LDCY LSUS VEL
+- ENV: not needed: its own two contours (filter on SEL, loudness on EDIT). LFO → FLT still works.
 - live: CUT · EMPH · CAMT · GLID
 Preset Stier: the roar that purrs down while held. Also Tuba, Bass, Posaune, Variabel.
 Legato = single trigger: no restart, it just slides. GLID only while the voice still sounds.
@@ -130,8 +130,8 @@ VCA
 F-CONTOUR
 ENV 1
 OSC3 Lo = LFOMOD
-- SEL: OCT1 WAV1 OCT2 WAV2 / DET2 OCT3 WAV3 DET3 / LV2 LV3 NOIS MOD
-- EDIT: CUT EMPH CONT KTRK / FATK FDCY FSUS GLID
+- SEL: CUT EMPH CONT KTRK / FATK FDCY FSUS GLID / LV2 LV3 NOIS MOD
+- EDIT: OCT1 WAV1 OCT2 WAV2 / DET2 OCT3 WAV3 DET3
 - ENV: ENV 1 = loudness: A D S. R = DECAY switch (0 off, > 0 on).
 - live: CUT · EMPH · CONT · GLID
 OCT3 Lo = OSC 3 becomes the LFO: DET3 = rate, WAV3 = shape.
@@ -146,9 +146,9 @@ VCA
 ATK…REL
 ×6 VOICESLOW
 ENSEMBLEI II III
-- SEL: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT / ENS RATE MODE VEL
-- EDIT: BRIT KTRK FENV LOW / ATK DCY SUS REL
-- ENV: ENV 1 = the filter (A D S R), depth FENV. Volume is on EDIT.
+- SEL: BRIT KTRK FENV LOW / ATK DCY SUS REL / ENS RATE MODE VEL
+- EDIT: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT
+- ENV: ENV 1 = the filter (A D S R), depth FENV. Volume is on SEL (row 2).
 - live: BRIT · ENS · ATK · REL
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
 MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.

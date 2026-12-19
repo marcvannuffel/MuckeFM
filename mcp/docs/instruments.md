@@ -20,11 +20,11 @@ Die Velocity skaliert ausserdem die Lautstärke (über Fune).
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) | VDCY (VCO-EG-Decay) | FRQ1 | EG1 |
-| SOUND 2 | FRQ2 | EG2 | FM | SYNC |
-| SOUND 3 | WAVE | LV1 | LV2 | NOIS |
-| EDIT 1 | CUT | RES | MODE (LP/HP) | VEG |
-| EDIT 2 | FDCY | NMOD | ATK (Fast/Slow) | ADCY |
+| SEL 1 Osc | FRQ1 | EG1 | FRQ2 | EG2 |
+| SEL 2 Tone | VDCY (VCO-EG-Decay) | FM | SYNC | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) |
+| SEL 3 Mix | WAVE | LV1 | LV2 | NOIS |
+| SEL 4 Filter | CUT | RES | MODE (LP/HP) | FDCY |
+| SEL 5 Env | VEG | NMOD | ATK (Fast/Slow) | ADCY |
 
 Live-Modus (Makros): CUT, VEG, FM, ADCY.
 
@@ -52,7 +52,7 @@ Fakten, Quellen und das Messprotokoll für den echten DFAM: [REFERENZEN.md](REFE
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.0 liegen alle zwanzig Werte auf SEL, fünf Reihen (Osc, Tone, Mix, Filter, Env); EDIT hat Mutter keine. Auf dem FM-1 (der Rahmen) zeigt eine Karte über dem Bild alle fünf Reihen, das Bild folgt der Reihe in der Hand: die beiden VCOs, wie ihre Hüllkurve den Ton fallen lässt; der Fall der VCO-Hüllkurve; die Pegel; die Filterkurve; der Schlag des VCA. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 ## Steps: 8 oder 16 (oder jede Länge)
 
@@ -102,11 +102,11 @@ des Tracks werden nicht gebraucht. Die Cutoff-Modulation des Hosts (LFO → FLT)
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
-| SOUND 2 | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
-| EDIT 1 | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
-| EDIT 2 | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
-| EDIT 3 | LATK | LDCY | LSUS | VEL |
+| SEL 1 Filter | CUT (20 Hz … 10 kHz) | EMPH | CAMT (bis +7 Okt.) | KTRK (Off/Half/Full) |
+| SEL 2 Filt Env | FATK (1 ms … 4 s) | FDCY (10 ms … 10 s) | FSUS | REL (An/Aus) |
+| SEL 3 VCO | OCT (−3 … +1 Okt.) | INTV (VCO 2, ±12 HT) | BEAT (0 … 50 ct) | BAL (VCO 1 … beide … VCO 2) |
+| EDIT 1 Drive | WAVE (Saw / S+Q / Sqr) | DRV | GLID (5 ms … 1,5 s, 0 aus) | LVL |
+| EDIT 2 Amp Env | LATK | LDCY | LSUS | VEL |
 
 Live-Modus (Makros): CUT, EMPH, CAMT, GLID.
 
@@ -154,7 +154,7 @@ Quellen:
 
 ## Seiten (MuckeFM)
 
-SOUND und EDIT zeigen oben ein Oszilloskop (der Klang der Spur), darunter die Regler, vier pro Reihe wie K1–K4.
+Seit 0.8.0 (der Rahmen des FM-1): oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SEL: Filter, Filt Env, VCO; EDIT: Drive, Amp Env), unten K1–K4. Das Bild: die Filterkurve, die Hüllkurven, die beiden VCOs, die Welle in der Sättigung. Auf anderen Bildschirmen das Oszilloskop über den Reglern. Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 ## Stand 13.12.2026 (Stier 4)
 
@@ -258,7 +258,7 @@ Kein Kit-Parameter (die EDIT-Seite ist leer).
 
 - **DENS** (Dichte) pro Lane, auf K3 im Live-Modus: 127 = jeder Schlag, darunter fallen Schläge zufällig weg (Hi-Hats live
   ausdünnen). Swing kommt von Funes globalem Swing (SEQ-Karte).
-- Eigene DRUM-Seite: Oszilloskop über den Lane-Reglern.
+- Eigene DRUM-Seite: auf dem FM-1 (der Rahmen seit 0.8.0) die Lanes als Pillen, darunter die Reihen Tone und Level; das Bild ist der Schlag der Lane in der Hand (Bassdrum: fallender Sinus, Snare: Ton und Rauschen, Hats: Rauschen), auf der Reihe Level sein Umriss und 16 Schritte nach DENS. Auf anderen Bildschirmen das Oszilloskop über den Lane-Reglern.
 
 ## Stand 13.12.2026 (Kiesel 4)
 
@@ -286,7 +286,7 @@ Cutoff = CUT + Keyboard-Tracking (KTRK: aus, 1/3, 2/3, voll; Bezug C4) + Filter-
 Cutoff-Modulation des Hosts (LFO → FLT).
 
 Zwei Contours wie beim Original, je Attack, Decay auf einen Sustain-Pegel:
-- **Filter-Contour:** FATK, FDCY, FSUS (EDIT-Seite).
+- **Filter-Contour:** FATK, FDCY, FSUS (SEL, zweite Reihe).
 - **Loudness-Contour:** die ENV-1-Seite des Tracks, A, D, S. **R ist der DECAY-Schalter:** R = 0 aus (Loslassen in 8 ms),
   R > 0 an (beide Contours klingen nach dem Loslassen mit ihrer Decay-Zeit aus). Der Wert von R über 0 spielt keine Rolle.
 
@@ -306,12 +306,17 @@ Engine als Loudness-Contour (`t->p[P_ATK]` …); die Routings von ENV 1 (ENV DES
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
-| SOUND 2 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
-| SOUND 3 | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
-| EDIT 1 | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
-| EDIT 2 | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 1 Filter | CUT (20 Hz … 14,5 kHz) | EMPH | CONT (bis +6 Okt.) | KTRK (Off/1/3/2/3/Full) |
+| SEL 2 Contour | FATK (1 ms … 10 s) | FDCY (4 ms … 30 s) | FSUS | GLID (3 ms … 3 s, 0 aus) |
+| SEL 3 Mixer | LV2 | LV3 | NOIS (> 0 weiss, < 0 rosa) | MOD (> 0 Filter, < 0 Tonhöhe) |
+| EDIT 1 Osc 1+2 | OCT1 (32' … 2') | WAV1 (Tri/Saw/Sqr/Pls/Off) | OCT2 | WAV2 (Tri/Saw/Sqr/Pls) |
+| EDIT 2 Osc 3 | DET2 (±50 ct) | OCT3 (Lo, 32' … 2') | WAV3 (Tri/Saw/RSaw/Sqr/Pls) | DET3 (±50 ct; in Lo die Rate) |
 | ENV 1 | A (Loudness-Attack) | D (Loudness-Decay) | S (Loudness-Sustain) | R (DECAY-Schalter) |
+
+Seit 0.8.0 (der Rahmen des FM-1) hat Mops eigene Seiten: oben ein Bild der Reihe in der Hand, Pillen für die Reihen
+(SEL: Filter, Contour, Mixer; EDIT: Osc 1+2, Osc 3), unten K1–K4. Das Bild: die Wellen von OSC 1 und 2, OSC 3 (in Lo als
+LFO), die Pegel des Mixers, die Filterkurve aus CUT und EMPH, die Filter-Contour aus FATK FDCY FSUS. Songs, Presets und
+Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 Live-Modus (Makros K1 … K4): CUT, EMPH, CONT, GLID (wie im Konzept für „Mini“: Cutoff, Emphasis, Contour, Glide).
 
@@ -396,7 +401,7 @@ beide Raten (× 0,33 … 3), ENS den Nass-Anteil und die Tiefe (0: trocken). Mon
 Nach der letzten Stimme klingt die Stufe 20 Blöcke nach (länger als die Leitung), dann ruht sie.
 
 **Hüllkurven-Wahl:** Lautstärke und Filter haben je eine eigene Hüllkurve, beide einmal je Block im Amp-Hook gerechnet:
-- **Lautstärke:** ATK DCY SUS REL auf EDIT (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
+- **Lautstärke:** ATK DCY SUS REL auf SEL (eigene Parameter, damit ATK und REL Live-Makros sein können). Attack wie ein
   RC-Glied, das auf 1,3 lädt und bei 1,0 abgeschnitten wird (2 ms … 12 s), Decay auf SUS 5 ms … 20 s, Release 8 ms … 25 s
   (Zeiten bis −60 dB). Der Amp-Hook hält die Hüllkurve des Hosts offen, solange die Stimme klingt (wie bei Mops), und gibt
   die Kurve zurück: ENV DEST des Tracks (Pitch, Filter) folgt damit dieser Kurve.
@@ -410,14 +415,14 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SOUND 1 | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
-| SOUND 2 | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
-| SOUND 3 | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
-| EDIT 1 | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
-| EDIT 2 | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 1 Filter | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
+| SEL 2 Env | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
+| SEL 3 Ensemble | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
+| EDIT 1 Osc | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |
+| EDIT 2 Mix | LV2 (Pegel OSC 2) | SUB (Pegel Sub-Oktave) | PWM (Pulsbreiten-LFO) | DRFT (Drift) |
 | ENV 1 | A (Filter-Attack) | D (Filter-Decay) | S (Filter-Sustain) | R (Filter-Release) |
 
-Beide Seiten zeigen das Oszilloskop über den Reglern (wie Mutter).
+Seit 0.8.0 (der Rahmen des FM-1) oben ein Bild der Reihe in der Hand, Pillen für die Reihen (SEL: Filter, Env, Ensemble; EDIT: Osc, Mix), unten K1–K4: das Filterband (LOW, BRIT), die Hüllkurve, die drei Stimmen des Ensembles, die Oszillatoren, OSC 2 / Sub / Drift so laut wie gestellt. Auf anderen Bildschirmen das Oszilloskop über den Reglern (wie Mutter). Songs, Presets und Step-Locks behalten ihre Werte (nach Namen gefunden); eigene MIDI-CCs von vor 0.8.0 neu zuweisen.
 
 **Live-Modus (Makros K1 … K4):** BRIT, ENS, ATK, REL.
 
@@ -459,7 +464,7 @@ für Techno: schneller Attack, Decay auf mittleren Sustain) und „Schwebe“ (P
   ist ohne Erweiterung des SDK nicht möglich.
 - Kein Resonanz-Regler: das Filter ist ein sanfter 12-dB-Tiefpass ohne Rückkopplung (Absicht, String-Maschinen hatten keinen).
 - Die Velocity-Kompensation (VEL < 127) rechnet in `render`; die Velocity des Hosts bleibt in `m->amp*`.
-- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf EDIT 2.
+- ENV 1 ist die Filter-Hüllkurve; wer die Lautstärke über die ENV-1-Seite erwartet, findet sie auf SEL, Reihe 2 (Env).
 - Die Taps lesen linear interpoliert; bei sehr hohen Tönen und RATE weit oben dämpft das die Höhen des Nass-Signals leicht.
 - Zeiten, Raten und Tiefen des Ensembles sind eigene Wahl nach Gehör und veröffentlichten Beschreibungen solcher Ensembles,
   nicht nachgemessen an einem Original.

@@ -48,7 +48,7 @@ const ENGINES = {
   stir: ["Stier: bass. GLID + legato for slides; DRV for grit."],
   kies: ["Kiesel: black keys pick the lane; DENS drops hits by chance."],
   mops: ["Mops: mono. OSC3 in Lo range is an LFO; MOD > 0 filter, < 0 pitch."],
-  nebl: ["Nebel: chords on ROLL. ENV 1 is the filter, ATK/REL on EDIT."],
+  nebl: ["Nebel: chords on ROLL. ENV 1 is the filter, ATK/REL on SEL."],
   acid: ["Acid: accent = a hard step; slide = a note longer than its step."],
 };
 const ENG_NAME = { mutr: "Mutter", stir: "Stier", kies: "Kiesel", mops: "Mops", nebl: "Nebel", acid: "Acid", DRUM: "Drum" };
