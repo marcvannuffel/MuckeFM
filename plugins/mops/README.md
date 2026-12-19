@@ -99,3 +99,14 @@ Das Original hat mehr Bedienelemente, als eine Fune-Engine Parameter haben darf 
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Mops 8): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CONT laufen im DSP über einen Einpol pro Block (Zeitkonstante ~120 ms) zum gespeicherten Wert,
+  statt mit jedem Encoder-Klick zu springen (~0,9 Halbtöne pro Klick bei CUT): Filterfahrten ohne Treppen, EMPH ohne Klicken.
+  Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort: ein geladener Sound, ein Song und ein Step-Lock klingen wie
+  gespeichert. Das SDK sagt nicht, warum sich ein Wert ändert: ein Sound, der geladen wird, während eine Note hält, gleitet
+  ebenfalls hin. Gespeicherte Werte ändern sich nicht. Zustand im Speicher der Spur (`engine_t.mem`, `plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr unter dem Signal und runden (`plugins/common/mfm_ladder.h`). Vorher rundete jede
+  Stufe ab: bei tiefem Cutoff ein Gleichanteil so gross wie der Ton selbst (CUT 0: −2900 bei einem Pegel von 2900) und ein
+  Ausklang, der nach dem Abschalten des Mixers hängen blieb. Test: `tools/check/plugin_dsp.c` (in `tools/check-plugins.sh`).

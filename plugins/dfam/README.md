@@ -72,3 +72,12 @@ Regler-Reihen des Vorbilds, nur doppelt so lang. **SEQ halten + untere Taste N**
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Mutter 14): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, RES und VEG laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert. Jeder Schlag nimmt
+  die Werte sofort, Step-Locks und geladene Sounds klingen also wie gespeichert; geglättet wird nur innerhalb eines Schlags
+  (lange Ausklänge, Drones). Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher bei tiefem Cutoff ein
+  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und hängende Reste nach dem Abschalten des Mixers. Die Presets
+  klingen gleich (±0,1 dB). Test: `tools/check/plugin_dsp.c`.

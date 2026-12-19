@@ -89,3 +89,14 @@ Seit 0.8.0 (der Rahmen des FM-1): oben ein Bild der Reihe in der Hand, Pillen f�
 Neue Presets für die Genres, für die MuckeFM gemacht ist (Techno, Rumble, Acid, Dub, DnB/Jungle, Goa, Electro, House/Balearic,
 Ambient), eigene Skizzen hinter den bisherigen. Jedes allein gespielt und gemessen (`tools/preset-audit.sh`), im Pegel der
 bisherigen. Am Gerät nach Gehör nachstimmen.
+
+## Stand 19.12.2026 (Stier 9): Knob-Glättung, genauere Ladder
+
+- **Glättung:** CUT, EMPH und CAMT laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, statt pro Klick zu
+  springen. Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert);
+  ein Sound, der während einer gehaltenen Note geladen wird, gleitet hin. Gespeicherte Werte ändern sich nicht
+  (`plugins/common/mfm_smooth.h`).
+- **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher erzeugte das Abrunden bei
+  tiefem Cutoff einen Gleichanteil, der grösser war als der Ton (bis CUT ~25 bei einer tiefen Note fast nur Gleichanteil), am
+  Ausgang als Wummern bei jedem Ein- und Ausschwingen. Am meisten betroffen: «Jungle Sub» (jetzt 1 dB leiser, Spitze −4,6 dB,
+  sauberer Sub), «Dub Sub» −0,2 dB; alle anderen Presets ±0,1 dB. Test: `tools/check/plugin_dsp.c`.
