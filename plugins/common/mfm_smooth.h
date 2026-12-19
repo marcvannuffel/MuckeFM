@@ -5,8 +5,9 @@
  * constant of ~120 ms, instead of jumping with each detent (Mops' CUT moves ~0.9 semitones a detent: a sweep was heard as steps).
  * Only the DSP's path to the value changes: what is stored, and what a note started at a value sounds like, stay as they were.
  * A new note (not a slide) and a part the engine has just taken start at the values at once, so a recalled sound, a song's
- * values and a step's lock sound as stored; a knob turned while a note holds glides. (The SDK tells an engine its values, not
- * why they changed: a sound recalled while a note still holds glides to its values over the same ~120 ms.)
+ * values and a step's lock sound as stored; so does a value that jumps while a note holds (a lock on a slide: MFM_SM_JUMP);
+ * a knob turned while a note holds glides. (The SDK tells an engine its values, not why they changed: a recalled value within
+ * MFM_SM_JUMP of the one before glides to it, ~120 ms.)
  * The state lives in the part's memory (engine_t.mem, KHostApi.part_mem: interface 1.5), zeroed by the host when the track takes
  * the engine; no plugin RAM but the host's pointer. An older host without it: the values are taken as they are, as before. */
 #ifndef MFM_SMOOTH_H
@@ -16,11 +17,16 @@
 #define MFM_SM_K 395                       /* Q16 a block: 1 - exp(-32 / 44100 / 0.12 s) */
 #define MFM_SM_LAND 2048                   /* Q16: nearer than 1/32 of a step, it is there (and lands exactly) */
 #define MFM_SM_RAM (sizeof(void *))        /* the plugin's own RAM for it: the host's pointer */
+#define MFM_SM_JUMP 8                      /* a stored value that moves more than this from one block to the next jumped (a step's
+                                            * lock, also on a slide; a sound recalled): there at once. A knob or a MIDI CC moves
+                                            * it a unit or two at a time: that glides */
 
-/* one value a block on towards v (an integer value as stored), Q16; at_once: there now */
-static inline int32_t mfm_glide(int32_t *z, int32_t v, int at_once)
+/* one value a block on towards v (an integer value as stored), Q16; last: v at the block before; at_once: there now */
+static inline int32_t mfm_glide(int32_t *z, int32_t *last, int32_t v, int at_once)
 {
-    const int32_t g = v << 16, d = g - *z;
+    const int32_t g = v << 16, d = g - *z, j = v - *last;
+    *last = v;
+    if (j > MFM_SM_JUMP || j < -MFM_SM_JUMP) at_once = 1;
     *z = at_once || (d < MFM_SM_LAND && d > -MFM_SM_LAND) ? g : *z + mulsh_32(d, MFM_SM_K, 16);
     return *z;
 }
@@ -33,6 +39,7 @@ static inline int32_t mfm_d127(int32_t z, int32_t scale) { return mulsh_32((z >>
 #ifndef MFM_SM_OWN
 typedef struct {
     int32_t z[MFM_SM_N];                   /* the values as the DSP reads them, Q16 */
+    int32_t last[MFM_SM_N];                /* the stored values a block ago */
     int32_t run;                           /* 0: take the values at once (a new note; a part just taken: the host zeroes it) */
 } MfmSmooth;
 static const KHostApi *mfm_host;
@@ -53,7 +60,7 @@ static const int32_t *mfm_sm_step(const void *t, const int32_t *v, int32_t *z, i
 {
     MfmSmooth *q = mfm_sm(t);
     int i;
-    for (i = 0; i < n; i++) z[i] = q ? mfm_glide(&q->z[i], v[i], !q->run) : v[i] << 16;
+    for (i = 0; i < n; i++) z[i] = q ? mfm_glide(&q->z[i], &q->last[i], v[i], !q->run) : v[i] << 16;
     if (q) q->run = 1;
     return z;
 }

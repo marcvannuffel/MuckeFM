@@ -6,9 +6,9 @@
  * the numbers are the DSP's alone. Checked:
  * - the ladder (Mops, Stier, Mutter) at its lowest cutoff: it makes no DC of its own on a held note (its mean against its level), and when the input
  *   stops while the note holds the filter rings out to silence (no state left hanging);
- * - knob smoothing (Mops, Stier, Mutter: CUT; Nebel: BRIT): a big jump of the value while a note holds moves the sound over
- *   ~100 ms, not in a block, and lands where a note started at the new value sounds; a new note (not a slide) starts at the
- *   value at once (a recalled sound, a step's lock).
+ * - knob smoothing (Mops, Stier, Mutter: CUT; Nebel: BRIT): a knob turned fast while a note holds moves the sound over
+ *   ~100 ms, not in a block, and lands where the new value sounds; a jump of the stored value (a lock, also on a slide note; a
+ *   recall) and a new note (not a slide) have the value at once (MFM_SM_JUMP).
  * Exit status 0 only when every check passes. */
 #include "kreisel_sdk.h"
 #include <dlfcn.h>
@@ -70,7 +70,7 @@ static void note(Run *r, int key, int legato)
 static void play(Run *r, int ms)
 {
     const int end = r->n + MS(ms);
-    while (r->n + CTL <= end && r->n + CTL <= NMAX) {
+    while (r->n < end && r->n + CTL <= NMAX) {   /* (to the end of the last block that starts before it) */
         int32_t o[CTL];
         uint32_t i;
         memset(o, 0, sizeof o);
@@ -108,7 +108,7 @@ static void check(int ok, const char *who, const char *what, double a, double b)
 
 /* the ladder: no DC of its own on a held note at a low cutoff, and a tail that dies when the input stops */
 static void ladder(const KPlugin *p, const char *cut, const char *res, const char *camt, int key,
-                   const char *const *mute)
+                   const char *const *mute, double tail)
 {
     const char *who = p->desc->name;
     /* CUT at its bottom (~20 Hz, below the note), no emphasis, no contour: what comes out is mostly what the ladder keeps of the
@@ -122,8 +122,8 @@ static void ladder(const KPlugin *p, const char *cut, const char *res, const cha
     if (mute) {   /* the input off (WAV1 Off, the levels 0), the note held: the filter's state rings out */
         int k;
         for (k = 0; mute[k]; k++) set(&R, mute[k], mute[k][0] == 'W' ? 4 : 0);
-        play(&R, 600);
-        check(peak(&R, 2000, 2100) <= 16.0, who, "the tail dies when the input stops (peak 500 ms on, under -72 dB; before)", peak(&R, 2000, 2100),
+        play(&R, 300);
+        check(peak(&R, 1700, 1800) <= tail, who, "the tail dies when the input stops (peak 200 ms on, the VCA still open; before)", peak(&R, 1700, 1800),
               peak(&R, 1400, 1500));
     }
 }
@@ -132,25 +132,44 @@ static void ladder(const KPlugin *p, const char *cut, const char *res, const cha
 static void smooth(const KPlugin *p, const char *cut, int lo, int hi, int key)
 {
     const char *who = p->desc->name;
-    double b0, b1, b2, bq, bn;
-    /* the reference: the new value all along, the note struck again at 1 s */
+    double b0, b1, b2, bq, bh, bn;
+    int v;
+    /* the references: the new value all along, the note held (bh) or struck again at 1 s (bn) */
+    fresh(&Q, p); set(&Q, cut, hi);
+    note(&Q, key, 0); play(&Q, 1800);
+    bq = bright(&Q, 1500, 1800); bh = bright(&Q, 1003, 1043);
     fresh(&Q, p); set(&Q, cut, hi);
     note(&Q, key, 0); play(&Q, 1000); note(&Q, key, 0); play(&Q, 800);
-    bq = bright(&Q, 1600, 1700); bn = bright(&Q, 1003, 1013);
-    /* the jump while the note holds */
+    bn = bright(&Q, 1003, 1043);
+    /* a knob turned fast while the note holds: two units every two blocks, lo to hi in ~45 ms */
+    fresh(&R, p); set(&R, cut, lo);
+    note(&R, key, 0); play(&R, 1000);
+    for (v = lo + 2; v <= hi; v += 2) { set(&R, cut, v); play(&R, 1); }
+    set(&R, cut, hi); play(&R, 800);
+    b0 = bright(&R, 900, 1000); b1 = bright(&R, 1000, 1008); b2 = bright(&R, 1500, 1800);
+    check(b2 - b0 > 3.0 && b1 - b0 < 0.25 * (b2 - b0), who, "a knob turned while a note holds moves the sound slowly (first 8 ms, of the whole, dB)",
+          b1 - b0, b2 - b0);
+    check(fabs(b2 - bq) < 1.0, who, "and lands where the new value is (dB)", b2, bq);
+    /* the stored value jumps while the note holds (a step's lock on a slide, a sound recalled): there within a block */
     fresh(&R, p); set(&R, cut, lo);
     note(&R, key, 0); play(&R, 1000);
     set(&R, cut, hi); play(&R, 800);
-    b0 = bright(&R, 900, 1000); b1 = bright(&R, 1000, 1008); b2 = bright(&R, 1600, 1700);
-    check(b2 - b0 > 3.0 && b1 - b0 < 0.25 * (b2 - b0), who, "a jump while a note holds moves the sound slowly (first 8 ms, of the whole, dB)",
-          b1 - b0, b2 - b0);
-    check(fabs(b2 - bq) < 1.0, who, "and lands where the new value is (dB)", b2, bq);
-    /* the value changed as the note is struck again (a step's lock, a sound recalled): the new note has it at once */
+    b1 = bright(&R, 1003, 1043);
+    check(fabs(b1 - bh) < 1.5, who, "a jump of the stored value (a lock, a recall) is there at once (40 ms from 3 ms on, the same all along, dB)", b1, bh);
+    fresh(&R, p); set(&R, cut, lo);
+    note(&R, key, 0); play(&R, 1000);
+    set(&R, cut, hi); note(&R, key, 1); play(&R, 800);
+    b1 = bright(&R, 1003, 1043);
+    {   /* (Mutter strikes every note, a slide too: its reference is the struck one) */
+        const double bs = strcmp(who, "Mutter") ? bh : bn;
+        check(fabs(b1 - bs) < 1.5, who, "a slide note with a lock has it at once (40 ms from 3 ms on, dB)", b1, bs);
+    }
+    /* the value changed as the note is struck again: the new note has it at once */
     fresh(&R, p); set(&R, cut, lo);
     note(&R, key, 0); play(&R, 1000);
     set(&R, cut, hi); note(&R, key, 0); play(&R, 800);
-    b1 = bright(&R, 1003, 1013);
-    check(fabs(b1 - bn) < 1.5, who, "a new note has the new value at once (its first 10 ms, the same with the value all along, dB)", b1, bn);
+    b1 = bright(&R, 1003, 1043);
+    check(fabs(b1 - bn) < 1.5, who, "a new note has the new value at once (its first 40 ms, the same with the value all along, dB)", b1, bn);
 }
 
 int main(int argc, char **argv)
@@ -171,23 +190,23 @@ int main(int argc, char **argv)
             static const char *const MUTE[] = {"WAV1", "LV2", "LV3", "NOIS", 0};
             printf("%s\n", nm);
             xl[0] = "KTRK"; xv[0] = 0; xl[1] = "LV2"; xv[1] = 0;   /* (one oscillator: no beat to move the measures) */
-            ladder(p, "CUT", "EMPH", "CONT", 45, MUTE);
+            ladder(p, "CUT", "EMPH", "CONT", 45, MUTE, 16.0);   /* (under -72 dB: the rounding's dead band; before: stuck at the DC, ~2300) */
             smooth(p, "CUT", 45, 105, 57);
         } else if (!strcmp(nm, "Stier")) {
             printf("%s\n", nm);
             xl[0] = "LSUS"; xv[0] = 127; xl[1] = "BAL"; xv[1] = 0;   /* (VCO 1 alone: no beat) */
-            ladder(p, "CUT", "EMPH", "CAMT", 33, 0);   /* (Stier's input never stops: DC only) */
+            ladder(p, "CUT", "EMPH", "CAMT", 33, 0, 0);   /* (Stier's input never stops: DC only) */
             smooth(p, "CUT", 40, 100, 45);
         } else if (!strcmp(nm, "Mutter")) {
             static const char *const MUTE[] = {"LV1", "NOIS", 0};
             printf("%s\n", nm);
             xl[0] = "ADCY"; xv[0] = 127; xl[1] = "VEG"; xv[1] = 0;   /* (steady: no pitch sweep, no FM, no noise) */
             xl[2] = "EG1"; xv[2] = 0; xl[3] = "EG2"; xv[3] = 0; xl[4] = "FM"; xv[4] = 0; xl[5] = "NOIS"; xv[5] = 0; xl[6] = "NMOD"; xv[6] = 0; xl[7] = "LV2"; xv[7] = 0; xl[8] = "WAVE"; xv[8] = 3;   /* (one VCO, a square: no beat) */
-            ladder(p, "CUT", "RES", "VEG", 36, MUTE);
+            ladder(p, "CUT", "RES", "VEG", 36, MUTE, 2.0);    /* (before: stuck at -6, ~-80 dB; now 0) */
             smooth(p, "CUT", 50, 127, 48);
         } else if (!strcmp(nm, "Nebel")) {
             printf("%s\n", nm);
-            xl[0] = "ATK"; xv[0] = 0;
+            xl[0] = "ATK"; xv[0] = 0; xl[1] = "DRFT"; xv[1] = 0;   /* (no drift: the measures stay put) */
             smooth(p, "BRIT", 20, 110, 60);
         }
     }

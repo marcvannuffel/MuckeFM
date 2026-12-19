@@ -77,7 +77,10 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 
 - **Glättung:** CUT, RES und VEG laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert. Jeder Schlag nimmt
   die Werte sofort, Step-Locks und geladene Sounds klingen also wie gespeichert; geglättet wird nur innerhalb eines Schlags
-  (lange Ausklänge, Drones). Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
+  (lange Ausklänge, Drones); ein Sprung um mehr als 8 kommt auch dort sofort. Gespeicherte Werte ändern sich nicht
+  (`plugins/common/mfm_smooth.h`).
 - **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher bei tiefem Cutoff ein
-  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und hängende Reste nach dem Abschalten des Mixers. Die Presets
+  Gleichanteil (CUT 0, ein VCO: −320 bei einem Pegel von 340) und kleine hängende Reste (~−80 dB) nach dem Abschalten des Mixers. Die Presets
   klingen gleich (±0,1 dB). Test: `tools/check/plugin_dsp.c`.
+- **CPU:** auf fm1-emu (Seq Bass, gehaltene Tasten, Auswahl am Bildschirm geprüft) ~22,6 k Instruktionen pro Block, ≥ 71 µs, alt und
+  neu gleich. Die deklarierten Kosten steigen darum von 45 auf 75 µs (die ~11,5 k von früher stammten von einem älteren Image).

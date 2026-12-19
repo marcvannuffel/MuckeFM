@@ -71,8 +71,9 @@ typedef struct {
     int32_t wlp;                          /* (MuckeFM) the delay line's top cut (Q8 over the signal) */
     uint16_t wr, tail;
     int32_t zb, zl;                       /* (Nebel 8) BRIT and LOW as the DSP reads them, Q16 */
+    int32_t lb, ll;                       /* BRIT and LOW as stored a block ago (a jump: there at once, mfm_glide) */
     uint8_t rb, rl;                       /* 0: take BRIT, LOW at once (a new note; the part just taken: zeroed) */
-} Part;                                   /* 1068 bytes, under K_PART_MEM */
+} Part;                                   /* 1076 bytes, under K_PART_MEM */
 static Part *nb_part(const void *t)
 {
     return host && host->size >= offsetof(KHostApi, part_mem) + sizeof host->part_mem && host->part_mem ?
@@ -165,7 +166,7 @@ static void nebel_block(track_t *t)
 {
     Part *q = nb_part(t);
     if (!q) return;
-    mfm_glide(&q->zb, clamp(P(N_BRIT), 0, 127), !q->rb);
+    mfm_glide(&q->zb, &q->lb, clamp(P(N_BRIT), 0, 127), !q->rb);
     q->rb = 1;
 }
 
@@ -274,7 +275,7 @@ static uint32_t nebel_post(track_t *t, int32_t *out, uint32_t n)
     uint32_t wr, i;
     if (!q) return 0;
     {   /* (Nebel 8) LOW as it glides to its stored value (a new note: at once), between the table's values while it moves */
-        const int32_t zl = mfm_glide(&q->zl, clamp(P(N_LOW), 0, 127), !q->rl), li = zl >> 16, lf = (zl >> 8) & 255;
+        const int32_t zl = mfm_glide(&q->zl, &q->ll, clamp(P(N_LOW), 0, 127), !q->rl), li = zl >> 16, lf = (zl >> 8) & 255;
         glow = (li < 127 ? NEBEL_LOW[li] + (((NEBEL_LOW[li + 1] - NEBEL_LOW[li]) * lf) >> 8) : NEBEL_LOW[li]) >> 1;
         q->rl = 1;
     }
