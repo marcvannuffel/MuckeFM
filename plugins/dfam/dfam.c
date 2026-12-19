@@ -296,8 +296,8 @@ static const KPluginExt DFAM_EXT = {
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
 };
 static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 14, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
-                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 75, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
+                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 80, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
                                        * keys, the engine picked with its Seq Bass sound, checked on the screen): ~22.6 k instructions a
-                                       * block, >= 71 us (Mutter 13 and 14 alike); declared 75. (The ~11.5 k of before was an older image) */
+                                       * block, >= 71 us (Mutter 13 and 14 alike); declared 80 (a lower bound: room). (The ~11.5 k of before was an older image) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &DFAM; }

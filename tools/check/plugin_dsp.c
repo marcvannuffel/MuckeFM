@@ -150,6 +150,26 @@ static void smooth(const KPlugin *p, const char *cut, int lo, int hi, int key)
     check(b2 - b0 > 3.0 && b1 - b0 < 0.25 * (b2 - b0), who, "a knob turned while a note holds moves the sound slowly (first 8 ms, of the whole, dB)",
           b1 - b0, b2 - b0);
     check(fabs(b2 - bq) < 1.0, who, "and lands where the new value is (dB)", b2, bq);
+    /* a fast flick: 16 at a time (two accelerated detents in one pass of the knobs, 8 each), still a turn: it glides */
+    fresh(&R, p); set(&R, cut, lo);
+    note(&R, key, 0); play(&R, 1000);
+    for (v = lo + 16; v < hi; v += 16) { set(&R, cut, v); play(&R, 1); }
+    set(&R, cut, hi); play(&R, 800);
+    b0 = bright(&R, 900, 1000); b1 = bright(&R, 1000, 1008); b2 = bright(&R, 1500, 1800);
+    check(b2 - b0 > 3.0 && b1 - b0 < 0.25 * (b2 - b0), who, "a fast flick (16 a step) glides too (first 8 ms, of the whole, dB)",
+          b1 - b0, b2 - b0);
+    /* a lock of 30 (over MFM_SM_JUMP) while the note holds: there at once */
+    {
+        double bl;
+        fresh(&Q, p); set(&Q, cut, lo + 30);
+        note(&Q, key, 0); play(&Q, 1100);
+        bl = bright(&Q, 1003, 1043);
+        fresh(&R, p); set(&R, cut, lo);
+        note(&R, key, 0); play(&R, 1000);
+        set(&R, cut, lo + 30); play(&R, 100);
+        b1 = bright(&R, 1003, 1043);
+        check(fabs(b1 - bl) < 1.0, who, "a lock of 30 is there at once (40 ms from 3 ms on, the same all along, dB)", b1, bl);
+    }
     /* the stored value jumps while the note holds (a step's lock on a slide, a sound recalled): there within a block */
     fresh(&R, p); set(&R, cut, lo);
     note(&R, key, 0); play(&R, 1000);

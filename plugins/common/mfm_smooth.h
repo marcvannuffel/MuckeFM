@@ -17,9 +17,11 @@
 #define MFM_SM_K 395                       /* Q16 a block: 1 - exp(-32 / 44100 / 0.12 s) */
 #define MFM_SM_LAND 2048                   /* Q16: nearer than 1/32 of a step, it is there (and lands exactly) */
 #define MFM_SM_RAM (sizeof(void *))        /* the plugin's own RAM for it: the host's pointer */
-#define MFM_SM_JUMP 8                      /* a stored value that moves more than this from one block to the next jumped (a step's
-                                            * lock, also on a slide; a sound recalled): there at once. A knob or a MIDI CC moves
-                                            * it a unit or two at a time: that glides */
+#define MFM_SM_JUMP 24                     /* a stored value that moves more than this from one block to the next jumped (a step's
+                                            * lock, also on a slide; a sound recalled): there at once. Smaller moves glide: a knob
+                                            * moves up to 8 a detent when accelerated, two detents in one pass of the knobs 16, a
+                                            * MIDI CC a unit or two. So a lock or a recall of 24 or less glides too (~120 ms), and
+                                            * a recorded sweep of small steps plays slightly smoothed */
 
 /* one value a block on towards v (an integer value as stored), Q16; last: v at the block before; at_once: there now */
 static inline int32_t mfm_glide(int32_t *z, int32_t *last, int32_t v, int at_once)

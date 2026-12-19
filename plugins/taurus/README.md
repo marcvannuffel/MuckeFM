@@ -94,7 +94,9 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 
 - **Glättung:** CUT, EMPH und CAMT laufen im DSP über einen Einpol pro Block (~120 ms) zum gespeicherten Wert, statt pro Klick zu
   springen. Jede neue Note (nicht ein Legato-Slide) nimmt die Werte sofort (geladener Sound, Song, Step-Lock wie gespeichert),
-  ebenso ein Sprung um mehr als 8 von einem Block zum nächsten (Step-Lock auch auf einem Slide); Encoder und MIDI-CC gleiten.
+  ebenso ein Sprung um mehr als 24 von einem Block zum nächsten (Step-Lock auch auf einem Slide). Kleinere Schritte gleiten:
+  der Encoder (beschleunigt bis 8 pro Klick, 16 bei zwei Klicks zusammen), MIDI-CC, kleine Locks; eine aufgenommene Fahrt in
+  kleinen Schritten klingt leicht geglättet.
   Gespeicherte Werte ändern sich nicht (`plugins/common/mfm_smooth.h`).
 - **Ladder:** Die Stufen rechnen mit 8 Bit mehr und runden (`plugins/common/mfm_ladder.h`). Vorher erzeugte das Abrunden bei
   tiefem Cutoff einen Gleichanteil, der grösser war als der Ton (bis CUT ~25 bei einer tiefen Note fast nur Gleichanteil), am
