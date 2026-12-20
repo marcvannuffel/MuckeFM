@@ -1,0 +1,243 @@
+From f69648465db96c7babde780dbe4eb7df00fc7a88 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 23:42:00 +0100
+Subject: [PATCH 195/195] 0.8.10 checks: ENV 1 of a plugin whose contour runs
+ by its own laws shows its trace alone (KPluginExt.live [6] [7]); the trace
+ from the plugin's own contour; a track or engine switch drops the last one's;
+ ENV 2 AMT bipolar (50 none, a negative one hung from the top); a drum track's
+ ENV 2 says its level; the live trail drops on an engine switch
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_audio.c   | 23 ++++++++++++++++-------
+ src/ui/draw_engines.c | 35 ++++++++++++++++++++++++-----------
+ src/ui/draw_synth.c   |  6 +++---
+ tools/ui_shots.c      |  3 ++-
+ 4 files changed, 45 insertions(+), 22 deletions(-)
+
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 80fa0ac..b79709b 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -893,7 +893,11 @@ int k_audio_lane_glow(int t, int lane)
+  * read: one point off, once) */
+ #define ETR_N 256
+ static struct { int t; uint32_t age, id; uint16_t div, want, cnt, n, held; uint16_t v[ETR_N]; } etr = {-1, 0, 0, 1, 1, 0, 0, 0xFFFF, {0}};
+-void k_audio_env_trace_set(int track, int div) { etr.t = track; etr.want = (uint16_t)(div < 1 ? 1 : div > 4096 ? 4096 : div); }
++void k_audio_env_trace_set(int track, int div)
++{
++    if (track != etr.t) { etr.n = 0; etr.held = 0xFFFF; etr.id++; etr.age = 0; }   /* (another track: not the last one's note) */
++    etr.t = track; etr.want = (uint16_t)(div < 1 ? 1 : div > 4096 ? 4096 : div);
++}
+ const uint16_t *k_audio_env_trace(uint32_t *id, int *n, int *held, int *div, int *running)
+ {
+     int k, on = 0;
+@@ -914,7 +918,11 @@ static void etr_take(int ti, const voice_t *v, int32_t env)
+ {
+     if (ti != etr.t || v->age != etr.age || etr.n >= ETR_N) return;
+     if (!v->gate && etr.held == 0xFFFF) etr.held = etr.n;
+-    if (etr.cnt == 0) etr.v[etr.n++] = (uint16_t)(env < 0 ? 0 : env > 32767 ? 32767 : env);
++    if (etr.cnt == 0) {   /* (a plugin whose ENV 1 page sets a contour of its own: that contour's level, KPluginExt.live [7]) */
++        int16_t o[8];
++        if (k_plugin_live(trk[ti].engine, &trk[ti], v, o, 8) == 8) env = ((int32_t)o[7] * 1049) >> 5;   /* (x 32767 / 1000, no divide) */
++        etr.v[etr.n++] = (uint16_t)(env < 0 ? 0 : env > 32767 ? 32767 : env);
++    }
+     if (++etr.cnt >= etr.div) etr.cnt = 0;
+ }
+ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel)
+@@ -1067,9 +1075,9 @@ void k_audio_note(KAudio *a, int t, int note, int velocity, int on)
+ }
+ 
+ /* one control tick of the amplitude envelope; returns Q15. Ported from voice.c env_tick (Felucca's ADSR tables, no ENV SYNC). */
+-static int32_t env_tick(track_t *t, voice_t *v)
++static int32_t env_tick_p(const int16_t *p, voice_t *v)
+ {
+-    const int16_t *p = t->p;
++    /* (MuckeFM) p: the track's values (the ENV page's model hands the latest synced ones) */
+     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
+     switch(v->stage) {
+     case 1:
+@@ -1091,22 +1099,23 @@ static int32_t env_tick(track_t *t, voice_t *v)
+     }
+     return v->env >> 9;
+ }
++static int32_t env_tick(track_t *t, voice_t *v) { return env_tick_p(t->p, v); }
+ 
+ /* (MuckeFM) the ENV page's ideal: the amplitude envelope of a note from silence on a track, its key let go after held ticks, as
+  * env_tick plays it; a point every div ticks into out (n at most); returns the ticks it lasts (till silence, at most cap) */
+ int k_audio_env_model(int track, int held, int div, uint16_t *out, int n, int cap)
+ {
+-    track_t *t; voice_t v;
++    const int16_t *p; voice_t v;
+     int k, m = 0;
+     if (track < 0 || track >= NPART) return 0;
+-    t = &trk[track];
++    p = g_owner && track < K_TRACKS ? g_owner->tp[track] : trk[track].p;   /* (the values the app synced last: a silent track loads its own only at a note) */
+     memset(&v, 0, sizeof v);
+     v.stage = 1; v.gate = 1; v.active = 1;
+     if (div < 1) div = 1;
+     for (k = 0; k < cap; k++) {
+         int32_t e;
+         if (k == held && v.stage < 3) { v.gate = 0; v.stage = 3; }
+-        e = env_tick(t, &v);
++        e = env_tick_p(p, &v);
+         if (out && k % div == 0 && m < n) out[m++] = (uint16_t)(e < 0 ? 0 : e > 32767 ? 32767 : e);
+         if (!v.active) break;
+     }
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 639cdb8..cedeef9 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -494,7 +494,7 @@ int lfo_view(KApp *a)
+ static int env_dhc16(const KVal *E, KRect g, int *p16)   /* ENV 2: a delay, held up, then the fall along its curve (env2_curve's) */
+ {
+     const int DL = E[0] + 10, HD = E[1] + 10, T = DL + HD + 140, yb = g.y + g.h, ex = 50 + 2 * E[2];
+-    const int top = yb - (g.h * (E[3] < 4 ? 4 : E[3] > 100 ? 100 : E[3]) + 50) / 100;   /* (MuckeFM) AMT: how high it reaches */
++    const int am = (E[3] < 50 ? 50 - E[3] : E[3] - 50) * 2, top = yb - (g.h * (am < 4 ? 4 : am > 100 ? 100 : am) + 50) / 100;   /* (MuckeFM) AMT: how high it reaches (50 none: bipolar, either way)*/
+     int q;
+     p16[0] = g.x * 16; p16[1] = yb * 16;
+     p16[2] = g.x * 16 + DL * g.w * 16 / T; p16[3] = yb * 16;
+@@ -505,6 +505,7 @@ static int env_dhc16(const KVal *E, KRect g, int *p16)   /* ENV 2: a delay, held
+         p16[2 * (3 + q)] = g.x * 16 + ((DL + HD) * 20 + 140 * q) * g.w * 16 / (20 * T);
+         p16[2 * (3 + q) + 1] = (top * 16 * 65536 + (yb - top) * 16 * (int)pw) >> 16;
+     }
++    if (E[3] < 50) for (q = 0; q < 24; q++) p16[2 * q + 1] = g.y * 16 + yb * 16 - p16[2 * q + 1];   /* (a negative AMT: it pulls down, hung from the top) */
+     return 24;
+ }
+ /* (polish) the curve's highest point (its least y, px) over xa .. xb (px): p16's n points in 16ths, straight between; -1 none there */
+@@ -593,10 +594,10 @@ static void env_drum_hit(KApp *a, KRect g)
+  * legato from a level), a beam at its head while it runs, the note before it faint; a mark on the foot line where its key went up */
+ #define ER_N 201
+ static void er_line(const int *p16, int n, uint32_t col) { g_curve16(&cv, p16, n, 24, col); }
+-static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue)
++static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue)
+ {
+     static uint16_t last[256], prev[256];
+-    static int last_n, last_div, last_held = -1, prev_n, prev_div, prev_track = -1;
++    static int last_n, last_div, last_held = -1, prev_n, prev_div, prev_track = -1, prev_eng = -1;
+     static uint32_t seen;
+     const int t = a->track, bpm = a->bpm > 0 ? (int)a->bpm : 120, beat = 82688 / bpm, cap = 11025;   /* (ticks: 32 samples at 44.1 kHz; cap 8 s) */
+     const int yb = (g.y + g.h) * 16, gh = g.h - 6;   /* (the top 6 px: room for the stages' words over the peak) */
+@@ -607,14 +608,18 @@ static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hu
+     const KVal *E1 = a->params[a->track][K_PAGE_ENV1];
+     int p16[2 * ER_N], q16[2 * 256], n, held, div, run, hold, len, W, di, i, ia = 0, id, ih, ie, sus, model_new;
+     uint32_t id_now;
++    int16_t fo[8];
++    const int own = k_plugin_live(a->sound[a->track], 0, 0, fo, 8) == 8 && !fo[6];   /* (a plugin's ENV 1 contour by its own laws: no ideal drawn ahead, its trace alone) */
+     const uint16_t *tr = k_audio_env_trace(&id_now, &n, &held, &div, &run);
+-    if (prev_track != t) { seen = id_now; last_n = prev_n = 0; last_held = -1; prev_track = t; }   /* (another track: no trace of this one yet) */
++    if (prev_track != t || prev_eng != a->sound[t]) { seen = id_now; last_n = prev_n = 0; last_held = -1; prev_track = t; prev_eng = a->sound[t]; n = 0; k_audio_env_trace_set(-1, 1); k_audio_env_trace_set(t, 1); }   /* (another track: no trace of this one yet; the audio's is the last track's still) */
+     if (id_now != seen) { memcpy(prev, last, sizeof prev); prev_n = last_n; prev_div = last_div; seen = id_now; }   /* (a new note: the last one is the one before) */
+     if (n > 256) n = 256;
+     memcpy(last, tr, (size_t)n * sizeof last[0]); last_n = n; last_div = div; last_held = held;
++    if (own && last_n < 2) { k_audio_env_trace_set(t, (2 * beat + 199) / 200); return 0; }   /* (nothing played yet: the shape as before) */
+     hold = n ? (held >= 0 ? held : n) * div : beat;   /* (the ideal: held as the last note was, else a beat) */
+     if (hold < 1) hold = 1;
+-    {   const int key[8] = {t, hold, bpm, E1[0], E1[1], E1[2], E1[3], a->sound[t]};
++    if (own) { len = 0; model_new = 0; }
++    else {   const int key[8] = {t, hold, bpm, E1[0], E1[1], E1[2], E1[3], a->sound[t]};
+         const int same = !memcmp(key, ck, sizeof key);
+         static int fresh;   /* (a change: worked out again for a few frames more, the audio taking the new values a moment later) */
+         if (!same) { memcpy(ck, key, sizeof ck); fresh = 3; }
+@@ -624,13 +629,14 @@ static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hu
+         model_new = rec || clen == 0;
+     }
+     W = len > n * div ? len : n * div;
++    if (own && W < 2 * beat) W = 2 * beat;
+     W = (W + beat - 1) / beat * beat;
+     if (W < beat) W = beat;
+     if (W > 32 * beat) W = 32 * beat;
+     di = (W + ER_N - 2) / (ER_N - 1);
+     k_audio_env_trace_set(t, (W + 199) / 200);   /* (the next note's points: 200 over the screen) */
+     {   static int cdi = -1, cW = -1;
+-        if (model_new || di != cdi || W != cW) { k_audio_env_model(t, hold, di, ideal, ER_N, W + 1); cdi = di; cW = W; }
++        if (!own && (model_new || di != cdi || W != cW)) { k_audio_env_model(t, hold, di, ideal, ER_N, W + 1); cdi = di; cW = W; }
+     }
+     for (i = 0; i < ER_N; i++) {
+         p16[2 * i] = g.x * 16 + (i * di < W ? i * di : W) * g.w * 16 / W;
+@@ -642,7 +648,7 @@ static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hu
+     sus = ih > 0 ? ideal[ih - 1] : 0;
+     for (id = ia; id < ih && ideal[id] - sus > (32767 - sus) / 10; id++) ;   /* (the decay: till within a tenth of the sustain) */
+     ie = len / di < ER_N - 1 ? len / di : ER_N - 1;
+-    g_curve_fill16(&cv, p16, ER_N, g.y + g.h, k_mix(th.bg, hue, 20));
++    if (!own) g_curve_fill16(&cv, p16, ER_N, g.y + g.h, k_mix(th.bg, hue, 20));
+     {   /* the lines: 16ths, beats or bars, as many as have room (5 px apart at least); every fourth one brighter */
+         const int b16 = beat / 4, unit = g.w * b16 * 16 / W >= 80 ? b16 : g.w * beat * 16 / W >= 80 ? beat : 4 * beat;
+         int j;
+@@ -651,8 +657,8 @@ static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hu
+             g_fill(&cv, x, g.y, 1, g.h, k_mix(th.bg, th.text, j % 4 ? 16 : 34));
+         }
+     }
+-    if (ih > id) env_sus_line(g, (yb - sus * gh * 16 / 32767) >> 4, hue);
+-    g_curve16(&cv, p16, ER_N, last_n ? 17 : 24, last_n ? k_mix(th.bg, hue, 55) : hue);
++    if (!own && ih > id) env_sus_line(g, (yb - sus * gh * 16 / 32767) >> 4, hue);
++    if (!own) g_curve16(&cv, p16, ER_N, last_n ? 17 : 24, last_n ? k_mix(th.bg, hue, 55) : hue);
+     if (prev_n > 1) {   /* the note before, faint */
+         int m = 0;
+         for (i = 0; i < prev_n && i * prev_div <= W; i++, m++) { q16[2 * m] = g.x * 16 + (int)(i * prev_div * g.w * 16 / W); q16[2 * m + 1] = yb - prev[i] * gh * 16 / 32767; }
+@@ -677,9 +683,10 @@ static void env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hu
+             x = g_text(&cv, x, ytop, GF_S, L[k], th.mid) + 3;
+             x = g_text(&cv, x, ytop, GF_S, v3[k], th.text) + 10;
+         }
+-        env_labels(g, p16, ER_N, s + 2, c + 2, (const int[2]){id, ih}, 1, ytop + g_text_h(GF_S));
++        if (!own) env_labels(g, p16, ER_N, s + 2, c + 2, (const int[2]){id, ih}, 1, ytop + g_text_h(GF_S));
+     }
+     if (a->playing || run) plug_scope_on = 1;   /* (a note sounds or may come: drawn again soon) */
++    return 1;
+ }
+ void env_framed(KApp *a, int second)
+ {
+@@ -699,6 +706,11 @@ void env_framed(KApp *a, int second)
+                 const KVal *E = second ? E2 : E1;
+                 n = second ? env_dhc16(E2, g, p16) : frame_adsr16(g, E[0] + 2, E[1] + 2, 35, E[2] < 0 ? 0 : E[2] > 100 ? 100 : E[2], E[3] + 2, p16);
+                 frame_graph(a, g, p16, n);
++                if (second && k_param_get(a, K_PAGE_ENV2, 4) != 50) {   /* (MuckeFM) where ENV 2 goes on a drum track: the level, by how much (its LVL, 50 none) */
++                    char d[16];
++                    snprintf(d, sizeof d, "Level %+d%%", (k_param_get(a, K_PAGE_ENV2, 4) - 50) * 2);
++                    g_text(&cv, g.x + g.w - g_text_w(GF_S, d), g.y, GF_S, d, th.mid);
++                }
+             }
+         }
+         frame_chain_end(a, ly, 0, 0);   /* (chain) its column at the right */
+@@ -728,7 +740,8 @@ void env_framed(KApp *a, int second)
+         g_curve_fill16(&cv, p16 + 6, n - 3, g.y + g.h, k_mix(th.bg, hue, 14));   /* (the fall) */
+         g_curve16(&cv, p16, n, 24, hue);
+         env_labels(g, p16, n, s, c, V, 2, ytop);
+-    } else if (!phase && !second) env_real(a, g, &et, ytop, hue);   /* (MuckeFM) ENV 1 in real time, with the last note's trace */
++    } else if (!phase && !second && env_real(a, g, &et, ytop, hue)) {   /* (MuckeFM) ENV 1 in real time, with the last note's trace */
++    }
+     else {   /* A D S R: the times in hundredths, A D .35 R, each + .02 (env1_curve's). PHASE: DCO (ENV 2's 4..7), DCW (ENV 1), DCA (ENV 2), ENV 1's row in hand */
+         static const uint8_t SHADE[4] = {28, 20, 13, 20};   /* (attack, decay, sustain, release: each its own shade of the colour) */
+         static const int V[8] = {0, 1, 1, 2, 2, 3, 3, 4};
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 28081e6..5cb2551 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -179,10 +179,10 @@ static void pic_live(KApp *a, KDraw *g)
+ {
+     enum { TN = 6 };
+     static int16_t now[K_DRAW_LIVE], tr[TN][K_DRAW_LIVE];
+-    static int trk = -1, n, tn;
+-    int16_t v[K_DRAW_LIVE];
++    static int trk = -1, eng = -1, n, tn;
++    int16_t v[K_DRAW_LIVE] = {0};
+     const int m = k_audio_live(a->track, v, K_DRAW_LIVE, 0);
+-    if (trk != a->track) { n = tn = 0; trk = a->track; }
++    if (trk != a->track || eng != a->sound[a->track]) { n = tn = 0; trk = a->track; eng = a->sound[a->track]; }   /* (another track or engine: no trail) */
+     if (n || tn) {   /* (the last screen's into the trail; silent: the trail's oldest out) */
+         if (tn == TN || !n) memmove(tr[0], tr[1], sizeof tr[0] * (TN - 1)), tn -= tn > 0;
+         if (n) memcpy(tr[tn++], now, sizeof now);
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index ff55d70..49e6e36 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -411,7 +411,8 @@ static int live_shots(const char *dir)
+         {"mops_filter", K_UID('m','o','p','s'), K_PAGE_SOUND, 0, 0}, {"stier_contour", K_UID('s','t','i','r'), K_PAGE_SOUND, 1, 0},
+         {"mops_mixer", K_UID('m','o','p','s'), K_PAGE_SOUND, 2, 0}, {"kiesel_pills", K_UID('k','i','e','s'), K_PAGE_SOUND, 0, 1},
+         {"mutter_env", K_UID('m','u','t','r'), K_PAGE_SOUND, 4, 0}, {"nebel_filter", K_UID('n','e','b','l'), K_PAGE_SOUND, 0, 0},
+-        {"stier_filter", K_UID('s','t','i','r'), K_PAGE_SOUND, 0, 0}, {"kiesel_lfo", K_UID('k','i','e','s'), K_PAGE_LFO, 0, 1}};
++        {"stier_filter", K_UID('s','t','i','r'), K_PAGE_SOUND, 0, 0}, {"kiesel_lfo", K_UID('k','i','e','s'), K_PAGE_LFO, 0, 1},
++        {"mops_env", K_UID('m','o','p','s'), K_PAGE_ENV1, 0, 0}, {"nebel_env", K_UID('n','e','b','l'), K_PAGE_ENV1, 0, 0}};
+     static const int T[6] = {40, 120, 260, 380, 520, 800};
+     static KAudio au;
+     const KProfile *p = k_profile_find("fm1");

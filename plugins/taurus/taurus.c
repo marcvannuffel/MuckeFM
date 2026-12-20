@@ -325,9 +325,10 @@ static const KLayout TA_LAYOUTS[] = {
 static int ta_live(const void *part, const void *voice, int16_t *o, int n)
 {
     const voice_t *v = (const voice_t *)voice;
-    const uint32_t fl = (uint32_t)v->s[2];
+    uint32_t fl;
     (void)part;
-    if (n < 4) return 0;
+    if (!v || n < 4) return 0;   /* (no ENV 1 page: nothing to say without a voice) */
+    fl = (uint32_t)v->s[2];
     o[0] = mfm_q24(v->s[6]); o[1] = mfm_q24(v->s[7]);
     o[2] = (int16_t)((fl & F_LATK) ? 0 : v->gate ? 1 : 2);
     o[3] = (int16_t)((fl & F_FATK) ? 0 : v->gate ? 1 : 2);

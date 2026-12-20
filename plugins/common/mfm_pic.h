@@ -8,12 +8,15 @@
 #ifndef MFM_PIC_H
 #define MFM_PIC_H
 #include "kreisel_sdk.h"
+#include <stddef.h>
+/* whether the host's KDraw has a field (its size, not this header's: an older host's is smaller, a newer one's larger) */
+#define MFM_KD_HAS(g, f) ((g)->size >= offsetof(KDraw, f) + sizeof((g)->f))
 
 typedef struct { const KDraw *g; int x, y, w, h, px, py, on; } MfmPen;
 
 /* the row the knobs hold (0 when the host does not say: KDraw version < 3) and the drum's lane in hand (0 when none) */
-static inline int mfm_row(const KDraw *g) { return g->size >= sizeof(KDraw) && g->row > 0 ? g->row : 0; }
-static inline int mfm_lane(const KDraw *g) { return g->size >= sizeof(KDraw) && g->lane > 0 ? g->lane & 7 : 0; }
+static inline int mfm_row(const KDraw *g) { return MFM_KD_HAS(g, row) && g->row > 0 ? g->row : 0; }
+static inline int mfm_lane(const KDraw *g) { return MFM_KD_HAS(g, lane) && g->lane > 0 ? g->lane & 7 : 0; }
 /* a stored value 0 .. max as 0 .. 100 */
 static inline int mfm_pct(int v, int max) { return v <= 0 ? 0 : v >= max ? 100 : v * 100 / max; }
 
@@ -177,9 +180,9 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
  * sounding or an older host; the same of the trail's screen s (0 the oldest of mfm_ntrail) */
 static inline int mfm_live(const KDraw *g, int k)
 {
-    return g->size >= sizeof(KDraw) && g->version >= 4 && g->live && k >= 0 && k < g->nlive ? g->live[k] : -1;
+    return MFM_KD_HAS(g, steps) && g->version >= 4 && g->live && k >= 0 && k < g->nlive ? g->live[k] : -1;
 }
-static inline int mfm_ntrail(const KDraw *g) { return g->size >= sizeof(KDraw) && g->version >= 4 && g->trail ? g->ntrail : 0; }
+static inline int mfm_ntrail(const KDraw *g) { return MFM_KD_HAS(g, steps) && g->version >= 4 && g->trail ? g->ntrail : 0; }
 static inline int mfm_trail(const KDraw *g, int s, int k) { return g->trail[s * K_DRAW_LIVE + k]; }
 /* a Q24 level (a contour's) as 0 .. 1000 */
 static inline int16_t mfm_q24(int32_t x) { x = x < 0 ? 0 : x > (1 << 24) ? (1 << 24) : x; return (int16_t)((x >> 14) * 1000 >> 10); }
@@ -256,12 +259,26 @@ static inline void mfm_bars_live(MfmPen *p, int n, const int *v, const char *con
         if (name && name[i]) { const int tw = g->text_w(g, name[i]); g->text(g, cx - tw / 2, base + 2, name[i], K_COL_MID); }
     }
 }
+/* KPluginExt.live's last two, for the ENV 1 page (a plugin whose ENV 1 page sets a contour of its own): [MFM_LIVE_LAW] 1 when that
+ * contour runs by the host's laws (the page draws it ahead from the knobs), 0 when by the plugin's own (the page then draws only
+ * what it did); [MFM_LIVE_ENV1] its level now, 0 .. 1000. Asked with no voice (0) for the law alone. Fills the rest from `given`
+ * with 0; returns 8 (n < 8: given) */
+#define MFM_LIVE_LAW 6
+#define MFM_LIVE_ENV1 7
+static inline int mfm_live_env1(int16_t *o, int n, int given, int law, int level)
+{
+    int k;
+    if (n < 8) return given;
+    for (k = given; k < MFM_LIVE_LAW; k++) o[k] = 0;
+    o[MFM_LIVE_LAW] = (int16_t)law; o[MFM_LIVE_ENV1] = (int16_t)level;
+    return 8;
+}
 /* the track's steps as small marks along the picture's foot, the one playing bright (nothing while it is stopped) */
 static inline void mfm_steps(const MfmPen *p)
 {
     const KDraw *g = p->g;
     int k, n;
-    if (g->size < sizeof(KDraw) || g->version < 4 || g->step < 0 || g->steps < 1) return;
+    if (!MFM_KD_HAS(g, steps) || g->version < 4 || g->step < 0 || g->steps < 1) return;
     n = g->steps > 16 ? 16 : g->steps;
     for (k = 0; k < n; k++) {
         const int x0 = p->x + p->w * k / n, x1 = p->x + p->w * (k + 1) / n - 2;

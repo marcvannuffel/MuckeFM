@@ -35,7 +35,7 @@ for a, b in [
      '    <p><button class="primary" id="ins">Install the instruments</button></p>\n'
      '    <progress id="bar2" max="100" value="0" hidden></progress>\n    <div id="status2" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s4">\n    <h2><i>03</i>First songs</h2>\n'
-     '    <p>Listen, and pick the ones you want. Each goes into a free song slot (the FM-1 has six; nothing is overwritten); the first one is loaded: press PLAY on the FM-1. All played by the instruments of step 2.</p>\n'
+     '    <p>Listen, and pick the ones you want. Each goes into a free song slot (the FM-1 has six; nothing is overwritten unless you tick the box under them); the first one is loaded: press PLAY on the FM-1. All played by the instruments of step 2.</p>\n'
      '    <div class="songs">\n'
      + "".join(f'      <div class="songpick"><label><input type="checkbox" class="pick" value="{f}" data-name="{n}" data-slot="{s}"{" checked" if on else ""}> <b>{n}</b> – {w}</label><audio controls preload="none" src="../demo-set/{f}.mp3"></audio></div>\n' for f, n, s, on, w in [
          ("licht", "Licht", "LICHT", 1, "melodic techno, 124 BPM: a rumble, a roller, a build, the drop"),
@@ -46,6 +46,7 @@ for a, b in [
          ("vier-muetter", "Vier Mütter", "4 MUETTER", 0, "four djembes at the lake, 112 BPM: a solo that is never the same twice"),
          ("mucke-techno", "Nachtzug", "NACHTZUG", 0, "techno, 130 BPM: a fat kick, a full rolling bass, a pad, the pump")]) +
      '    </div>\n'
+     '    <p class="songfresh"><label><input type="checkbox" id="fresh"> Replace the ones the FM-1 already has with the originals (changes of yours in them are lost; your own songs stay)</label></p>\n'
      '    <p><button class="primary" id="song">Put the songs on the FM-1</button></p>\n'
      '    <div id="status3" role="status" aria-live="polite"></div>\n  </section>\n\n'
      '  <section class="panel" id="s5">\n    <h2><i>04</i>The Companion</h2>\n'

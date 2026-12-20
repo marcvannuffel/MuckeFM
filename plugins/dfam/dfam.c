@@ -320,6 +320,7 @@ static int df_live(const void *part, const void *voice, int16_t *o, int n)
 {
     const voice_t *v = (const voice_t *)voice;
     (void)part;
+    if (!v) return 0;   /* (no ENV 1 page: nothing to say without a voice) */
     if (n < 5) return 0;
     o[0] = mfm_q24(v->s[3] & ~DFAM_ATK); o[1] = mfm_q24(v->s[6]);
     o[2] = (int16_t)((v->s[3] & DFAM_ATK) ? 0 : 1); o[3] = 1; o[4] = mfm_q24(v->s[2]);

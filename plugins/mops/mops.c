@@ -390,11 +390,12 @@ static int mops_live(const void *part, const void *voice, int16_t *o, int n)
 {
     const voice_t *v = (const voice_t *)voice;
     (void)part;
+    if (!v) return mfm_live_env1(o, n, 0, 0, 0);   /* (its loudness contour: its own laws, MOPS_ATK MOPS_DCY) */
     if (n < 4) return 0;
     o[0] = mfm_q24(v->s[6]); o[1] = mfm_q24(v->s[7]);
     o[2] = (int16_t)((v->s[3] & F_LATK) ? 0 : v->gate ? 1 : 2);
     o[3] = (int16_t)((v->s[3] & F_FATK) ? 0 : v->gate ? 1 : 2);
-    return 4;
+    return mfm_live_env1(o, n, 4, 0, o[1]);   /* (ENV 1: the loudness contour) */
 }
 static const KPluginExt MOPS_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,

@@ -441,11 +441,12 @@ static int nb_live(const void *part, const void *voice, int16_t *o, int n)
 {
     const voice_t *v = (const voice_t *)voice;
     (void)part;
+    if (!v) return mfm_live_env1(o, n, 0, 1, 0);   /* (ENV 1 sets its filter contour, by the host's laws) */
     if (n < 4) return 0;
     o[0] = mfm_q24(v->s[4]); o[1] = mfm_q24(v->s[2]);
     o[2] = (int16_t)((v->s[3] & F_ATK) ? 0 : v->gate ? 1 : 2);
     o[3] = (int16_t)((v->s[3] & F_FATK) ? 0 : v->gate ? 1 : 2);
-    return 4;
+    return mfm_live_env1(o, n, 4, 1, o[0]);   /* (ENV 1: the filter contour) */
 }
 static const KPluginExt NEBEL_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, nebel_attach, NB_LAYOUTS, (uint8_t)(sizeof NB_LAYOUTS / sizeof NB_LAYOUTS[0]), nb_draw,
