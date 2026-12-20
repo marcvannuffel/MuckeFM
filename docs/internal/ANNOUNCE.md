@@ -105,3 +105,18 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
   > Install: https://marcvannuffel.github.io/MuckeFM/install/ · Try it in the browser: https://marcvannuffel.github.io/MuckeFM/app/#demo
 
 - Elektronauts: the same text as a reply in the thread (posted by Marc himself).
+
+## 0.8.6 and 0.8.7 (2026-12-20)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub releases v0.8.6 and v0.8.7 (pre-release).
+- Resource hub: one comment on issues/63 for both (issuecomment-7884412166).
+- awesome-fm-1: unchanged.
+
+## 0.8.8 (2026-12-20)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.8 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comment on issues/63 (issuecomment-7892222711): ROLL step entry, *New* on an empty slot, a blank song after erasing, power-on brings back the song in hand, Fune's engines drawn as ours.
+- awesome-fm-1: unchanged.
+- r/MVaveFM1, Elektronauts: no post for this release.
