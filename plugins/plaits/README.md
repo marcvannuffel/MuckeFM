@@ -103,3 +103,7 @@ Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gel
 ## Stand 20.12.2026 (Kiesel 7): das Bild folgt jedem Regler
 
 Im Bild über den Reglern verändert jetzt auch TONE etwas: dunkel glättet die Kurve des Schlags, hell lässt ihre Kanten stehen. Der Klang ist unverändert.
+
+## Stand 20.12.2026 (Kiesel 8): Kits als Presets
+
+Kiesel hat jetzt eigene Presets: Kits, die alle acht Lanes einstellen (`kiesel_presets.h`, Werte pro Lane als `LABEL.n=V`, das versteht der Host seit 0.8.7 auch bei Plugin-Drums). *Classic* und je eines für die Groove-Stile Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, in Groove-Reihenfolge. Probehören: `tools/kit-audition.sh` (jedes Kit mit dem Haupt-Pattern seines Stils, 4 Takte, nach `build/kits/`).
