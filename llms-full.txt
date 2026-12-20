@@ -244,9 +244,12 @@ without, show what they have instead (Organ: on while the key is held; Drum: the
 
 ## The LFO page and the oscilloscope
 
-The LFO page draws the LFO as it acts: its cycles by RATE, from PHASE, faded in over FADE, as tall as the deepest of PITCH
-FILTER SHAPE AMP (a faint full-height wave behind it: the shape alone; *depth 0* when all four are at 0 %), and a dot where it
-is now. The oscilloscope on an instrument's page (SEL) shows about 12 ms of the track; settings > Display > **Scope**: Normal
+The LFO page draws the LFO as a scope does (since 0.8.9): a bright beam runs over its cycles (as many as RATE puts on the screen,
+from PHASE) as the LFO runs, drawing what it really does – faded in over FADE where a note began it – as tall as the deepest of
+PITCH FILTER SHAPE AMP. Ahead of the beam the pass before stays, fading from its oldest end: turn RATE or WAVE and the new wave
+is drawn over the old one to compare. The LFO runs with no note too; a note begins it again at PHASE (the beam jumps back).
+At depth 0 (all four at 0 %) the wave is drawn faint, full height, with *depth 0*. The oscilloscope on an instrument's page (SEL)
+shows about 12 ms of the track; settings > Display > **Scope**: Normal
 (~12 ms), Long (~23 ms), Short (~6 ms, as before). A quiet sound is drawn larger, up to 4 times (it was 16: everything filled the box).
 
 ## Settings: Hold
@@ -452,7 +455,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.8.8 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.8-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.9 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.9-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
