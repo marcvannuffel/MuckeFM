@@ -278,9 +278,9 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
         for (k = 0; k < 20; k++) mfm_dot(&p, k * 50 + 25, 4 + (k & 1 ? fm / 10 : 0), fm ? K_COL_ACCENT : K_COL_FAINT);
         if (v[D_SYNC]) mfm_word(&p, "SYNC");
     } else if (row == 2) {
-        static const char *const NM[3] = {"1", "2", "N"};
-        const int L[3] = {mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
-        mfm_bars(&p, 3, L, NM);
+        static const char *const NM[4] = {0, "1", "2", "N"};   /* a bar over each knob: WAVE none */
+        const int L[4] = {0, mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
+        mfm_bars(&p, 4, L, NM);
     } else if (row == 3) {
         mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0);
         if (v[D_MODE] == 1) mfm_word(&p, "HP");

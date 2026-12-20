@@ -111,7 +111,7 @@ static inline void mfm_wave(MfmPen *p, int kind, int cycles, int x0, int x1, int
     }
     mfm_lift(p);
 }
-/* bars, n of them across, each 0 .. 100 high, a name under each */
+/* bars, n of them across, each 0 .. 100 high, a name under each; a slot without a name stays empty (the knob under it is no level) */
 static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *name)
 {
     const KDraw *g = p->g;
@@ -122,6 +122,7 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
     for (k = 0; k < n; k++) {
         const int cx = p->x + p->w * (2 * k + 1) / (2 * n), bw = p->w / (3 * n) < 6 ? 6 : p->w / (3 * n);
         const int vv = v[k] < 0 ? 0 : v[k] > 100 ? 100 : v[k], bh = (base - top) * vv / 100;
+        if (name && !name[k]) continue;
         g->fill(g, cx - bw / 2, top, bw, base - top, K_COL_FAINT);
         if (bh > 0) g->fill(g, cx - bw / 2, base - bh, bw, bh, K_COL_ACCENT);
         if (name && name[k]) {

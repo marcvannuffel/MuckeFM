@@ -350,9 +350,10 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
     if (id == 0) {
         if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
         else if (row == 1) mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
-        else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
-            static const char *const NM[4] = {"1", "2", "3", "N"};
-            const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
+        else {   /* the mixer, a bar over each knob: OSC 2, OSC 3, the noise, the modulation (OSC 1 has no level) */
+            static const char *const NM[4] = {"2", "3", "N", "M"};
+            const int L[4] = {mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63),
+                              mfm_pct(v[M_MOD] < 0 ? -v[M_MOD] : v[M_MOD], 63)};
             mfm_bars(&p, 4, L, NM);
         }
         return;
