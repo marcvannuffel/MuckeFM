@@ -341,7 +341,7 @@ static const KPluginExt TAU_EXT = {
     .live = ta_live,
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 12, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 13, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

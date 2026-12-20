@@ -329,7 +329,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, mfm_attach, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter", 0, df_live,
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 17, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 18, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM + MFM_SM_RAM, 80, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
                                        * keys, the engine picked with its Seq Bass sound, checked on the screen): ~22.6 k instructions a
                                        * block, >= 71 us (Mutter 13 and 14 alike); declared 80 (a lower bound: room). (The ~11.5 k of before was an older image) */

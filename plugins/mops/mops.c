@@ -405,7 +405,7 @@ static const KPluginExt MOPS_EXT = {
     .live = mops_live,
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 12, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
                              FS, 4 + MFM_DRIFT_RAM + MFM_SM_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table, the host's pointer. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */

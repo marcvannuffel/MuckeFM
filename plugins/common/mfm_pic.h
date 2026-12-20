@@ -191,20 +191,23 @@ static inline int mfm_lp_y(int x, int cut, int res)
     if (d > 0) y -= d * d / 400 + d / 6;
     return y;
 }
-/* over mfm_filter's low-pass: where the contour has it now (live value k: the contour 0 .. 1000 opens it by amt), bright; where it
- * was the screens before, faint (a trail); nothing while none sounds */
+/* over mfm_filter's low-pass: where the contour has it now (live value k: the contour 0 .. 1000 opens it by amt), a dashed upright
+ * line and a dot at that cutoff on its curve; where it was the screens before, small dots (a trail). The curve itself stays as set,
+ * uncovered. Nothing while none sounds */
+static inline int mfm_lp_x(int c) { return 60 + (c < 0 ? 0 : c > 100 ? 100 : c) * 8; }
 static inline void mfm_filter_live(MfmPen *p, int cut, int res, int amt, int k)
 {
     const int n = mfm_ntrail(p->g), now = mfm_live(p->g, k);
-    int s, q;
-    for (s = n > 3 ? n - 3 : 0; s < n; s++) {   /* (the last three: inside the host's call budget) */
-        const int c = cut + amt * mfm_trail(p->g, s, k) / 1000;
-        for (q = 0; q <= 20; q++) mfm_to(p, q * 50, mfm_lp_y(q * 50, c, res), K_COL_LINE, 0);
-        mfm_lift(p);
+    int s, y;
+    for (s = 0; s < n; s++) {
+        const int x = mfm_lp_x(cut + amt * mfm_trail(p->g, s, k) / 1000);
+        mfm_dot(p, x, mfm_lp_y(x, cut + amt * mfm_trail(p->g, s, k) / 1000, res), K_COL_MID);
     }
     if (now < 0) return;
-    for (q = 0; q <= 20; q++) mfm_to(p, q * 50, mfm_lp_y(q * 50, cut + amt * now / 1000, res), K_COL_TEXT, 1);
-    mfm_lift(p);
+    {   const int c = cut + amt * now / 1000, x = mfm_lp_x(c), X = mfm_px(p, x), Y = mfm_py(p, mfm_lp_y(x, c, res));
+        for (y = 0; y < 100; y += 10) p->g->line(p->g, X, mfm_py(p, y), X, mfm_py(p, y + 5), K_COL_MID);
+        p->g->fill(p->g, X - 3, Y - 3, 7, 7, K_COL_BG);
+        p->g->fill(p->g, X - 2, Y - 2, 5, 5, K_COL_TEXT); }
 }
 /* where on mfm_env's shape (atk dcy sus rel as it was drawn) a contour is: its stage (0 attack, 1 decay and sustain, 2 release) and
  * its level 0 .. 1000; x 0 .. 1000 */
