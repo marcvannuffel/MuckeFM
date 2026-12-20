@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.8 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000808`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.9 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000809`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 16 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 11 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 8 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,9 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.9** (2026-12-20): the LFO page draws the LFO as a scope does: a beam runs over its cycles as it runs, the new pass
+  behind it, the pass before ahead of it fading from its oldest end (turn RATE or WAVE and compare); no dot. The audio counts the
+  LFO's cycles for it; the sound is unchanged.
 - **0.8.8** (2026-12-20): step entry on ROLL and the song's slot. A note's key again on its step takes it away (a chord: that
   note); the length is how long the key was held, or SELECT turned while holding; LEN and VEL turned while entering stay; the box
   goes on past the note. PRESETS on ROLL switches what the keys give (Knobs, Length, Velocity, Both) and keeps it. Erasing the slot of

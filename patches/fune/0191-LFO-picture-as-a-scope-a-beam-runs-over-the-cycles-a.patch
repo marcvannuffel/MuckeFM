@@ -1,0 +1,317 @@
+From d0172bca7c4dd8d900e8bd2d7e313eb8bf4fee35 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 21:22:29 +0100
+Subject: [PATCH 191/191] LFO picture as a scope: a beam runs over the cycles
+ as the LFO runs, the new pass behind it, the pass before ahead of it fading
+ from its oldest end; the audio counts the LFO's cycles; kreisel_shots
+ KREISEL_LFO_SHOTS
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_audio.c   |   4 ++
+ src/kreisel_audio.h   |   1 +
+ src/ui/draw_engines.c |  40 ++++++--------
+ src/ui/draw_fx.c      | 118 +++++++++++++++++++++++++++++++-----------
+ src/ui/draw_int.h     |   3 ++
+ tools/ui_shots.c      |  30 +++++++++++
+ 6 files changed, 143 insertions(+), 53 deletions(-)
+
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 68241f6..c10b85b 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -53,6 +53,7 @@ typedef struct track {
+     voice_t v[NVOICE];
+     e2_t e2[NVOICE];
+     uint32_t lfo_ph, lfo_rnd;    /* the track LFO: phase, and the S&H value of the cycle (xorshift) */
++    uint32_t lfo_cyc;            /* (MuckeFM) its cycles ended so far (the LFO picture's sweep) */
+     int32_t lfo_val, lfo_fade;   /* its value (Q15, bipolar) and the FADE's gain (Q15) */
+     int16_t pe_old[K_ENGINE_PARAMS];   /* the engine's own values, for the fade of a switch */
+     uint8_t lane[NVOICE];        /* an outside drum: the lane each voice plays (its values: KAudio.lane_p, lane_vals) */
+@@ -363,6 +364,8 @@ uint32_t k_audio_lfo_phase(int t, int32_t *fade)
+     if (fade) *fade = trk[t].lfo_fade;
+     return trk[t].lfo_ph;
+ }
++/* (MuckeFM) the cycles a track's LFO has ended so far (the LFO picture's sweep: which pass over the screen) */
++uint32_t k_audio_lfo_cycles(int t) { return t < 0 || t >= NPART ? 0u : trk[t].lfo_cyc; }
+ /* (MuckeFM) where a track's newest sounding voice is on ENV 1 now (the ENV page's dot): its stage (1 attack, 2 decay and sustain,
+  * 3 release) and its level, 0 .. 32767; -1 none sounds. The render writes, the UI reads without the lock (a torn read: the dot a
+  * pixel off, once) */
+@@ -1075,6 +1078,7 @@ static void lfo_tick(track_t *t)
+     uint32_t old = t->lfo_ph;
+     t->lfo_ph += LFO_INC[t->p[P_LRATE] & 127];
+     if(t->lfo_ph < old) {                               /* a cycle ends: the next S&H value */
++        t->lfo_cyc++;
+         uint32_t s = t->lfo_rnd ? t->lfo_rnd : 0x9E3779B9u;
+         s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+         t->lfo_rnd = s;
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 3b269c0..ecb5821 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -211,6 +211,7 @@ void k_audio_note(KAudio *audio, int track, int note, int velocity, int on);
+ int k_audio_scope(int8_t *dst, int n);
+ int k_audio_scope_step(int8_t *dst, int n, int step);   /* (MuckeFM) each step-th point: a longer window (the setting Scope) */
+ uint32_t k_audio_lfo_phase(int track, int32_t *fade);   /* (MuckeFM) the track's LFO now: phase (2^32 a cycle), fade-in 0 .. 32767 */
++uint32_t k_audio_lfo_cycles(int track);   /* (MuckeFM) the cycles it has ended so far (the LFO picture's sweep) */
+ int k_audio_env_now(int track, int *stage);   /* (MuckeFM) the newest sounding voice on ENV 1: its stage (1 A, 2 D/S, 3 R), its level 0 .. 32767; -1 none */
+ /* Fill interleaved stereo float32 (-1..1), independent of SDL and independent of buffer length. */
+ /* after a render: the patterns and the scene taken at a bar into the app (the screen follows them), the chain's entry playing, the
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 5f5c676..0ca2484 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -425,6 +425,8 @@ int env_pair_view(KApp *a)
+     sk_cw = 56; sk_kr = 10; sk_gap = 1;
+     return 1;
+ }
++/* (MuckeFM) a sweep's run on the LCD: 1.2 px */
++static void lfo_line17(const int *p16, int n, uint32_t col) { g_curve16(&cv, p16, n, 17, col); }
+ /* LFO: its wave over two and a half cycles, its rate at the right; then RATE WAVE PHS FADE, then where it goes */
+ int lfo_view(KApp *a)
+ {
+@@ -444,35 +446,25 @@ int lfo_view(KApp *a)
+         snprintf(tg, sizeof tg, "LFO  %s", rd);
+         r = sk_screen(tg, 0, lit);
+     } else r = sk_screen("LFO", rd, lit);
+-    {   /* (MuckeFM) the LFO as it acts: its cycles by RATE (1 .. 8 over the screen) from PHS, faded in over FADE, its height the
+-         * deepest of the depths in use (a faint full-height wave behind it: the shape alone); a dot where the LFO is now */
++    {   /* (MuckeFM) the LFO as a scope draws it (lfo_sweep, 2026-12-20): a head runs over its cycles by RATE (1 .. 8 a pass) from
++         * PHS, the new pass behind it, the one before ahead of it fading from its oldest end; its height the deepest of the depths
++         * in use (at depth 0 full height, faint) */
+         const int ww = r.w - (drum_track(a) ? 80 : 16), x0 = r.x + 8, yc = r.y + r.h / 2 + 7, ah = r.h / 2 - 14;
+-        const int sc = 127 + 7 * P[0], fd = 5 * (45 * P[3] + 127);
+-        int depth = 0, k, p16[2 * 101], g16[2 * 101];
++        int depth = 0, k, v[161], p16[2 * 161], h;
++        uint8_t lv[161];
++        (void)q; (void)wv;
+         for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+         if (depth > 64) depth = 64;
+-        for (q = 0; q <= 100; q++) {
+-            const int i = q * 160 / 100, num = i * sc + 160 * P[2], cyc = num / 20320, f = (int)((uint32_t)(num % 20320) * 211367u >> 16);
+-            const int amp = P[3] > 2 ? (int)((uint32_t)(6350 * i) * 2048u / (uint32_t)fd) : 65536;
+-            int y = lfo_wave16(wv, cyc, f);
+-            if (amp < 65536) y = (y >> 1) * (amp >> 1) >> 14;
+-            g16[2 * q] = p16[2 * q] = x0 * 16 + q * ww * 16 / 100;
+-            g16[2 * q + 1] = yc * 16 - y * ah / 4096;   /* (Q16 wave, 16ths of a px) */
+-            p16[2 * q + 1] = yc * 16 - (y / 64 * depth) * ah / 4096;
++        h = lfo_sweep(a, v, lv);
++        for (k = 0; k <= 160; k++) {
++            p16[2 * k] = x0 * 16 + k * ww * 16 / 160;
++            p16[2 * k + 1] = yc * 16 - (v[k] / 64 * (depth ? depth : 64)) * ah / 4096;   /* (Q16 wave, 16ths of a px) */
+         }
+         if (ui_mark) ui_mark(12);
+-        if (depth < 64) g_curve16(&cv, g16, 101, 17, k_mix(sk.lcd, SK_LCD_WAVE, 28));   /* (the shape, faint) */
+-        if (depth) g_curve16(&cv, p16, 101, 17, lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62));   /* (1.2 px) */
+-        else g_text_box(&cv, r.x, r.y + r.h - 14, r.w - (drum_track(a) ? 64 : 0), 12, GF_S, "depth 0", k_mix(sk.lcd, SK_LCD_WAVE, 62), 0);
+-        {   int32_t fade; const uint32_t ph = k_audio_lfo_phase(a->track, &fade), at = ph - ((uint32_t)P[2] << 25);
+-            const int i = (int)((((at >> 16) * 20320u) >> 16) / (uint32_t)sc);   /* (32-bit: no 64-bit multiply on the FM-1) */   /* (the first cycle drawn: i of 160) */
+-            if (i >= 0 && i <= 160) {
+-                const int y = lfo_wave16(wv, 0, (int)(at >> 16)) / 64 * (depth ? depth : 64) / 64 * (fade < 32767 ? fade : 32767) / 32767 * 64;
+-                const int x = x0 + i * ww / 160, yy = yc - y / 64 * ah / 1024;
+-                g_rrect(&cv, x - 2, yy - 2, 5, 5, 2, depth ? 0xFFFFFF : k_mix(sk.lcd, SK_LCD_WAVE, 62));
+-            }
+-            plug_scope_on = 1;   /* (it runs: drawn again soon) */
+-        }
++        lfo_runs16(p16, lv, 161, sk.lcd, !depth ? k_mix(sk.lcd, SK_LCD_WAVE, 40) : lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62), lfo_line17);   /* (1.2 px) */
++        if (!depth) g_text_box(&cv, r.x, r.y + r.h - 14, r.w - (drum_track(a) ? 64 : 0), 12, GF_S, "depth 0", k_mix(sk.lcd, SK_LCD_WAVE, 62), 0);
++        if (depth) lfo_beam16(p16, h, lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62), 0xFFFFFF, lfo_line17);   /* (the head: a beam, no dot) */
++        plug_scope_on = 1;   /* (it runs: drawn again soon) */
+     }
+ 
+     if (ui_mark) ui_mark(14);
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 510d2c6..ef6a66b 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -491,40 +491,100 @@ void lfo_framed(KApp *a)
+     frame_chain_end(a, r.y + r.h - g_text_h(GF_S) - 1, 0, 0);   /* (chain) its column at the right, where it goes named at the foot */
+     frame_close(a, &b);
+ }
+-/* the wave in gx, gy, gw, gh: its line col, the bare shape faint behind it, a dot where the LFO is now */
++/* (MuckeFM, 2026-12-20) the LFO as a scope draws it: a head runs over the screen as the LFO runs, its cycles by RATE (1 .. 8 a
++ * pass) from PHS; behind it the line it has just drawn (the LFO's values as they were, the FADE's fade-in where a note began
++ * it), ahead of it the pass before, fading from its oldest end (just ahead of the head) to its newest (the right edge): the
++ * new wave over the old one, to compare when RATE or WAVE turns. The LFO runs with no note too (the audio's phase runs on). */
++#define LS_N 160
++static struct { int v[LS_N + 1]; uint32_t sw[LS_N + 1]; uint32_t L; int32_t fade; int track, n, ok; } ls;
++/* column i (0 .. LS_N) of pass sw: the wave at its phase, its fade (Q15) in; Q16 */
++static int ls_val(int wv, int n, uint32_t sw, int i, int32_t fade)
++{
++    const uint32_t pos = (uint32_t)i * (uint32_t)n * 65536u / LS_N;   /* (the cycles into the pass, Q16) */
++    const int w = lfo_wave16(wv, (int)((sw * (uint32_t)n + (pos >> 16)) % 41u), (int)(pos & 0xFFFFu));
++    return (w >> 1) * (fade >> 1) >> 13;
++}
++static void ls_put(int wv, int n, uint32_t L, int32_t fade)
++{
++    const uint32_t sw = L / LS_N; const int i = (int)(L % LS_N);
++    ls.v[i] = ls_val(wv, n, sw, i, fade); ls.sw[i] = sw;
++    if (!i) { ls.v[LS_N] = ls_val(wv, n, sw - 1u, LS_N, fade); ls.sw[LS_N] = sw - 1u; }   /* (the pass before ends where this one begins) */
++}
++int lfo_sweep(KApp *a, int *v, uint8_t *lv)
++{
++    const KVal *P = a->params[a->track][K_PAGE_LFO];
++    const int n = 1 + (7 * P[0] + 63) / 127, wv = P[1] < 0 ? 0 : P[1] > 4 ? 4 : P[1];
++    const uint32_t base = (uint32_t)P[2] << 25;
++    int32_t fade; uint32_t cyc = k_audio_lfo_cycles(a->track), ph = k_audio_lfo_phase(a->track, &fade), i;
++    if (k_audio_lfo_cycles(a->track) != cyc) { cyc = k_audio_lfo_cycles(a->track); ph = k_audio_lfo_phase(a->track, &fade); }   /* (a cycle ended between the reads) */
++    {
++        const uint32_t rel = ph - base, cr = cyc - (ph < base ? 1u : 0u), s = cr / (uint32_t)n;
++        const int h = (int)((((cr % (uint32_t)n) << 16) + (rel >> 16)) * LS_N / ((uint32_t)n << 16));
++        const uint32_t L = s * LS_N + (uint32_t)h;
++        const int32_t d = (int32_t)(L - ls.L);
++        if (!ls.ok || ls.track != a->track || d > LS_N || d < -LS_N) {   /* (first, another track, or away long: the pass before as the wave is now) */
++            for (i = 0; i <= LS_N; i++) { const uint32_t w = (int)i <= h ? s : s - 1u; ls.v[i] = ls_val(wv, n, w, (int)i, (int)i <= h ? fade : 32767); ls.sw[i] = w; }
++        } else if (ls.n != n) {   /* (RATE changed the cycles a pass: what was drawn stays, as the pass before; the head goes on from here) */
++            for (i = 0; i <= LS_N; i++) ls.sw[i] = s - 1u;
++            ls_put(wv, n, L, fade);
++        } else if (d > 0) {   /* the columns the head has passed since: the LFO's fade between then and now */
++            int j;
++            for (j = 1; j <= d; j++) ls_put(wv, n, ls.L + (uint32_t)j, ls.fade + (fade - ls.fade) * j / d);
++        } else if (d < 0) {   /* (a note began the LFO again at PHS: the head went back; what it had drawn ahead is the pass before now) */
++            for (i = (uint32_t)h + 1u; i <= LS_N; i++) if (ls.sw[i] == s) ls.sw[i] = s - 1u;
++            ls_put(wv, n, L, fade);
++        }
++        ls.L = L; ls.fade = fade; ls.track = a->track; ls.n = n; ls.ok = 1;
++        for (i = 0; i <= LS_N; i++) {
++            v[i] = ls.v[i];
++            lv[i] = ls.sw[i] == s && (int)i <= h ? 64 : (uint8_t)((int)i > h ? 6 + 46 * ((int)i - h) / LS_N : 6);   /* (an older pass: as the one before) */
++        }
++        for (i = (uint32_t)h + 1u; i <= (uint32_t)h + 3u && i <= LS_N; i++) lv[i] = 0;   /* (a gap ahead of the head: the new pass apart from the old) */
++        return h;
++    }
++}
++/* a sweep's line: its runs by their level (64 the new pass, lower the old one fading), each in col mixed toward bg; a run of the
++ * new pass never joins one of the old */
++void lfo_runs16(const int *p16, const uint8_t *lv, int n, uint32_t bg, uint32_t col, void (*line)(const int *, int, uint32_t))
++{
++    int i = 0;
++    while (i < n - 1) {
++        const int q = (lv[i] == 64) == (lv[i + 1] == 64) && lv[i] && lv[i + 1] ? (lv[i + 1] + 7) / 8 : 0;
++        int j = i + 1;
++        while (j < n - 1 && ((lv[j] == 64) == (lv[j + 1] == 64) && lv[j] && lv[j + 1] ? (lv[j + 1] + 7) / 8 : 0) == q) j++;
++        if (q) line(p16 + 2 * i, j - i + 1, q >= 8 ? col : k_mix(bg, col, q * 100 / 8));
++        i = j;
++    }
++}
++/* the head as a scope's beam (no dot): the new pass's last columns brighter toward it, from col to near tip at its end */
++void lfo_beam16(const int *p16, int h, uint32_t col, uint32_t tip, void (*line)(const int *, int, uint32_t))
++{
++    static const int B[3][2] = {{14, 30}, {8, 60}, {3, 90}};   /* (the columns back from the head, % toward tip) */
++    int k;
++    for (k = 0; k < 3; k++) {
++        const int s = h - B[k][0] < 0 ? 0 : h - B[k][0];
++        if (h > s) line(p16 + 2 * s, h - s + 1, k_mix(col, tip, B[k][1]));
++    }
++}
++/* the wave in gx, gy, gw, gh as a scope draws it (lfo_sweep): its line col, the head a dot */
+ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t faint, uint32_t dot)
+ {
+-    const KVal *P = a->params[a->track][K_PAGE_LFO]; int i, N = 160;
+-    /* (MuckeFM) the curve as it acts: its height the deepest of the depths in use (PIT FLT SHP AMP, an engine's own), a faint
+-     * full-height one behind it for the wave's shape; where the LFO is now, a dot on it that runs (the audio's phase) */
+-    int depth = 0, k;
++    const KVal *P = a->params[a->track][K_PAGE_LFO];
++    /* (MuckeFM) its height the deepest of the depths in use (PIT FLT SHP AMP, an engine's own); at depth 0 full height, faint */
++    int depth = 0, k, i, v[LS_N + 1], p16[2 * (LS_N + 1)];
++    uint8_t lv[LS_N + 1];
+     for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+-    {   /* t (1 + 7 P0 / 127) + P2 / 127 cycles, as a whole number of 20320ths; faded in over (.9 P3 / 127 + .02) */
+-        int p16[2 * 161], g16[2 * 161];
+-        const int sc = 127 + 7 * P[0], fd = 5 * (45 * P[3] + 127), scale = depth > 63 ? 64 : depth;
++    {
++        const int scale = depth > 63 ? 64 : depth ? depth : 64, h = lfo_sweep(a, v, lv);
+         g_fill(&cv, gx, gy + gh / 2, gw, 1, th.line);
+-        for (i = 0; i <= N; i++) {
+-            const int num = i * sc + 160 * P[2], cyc = num / 20320, f = (int)((uint32_t)(num % 20320) * 211367u >> 16);   /* (the cycle; its phase, Q16) */
+-            const int amp = P[3] > 2 ? (int)((uint32_t)(6350 * i) * 2048u / (uint32_t)fd) : 65536;
+-            int w = lfo_wave16(P[1], cyc, f);
+-            if (amp < 65536) w = (w >> 1) * (amp >> 1) >> 14;
+-            g16[2 * i] = p16[2 * i] = gx * 16 + i * (gw - 1) * 16 / N;
+-            g16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - w * (gh / 2) * 136 / 10) >> 16;   /* (.85 of half the height, 16ths: 13.6) */
+-            p16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - (w * scale / 64) * (gh / 2) * 136 / 10) >> 16;
+-        }
+-        if (scale < 64) curve_glow16(g16, N + 1, faint);   /* the wave's shape, faint */
+-        if (scale) curve_glow16(p16, N + 1, col);
+-        else g_text_box(&cv, gx, gy + gh - 18, gw, 16, GF_S, "depth 0: turn PIT FLT SHP AMP", th.mid, 1);
+-        {   /* the dot: where the LFO is (its phase, less the drawn start), on the first cycle drawn */
+-            int32_t fade; const uint32_t ph = k_audio_lfo_phase(a->track, &fade), at = ph - ((uint32_t)P[2] << 25);
+-            const int x16 = (int)((((at >> 16) * (uint32_t)(127 * N)) >> 16) * 16u / (uint32_t)sc);   /* (32-bit: no 64-bit multiply) */   /* (i = phase x 127 N / sc) */
+-            if (x16 >= 0 && x16 / 16 <= N) {
+-                const int ii = x16 / 16, w = lfo_wave16(P[1], 0, (int)(at >> 16)) / 64 * (scale ? scale : 64) / 64 * (fade < 32767 ? fade : 32767) / 32767 * 64;
+-                const int x = gx + ii * (gw - 1) / N, y = gy + gh / 2 - w / 64 * (gh / 2) * 85 / 100 / 1024;
+-                g_rrect(&cv, x - 3, y - 3, 7, 7, 3, scale ? dot : th.mid);
+-            }
+-            plug_scope_on = 1;   /* (it runs: drawn again soon) */
++        for (i = 0; i <= LS_N; i++) {
++            p16[2 * i] = gx * 16 + i * (gw - 1) * 16 / LS_N;
++            p16[2 * i + 1] = (((16 * gy + 8 * gh) << 16) - (v[i] * scale / 64) * (gh / 2) * 136 / 10) >> 16;   /* (.85 of half the height, 16ths: 13.6) */
+         }
++        lfo_runs16(p16, lv, LS_N + 1, th.bg, depth ? col : faint, curve_glow16);
++        if (!depth) g_text_box(&cv, gx, gy + gh - 18, gw, 16, GF_S, "depth 0: turn PIT FLT SHP AMP", th.mid, 1);
++        if (depth) lfo_beam16(p16, h, col, dot, curve_glow16);   /* (the head: a beam, no dot) */
++        plug_scope_on = 1;   /* (it runs: drawn again soon) */
+     }
+ }
+ /* ARP. While it plays (a note in the last two seconds): what it really plays, its last eight notes as bars by their pitch, the
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 3418da0..1060e97 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -419,6 +419,9 @@ void mixer_framed(KApp *a);
+ void stage_framed(KApp *a);
+ int plug_pictures(KApp *a, const KLayout *L, KRect r);   /* a table's own pictures side by side in r, else its scopes (draw_synth.c; an insert's: plug_fx); the count drawn */
+ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t faint, uint32_t dot);   /* the LFO's wave as it acts (draw_fx.c) */
++int lfo_sweep(KApp *a, int *v, uint8_t *lv);   /* the LFO as a scope draws it: 161 columns, their values (Q16) and levels (64 new, lower old fading, 0 none); the head's column (draw_fx.c) */
++void lfo_runs16(const int *p16, const uint8_t *lv, int n, uint32_t bg, uint32_t col, void (*line)(const int *, int, uint32_t));   /* a sweep's line by its levels */
++void lfo_beam16(const int *p16, int h, uint32_t col, uint32_t tip, void (*line)(const int *, int, uint32_t));   /* the head as a beam */
+ /* draw_sheets.c */
+ void page_save(const KApp *a);
+ void page_settings(const KApp *a);
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index 790e22e..21dc43f 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -291,6 +291,35 @@ static int fp_shots(const char *dir)
+     }
+     return 0;
+ }
++/* (MuckeFM 0.8.9) the LFO as a scope (KREISEL_LFO_SHOTS=dir): the audio runs, a picture every 100 ms (fm1_lfo_NNN.png); at 3 s
++ * WAVE turns from SIN to TRI, at 4.5 s RATE goes up, at 6 s a note begins it again (FADE) */
++static int lfo_shots(const char *dir)
++{
++    static KAudio au;
++    const KProfile *p = k_profile_find("fm1");
++    char path[512];
++    float buf[2 * 441];
++    KApp a; KCursorVisual c = {0};
++    int f, b;
++    k_init(&a); k_set_shown(&a, p->shown); k_set_layout(&a, k_profile_layout(p));
++    eng_defaults(&a, K_UID('K','A','N','L'));
++    a.params[0][K_PAGE_LFO][0] = 40; a.params[0][K_PAGE_LFO][1] = 0; a.params[0][K_PAGE_LFO][3] = 50; a.params[0][K_PAGE_LFO][4] = 40;
++    k_open_page(&a, K_PAGE_LFO);
++    k_audio_init(&au, 44100); k_audio_sync(&au, &a); k_audio_note(&au, 0, 57, 110, 1);
++    if (!ui_draw_init(p, K_THEME_DARK)) return 1;
++    for (f = 0; f < 80; f++) {
++        if (f == 30) a.params[0][K_PAGE_LFO][1] = 1;
++        if (f == 45) a.params[0][K_PAGE_LFO][0] = 60;
++        if (f == 60) { k_audio_note(&au, 0, 57, 0, 0); k_audio_note(&au, 0, 60, 110, 1); }
++        k_audio_sync(&au, &a);
++        for (b = 0; b < 10; b++) k_audio_render(&au, buf, 441);
++        ui_draw(&a, &c, 5000 + 100 * f);
++        snprintf(path, sizeof path, "%s/fm1_lfo_%03d.png", dir, f);
++        if (!write_png(path, ui_draw_canvas())) return 1;
++    }
++    ui_draw_shutdown();
++    return 0;
++}
+ /* ORGAN's Rotary half disc and Vib/Cho knob after Doctor Ivanov's panel (KREISEL_ORGAN_SHOTS=dir): on the FM-1, a
+  * 320 x 180 screen and the Zero's 320 x 170, each Rotary value, each Vib/Cho value, the one in hand and just turned; his two panels (felucca_my2.jpg) */
+ static int organ_shots(const char *dir)
+@@ -750,5 +779,6 @@ int main(int argc, char **argv)
+     if (getenv("KREISEL_MOCKUPS")) return mockups(getenv("KREISEL_MOCKUPS"));
+     if (getenv("KREISEL_ORGAN_SHOTS")) return organ_shots(getenv("KREISEL_ORGAN_SHOTS"));
+     if (getenv("KREISEL_FP_SHOTS")) return fp_shots(getenv("KREISEL_FP_SHOTS"));
++    if (getenv("KREISEL_LFO_SHOTS")) return lfo_shots(getenv("KREISEL_LFO_SHOTS"));
+     return 0;
+ }
