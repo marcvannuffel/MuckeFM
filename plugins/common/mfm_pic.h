@@ -261,15 +261,18 @@ static inline void mfm_bars_live(MfmPen *p, int n, const int *v, const char *con
 }
 /* KPluginExt.live's last two, for the ENV 1 page (a plugin whose ENV 1 page sets a contour of its own): [MFM_LIVE_LAW] 1 when that
  * contour runs by the host's laws (the page draws it ahead from the knobs), 0 when by the plugin's own (the page then draws only
- * what it did); [MFM_LIVE_ENV1] its level now, 0 .. 1000. Asked with no voice (0) for the law alone. Fills the rest from `given`
+ * what it did); [MFM_LIVE_ENV1] its level now, 0 .. 1000; [MFM_LIVE_DEST] what that contour sets (1 the level, 2 the filter).
+ * Asked with no voice (0) for the law and the destination. Fills the rest from `given`
  * with 0; returns 8 (n < 8: given) */
+#define MFM_LIVE_DEST 5
 #define MFM_LIVE_LAW 6
 #define MFM_LIVE_ENV1 7
-static inline int mfm_live_env1(int16_t *o, int n, int given, int law, int level)
+static inline int mfm_live_env1(int16_t *o, int n, int given, int dest, int law, int level)
 {
     int k;
     if (n < 8) return given;
-    for (k = given; k < MFM_LIVE_LAW; k++) o[k] = 0;
+    for (k = given; k < MFM_LIVE_DEST; k++) o[k] = 0;
+    o[MFM_LIVE_DEST] = (int16_t)dest;
     o[MFM_LIVE_LAW] = (int16_t)law; o[MFM_LIVE_ENV1] = (int16_t)level;
     return 8;
 }

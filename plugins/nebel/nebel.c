@@ -441,19 +441,19 @@ static int nb_live(const void *part, const void *voice, int16_t *o, int n)
 {
     const voice_t *v = (const voice_t *)voice;
     (void)part;
-    if (!v) return mfm_live_env1(o, n, 0, 1, 0);   /* (ENV 1 sets its filter contour, by the host's laws) */
+    if (!v) return mfm_live_env1(o, n, 0, 2, 1, 0);   /* (ENV 1 sets its filter contour, by the host's laws) */
     if (n < 4) return 0;
     o[0] = mfm_q24(v->s[4]); o[1] = mfm_q24(v->s[2]);
     o[2] = (int16_t)((v->s[3] & F_ATK) ? 0 : v->gate ? 1 : 2);
     o[3] = (int16_t)((v->s[3] & F_FATK) ? 0 : v->gate ? 1 : 2);
-    return mfm_live_env1(o, n, 4, 1, o[0]);   /* (ENV 1: the filter contour) */
+    return mfm_live_env1(o, n, 4, 2, 1, o[0]);   /* (ENV 1: the filter contour) */
 }
 static const KPluginExt NEBEL_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, nebel_attach, NB_LAYOUTS, (uint8_t)(sizeof NB_LAYOUTS / sizeof NB_LAYOUTS[0]), nb_draw,
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0, nb_live,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 13, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 14, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),
