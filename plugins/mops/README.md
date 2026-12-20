@@ -119,3 +119,7 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Mops 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Mops 10): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Mixer hat einen Balken über jedem Regler (2, 3, N, M über LV2, LV3, NOIS, MOD; vorher 1, 2, 3, N, einen Platz daneben), Filter punktet, wie weit CONT den Filter öffnet, und nennt KTRK (KEY 1/3 …), Contour nennt GLID, Osc 3 zeigt DET3 als blasse zweite Welle und nennt DET2. Der Klang ist unverändert.

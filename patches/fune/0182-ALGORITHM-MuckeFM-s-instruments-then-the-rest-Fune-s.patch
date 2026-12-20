@@ -1,0 +1,70 @@
+From 1913a87ed2abceda8258a6bd8af6f3503e01fe02 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:18:34 +0100
+Subject: [PATCH 182/183] ALGORITHM: MuckeFM's instruments, then the rest
+ (Fune's engines, other plugins) after them, round; SEL held + ALGORITHM still
+ the rest only
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c     |  4 +++-
+ tests/core_test.c | 15 ++++++++++-----
+ 2 files changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index a824788..6efd0b3 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2332,13 +2332,15 @@ int k_engine_by_rank(int r) { int i, n = k_engine_count(); for (i = 0; i < n; i+
+ /* (MuckeFM) ALGORITHM turns through MuckeFM's own instruments, round (after the last the first again); SEL held + ALGORITHM through
+  * the rest, the bin (Fune's built-in engines, other plugins), round too. From an engine of the other kind a turn lands on its list's
+  * first (or last, turned back). (0.8.5) None of ours here: ALGORITHM does nothing (SEL and HOME say they are missing), the bin as ever; the engine's bar (a touch, a D-pad: engine_step) every engine */
+-static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin, 0 ours, 2 ours from ALGORITHM (strict) */
++static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin, 0 ours, 2 ALGORITHM (strict): ours, then the bin's */
+     int list[K_PLUGIN_SLOTS+K_ENGINE_COUNT+1],n=0,r,i,pos=-1,e;
+     const int old=a->sound[a->track],cnt=k_engine_count(),strict=bin==2;
+     if(strict)bin=0;
+     if(!d)return;
+     for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin)list[n++]=e;}
+     if(!n&&strict)return;   /* (0.8.5) ALGORITHM with none of ours: nothing */
++    if(strict)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if(k_engine_source(e)!=K_SRC_MUCKEFM)list[n++]=e;}
++        /* (0.8.6) ALGORITHM: ours, then the rest (Fune's engines, other plugins) after them, round; SEL held + ALGORITHM the rest only */
+     if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);   /* (a touch, a D-pad on the engine's bar: every engine) */
+     if(!n)return;
+     for(i=0;i<n;i++)if(list[i]==old)pos=i;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 5a925b5..57bcc50 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -232,21 +232,26 @@ int main(void){
+         for (i = 0; i < K_PLUGIN_SLOTS; i++) { static KEngine more[K_PLUGIN_SLOTS]; KPlugin m = p; more[i] = fz; more[i].uid = K_UID('m','o','r',(char)('a'+i)); m.desc = &more[i];
+             int r = k_plugin_register(&m); assert(i < K_PLUGIN_SLOTS - 2 ? r >= 0 : r == K_PLUG_E_FULL); }
+         k_plugin_reset(); assert(k_plugin_count() == K_ENGINE_COUNT && k_engine_find(K_UID('f','u','z','z')) == -1);
+-        {   /* (MuckeFM) one of MuckeFM's own (Nebel's id) and another plugin: ALGORITHM turns among MuckeFM's only, round; SEL held +
+-             * ALGORITHM through the bin (Fune's and the other plugin), round; a plain turn from the bin lands on MuckeFM's again */
++        {   /* (MuckeFM) one of MuckeFM's own (Nebel's id) and another plugin: ALGORITHM turns through MuckeFM's, then the bin's, round; SEL held +
++             * ALGORITHM through the bin only (Fune's and the other plugin), round; a plain turn from the bin lands on MuckeFM's again */
+             static KEngine nb, ot; KPlugin pn = p, po = p; int ni, oi; KApp c;
+             nb = fz; nb.name = "NEBEL"; nb.uid = K_UID('n','e','b','l'); pn.desc = &nb; ni = k_plugin_register(&pn); assert(ni >= K_ENGINE_COUNT);
+             ot = fz; ot.name = "OTHER"; ot.uid = K_UID('o','t','h','r'); po.desc = &ot; oi = k_plugin_register(&po); assert(oi > ni);
+             assert(k_engine_source(ni) == K_SRC_MUCKEFM && k_engine_source(oi) == K_SRC_PLUGIN && k_engine_rank(ni) == 0);
+             k_init(&c); c.set_v[K_SET_KEYS] = 1; k_track_engine(&c, c.track, 0);
+-            eng(&c, 1, 10); assert(c.sound[c.track] == ni);   /* from Fune's: to MuckeFM's */
+-            eng(&c, 1, 11); assert(c.sound[c.track] == ni);   /* round among MuckeFM's (one here) */
++            /* (0.8.6) ALGORITHM: MuckeFM's first, then the bin's after them (the other plugin, Fune's), round */
++            k_track_engine(&c, c.track, ni);
++            eng(&c, 1, 10); assert(c.sound[c.track] == oi);   /* after MuckeFM's: the bin's */
++            eng(&c, 1, 11); assert(c.sound[c.track] == 0);    /* then Fune's */
++            eng(&c, -1, 12); eng(&c, -1, 13); assert(c.sound[c.track] == ni);   /* back */
++            eng(&c, -1, 14); assert(c.sound[c.track] == K_ENGINE_COUNT - 1);   /* round: the bin's last */
++            eng(&c, 1, 15); assert(c.sound[c.track] == ni);
+             k_open_page(&c, K_PAGE_SOUND);
+             act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 20); act(&c, K_ACT_TYPE_DELTA, 1, 0, 30); assert(c.sound[c.track] == oi);   /* the bin: the other plugin first */
+             act(&c, K_ACT_TYPE_DELTA, 1, 0, 40); assert(c.sound[c.track] == 0);   /* then Fune's */
+             act(&c, K_ACT_TYPE_DELTA, -1, 0, 50); act(&c, K_ACT_TYPE_DELTA, -1, 0, 60); assert(c.sound[c.track] == K_ENGINE_COUNT - 1);   /* round */
+             act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 70); assert(c.page == K_PAGE_SOUND);   /* the release: no page turn */
+-            act(&c, K_ACT_TYPE_DELTA, -1, 0, 80); assert(c.sound[c.track] == ni);   /* a plain turn: back to MuckeFM's */
++            act(&c, K_ACT_TYPE_DELTA, 1, 0, 80); assert(c.sound[c.track] == ni);   /* a plain turn from the bin's last: round to MuckeFM's */
+             k_plugin_reset();
+         }
+         {   /* (MuckeFM 0.8.6) PRESETS stays on the track's instrument (ALGORITHM picks that): its own presets, then the user's of

@@ -857,7 +857,7 @@ static const KWidget KI_SQ_W[] = {MFM_PICW(0), MFM_ROW("Tone", 2, E_TONE), {K_W_
 static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
     const int lane = mfm_lane(g), m = LANES[lane].model, row = mfm_row(g);
-    int d, f, noise, inc, k, e = 25600, ph = 0, lvl = 100;
+    int d, f, noise, inc, k, e = 25600, ph = 0, lvl = 100, ys;
     uint32_t s = 0x2545F491u;
     MfmPen p;
     (void)id;
@@ -884,13 +884,16 @@ static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
         return;
     }
     mfm_mid(&p, 50);
-    for (k = 0; k <= 80; k++) {   /* the hit: tone and noise, falling; a bass drum's pitch falls too (its punch: CHAR) */
+    ys = 0;
+    for (k = 0; k <= 80; k++) {   /* the hit: tone and noise, falling; a bass drum's pitch falls too (its punch: CHAR); TONE: its edges
+                                   * smoothed (dark) or kept (bright), as its low-pass does */
         const int a = e >> 8, sw = m == M_ABD || m == M_SBD ? a * (8 + v[E_CHAR] / 8) / 100 : 0;
         int y = mfm_wave_at(MFM_SINE, ph, 128) * (100 - noise) / 100;
         s = s * 1103515245u + 12345u;
         y += ((int)(s >> 24) - 128) * noise / 128;
         if (m == M_SBD) y = y > 60 ? 60 + (y - 60) / 3 : y < -60 ? -60 + (y + 60) / 3 : y;   /* (the synthetic one: clipped) */
-        mfm_to(&p, k * 1000 / 80, 50 + y * a / 210, K_COL_ACCENT, 1);
+        ys += (y - ys) * (12 + v[E_TONE] * 88 / 127) / 100;
+        mfm_to(&p, k * 1000 / 80, 50 + ys * a / 210, K_COL_ACCENT, 1);
         ph = (ph + inc + sw) & 255;
         e = e * f >> 8;
     }
@@ -909,7 +912,7 @@ static const KWidget KI_SOUND_W[] = {
 static const KLayout KI_LAYOUTS[] = {{K_SCR_SQUARE, K_LPAGE_DRUM, 5, 4, (uint8_t)(sizeof KI_SQ_W / sizeof KI_SQ_W[0]), KI_SQ_W},
                                      {K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), ks_draw, 0, 0, "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 6, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

@@ -272,28 +272,40 @@ static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
     int rel;
     if (n < T_N || !mfm_pen(&p, g)) return;
     rel = v[T_REL] ? 1 : 0;
-    if (id == 0 && row == 0) mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+    if (id == 0 && row == 0) {   /* the filter; dotted where the contour opens it (CAMT), the key tracking a word */
+        static const char *const KW[3] = {0, "KEY HALF", "KEY FULL"};
+        mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+        mfm_filter_mod(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), mfm_pct(v[T_CAMT], 127) * 6 / 10,
+                       v[T_KTRK] >= 0 && v[T_KTRK] < 3 ? KW[v[T_KTRK]] : 0);
+    }
     else if (id == 0 && row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
-    else if (id == 0) {   /* VCO 1 over VCO 2 (its interval in cycles), each as loud as BAL gives it */
-        const int bal = mfm_pct(v[T_BAL], 127), c2 = 2 + v[T_INTV] / 6;
+    else if (id == 0) {   /* VCO 1 over VCO 2: their register (OCT) in cycles, VCO 2 its interval more; each as loud as BAL gives it;
+                           * BEAT: VCO 2 again, faint and a little slower, drifting away from it */
+        const int bal = mfm_pct(v[T_BAL], 127), c1 = v[T_OCT] < -3 ? 1 : 4 + v[T_OCT], c2x = c1 + c1 * v[T_INTV] / 12, c2 = c2x > 6 ? 6 : c2x;   /* (6 at most: the host's call budget) */
         mfm_mid(&p, 72); mfm_mid(&p, 28);
-        mfm_wave(&p, v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, 2, 0, 1000, 72, 6 + 16 * (100 - bal) / 100, 128, K_COL_ACCENT);
+        mfm_wave(&p, v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, c1, 0, 1000, 72, 6 + 16 * (100 - bal) / 100, 128, K_COL_ACCENT);
+        if (v[T_BEAT] > 0) mfm_wave(&p, v[T_WAVE] >= 1 ? MFM_SQR : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000 - v[T_BEAT] * 4, 28, 6 + 16 * bal / 100, 128, K_COL_FAINT);
         mfm_wave(&p, v[T_WAVE] >= 1 ? MFM_SQR : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 6 + 16 * bal / 100, 128, K_COL_ACCENT);
-    } else if (row == 1) mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
-    else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits */
-        const int kind = v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, amp = 24 + mfm_pct(v[T_DRV], 127) * 40 / 100;
+    } else if (row == 1) {   /* the amplitude envelope; how much the velocity sets the level (VEL) a number */
+        mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
+        if (v[T_VEL] > 0) mfm_tag(&p, 1, "VEL", mfm_pct(v[T_VEL], 127), "%", 0);
+    } else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits; then as loud as LVL sets it;
+              * the glide (GLID) a number */
+        const int kind = v[T_WAVE] == 2 ? MFM_SQR : MFM_SAW, amp = 20 + mfm_pct(v[T_DRV], 127) * 34 / 100;   /* (around 42: under the top line its words take) */
         int k;
-        mfm_mid(&p, 50);
+        mfm_mid(&p, 42);
         for (k = 0; k < 1000; k += 50) {
-            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 90), mfm_px(&p, k + 20), mfm_py(&p, 90), K_COL_FAINT);
-            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 10), mfm_px(&p, k + 20), mfm_py(&p, 10), K_COL_FAINT);
+            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 76), mfm_px(&p, k + 20), mfm_py(&p, 76), K_COL_FAINT);
+            p.g->line(p.g, mfm_px(&p, k), mfm_py(&p, 8), mfm_px(&p, k + 20), mfm_py(&p, 8), K_COL_FAINT);
         }
         for (k = 0; k <= 48; k++) {
             int y = mfm_wave_at(kind, k * 256 * 3 / 48, 128) * amp / 100;
-            y = y > 40 ? 40 + (y - 40) / 4 : y < -40 ? -40 + (y + 40) / 4 : y;
-            mfm_to(&p, k * 1000 / 48, 50 + y, K_COL_ACCENT, 1);
+            y = y > 34 ? 34 + (y - 34) / 4 : y < -34 ? -34 + (y + 34) / 4 : y;
+            y = y * mfm_pct(v[T_LVL], 127) / 100;
+            mfm_to(&p, k * 1000 / 48, 42 + y, K_COL_ACCENT, 1);
         }
         mfm_lift(&p);
+        if (v[T_GLID] > 0) mfm_tag(&p, 1, "GLIDE", mfm_pct(v[T_GLID], 127), "%", 0);
     }
 }
 /* (MuckeFM) the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
@@ -310,7 +322,7 @@ static const KPluginExt TAU_EXT = {
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

@@ -348,11 +348,20 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
     MfmPen p;
     if (n < M_N || !mfm_pen(&p, g)) return;
     if (id == 0) {
-        if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
-        else if (row == 1) mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
-        else {   /* the mixer: OSC 1 (on or off), OSC 2, OSC 3, the noise */
-            static const char *const NM[4] = {"1", "2", "3", "N"};
-            const int L[4] = {v[M_WAV1] == 4 ? 0 : 100, mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63)};
+        if (row == 0) {   /* the filter; dotted where the contour opens it (CONT), the key tracking a word */
+            static const char *const KW[4] = {0, "KEY 1/3", "KEY 2/3", "KEY FULL"};
+            mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
+            mfm_filter_mod(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), mfm_pct(v[M_CAMT], 127) * 6 / 10,
+                           v[M_KTRK] >= 0 && v[M_KTRK] < 4 ? KW[v[M_KTRK]] : 0);
+        }
+        else if (row == 1) {   /* the contour; the glide (GLID) a number */
+            mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+            if (v[M_GLID] > 0) mfm_tag(&p, 1, "GLIDE", mfm_pct(v[M_GLID], 127), "%", 0);
+        }
+        else {   /* the mixer, a bar over each knob: OSC 2, OSC 3, the noise, the modulation (OSC 1 has no level) */
+            static const char *const NM[4] = {"2", "3", "N", "M"};
+            const int L[4] = {mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63),
+                              mfm_pct(v[M_MOD] < 0 ? -v[M_MOD] : v[M_MOD], 63)};
             mfm_bars(&p, 4, L, NM);
         }
         return;
@@ -361,11 +370,15 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
         mfm_mid(&p, 75); mfm_mid(&p, 25);
         if (v[M_WAV1] >= 0 && v[M_WAV1] < 4) mfm_wave(&p, W1[v[M_WAV1]], 1 + (v[M_OCT1] & 7) % 5, 0, 1000, 75, 20, 32, K_COL_ACCENT);
         mfm_wave(&p, W1[v[M_WAV2] & 3], 1 + (v[M_OCT2] & 7) % 5, 0, 1000, 25, 20, 32, K_COL_ACCENT);
-    } else {   /* OSC 3: heard, or in Lo the modulation's slow wave */
-        const int lo = v[M_OCT3] <= 0;
-        mfm_mid(&p, 50);
-        mfm_wave(&p, W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], lo ? 1 : 1 + (v[M_OCT3] - 1) % 5, 0, 1000, 50, 40, 32, K_COL_ACCENT);
+    } else {   /* OSC 3: heard (DET3 its detune: again, faint and drifting from it), or in Lo the modulation's slow wave (DET3 its
+                * rate: more cycles); OSC 2's detune (DET2) a number */
+        const int lo = v[M_OCT3] <= 0, w3 = W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], d3 = v[M_DET3] < 0 ? -v[M_DET3] : v[M_DET3];
+        const int cyc = lo ? 1 + (v[M_DET3] + 50) / 26 : 1 + (v[M_OCT3] - 1) % 5;
+        mfm_mid(&p, 42);   /* (under the top line its words take) */
+        if (!lo && d3) mfm_wave(&p, w3, cyc, 0, 1000 - d3 * 4, 42, 34, 32, K_COL_FAINT);
+        mfm_wave(&p, w3, cyc, 0, 1000, 42, 34, 32, K_COL_ACCENT);
         if (lo) mfm_word(&p, "LFO");
+        mfm_tag(&p, 1, "DET2", v[M_DET2], "ct", 1);
     }
 }
 
@@ -377,7 +390,7 @@ static const KPluginExt MOPS_EXT = {
     .long_name = "Mops",
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 9, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
                              FS, 4 + MFM_DRIFT_RAM + MFM_SM_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table, the host's pointer. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */

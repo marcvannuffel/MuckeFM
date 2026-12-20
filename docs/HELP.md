@@ -28,7 +28,7 @@ minute); with one missing or older than this firmware wants, **UPDATE THE INSTRU
 when you removed one on purpose). A key
 closes it. With none installed, SEL and HOME show *No instruments – Scan to add MuckeFM's five* with the same code, and ALGORITHM
 alone does nothing; Fune's built-in engines and other plugins stay on **SEL held + ALGORITHM** (the bin). With ours installed,
-ALGORITHM alone goes round our five. The Companion shows a banner too: *Add the instruments*, or *Update* naming which (*Mops 8 → 9*).
+ALGORITHM goes round our five, then Fune's engines and other plugins after them (since 0.8.6). The Companion shows a banner too: *Add the instruments*, or *Update* naming which (*Mops 8 → 9*).
 
 ## Back to the original (stock) firmware
 
@@ -145,6 +145,10 @@ Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the gui
    ENV shows where the envelope goes at the foot, right (*PITCH*, *FILTER*, no arrow), and the segments' times inside the graph.
    Oscillator waves are drawn without frames. Pages without a chain keep pills over the picture for their rows (a bus: *Reverb* and
    *Sends*; SCL: *Scale* and *Length*; Kiesel's lanes *BD … RS*); Mutter's five rows are a small **map** (a line a row, a bar a value).
+   On MuckeFM's own instruments **every knob of the row changes the picture** (since 0.8.6): bars stand over their knobs (Mops'
+   mixer *2 3 N M* over LV2 LV3 NOIS MOD), a **dotted curve** shows how far an envelope opens the filter (CAMT, CONT, FENV, VEG), a
+   **faint second wave** a detune or beat (BEAT, DTUN, DET3), and what has no shape is a **word with its value** at the top right
+   (*GLIDE 40%*, *VEL 39%*, *KEY FULL*, *DET2 +6ct*), shown only when it is not 0.
 3. **The knob band**: four knobs for K1–K4, left to right, each with its name, a ring in the track's colour and the value. A knob
    that does nothing on this page is grey with *-*. **A knob you turn glows**: its name and value light in the track's colour for a
    second, then fade. While it plays, a knob whose value a step lock, a recorded knob move or a recall changes glows softer (half as
@@ -162,7 +166,7 @@ Lime is only for play and Live FX; everything else is drawn in the track's colou
 
 **Off out of the box** (also after the update). To have them: settings (hold HOME) → Display → **Tips: On**. Then:
 
-- each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + PRESETS* Fune's factory sounds; STEP:
+- each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + ALGORITHM* Fune's engines; STEP:
   *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
   time, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it fades away. The keys are drawn as
   what they are: a **button** square, a **knob** round, a **piano key** white or black (a step is a white key);
@@ -175,8 +179,8 @@ With Tips Off none of these show; statuses and questions always do. Every tip sa
 ## "INIT" after picking another instrument
 
 INIT is no fault: the new engine starts from its plain default sound (no preset loaded yet), and it plays. Then either:
-- turn **PRESETS**: the presets of MuckeFM's five instruments (Mutter, Stier, Mops, Nebel have their own sounds; Kiesel's are its
-  lanes), then your own saved ones, round. **SEL held + PRESETS**: Fune's factory sounds (the bin, as SEL + ALGORITHM), or
+- turn **PRESETS**: the presets of this instrument (since 0.8.6 only its own: Mutter, Stier, Mops, Nebel have their own sounds,
+  Fune's engines their factory sounds; Kiesel has none, its lanes are its sounds), then the ones you saved from it, round, or
 - shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
 A changed sound shows a `*` after the preset's name (bottom left of the picture). To keep it: *Your own presets*, below.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
@@ -189,7 +193,7 @@ A sound you like goes into one of 24 slots of the FM-1 itself, so every song can
 - **Keep it**: on SEL, EDIT, ENV, LFO or FX press SAVE (the slots open on *Sound*), SELECT an empty slot, SAVE, SAVE. It gets the
   instrument's name and the slot's number. On a used slot it asks first: SAVE overwrites, HOME keeps what is there.
 - **Use it in another song, on any track**: on SEL press SAVE, SELECT the slot, SAVE, SELECT up to *Load*, SAVE. The track takes the
-  preset's instrument too. (SAVE asks to overwrite: one of your presets is on this track; see *Change it*.) Or turn PRESETS: yours come after MuckeFM's own.
+  preset's instrument too. (SAVE asks to overwrite: one of your presets is on this track; see *Change it*.) Or, on the preset's instrument, turn PRESETS: yours come after its own.
 - **Name it**: SAVE, the slot, SAVE, *Name*; K1 moves the cursor, K2 the letter, SAVE.
 - **Change it**: with your preset on the track, SAVE on its page asks; SAVE again overwrites it. Into another slot instead: HOME, then
   SAVE on a SEQ page, ALGORITHM to *Sound*, the slot, SAVE, *Save*, SAVE.
@@ -219,9 +223,10 @@ slot by slot.
 
 ## ALGORITHM and PRESETS
 
-ALGORITHM picks the **instrument** (the engine) of the track; PRESETS picks a **sound** (a preset: an instrument with its settings,
-so PRESETS can change the instrument too). Both start with MuckeFM's own; SEL held reaches the bin (Fune's engines and their
-77 factory sounds, other plugins). Your saved presets (24 slots, SAVE) are in PRESETS' plain list.
+ALGORITHM picks the **instrument** (the engine) of the track: MuckeFM's five first, then the bin (Fune's engines, other
+plugins), round; SEL held + ALGORITHM goes through the bin only. PRESETS picks a **sound of that instrument** (since 0.8.6 it never
+changes the instrument): its factory presets, then your saved presets (24 slots, SAVE) of the same instrument, round. Kiesel has no
+presets: its lanes are its sounds (*No presets*).
 
 ## The LFO page and the oscilloscope
 
@@ -432,7 +437,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.8.5 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.5-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.6 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.6-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)

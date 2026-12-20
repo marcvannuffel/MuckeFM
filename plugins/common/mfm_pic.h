@@ -44,6 +44,24 @@ static inline void mfm_to(MfmPen *p, int x, int y, int col, int thick)
 }
 static inline void mfm_lift(MfmPen *p) { p->on = 0; }
 static inline void mfm_dot(const MfmPen *p, int x, int y, int col) { p->g->fill(p->g, mfm_px(p, x) - 1, mfm_py(p, y) - 1, 3, 3, col); }
+/* a small word at the top left of the picture (what it shows: "LFO", "HP", "KEY FULL") */
+static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
+/* a word at the picture's top right */
+static inline void mfm_word_r(const MfmPen *p, const char *s) { p->g->text(p->g, p->x + p->w - p->g->text_w(p->g, s), p->y, s, K_COL_MID); }
+/* a word and a number at the picture's top, left (right 0) or right (right 1): "GLIDE 40%", "DET3 -6"; sign: a + before one > 0 */
+static inline void mfm_tag(const MfmPen *p, int right, const char *word, int val, const char *unit, int sign)
+{
+    char s[24], d[8];
+    int n = 0, k = 0, a = val < 0 ? -val : val;
+    while (word && word[n] && n < 12) { s[n] = word[n]; n++; }
+    if (n) s[n++] = ' ';
+    if (val < 0) s[n++] = '-'; else if (sign && val > 0) s[n++] = '+';
+    do { d[k++] = (char)('0' + a % 10); a /= 10; } while (a && k < 6);
+    while (k) s[n++] = d[--k];
+    while (unit && *unit && n < 23) s[n++] = *unit++;
+    s[n] = 0;
+    p->g->text(p->g, right ? p->x + p->w - p->g->text_w(p->g, s) : p->x, p->y, s, K_COL_MID);
+}
 
 /* a low-pass (hp: a high-pass) at cut 0 .. 100 with its resonance res 0 .. 100: flat, a bump at the cutoff, then the fall (the host's
  * curve for its own engines); lo > 0: a low cut too, at lo 0 .. 100 */
@@ -61,6 +79,21 @@ static inline void mfm_filter(MfmPen *p, int cut, int res, int hp, int lo)
     }
     mfm_lift(p);
     mfm_dot(p, fc < 0 ? 0 : fc > 1000 ? 1000 : fc, 55 + res * 4 / 10, K_COL_ACCENT);
+}
+/* over mfm_filter's low-pass: where the contour opens it, a dotted curve at cut + amt (amt 0 .. 100 of the picture, 0: none), and
+ * the key tracking as a word at the top (key 0: none) */
+static inline void mfm_filter_mod(MfmPen *p, int cut, int res, int amt, const char *key)
+{
+    const int fc = 60 + (cut + amt > 100 ? 100 : cut + amt) * 8;
+    int q;
+    if (amt > 0)
+        for (q = 1; q < 40; q++) {   /* (a dot every 25: inside the host's call budget) */
+            const int x = q * 25, d = x - fc, ad = d < 0 ? -d : d;
+            int y = 55 + (res > 0 && ad < 120 ? res * 4 / 10 * (14400 - ad * ad) / 14400 : 0);
+            if (d > 0) y -= d * d / 400 + d / 6;
+            if (y >= 0) mfm_dot(p, x, y, K_COL_MID);
+        }
+    if (key) mfm_word(p, key);
 }
 /* an envelope: attack, decay to a sustain, held, then the release (each 0 .. 100; rel < 0: none, sus < 0: an AD shape) */
 static inline void mfm_env(MfmPen *p, int atk, int dcy, int sus, int rel)
@@ -111,7 +144,7 @@ static inline void mfm_wave(MfmPen *p, int kind, int cycles, int x0, int x1, int
     }
     mfm_lift(p);
 }
-/* bars, n of them across, each 0 .. 100 high, a name under each */
+/* bars, n of them across, each 0 .. 100 high, a name under each; a slot without a name stays empty (the knob under it is no level) */
 static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *name)
 {
     const KDraw *g = p->g;
@@ -122,6 +155,7 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
     for (k = 0; k < n; k++) {
         const int cx = p->x + p->w * (2 * k + 1) / (2 * n), bw = p->w / (3 * n) < 6 ? 6 : p->w / (3 * n);
         const int vv = v[k] < 0 ? 0 : v[k] > 100 ? 100 : v[k], bh = (base - top) * vv / 100;
+        if (name && !name[k]) continue;
         g->fill(g, cx - bw / 2, top, bw, base - top, K_COL_FAINT);
         if (bh > 0) g->fill(g, cx - bw / 2, base - bh, bw, bh, K_COL_ACCENT);
         if (name && name[k]) {
@@ -138,6 +172,4 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
 #define MFM_PICW(id) {K_W_PICTURE, K_ST_FLAT, (id), 0, 0, 5, 2, 0}
 /* other screens: a row of four knobs, no name (a grid of 4 columns, under a scope 4 x 2) */
 #define MFM_SROW(y, k) MFM_KN((k), 0, (y)), MFM_KN((k) + 1, 1, (y)), MFM_KN((k) + 2, 2, (y)), MFM_KN((k) + 3, 3, (y))
-/* a small word at the top left of the picture (what it shows: "LFO", "HP") */
-static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
 #endif

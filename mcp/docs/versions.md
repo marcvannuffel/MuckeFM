@@ -2,12 +2,12 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.5 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000805`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 15 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 10 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 6 | `plugins/plaits/plaits.c` | the same |
-| Mops | 9 | `plugins/mops/mops.c` | the same |
-| Nebel | 9 | `plugins/nebel/nebel.c` | the same |
+| **MuckeFM firmware** | **0.8.6 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000806`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| Mutter | 16 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 11 | `plugins/taurus/taurus.c` | the same |
+| Kiesel | 7 | `plugins/plaits/plaits.c` | the same |
+| Mops | 10 | `plugins/mops/mops.c` | the same |
+| Nebel | 10 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -17,6 +17,11 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.6** (2026-12-20): the instruments' pictures follow every knob of their row (Mutter 16, Stier 11, Kiesel 7, Mops 10,
+  Nebel 10). Mops' and Mutter's mixer bars stood one place beside their knobs; now a bar is over each knob. Dotted curves for how far
+  an envelope opens the filter, a faint second wave for a detune or beat, and a word with the value (GLIDE, VEL, KEY, DET2, VEG) for
+  what has no shape. The sound is unchanged. PRESETS stays on the track's instrument (its presets, then the user's saved from it);
+  ALGORITHM goes through MuckeFM's five, then Fune's engines and other plugins after them.
 - **0.8.5** (2026-12-19; 0.8.0–0.8.4 skipped): a new screen on every page – one top line with the instrument (the lit page button
   says the page), sub-pages as small bars, the instrument's signal chain as icons with the stage being edited lit, the preset at the
   foot, bigger knobs that glow when turned (softer when a lock moves them while playing), short messages above the knobs, no footer,

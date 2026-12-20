@@ -1,0 +1,190 @@
+From 533a4c670ab417a70807fd0451a2cdb7bcb029cc Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:17:02 +0100
+Subject: [PATCH 181/183] PRESETS stays on the track's instrument: its factory
+ presets, then the user presets saved from it, round (Kiesel, having none,
+ said nothing and was never reached again)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_save.c | 56 +++++++++++++---------------------------------
+ tests/core_test.c  | 26 ++++++++++++---------
+ tests/save_test.c  | 16 ++++++-------
+ 3 files changed, 39 insertions(+), 59 deletions(-)
+
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 831a1a9..a00d0a0 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -107,37 +107,23 @@ static void slot_follow(KApp *a, int slot, int renamed, int except)
+     }
+ }
+ #define K_DIRTY_GAP_MS 250u   /* PRESETS over a changed preset: the second detent counts only this long after the shake began */
+-/* PRESETS (MuckeFM): as ALGORITHM, two lists, each round. bin 0 (PRESETS): MuckeFM's own instruments' factory presets, in
+- * ALGORITHM's order, then the user presets in their slots; bin 1 (SEL held + PRESETS): the rest's factory presets, Fune's built-in
+- * engines and other plugins. No instrument of ours here: one list of every engine's, then the user presets (as Felucca's). A preset
+- * of another engine turns the track to it (k_track_engine: the steps and the drum lanes are the track's, kept either way). Where it
+- * stands: the factory one it came from, else the user slot, else just before its engine's first (from the other list: the first) */
+-static int pw_in(int e, int bin, int ours) { return !ours || (k_engine_source(e) == K_SRC_MUCKEFM) == !bin; }
++/* PRESETS (MuckeFM 0.8.6): the presets of the track's instrument only (ALGORITHM picks the instrument): its factory ones, then
++ * the user presets saved from the same instrument, round; the instrument never changes. One without any (Kiesel: its lanes are its
++ * sounds) says No presets. bin (SEL held + PRESETS, before 0.8.6 the bin's list) walks the same. Where it stands: the factory one it
++ * came from, else the user slot, else before the first (turned back: after the last) */
+ int k_save_preset_walk(KApp *a, int d, int bin)
+ {
+-    enum { NE = K_ENGINE_COUNT + K_PLUGIN_SLOTS + 1 };
+-    const int t = a->track, E = k_engine_count() < NE ? k_engine_count() : NE;
++    const int t = a->track, e = a->sound[t];
++    const uint32_t uid = k_engine_uid(e);
+     const uint8_t dirty = a->preset_dirty[t];
+-    int order[NE], base[NE + 1], ne = 0, ours = 0, r, e, i, F, N, pos = -1, e0, U;
+-    for (e = 0; e < E; e++) ours |= k_engine_source(e) == K_SRC_MUCKEFM;
+-    if (!ours) bin = 0;
+-    for (r = 0, F = 0; r < E; r++) {
+-        e = k_engine_by_rank(r);
+-        if (!pw_in(e, bin, ours)) continue;
+-        order[ne] = e; base[ne++] = F; F += k_factory_count(k_engine_uid(e));
+-    }
+-    base[ne] = F;
+-    U = bin ? 0 : K_USER_PRESETS;
+-    N = F + U;
+-    e = a->sound[t];
+-    for (i = 0; i < ne; i++) if (order[i] == e) {
+-        pos = a->factory[t] >= 0 ? base[i] + a->factory[t] : -1;
+-        if (pos < 0 && a->preset_slot[t] < 0) pos = d > 0 ? base[i] - 1 : base[i];   /* (none in hand: from its own engine's) */
+-    }
+-    if (pos < 0 && U && a->preset_slot[t] >= 0 && a->factory[t] < 0) pos = F + a->preset_slot[t];
+-    if (pos < 0 && d < 0) pos = 0;   /* (from the other list: its first, or turned back its last) */
+-    if (!d || !N) { if (d) say(a, K_BALLOON_NO_PRESET); return -1; }
++    const int F = k_factory_count(uid), U = K_USER_PRESETS, N = F + U;
++    int i, pos, any = F > 0;
++    (void)bin;
++    for (i = 0; i < U && !any; i++) any = used[K_STORE_PRESET][i] && engines[i] == uid;
++    if (!d) return -1;
++    if (!any) { say(a, K_BALLOON_NO_PRESET); return -1; }
+     if (k_track_missing(a, t)) { say(a, K_BALLOON_MISSING); return -1; }   /* NO PLUGIN: an engine of here would let its saved data go */
++    pos = a->factory[t] >= 0 ? a->factory[t] : a->preset_slot[t] >= 0 ? F + a->preset_slot[t] : d > 0 ? -1 : N;
+     if (dirty && (a->factory[t] >= 0 || a->preset_slot[t] >= 0)) {   /* the preset in hand changed: the first detent only says so (it
+                                 * shakes); one more while that is up, but not in the same flick (K_DIRTY_GAP_MS), lets the changes go */
+         const int32_t held = (int32_t)(a->clock_ms - a->balloon.held_ms);
+@@ -149,27 +135,17 @@ int k_save_preset_walk(KApp *a, int d, int bin)
+         if (held < (int32_t)K_DIRTY_GAP_MS) return -1;   /* (too soon: the shake has not been seen; the clock is not reset) */
+         k_undo_keep_preset(a, t);   /* K10: the changes let go, but one UNDO (HOME + REC) brings them back */
+     }
+-    e0 = a->sound[t];
+     for (i = 1; i <= N; i++) {
+         const int c = ((pos + (d > 0 ? i : -i)) % N + N) % N;
+         long n;
+         if (c < F) {
+-            int k = 0;
+-            while (k + 1 < ne && base[k + 1] <= c) k++;
+-            if (k_factory_count(k_engine_uid(order[k])) <= c - base[k]) continue;
+-            k_track_engine(a, t, order[k]);
+-            if (k_factory_apply(a, t, c - base[k]) == 0) { step_say(a, d); return 0; }
++            if (k_factory_apply(a, t, c) == 0) { step_say(a, d); return 0; }
+             continue;
+         }
+-        if (!used[K_STORE_PRESET][c - F]) continue;
++        if (!used[K_STORE_PRESET][c - F] || engines[c - F] != uid) continue;
+         n = rd(K_STORE_PRESET, c - F);
+-        if (n > 0) {
+-            const int ue = k_engine_find(engines[c - F]);
+-            if (ue >= 0) k_track_engine(a, t, ue);   /* (its own engine first: what the old one had is kept for ALGORITHM) */
+-            if (k_preset_load(a, t, buf, (size_t)n) == K_SONG_OK) { preset_is(a, c - F); step_say(a, d); return 0; }
+-        }
++        if (n > 0 && k_preset_load(a, t, buf, (size_t)n) == K_SONG_OK) { preset_is(a, c - F); step_say(a, d); return 0; }
+     }
+-    if (a->sound[t] != e0) k_track_engine(a, t, e0);   /* (nothing loaded: back on the engine it was on) */
+     a->preset_dirty[t] = dirty;   /* (nothing loaded: the '*' stays) */
+     say(a, K_BALLOON_NO_PRESET);
+     return -1;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 65fc9b7..5a925b5 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -249,8 +249,9 @@ int main(void){
+             act(&c, K_ACT_TYPE_DELTA, -1, 0, 80); assert(c.sound[c.track] == ni);   /* a plain turn: back to MuckeFM's */
+             k_plugin_reset();
+         }
+-        {   /* (MuckeFM) PRESETS as ALGORITHM: our instruments' own presets first, round (no user preset here); SEL held + PRESETS: the
+-             * bin's (Fune's engines, other plugins); a plain turn from there: ours again */
++        {   /* (MuckeFM 0.8.6) PRESETS stays on the track's instrument (ALGORITHM picks that): its own presets, then the user's of
++             * the same instrument, round; one without any (Kiesel: its lanes are its sounds) says No presets and stays; SEL held +
++             * PRESETS the same (before 0.8.6 PRESETS walked every instrument's and Kiesel, having none, was never reached again) */
+             static KEngine nb, ot; static const KPreset NP[2] = {{"NB ONE", ""}, {"NB TWO", ""}};
+             static KPluginExt nx; KPlugin pn = p, po = p; int ni, oi; KApp c;
+             nx.size = sizeof nx; nx.version = K_PLUGIN_EXT_VERSION; nx.presets = NP; nx.npresets = 2;
+@@ -262,14 +263,19 @@ int main(void){
+                 nb.nomod = K_NO_AMP_PAGE; assert(k_page_hidden(&c, K_PAGE_ENV1) && !k_page_hidden(&c, K_PAGE_ENV2));
+                 c.lay = 0; k_open_page(&c, K_PAGE_ENV1); assert(c.page == K_PAGE_ENV2);
+                 nb.nomod = was; k_track_engine(&c, c.track, 0); k_open_page(&c, K_PAGE_SOUND); }
+-            act(&c, K_ACT_SOUND_DELTA, 1, 0, 10); assert(c.sound[c.track] == ni && c.factory[c.track] == 0);   /* from Fune's: ours first */
+-            act(&c, K_ACT_SOUND_DELTA, 1, 0, 20); assert(c.sound[c.track] == ni && c.factory[c.track] == 1);
+-            act(&c, K_ACT_SOUND_DELTA, 1, 0, 30); assert(c.sound[c.track] == ni && c.factory[c.track] == 0);   /* round */
+-            act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 40); act(&c, K_ACT_SOUND_DELTA, 1, 0, 50);
+-            assert(k_engine_source(c.sound[c.track]) == K_SRC_FUNE && c.factory[c.track] == 0);   /* the bin: Fune's first preset (OTHER has none) */
+-            act(&c, K_ACT_SOUND_DELTA, -1, 0, 60); assert(k_engine_source(c.sound[c.track]) == K_SRC_FUNE && c.sound[c.track] != oi);   /* round, back: Fune's last */
+-            act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 70); assert(c.page == K_PAGE_SOUND);
+-            act(&c, K_ACT_SOUND_DELTA, 1, 0, 80); assert(c.sound[c.track] == ni && c.factory[c.track] == 0);   /* plain: ours again */
++            act(&c, K_ACT_SOUND_DELTA, 1, 0, 10); assert(c.sound[c.track] == 0 && c.factory[c.track] == 0);   /* Fune's engine: its own */
++            act(&c, K_ACT_SOUND_DELTA, -1, 0, 20); assert(c.sound[c.track] == 0 && c.factory[c.track] == k_factory_count(k_engine_uid(0)) - 1);   /* round, back */
++            k_track_engine(&c, c.track, ni);
++            act(&c, K_ACT_SOUND_DELTA, 1, 0, 30); assert(c.sound[c.track] == ni && c.factory[c.track] == 0);
++            act(&c, K_ACT_SOUND_DELTA, 1, 0, 40); assert(c.sound[c.track] == ni && c.factory[c.track] == 1);
++            act(&c, K_ACT_SOUND_DELTA, 1, 0, 50); assert(c.sound[c.track] == ni && c.factory[c.track] == 0);   /* round: never another instrument */
++            act(&c, K_ACT_SOUND_DELTA, -1, 0, 60); assert(c.sound[c.track] == ni && c.factory[c.track] == 1);
++            act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 70); act(&c, K_ACT_SOUND_DELTA, 1, 0, 80);
++            assert(c.sound[c.track] == ni && c.factory[c.track] == 0);   /* SEL held: the same */
++            act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 90); assert(c.page == K_PAGE_SOUND);
++            k_track_engine(&c, c.track, oi);
++            act(&c, K_ACT_SOUND_DELTA, 1, 0, 100); assert(c.sound[c.track] == oi && c.balloon.kind == K_BALLOON_NO_PRESET);   /* none: stays */
++            act(&c, K_ACT_SOUND_DELTA, -1, 0, 110); assert(c.sound[c.track] == oi);
+             k_plugin_reset();
+         }
+         {   /* what a plugin needs against a device's room: the installer asks k_plugin_fits, registering asks it again */
+diff --git a/tests/save_test.c b/tests/save_test.c
+index 999cf5d..7b803fc 100644
+--- a/tests/save_test.c
++++ b/tests/save_test.c
+@@ -449,26 +449,23 @@ int main(void)
+             for (i = 1; i < F; i++) act(&c, K_ACT_SOUND_DELTA, 1, 0);
+             assert(c.factory[0] == F - 1);
+         }
+-        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.factory[0] == 0 && c.sound[0] == 1);   /* on into the next engine's (PHASE): the track turns */
++        /* (0.8.6) then the user presets saved from the same engine only ("LOFI B", PHASE's, is not in ANALOG's list), round */
+         k_roll_fill(&c, 0, 0, 0x0F0F, 60);
+-        {   int tot = 0; for (i = 0; i < K_ENGINE_COUNT; i++) tot += k_factory_count(k_engine_uid(i));
+-            for (i = 1; i < tot - F_A; i++) act(&c, K_ACT_SOUND_DELTA, 1, 0); }
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 4 && c.factory[0] == -1 && c.sound[0] == 0 && !strcmp(c.preset_name[0], "ANA A"));
+-        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 9 && c.sound[0] == 1);   /* any engine's ("LOFI B" was saved on engine 1, PHASE) */
++        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.factory[0] == 0 && c.sound[0] == 0);   /* round the end: ANALOG's first, never PHASE */
+         assert(c.steps[0][0] == 0x0F0F);   /* the steps stay the track's */
+-        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.factory[0] == 0 && c.sound[0] == 0);   /* round the end: ANALOG's first */
+-        act(&c, K_ACT_SOUND_DELTA, -1, 0); act(&c, K_ACT_SOUND_DELTA, -1, 0); assert(c.preset_slot[0] == 4 && c.balloon.dir == -1);
++        act(&c, K_ACT_SOUND_DELTA, -1, 0); assert(c.preset_slot[0] == 4 && c.balloon.dir == -1);
+         /* changed: the first detent refused, the second lets go */
+         k_open_page(&c, K_PAGE_SOUND); c.win = 0;
+         act(&c, K_ACT_PARAM_DELTA, 0, 3); assert(c.preset_dirty[0]);
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 4 && c.balloon.kind == K_BALLOON_DIRTY && c.preset_dirty[0]);
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 4 && c.preset_dirty[0] && c.balloon.kind == K_BALLOON_DIRTY);   /* the same flick: not yet */
+         now += 300;
+-        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 9 && !c.preset_dirty[0] && c.balloon.kind == K_BALLOON_PRESET);
++        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.factory[0] == 0 && c.sound[0] == 0 && !c.preset_dirty[0] && c.balloon.kind == K_BALLOON_PRESET);
+         act(&c, K_ACT_PARAM_DELTA, 0, 3); assert(c.preset_dirty[0]);
+         act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.balloon.kind == K_BALLOON_DIRTY);
+         now += K_BALLOON_HOLD_MS + 100;   /* gone: asks again */
+-        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.preset_slot[0] == 9 && c.balloon.kind == K_BALLOON_DIRTY);
++        act(&c, K_ACT_SOUND_DELTA, 1, 0); assert(c.factory[0] == 0 && c.balloon.kind == K_BALLOON_DIRTY);
+         act(&c, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0); act(&c, K_ACT_TYPE_DELTA, 1, 0); act(&c, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0);   /* (none of ours: the bin) */
+         assert(c.preset_slot[0] == -1 && c.factory[0] == -1 && !c.preset_name[0][0] && !c.preset_dirty[0]);
+         for (i = 0; i < K_USER_PRESETS; i++) len[1][i] = 0;
+@@ -483,7 +480,8 @@ int main(void)
+         size_t n;
+         k_init(&c); c.sound[0] = 1; n = k_preset_save(&c, 0, "LOFI A", pb, sizeof pb); memcpy(mem[1][4], pb, n); len[1][4] = (long)n;
+         k_save_scan();
+-        k_init(&c); c.track = 0; k_open_page(&c, K_PAGE_SOUND); for (int j = 0; j < 200 && c.preset_slot[0] != 4; j++) act(&c, K_ACT_SOUND_DELTA, 1, 0);   /* on to it */
++        k_init(&c); c.track = 0; k_track_engine(&c, 0, 1); k_open_page(&c, K_PAGE_SOUND);   /* (on its own engine: PRESETS stays there) */
++        for (int j = 0; j < 200 && c.preset_slot[0] != 4; j++) act(&c, K_ACT_SOUND_DELTA, 1, 0);   /* on to it */
+         assert(c.preset_slot[0] == 4);
+         k_open_page(&c, K_PAGE_SOUND);
+         c.params[0][K_PAGE_SOUND][5] = 77;
