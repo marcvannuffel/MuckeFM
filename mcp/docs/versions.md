@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.7 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000807`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.8 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000808`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 16 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 11 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 8 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,11 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.8** (2026-12-20): step entry on ROLL and the song's slot. A note's key again on its step takes it away (a chord: that
+  note); the length is how long the key was held, or SELECT turned while holding; LEN and VEL turned while entering stay; the box
+  goes on past the note. PRESETS on ROLL switches what the keys give (Knobs, Length, Velocity, Both) and keeps it. Erasing the slot of
+  the song in hand leaves a blank song; an empty slot has *New*; power-on brings the song you were working on (a new one blank), not
+  the one written last. A page key leaves the SAVE screen as HOME does. Website: the guide page *a song from scratch*.
 - **0.8.7** (2026-12-20): Kiesel 8 has kits as its presets: *Classic*, then one for each of Groove's styles (Techno, DnB, Prog,
   Goa, Dub, Jungle, Ambient, Balearic), each setting all eight lanes. A factory preset of a drum plugin can now set each lane
   (LABEL.n=V).

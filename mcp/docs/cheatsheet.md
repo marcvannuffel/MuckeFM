@@ -54,7 +54,7 @@ HOME+SAVE quick save
 HOME+REC undo
 HOME long settings
 ### AYour first song
-New: hold HOME → System → Clear all
+New: SAVE → an empty slot → New (or HOME held → System → Clear all)
 Track 1, the drums: SEQ, white keys = the beat
 HOME+SELECT track 2 · SEQ · REC+PLAY, play a bass
 GLO+empty white = scene 1 · change it, keep scene 2

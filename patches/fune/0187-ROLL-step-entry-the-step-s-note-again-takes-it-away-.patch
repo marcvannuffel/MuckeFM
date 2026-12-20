@@ -1,0 +1,305 @@
+From 3d37fdb2fe9e1a38eac51170a8f2b5f35a1a9fe5 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:39:17 +0100
+Subject: [PATCH 187/189] ROLL step entry: the step's note again takes it away;
+ Step entry (PRESETS on ROLL, kept): Knobs, Length (time held), Velocity (the
+ key's strength), Both; SELECT while held: longer/shorter; LEN and VEL turned
+ stay; the cursor goes past the note
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c |  5 ++--
+ src/kreisel.c              | 61 ++++++++++++++++++++++++++++++++------
+ src/kreisel.h              | 14 +++++++--
+ src/kreisel_frame.c        |  3 +-
+ src/kreisel_save.c         |  1 +
+ tests/core_test.c          | 41 +++++++++++++++++++++++++
+ 6 files changed, 111 insertions(+), 14 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 5af1729..3c480fe 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -724,7 +724,8 @@ static uint32_t notes_down;                 /* the keys last sent as down (bit n
+ static uint32_t vel_wait, vel_t0[27];           /* keys down whose note waits for its reading */
+ static int32_t vel_key = -1, vel_raw = -1, vel_reads, vel_last = -1;   /* the last key's (the console's stat: key_*) */
+ static int32_t master_raw = -1;                 /* the pot's last reading: the scan's slot starts from it */
+-static int vel_on(void) { return app.set_v[K_SET_VELOCITY] != 0; }
++static int vel_mode(void) { return app.set_v[K_SET_VELOCITY] ? app.set_v[K_SET_VELOCITY] : k_entry_strength(&app) ? 1 : 0; }   /* (MuckeFM 0.8.8: ROLL's step entry in Velocity or Both reads the keys, as Keys) */
++static int vel_on(void) { return vel_mode() != 0; }
+ static void vel_scan(void)                      /* the scan's analog rows on or off as the setting says */
+ {
+     uint32_t i;
+@@ -745,7 +746,7 @@ static void vel_send(uint32_t i, uint32_t now)
+ {
+     const int32_t raw = i < VEL_TOP && key_an_n[i] ? (int32_t)key_an_min[i] : -1;
+     static int read_last = 0;                   /* the last strength a key's reading gave (0: none yet) */
+-    int v = k_key_velocity(app.set_v[K_SET_VELOCITY], raw);
++    int v = k_key_velocity(vel_mode(), raw);
+     if (raw >= 0) read_last = v;
+     else if (i >= VEL_TOP && vel_on() && read_last) v = read_last;   /* the top row has no converter: it plays as hard as the last key read
+                                                 *, not at a fixed 100 that stands out of a phrase */
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 7c726f9..541e4ce 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -979,6 +979,7 @@ void k_init(KApp *a) {
+     {static const int TC[8]={7,1,4,6,3,2,5,0};for(t=0;t<K_TRACKS;t++)a->tcolor[t]=TC[t];}   /* Pink, Orange, Cyan, Purple, then the other four */
+     a->bpm=120;
+     a->set_v[K_SET_HELP]=1;   /* (MuckeFM) Tips: off on a fresh device (the row is 0 On, 1 Off) */
++    a->set_v[K_SET_ENTRY]=1;   /* (MuckeFM 0.8.8) step entry: the time held is the length */
+     k_live_init(a);
+     for(t=0;t<K_TRACKS;t++){a->preset_slot[t]=-1;a->factory[t]=-1;}
+     a->shown=K_DEFAULT_SHOWN;
+@@ -1052,6 +1053,7 @@ static const char *const SV_MNOTES[2]={"In hand","By channel"};   /* (MuckeFM) *
+ static const char *const SV_HOLD[3]={"Normal","Long","Short"}, *const SV_SCOPE[3]={"Normal","Long","Short"}, *const SV_USBA[2]={"Standard","Companion"};   /* (MuckeFM: HOME 2 / 3 / 1.2 s to the settings, SEQ 0.8 / 1.2 / 0.5 s to its tools) */
+ static const char *const SV_KEY[2]={"Global","Track"}, *const SV_KEYS[2]={"Steps","Notes"}, *const SV_STEREO[3]={"Normal","Wide","Mono"};
+ static const char *const SV_OFFON[2]={"Off","On"}, *const SV_CLICK[3]={"Beep","Click","Wood"};
++static const char *const SV_ENTRY[4]={"Knobs","Length","Velocity","Both"};   /* (MuckeFM 0.8.8: ROLL step entry) */
+ #if K_WITH_CONNECT
+ static const char *const SV_MIDI_IN[3]={"All","None","Named"}, *const SV_MIDI_CH[17]={"All","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
+ #endif
+@@ -1083,6 +1085,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Track 5 in",3,0,0},{"Track 6 in",3,0,0},{"Track 7 in",3,0,0},{"Track 8 in",3,0,0},
+     {"Track 1 out",3,0,0},{"Track 2 out",3,0,0},{"Track 3 out",3,0,0},{"Track 4 out",3,0,0},
+     {"Track 5 out",3,0,0},{"Track 6 out",3,0,0},{"Track 7 out",3,0,0},{"Track 8 out",3,0,0},
++    {"Step entry",2,4,SV_ENTRY},   /* (MuckeFM 0.8.8: the Metro tab, with the recording) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+@@ -1919,6 +1922,8 @@ int k_take_note(KApp *a,KNoteEv *out){
+ /* live REC: the step a note played now goes to, the nearer one: a key in the second half of a step lands on
+  * the next, so a key a little early is on the beat. The half from when k_tick saw the step begin (the playhead is the audio's on
+  * most platforms) and the action's time (a->clock_ms); -1 not playing */
++static int chord_len(const KApp *a,int t,int at,int *max);   /* (below: the step menu's; ROLL step entry uses them too) */
++static void chord_len_set(KApp *a,int t,int at,int len);
+ static int rec_step(const KApp *a,int t){   /* (MuckeFM: the track's own step, at its length and speed) */
+     int s,in,of,late;
+     if(!a->playing||a->step<0)return -1;
+@@ -1969,14 +1974,30 @@ static void rec_note(KApp *a,int t,int note,int vel){
+         for(i=0;i<8&&a->rec_held[i].on;i++){}
+         if(i<8&&(later||a->rsel[t]>=0)){a->rec_held[i].t=(uint8_t)t;a->rec_held[i].at=(uint8_t)(p<<4|s);a->rec_held[i].note=(uint8_t)note;a->rec_held[i].on=1;}   /* (a step long until let go) */
+     }
+-    else{
++    else{   /* stopped: the step in hand (MuckeFM 0.8.8: its note again takes it away; the length the time held or SELECT's; LEN and
++             * VEL as turned for the entry; Step entry Length / Velocity / Both: the time held, the key's strength) */
+         const int s=a->cur[t];
+-        if(!a->entry_open)k_roll_clear(a,t,p,s);
+-        a->rsel[t]=k_roll_add(a,t,p,s,note,a->rlen[t],vel);
+-        a->entry_open=1;
++        int sl=-1,i;
++        for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==(uint8_t)(p<<4|(s&15))&&a->roll[t][i].note==note){sl=i;break;}   /* (one that starts here, not one ringing over it) */
++        if(!a->entry_open){a->entry_ms=a->clock_ms;a->entry_sel=0;a->entry_open=sl>=0?2:1;if(a->entry_open==1)k_roll_clear(a,t,p,s);}
++        if(a->entry_open==2){
++            if(sl>=0){k_roll_remove(a,t,sl);a->rsel[t]=-1;}
++            else a->rsel[t]=k_roll_add(a,t,p,s,note,1,(a->set_v[K_SET_ENTRY]&2)?vel:(a->evel[t]?a->evel[t]:100));
++        }
++        else a->rsel[t]=k_roll_add(a,t,p,s,note,a->elen[t]?a->elen[t]:1,(a->set_v[K_SET_ENTRY]&2)?vel:(a->evel[t]?a->evel[t]:100));
+     }
+     roll_pick(a,t);
+ }
++int k_entry_strength(const KApp *a){return a&&a->page==K_PAGE_ROLL&&!a->rows_view&&a->recording&&!a->playing&&(a->set_v[K_SET_ENTRY]&2)&&!k_is_drum(a,a->track);}
++/* (MuckeFM) ROLL step entry, the keys held: SELECT makes the chord a step longer or shorter (its length then SELECT's) */
++static int entry_stretch(KApp *a,int dir){
++    const int t=a->track,at=(a->pattern[t]&K_PAT_M)<<4|(a->cur[t]&15);
++    int max;
++    if(a->page!=K_PAGE_ROLL||!a->recording||a->playing||a->entry_open!=1||!a->keys_down||k_is_drum(a,t))return 0;
++    {const int v=chord_len(a,t,at,&max);if(v)chord_len_set(a,t,at,v+dir);}
++    a->entry_sel=1;
++    return 1;
++}
+ /* live REC: a held note let go, its length the steps it was held (1 at least); */
+ static void rec_release(KApp *a,int t,int note){
+     int i,k;
+@@ -1988,8 +2009,20 @@ static void rec_release(KApp *a,int t,int note){
+         for(k=0;k<K_ROLL_NOTES;k++)if(a->roll[t][k].len&&a->roll[t][k].at==a->rec_held[i].at&&a->roll[t][k].note==note){a->roll[t][k].len=(uint8_t)len;if(a->rsel[t]==k)a->rlen[t]=len;break;}   /* (the note in hand: ROLL's LEN knob too, or it puts it back) */
+     }
+ }
+-static void entry_done(KApp *a,int t){   /* stopped, armed: every key and MIDI note of the chord up, on to the next step */
+-    if(a->entry_open&&!a->keys_down&&!midi_held(a)){a->cur[t]=wrap(a->cur[t]+1,K_STEPS);a->entry_open=0;roll_pick(a,t);}
++static void entry_done(KApp *a,int t){   /* stopped, armed: every key and MIDI note of the chord up, on to the next step
++                                          * (MuckeFM 0.8.8: held two steps or more at the song's tempo and the track's speed, the
++                                          * chord is as long as it was held, unless SELECT set it; the cursor then goes past its end) */
++    if(a->entry_open&&!a->keys_down&&!midi_held(a)){
++        int go=1;
++        if(a->entry_open==1){
++            const int at=(a->pattern[t]&K_PAT_M)<<4|(a->cur[t]&15),sh=a->params[t][K_PAGE_SCL][5]&3;
++            const uint32_t step=a->bpm>0?(15000u<<sh)/(uint32_t)a->bpm:125u,held=(a->clock_ms-a->entry_ms+step/2)/(step?step:1);
++            int max;
++            if(!a->entry_sel&&(a->set_v[K_SET_ENTRY]&1)&&held>=2)chord_len_set(a,t,at,(int)(held>K_STEPS?K_STEPS:held));
++            go=chord_len(a,t,at,&max);if(go<1)go=1;
++        }
++        a->cur[t]=wrap(a->cur[t]+go,k_track_len(a,t));a->entry_open=0;a->entry_sel=0;roll_pick(a,t);
++    }
+ }
+ static uint8_t lane_hit_t[K_LANES];   /* (the track each struck lane sounds on, + 1: its release goes there) */
+ void k_lane_hit(KApp *a,int lane,int vel){
+@@ -2510,7 +2543,13 @@ void k_dispatch_local(KApp *a,KAction e) {   /* (k_dispatch, kreisel_link.c, is
+     if(a->boom&&(e.type==K_ACT_TOOLS||e.type==K_ACT_ACCEPT||e.type==K_ACT_BACK||e.type==K_ACT_SAVE||(e.type==K_ACT_OCTAVE_DELTA&&e.a)||
+                  (e.type==K_ACT_POINTER&&e.a==-1))){a->boom=0;return;}   /* Dynamite lit: pressed again, put out (nothing cleared) */
+     a->act_n++;
++    {const KVal l0=a->rlen[t0],v0=a->rvel[t0];
+     dispatch(a,e);
++    if(e.type==K_ACT_PARAM_DELTA&&a->page==K_PAGE_ROLL&&a->recording&&!a->playing&&a->track==t0){   /* (MuckeFM 0.8.8) ROLL step entry: LEN and VEL
++                                                 * turned stay for the next steps' notes, whatever note the step in hand had */
++        if(a->rlen[t0]!=l0)a->elen[t0]=a->rlen[t0];
++        if(a->rvel[t0]!=v0)a->evel[t0]=a->rvel[t0];
++    }}
+     if(a->page==K_PAGE_ROLL&&(a->lay&K_LAY_ROLL_CELLS)&&!a->rows_view){}   /* (the roll as cells: its cursor is a pitch too; nothing picked or carried) */
+     else if(a->track!=t0||a->cur[a->track]!=c0||a->pattern[a->track]!=p0)roll_pick(a,a->track);   /* another step in hand: its note */
+     else roll_commit(a,a->track);   /* (ROLL's knobs: the note in hand follows them) */
+@@ -2970,8 +3009,8 @@ static void dispatch(KApp *a,KAction e) {
+         return;
+     }
+     switch(e.type){
+-        case K_ACT_FOCUS_NEXT:if(a->page==K_PAGE_ROLL)roll_walk(a,1);else if(a->page==K_PAGE_DRUM)select_lane(a,a->cur_lane[a->track]+1);else if(k_page_rowed(a->page))mixer_row(a,1);else if(!slide(a,1))a->focused=wrap(a->focused+1,a->focus_count);break;
+-        case K_ACT_FOCUS_PREV:if(a->page==K_PAGE_ROLL)roll_walk(a,-1);else if(a->page==K_PAGE_DRUM)select_lane(a,a->cur_lane[a->track]-1);else if(k_page_rowed(a->page))mixer_row(a,-1);else if(!slide(a,-1))a->focused=wrap(a->focused-1,a->focus_count);break;
++        case K_ACT_FOCUS_NEXT:if(a->page==K_PAGE_ROLL){if(!entry_stretch(a,1))roll_walk(a,1);}else if(a->page==K_PAGE_DRUM)select_lane(a,a->cur_lane[a->track]+1);else if(k_page_rowed(a->page))mixer_row(a,1);else if(!slide(a,1))a->focused=wrap(a->focused+1,a->focus_count);break;
++        case K_ACT_FOCUS_PREV:if(a->page==K_PAGE_ROLL){if(!entry_stretch(a,-1))roll_walk(a,-1);}else if(a->page==K_PAGE_DRUM)select_lane(a,a->cur_lane[a->track]-1);else if(k_page_rowed(a->page))mixer_row(a,-1);else if(!slide(a,-1))a->focused=wrap(a->focused-1,a->focus_count);break;
+         case K_ACT_UP:if(!move_grid(a,0,-1))move_spatial(a,0,-1);break;
+         case K_ACT_DOWN:if(!move_grid(a,0,1))move_spatial(a,0,1);break;
+         case K_ACT_LEFT:if(mixer_across(a,-1))break;if(!slide(a,-1)&&!move_grid(a,-1,0))move_spatial(a,-1,0);break;
+@@ -3024,7 +3063,11 @@ static void dispatch(KApp *a,KAction e) {
+             break;
+         case K_ACT_SOUND_DELTA:   /* PRESETS: the user presets, one a detent (kreisel_save.c); only where the preset's name is on the screen
+                                  * the synth's pages and HOME's macros, or (e.b) from where a screen shows it (a desktop's header) */
+-            if(e.b||k_page_presets(a->page))   /* (the mixer: its strips name the presets) */
++            if(a->page==K_PAGE_ROLL&&!a->rows_view&&!e.b&&e.a&&!k_is_drum(a,a->track)){   /* (MuckeFM 0.8.8) ROLL: the step entry's mode, kept */
++                a->set_v[K_SET_ENTRY]=(uint8_t)((a->set_v[K_SET_ENTRY]+(e.a>0?1:3))&3);a->set_pending=1;
++                k_balloon_show(&a->balloon,K_BALLOON_ENTRY,e.time_ms);
++            }
++            else if(e.b||k_page_presets(a->page))   /* (the mixer: its strips name the presets) */
+                 k_save_preset_step(a,e.a);
+             break;
+         case K_ACT_TYPE_DELTA:   /* ALGORITHM: the engine on its pages, the effect in hand on FX, the pattern on SEQ; nothing elsewhere */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ab10b68..aa9360e 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -122,7 +122,7 @@ typedef enum {
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE } KBalloonKind;   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY } KBalloonKind;   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -162,6 +162,8 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_MIDI_IN0,   /* (MuckeFM) track 1..8 hears this channel (By channel): stored as (channel - 1 - track) mod 16, 0 its own number (k_midi_in_ch) */
+        K_SET_MIDI_OUT0 = K_SET_MIDI_IN0 + 8,   /* (MuckeFM) track 1..8 sends on: (channel - 1 - track) mod 17 of Off, 1..16; 0 its own number (k_midi_out_ch) */
+        K_SET_MIDI_LAST = K_SET_MIDI_OUT0 + 7,
++       K_SET_ENTRY,      /* (MuckeFM 0.8.8) ROLL step entry, armed and stopped: what the keys give: Knobs (LEN and VEL as turned), Length (the time
++                          * held), Velocity (the key's strength), Both; PRESETS on ROLL turns it (k_entry_mode) */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+@@ -312,7 +314,12 @@ typedef struct KApp {
+     uint8_t note_r, note_w;
+     KVal tcolor[K_TRACKS];                /* each track's colour: an index into the palette */
+     uint8_t mute, solo;                  /* bit t: track t is muted / soloed (HOME: M and S; any solo silences the unsoloed tracks) */
+-    int entry_open;                      /* ROLL step entry: a key has written the step in hand, and the cursor moves on when all are up */
++    int entry_open;                      /* ROLL step entry: a key has written the step in hand, and the cursor moves on when all are up
++                                          * (MuckeFM: 1 writing, 2 taking away: the step had the first key's note, each key toggles its own) */
++    uint8_t entry_sel;                   /* (MuckeFM) SELECT turned while the keys are held: the length is SELECT's, not the time held */
++    uint32_t entry_ms;                   /* (MuckeFM) when the entry's first key went down: the time held is the note's length */
++    KVal elen[K_TRACKS], evel[K_TRACKS]; /* (MuckeFM) ROLL step entry: LEN and VEL as turned while armed and stopped, kept for the next steps
++                                          * (0: not turned, 1 step and 100) */
+     uint8_t grab, grab_moved;            /* the roll as cells: OK held (K_ACT_GRAB), and the arrows have edited since */
+     int16_t bend[K_TRACKS];              /* MIDI pitch bend in, a track's: -8192 .. 8191 (1/4096 semitone, +-2 semitones) */
+     uint8_t rows_view;                   /* SEQ as a tracker: rows the steps, columns the tracks, the scene's patterns */
+@@ -920,6 +927,9 @@ int k_tap_tempo(KApp *app, uint32_t ms);
+ /* A key's strength from a device's reading (kreisel_play.c): mode K_SET_VELOCITY's (0 Fixed: 100), raw the reading (the FM-1's
+  * lowest driven ADC value of the key since it went down, 1023 open, falling as it is pressed; < 0: none, 100) */
+ int k_key_velocity(int mode, int raw);
++/* (MuckeFM 0.8.8) the keys' strength is wanted though Velocity is Fixed: ROLL's step entry, armed and stopped, in Velocity or Both (the
++ * device reads the keys then, as Keys) */
++int k_entry_strength(const KApp *app);
+ int k_knob_accel(KApp *app, int k, int n, uint32_t ms);
+ int k_factory_count(uint32_t engine_uid);              /* the factory presets of an engine (presets_factory.c) */
+ const char *k_factory_name(uint32_t engine_uid, int n);
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index c544c4a..fe96c51 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -214,7 +214,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -239,6 +239,7 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     case K_BALLOON_SAVE_OFF: snprintf(buf, n, "Cancelled"); return 1;
+     case K_BALLOON_NO_PRESET: snprintf(buf, n, "No presets"); return 1;
+     case K_BALLOON_KEYS: snprintf(buf, n, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); return 1;   /* (HOME + SEQ) */
++    case K_BALLOON_ENTRY: { static const char *const M[4] = {"Entry: knobs", "Entry: length", "Entry: velocity", "Entry: len+vel"}; snprintf(buf, n, "%s", M[a->set_v[K_SET_ENTRY] & 3]); return 1; }   /* (PRESETS on ROLL, MuckeFM) */
+     default: return 0;
+     }
+ }
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index eaf997b..f7f83dd 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -321,6 +321,7 @@ int k_settings_load(KApp *a)
+     if (b[4] == 1u) a->set_v[K_SET_HELP] = 1;   /* (a 0.7 record: Help On was the default, not a choice) */
+     return 0;
+ }
++_Static_assert(6 + K_SETTINGS <= K_SETTINGS_BYTES, "the settings' record holds every row");
+ int k_settings_save(const KApp *a)
+ {
+     uint8_t b[K_SETTINGS_BYTES];
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 57bcc50..f74c703 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -357,6 +357,47 @@ int main(void){
+             k_note_in(&r,48,90);k_note_in(&r,52,80);assert(k_roll_count(&r,0,0,8)==2 && r.cur[0]==8);
+             k_note_in(&r,48,0);assert(r.cur[0]==8);k_note_in(&r,52,0);assert(r.cur[0]==9);
+         }
++        {   /* (MuckeFM 0.8.8) ROLL step entry: the step's note again takes it away (a chord: that note); held two steps or more at
++             * the tempo: that long, the cursor past its end; SELECT while held: a step longer or shorter; LEN and VEL turned stay */
++            KApp q;unsigned ms=100;k_init(&q);q.set_v[K_SET_KEYS]=1;q.bpm=120;k_open_page(&q,K_PAGE_ROLL);   /* (a 16th: 125 ms) */
++            act(&q,K_ACT_REC,0,0,ms);assert(q.recording&&!q.playing&&q.cur[0]==0);
++            {int s;for(s=0;s<K_STEPS;s++)k_roll_clear(&q,0,0,s);}   /* (a new song's C4s: an empty pattern) */
++            const int c4=k_key_pitch(&q,4),e4=k_key_pitch(&q,6);
++            act(&q,K_ACT_KEY,4,1,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=10);assert(k_roll_at(&q,0,0,0,c4)>=0&&q.cur[0]==1);   /* a tap: a step */
++            q.cur[0]=0;act(&q,K_ACT_KEY,4,1,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=10);
++            assert(k_roll_count(&q,0,0,0)==0&&q.cur[0]==1);                                    /* the same note again: gone, on by one */
++            q.cur[0]=0;act(&q,K_ACT_KEY,4,1,ms+=10);act(&q,K_ACT_KEY,6,1,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=10);act(&q,K_ACT_KEY,6,0,ms+=10);
++            assert(k_roll_count(&q,0,0,0)==2);
++            q.cur[0]=0;act(&q,K_ACT_KEY,6,1,ms+=10);act(&q,K_ACT_KEY,6,0,ms+=10);
++            assert(k_roll_count(&q,0,0,0)==1&&k_roll_at(&q,0,0,0,c4)>=0&&k_roll_at(&q,0,0,0,e4)<0);   /* a chord: only that note */
++            q.cur[0]=2;act(&q,K_ACT_KEY,4,1,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=500);                 /* held 500 ms: four steps */
++            {const int n=k_roll_at(&q,0,0,2,c4);assert(n>=0&&q.roll[0][n].len==4&&q.cur[0]==6);}
++            act(&q,K_ACT_KEY,6,1,ms+=10);act(&q,K_ACT_FOCUS_NEXT,0,0,ms+=10);act(&q,K_ACT_FOCUS_NEXT,0,0,ms+=10);act(&q,K_ACT_FOCUS_PREV,0,0,ms+=10);
++            act(&q,K_ACT_KEY,6,0,ms+=900);                                                       /* SELECT: two, held long: SELECT's */
++            {const int n=k_roll_at(&q,0,0,6,e4);assert(n>=0&&q.roll[0][n].len==2&&q.cur[0]==8);}
++            q.rlen[0]=3;q.elen[0]=3;q.evel[0]=60;   /* (as LEN and VEL turned while armed and stopped) */
++            q.cur[0]=12;act(&q,K_ACT_KEY,4,1,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=10);
++            {const int n=k_roll_at(&q,0,0,12,c4);assert(n>=0&&q.roll[0][n].len==3&&q.roll[0][n].vel==60&&q.cur[0]==15);}
++            act(&q,K_ACT_KEY,6,1,ms+=10);act(&q,K_ACT_KEY,6,0,ms+=10);
++            {const int n=k_roll_at(&q,0,0,15,e4);assert(n>=0&&q.roll[0][n].vel==60&&q.cur[0]==(15+q.roll[0][n].len)%16);}   /* still: kept */
++            {   /* PRESETS on ROLL: the mode (Knobs, Length, Velocity, Both, round), kept as a setting; Knobs: no time held; Velocity: the key's */
++                assert(q.set_v[K_SET_ENTRY]==1);
++                act(&q,K_ACT_SOUND_DELTA,1,0,ms+=10);assert(q.set_v[K_SET_ENTRY]==2&&q.set_pending&&q.balloon.kind==K_BALLOON_ENTRY);
++                assert(k_entry_strength(&q));
++                act(&q,K_ACT_SOUND_DELTA,-1,0,ms+=10);act(&q,K_ACT_SOUND_DELTA,-1,0,ms+=10);assert(q.set_v[K_SET_ENTRY]==0&&!k_entry_strength(&q));
++                q.cur[0]=4;q.elen[0]=0;act(&q,K_ACT_KEY,4,1|90<<8,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=600);
++                {const int n=k_roll_at(&q,0,0,4,c4);assert(n>=0&&q.roll[0][n].len==1&&q.roll[0][n].vel==60&&q.cur[0]==5);}   /* Knobs */
++                act(&q,K_ACT_SOUND_DELTA,-1,0,ms+=10);assert(q.set_v[K_SET_ENTRY]==3);
++                q.cur[0]=10;act(&q,K_ACT_KEY,4,1|90<<8,ms+=10);act(&q,K_ACT_KEY,4,0,ms+=250);
++                {const int n=k_roll_at(&q,0,0,10,c4);assert(n>=0&&q.roll[0][n].len==2&&q.roll[0][n].vel==90);}   /* Both */
++            }
++            {   /* turned on the knobs: kept for the entry, though the step in hand had a note of its own */
++                KApp w;k_init(&w);w.set_v[K_SET_KEYS]=1;w.bpm=120;k_open_page(&w,K_PAGE_ROLL);act(&w,K_ACT_REC,0,0,1);
++                k_roll_add(&w,0,0,1,50,1,100);
++                act(&w,K_ACT_PARAM_DELTA,2,4,2);act(&w,K_ACT_PARAM_DELTA,3,-40,3);
++                assert(w.elen[0]>1&&w.evel[0]&&w.evel[0]<100);
++            }
++        }
+         {   /* the roll's own: add (the same step and pitch again: that one), at (over its length), set, remove, full */
+             int i,n;k_init(&r); r.set_v[K_SET_KEYS] = 1;
+             n=k_roll_add(&r,0,1,4,64,3,100);assert(n>=0 && k_roll_add(&r,0,1,4,64,2,50)==n && r.roll[0][n].len==2 && (r.steps[0][1]>>4&1));

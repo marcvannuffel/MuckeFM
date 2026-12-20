@@ -1,0 +1,329 @@
+From 0b3e6e9aecc3964a44b042be4ec73ca610e8faed Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 13:43:33 +0100
+Subject: [PATCH 188/189] SAVE: erasing the song in hand's slot leaves a blank
+ song; New on an empty song slot (asked when changed; HOME + SAVE then writes
+ there); power-on brings the song in hand (Last song in the settings), a new
+ one new
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c           |  4 ++++
+ src/kreisel.h           |  6 +++++-
+ src/kreisel_frame.c     |  4 ++--
+ src/kreisel_save.c      | 40 +++++++++++++++++++++++++++++++---------
+ src/kreisel_save.h      |  5 +++--
+ src/ui/draw_frame.c     |  2 +-
+ src/ui/draw_header.c    |  3 ++-
+ src/ui/draw_sheets.c    |  6 +++---
+ tests/dialogs_test.c    | 30 ++++++++++++++++++++++++++++++
+ tests/frame_draw_test.c |  2 +-
+ 10 files changed, 82 insertions(+), 20 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 541e4ce..dbc2997 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1086,6 +1086,7 @@ static const struct { const char *name; uint8_t tab, n; const char *const *v; }
+     {"Track 1 out",3,0,0},{"Track 2 out",3,0,0},{"Track 3 out",3,0,0},{"Track 4 out",3,0,0},
+     {"Track 5 out",3,0,0},{"Track 6 out",3,0,0},{"Track 7 out",3,0,0},{"Track 8 out",3,0,0},
+     {"Step entry",2,4,SV_ENTRY},   /* (MuckeFM 0.8.8: the Metro tab, with the recording) */
++    {"Last song",1,0,0},   /* (MuckeFM 0.8.8: not shown; k_song_last) */
+ };
+ #if K_WITH_PLUG_LIST
+ #define PLUGS_SHUT(a) ((a)->plugs_open=0,(a)->plugs_act=K_PLUGS_LIST)
+@@ -1154,6 +1155,7 @@ int k_setting_visible(const KApp *a,int i) {
+     if(i<0||i>=K_SETTINGS)return 0;
+     if(i==K_SET_LEDS)return (a->lay&K_LAY_LEDS)!=0;
+     if(i==K_SET_ANIM)return 0;
++    if(i==K_SET_LAST_SONG)return 0;   /* (MuckeFM 0.8.8: kept, not shown) */
+     if(i==K_SET_SCREEN_OFF)return (a->lay&K_LAY_NO_SLEEP)==0;
+     if(i==K_SET_USB_LEVEL)return (a->lay&K_LAY_USB_AUDIO)!=0;
+     if(i==K_SET_BOOT_QR||i==K_SET_COMPANION)return (a->lay&K_LAY_USB_AUDIO)!=0;   /* (the FM-1) */
+@@ -1281,6 +1283,7 @@ static void song_clear(KApp *a) {
+     k_strip_defaults(a);   /* (MuckeFM) */
+     k_balloon_show(&a->balloon,K_BALLOON_ERASED,clock_ms);
+ }
++void k_song_clear(KApp *a) { song_clear(a); }   /* (MuckeFM 0.8.8: SAVE's New, a loaded song's slot erased) */
+ void k_set_battery(KApp *a,int level,int charging) { a->battery=clamp(level,-1,4);a->charging=charging!=0; }
+ /* a peak 0..32767 as the meter's 0..100: its dB over -48 (6.02 dB a bit: the top bit and the next six as a fraction, Q8) */
+ static int peak_level(int p) {
+@@ -2554,6 +2557,7 @@ void k_dispatch_local(KApp *a,KAction e) {   /* (k_dispatch, kreisel_link.c, is
+     else if(a->track!=t0||a->cur[a->track]!=c0||a->pattern[a->track]!=p0)roll_pick(a,a->track);   /* another step in hand: its note */
+     else roll_commit(a,a->track);   /* (ROLL's knobs: the note in hand follows them) */
+     if(k_is_drum(a,a->track)&&(a->track!=t0||!d0)&&!a->set_v[K_SET_HELP])k_balloon_show(&a->hint,K_BALLOON_HINT,e.time_ms);
++    k_song_last_sync(a);   /* (MuckeFM 0.8.8) the song in hand comes back at power-on */
+ }
+ void k_stage(KApp *a,int on) {   /* (MuckeFM) the live mode on or off */
+     a->stage=(uint8_t)(on!=0);
+diff --git a/src/kreisel.h b/src/kreisel.h
+index aa9360e..fb5f049 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -163,7 +163,9 @@ enum { K_SET_LEDS, K_SET_ANIM, K_SET_SCREEN_OFF, K_SET_HELP, K_SET_RESTORE, K_SE
+        K_SET_MIDI_OUT0 = K_SET_MIDI_IN0 + 8,   /* (MuckeFM) track 1..8 sends on: (channel - 1 - track) mod 17 of Off, 1..16; 0 its own number (k_midi_out_ch) */
+        K_SET_MIDI_LAST = K_SET_MIDI_OUT0 + 7,
+        K_SET_ENTRY,      /* (MuckeFM 0.8.8) ROLL step entry, armed and stopped: what the keys give: Knobs (LEN and VEL as turned), Length (the time
+-                          * held), Velocity (the key's strength), Both; PRESETS on ROLL turns it (k_entry_mode) */
++                          * held), Velocity (the key's strength), Both; PRESETS on ROLL turns it (k_entry_strength) */
++       K_SET_LAST_SONG,  /* (MuckeFM 0.8.8, not a row on the screen) the song in hand at power-on: 1..6 the slot it was loaded from or saved in,
++                          * 7 none (a new song: Clear all, New, its slot erased), 0 not known yet (an older record: the song written last) */
+        K_SETTINGS };
+ #if K_WITH_PLUG_LIST
+ /* the outside plugins a device holds (the FM-1: its images, fm1_plugins.c), as the list shows them */
+@@ -930,6 +932,8 @@ int k_key_velocity(int mode, int raw);
+ /* (MuckeFM 0.8.8) the keys' strength is wanted though Velocity is Fixed: ROLL's step entry, armed and stopped, in Velocity or Both (the
+  * device reads the keys then, as Keys) */
+ int k_entry_strength(const KApp *app);
++/* (MuckeFM 0.8.8) a new song, as Clear all: empty patterns, our instruments, the device's own state kept */
++void k_song_clear(KApp *app);
+ int k_knob_accel(KApp *app, int k, int n, uint32_t ms);
+ int k_factory_count(uint32_t engine_uid);              /* the factory presets of an engine (presets_factory.c) */
+ const char *k_factory_name(uint32_t engine_uid, int n);
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index fe96c51..72c3aa5 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -113,10 +113,10 @@ static int sheet_frame(const KApp *a, KFrame *f)
+         snprintf(f->sub, sizeof f->sub, "%s", kind ? "Sounds" : "Songs");
+         ask[0] = 0;
+         if (a->name_open) foot2(f, "SELECT letter", "SAVE done");
+-        else if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER) {   /* a question: it and its answers, one toast, until answered (over a balloon: frame_status's goes) */
++        else if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER || a->save_act == K_SAVE_NEW_SURE) {   /* a question: it and its answers, one toast, until answered (over a balloon: frame_status's goes) */
+             foot2(f, "SAVE yes", "HOME no");
+             snprintf(ask, sizeof ask, "%s %d?|SAVE yes|HOME no", a->save_act == K_SAVE_SURE ? "Erase" : a->save_act == K_SAVE_OVER ? "Overwrite" :
+-                     a->save_act == K_SAVE_SOUNDS_SURE ? "Sounds of song" : "Load", sel + 1);   /* (the dialog's own question) */
++                     a->save_act == K_SAVE_SOUNDS_SURE ? "Sounds of song" : a->save_act == K_SAVE_NEW_SURE ? "New song" : "Load", sel + 1);   /* (the dialog's own question) */
+             frame_status(a, f);
+             f->status = ask;
+             return 1;
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index f7f83dd..871194a 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -52,7 +52,7 @@ int k_store_set(const KStore *s)
+ int k_save_used(int kind, int slot) { return kind >= 0 && kind < 2 && slot >= 0 && slot < slots(kind) && used[kind][slot]; }
+ const char *k_save_name(int kind, int slot) { return k_save_used(kind, slot) ? names[kind][slot] : ""; }
+ uint32_t k_save_engine(int slot) { return k_save_used(K_STORE_PRESET, slot) ? engines[slot] : 0; }
+-const char *k_save_act_name(int act) { static const char *const N[11] = {"", "Load", "Save", "Name", "Erase", "Erase", "Load", "Sounds", "Sounds", "Sounds", "Save"}; return act >= 0 && act < 11 ? N[act] : ""; }
++const char *k_save_act_name(int act) { static const char *const N[13] = {"", "Load", "Save", "Name", "Erase", "Erase", "Load", "Sounds", "Sounds", "Sounds", "Save", "New", "New"}; return act >= 0 && act < 13 ? N[act] : ""; }
+ const char *k_save_charset(void) { return CHARSET; }
+ 
+ static int load_song(KApp *a, int slot)
+@@ -217,9 +217,20 @@ int k_save_quick(KApp *a, KAction e)
+     a->save_ask = 1;
+     return 1;
+ }
++/* (MuckeFM 0.8.8) the song in hand's slot, kept in the settings for the next power-on: the slot loaded from or saved in, 7 none
++ * (a new song). Called after each action: the settings are written only when it changed (KApp.set_pending) */
++void k_song_last_sync(KApp *a)
++{
++    const uint8_t want = a->song_from >= 1 && a->song_from <= K_SONG_SLOTS ? a->song_from : 7u;
++    if (a->set_v[K_SET_LAST_SONG] != want) { a->set_v[K_SET_LAST_SONG] = want; a->set_pending = 1; }
++}
+ int k_save_boot(KApp *a)
+ {
+-    int s = store && store->latest ? store->latest(store->ctx) : -1;
++    const int last = a->set_v[K_SET_LAST_SONG];   /* (MuckeFM 0.8.8: the song in hand at power-off, not the one written last) */
++    int s;
++    if (last == 7) return -1;   /* (a new song was in hand: it comes back new) */
++    if (last >= 1 && last <= K_SONG_SLOTS && used[K_STORE_SONG][last - 1]) return load_song(a, last - 1);
++    s = store && store->latest ? store->latest(store->ctx) : -1;
+     if (s < 0 || s >= K_SONG_SLOTS || !used[K_STORE_SONG][s]) return -1;
+     return load_song(a, s);
+ }
+@@ -472,6 +483,15 @@ static void run(KApp *a)   /* the armed action, SAVE */
+         }
+         return;
+     }
++    if (act == K_SAVE_NEW || act == K_SAVE_NEW_SURE) {   /* (MuckeFM 0.8.8) an empty slot: a new song that goes there (HOME + SAVE);
++                                                 * the song in hand changed: asked first, a dialog */
++        if (kind != K_STORE_SONG || used[kind][slot]) return;
++        if (act == K_SAVE_NEW && song_changed_now(a)) { a->save_act = K_SAVE_NEW_SURE; return; }
++        k_song_clear(a);
++        a->song_from = (uint8_t)(slot + 1);
++        a->save_open = 0;
++        return;
++    }
+     if (act == K_SAVE_SOUNDS) { if (kind == K_STORE_SONG && used[kind][slot]) pick_open(a, slot); return; }
+     if (act == K_SAVE_PICK || act == K_SAVE_SOUNDS_SURE) {
+         if (!used[kind][slot]) return;
+@@ -493,7 +513,8 @@ static void run(KApp *a)   /* the armed action, SAVE */
+     else if (act == K_SAVE_SURE && used[kind][slot]) {
+         if (!store || !store->erase || store->erase(store->ctx, kind, slot) != 0) { say(a, K_BALLOON_SAVE_FAIL); scan_one(kind, slot); return; }
+         scan_one(kind, slot);
+-        if (kind == K_STORE_SONG && a->song_from == slot + 1) a->song_from = 0;
++        if (kind == K_STORE_SONG && a->song_from == slot + 1) { const uint8_t s0 = a->save_sel[0], s1 = a->save_sel[1]; k_song_clear(a); a->song_from = 0; a->save_open = 1; a->save_sel[0] = s0; a->save_sel[1] = s1; }   /* (MuckeFM 0.8.8: the song in
++                                                 * hand's own slot: a blank sheet, as Clear all; the slots stay open) */
+         if (kind == K_STORE_PRESET) slot_follow(a, slot, 0, -1);
+         say(a, K_BALLOON_ERASED);
+     }
+@@ -527,15 +548,15 @@ int k_name_type(KApp *a, int ch)
+ #endif
+ /* the SAVE menu's rows, in order: Load, Save, Name, Erase (Load first); on an empty slot Save alone */
+ static const int8_t MENU[2][5] = {{K_SAVE_LOAD, K_SAVE_SAVE, K_SAVE_NAME, K_SAVE_SOUNDS, K_SAVE_ERASE}, {K_SAVE_LOAD, K_SAVE_SAVE, K_SAVE_NAME, K_SAVE_ERASE, K_SAVE_NONE}};   /* (a song: its sounds too, MuckeFM; beside Erase, so the others are as many turns away as before) */
+-int k_save_menu_row(int kind, int full, int i) { return !full ? (i == 0 ? K_SAVE_SAVE : K_SAVE_NONE) : i >= 0 && i < 5 ? MENU[kind == K_STORE_PRESET][i] : K_SAVE_NONE; }
++int k_save_menu_row(int kind, int full, int i) { return !full ? (i == 0 ? K_SAVE_SAVE : i == 1 && kind == K_STORE_SONG ? K_SAVE_NEW : K_SAVE_NONE) :   /* (MuckeFM 0.8.8: an empty song slot, New too) */ i >= 0 && i < 5 ? MENU[kind == K_STORE_PRESET][i] : K_SAVE_NONE; }
+ static void menu_move(KApp *a, int d)
+ {
+     const int kind = a->save_open - 1, cur = a->save_act == K_SAVE_SURE ? K_SAVE_ERASE : a->save_act;
+     const int rows = kind == K_STORE_PRESET ? 4 : 5;
+     int i;
+     if (a->save_act == K_SAVE_PICK) { a->save_pick = (uint8_t)wrapi(a->save_pick + d, K_TRACKS + 1); return; }
+-    if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER) return;   /* (a dialog: SAVE or HOME answers it) */
+-    if (!used[kind][a->save_sel[kind]]) { a->save_act = K_SAVE_SAVE; return; }
++    if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER || a->save_act == K_SAVE_NEW_SURE) return;   /* (a dialog: SAVE or HOME answers it) */
++    if (!used[kind][a->save_sel[kind]]) { a->save_act = kind == K_STORE_SONG && a->save_act == K_SAVE_SAVE ? K_SAVE_NEW : K_SAVE_SAVE; return; }   /* (an empty song slot: Save, New) */
+     for (i = 0; i < rows && MENU[kind == K_STORE_PRESET][i] != cur; i++) ;
+     a->save_act = MENU[kind == K_STORE_PRESET][wrapi((i < rows ? i : 0) + d, rows)];
+ }
+@@ -594,7 +615,7 @@ int k_save_dispatch(KApp *a, KAction e)
+     case K_ACT_TYPE_DELTA:   /* ALGORITHM on the slots: the other side (Song, Sound; SAVE turned it before 2026-11-22); in the menu its row */
+         if (!e.a) break;
+         if (!a->save_act) { a->save_open = a->save_open == 1 ? 2 : 1; break; }
+-        if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE) break;
++        if (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_NEW_SURE) break;
+         menu_move(a, e.a > 0 ? 1 : -1);
+         break;
+     case K_ACT_FOCUS_NEXT: case K_ACT_DOWN: case K_ACT_FOCUS_PREV: case K_ACT_UP: case K_ACT_VALUE_DELTA: {
+@@ -675,8 +696,9 @@ int k_save_song_quick(KApp *a)
+ {
+     const int slot = a->song_from ? a->song_from - 1 : -1;
+     if (a->save_wait) { a->save_wait = 0; say(a, K_BALLOON_SAVE_OFF); return 1; }
+-    if (slot < 0 || slot >= K_SONG_SLOTS || !used[K_STORE_SONG][slot]) { k_save_open(a); return 1; }
+-    if (!song_changed_now(a)) { say(a, K_BALLOON_SAVED); return 1; }
++    if (slot < 0 || slot >= K_SONG_SLOTS) { k_save_open(a); return 1; }
++    if (used[K_STORE_SONG][slot] && !song_changed_now(a)) { say(a, K_BALLOON_SAVED); return 1; }   /* (MuckeFM 0.8.8: an empty slot is
++                                                 * New's: the new song goes there at once) */
+     if (a->playing) { wait_save(a, K_STORE_SONG, slot, a->track); return 1; }
+     {
+         char keep[K_NAME_LEN + 1];
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index 37ff568..e29dd76 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -27,7 +27,7 @@
+ enum { K_STORE_SONG, K_STORE_PRESET };
+ enum { K_SAVE_NONE, K_SAVE_LOAD, K_SAVE_SAVE, K_SAVE_NAME, K_SAVE_ERASE, K_SAVE_SURE, K_SAVE_LOAD_SURE,
+        K_SAVE_SOUNDS, K_SAVE_PICK, K_SAVE_SOUNDS_SURE,
+-       K_SAVE_OVER };   /* (MuckeFM) SAVE onto a slot that holds something else: asked (a dialog), SAVE overwrites */   /* (MuckeFM) a song's sounds without the song: the menu's row, then which (KApp.save_pick: 0 all
++       K_SAVE_OVER, K_SAVE_NEW, K_SAVE_NEW_SURE };   /* (MuckeFM 0.8.8) NEW: an empty song slot's second row, a new song that will go there; NEW_SURE: the song in hand changed, asked first */   /* (MuckeFM) SAVE onto a slot that holds something else: asked (a dialog), SAVE overwrites */   /* (MuckeFM) a song's sounds without the song: the menu's row, then which (KApp.save_pick: 0 all
+                                                  * the tracks, 1.. one of its tracks, onto the track in hand), all of them over a changed song asked */   /* SURE: ERASE asked once (a dialog), SAVE erases;
+                                                  * LOAD_SURE: the song changed since kept, Load asked once more (a dialog) */
+ 
+@@ -50,7 +50,8 @@ const char *k_save_name(int kind, int slot);  /* "" when empty or unnamed */
+ uint32_t k_save_engine(int slot);              /* a preset's engine id, 0 when empty */
+ int k_settings_load(KApp *app);   /* the settings kept (power-on, before the song): 0 read, else the defaults stay */
+ int k_settings_save(const KApp *app);   /* 0 written (the platform waits for the transport to stop: a flash erase) */
+-int k_save_boot(KApp *app);                   /* power-on: the song slot written last; 0 loaded, else nothing changed */
++int k_save_boot(KApp *app);                   /* power-on: the song in hand at power-off (Last song, MuckeFM 0.8.8; an older record: the slot written last); 0 loaded, else nothing changed */
++void k_song_last_sync(KApp *app);              /* (MuckeFM 0.8.8) the song in hand's slot into the settings (Last song), for the next power-on */
+ int k_save_song(KApp *app, int slot);         /* the song (with its name) into a slot, as SAVE does: 0 saved (a console's `save`) */
+ int k_save_load(KApp *app, int slot);         /* a song slot loaded: 0, else nothing changed */
+ int k_save_preset_step(KApp *app, int d);
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index d381454..f75995f 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -645,7 +645,7 @@ void frame_chrome(const KApp *a)
+     if (a->set_v[K_SET_HELP]) hint[0] = 0;   /* (Tips Off: no page hint, no held-step hint; a status or a question always) */
+     if (k != key) { key = k; since = a->clock_ms; }
+     if (held) since = a->clock_ms - HINT_MS;   /* (let go: the page's hint not back) */
+-    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER)) return;   /* (a SAVE question: its own dialog says it and its answers, until answered: no toast under it) */
++    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER || a->save_act == K_SAVE_NEW_SURE)) return;   /* (a SAVE question: its own dialog says it and its answers, until answered: no toast under it) */
+     if (f.status) draw_toast(f.status, frame_band);
+     else if (hint[0] && (held || a->clock_ms - since < HINT_MS)) draw_toast(hint, frame_band);
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index a67935e..8db73c5 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -459,8 +459,9 @@ void draw_dialogs(const KApp *a)
+     }
+ #endif
+     if (a->settings_open && a->set_ask) { draw_dialog("Clear all?", a->song_name[0] ? a->song_name : 0, 1); return; }   /* (a new song: the slots kept) */
+-    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER)) {
++    if (a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER || a->save_act == K_SAVE_NEW_SURE)) {
+         const int kind = a->save_open - 1, sel = a->save_sel[kind], er = a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_OVER;
++        if (a->save_act == K_SAVE_NEW_SURE) { snprintf(t, sizeof t, "New song %d?", sel + 1); draw_dialog(t, "Changes not saved go", 1); return; }   /* (MuckeFM 0.8.8) */
+         if (a->save_act == K_SAVE_SOUNDS_SURE) snprintf(t, sizeof t, "Sounds of song %d?", sel + 1);
+         else if (a->save_act == K_SAVE_OVER) snprintf(t, sizeof t, "Overwrite %s %d?", kind ? "preset" : "song", sel + 1);
+         else snprintf(t, sizeof t, "%s %s %d?", er ? "Erase" : "Load", kind ? "preset" : "song", sel + 1);
+diff --git a/src/ui/draw_sheets.c b/src/ui/draw_sheets.c
+index 9125968..2988eaa 100644
+--- a/src/ui/draw_sheets.c
++++ b/src/ui/draw_sheets.c
+@@ -78,16 +78,16 @@ void page_save(const KApp *a)
+         const char *ok = key_name(K_KEY_OK), *no = key_name(K_KEY_CANCEL);
+         for (k = 0; k < 4; k++) save_cards[k] = (KRect){0, 0, 0, 0};
+         if (a->save_act) {
+-            const int pick = a->save_act == K_SAVE_PICK, nr = pick ? K_TRACKS + 1 : !k_save_used(kind, sel) ? 1 : kind ? 4 : 5, mrh = 20, mw = pick ? 124 : 104, mh = nr * mrh + 8, mx = ix + lw - mw - 6;
++            const int pick = a->save_act == K_SAVE_PICK, nr = pick ? K_TRACKS + 1 : !k_save_used(kind, sel) ? (kind ? 1 : 2) : kind ? 4 : 5, mrh = 20, mw = pick ? 124 : 104, mh = nr * mrh + 8, mx = ix + lw - mw - 6;
+             const int at = top + (sel - first) * (rh + 1) + rh + 2, up = top + (sel - first) * (rh + 1) - mh - 2, my = at + mh <= bottom - prompt ? at : up >= iy ? up : bottom - prompt - mh;
+-            const int cur = a->save_act == K_SAVE_SURE ? K_SAVE_ERASE : a->save_act;
++            const int cur = a->save_act == K_SAVE_SURE ? K_SAVE_ERASE : a->save_act == K_SAVE_NEW_SURE ? K_SAVE_NEW : a->save_act;
+             g_rrect_frame(&cv, mx, my, mw, mh, 7, th.edge, th.bg);
+             for (k = 0; k < nr; k++) {
+                 const int act = pick ? K_SAVE_SOUNDS : k_save_menu_row(kind, k_save_used(kind, sel), k), on = pick ? k == a->save_pick : act == cur, ry = my + 4 + k * mrh;
+                 static const short SAVE_ICON[8] = {0, GI_LIBRARY, GI_SONG, GI_T_PASTE, GI_T_CLEAR, 0, 0, GI_P_CUTOFF};   /* Load Save Name Erase (placeholders: the owner draws) */
+                 if (on) flat_fill(mx + 4, ry, mw - 8, mrh, 5, th.sel);
+                 if (pick) { if (k) { snprintf(b, sizeof b, "%d", k); g_text_box(&cv, mx + 8, ry, 14, mrh, GF_S, b, on ? th.ink : th.mid, 0); } }   /* (the song's track) */
+-                else g_icon(&cv, mx + 10, ry + (mrh - 12) / 2, 12, SAVE_ICON[act], on ? th.ink : th.mid);
++                else g_icon(&cv, mx + 10, ry + (mrh - 12) / 2, 12, act >= 0 && act < 8 ? SAVE_ICON[act] : act == K_SAVE_NEW ? GI_SONG : 0, on ? th.ink : th.mid);   /* (MuckeFM 0.8.8: New) */
+                 if (pick) { g_text_box(&cv, mx + 26, ry, mw - 30, mrh, GF_M, k_save_pick_name(k), on ? th.ink : th.text, -1); continue; }
+                 g_text_box(&cv, mx + 28, ry, mw - 32, mrh, GF_M, on && a->save_act == K_SAVE_SURE ? "Sure?" : k_save_act_name(act), on ? th.ink : th.text, -1);
+             }
+diff --git a/tests/dialogs_test.c b/tests/dialogs_test.c
+index 7a11fc9..5ef4f9a 100644
+--- a/tests/dialogs_test.c
++++ b/tests/dialogs_test.c
+@@ -88,6 +88,36 @@ int main(void)
+         act(&a, K_ACT_OCTAVE_DELTA, 1, 0); assert(a.save_ask);
+         { const int pg = a.page; home(&a); assert(!a.save_ask && a.page == pg); }
+     }
++    {   /* (MuckeFM 0.8.8) the song in hand's own slot erased: a blank sheet; New on an empty slot (asked when changed); Last song */
++        static KApp b;
++        int i;
++        for (i = 0; i < K_SONG_SLOTS; i++) len[K_STORE_SONG][i] = 0;
++        k_init(&b); k_tick(&b, now); k_save_scan();
++        k_open_page(&b, K_PAGE_MIXER);   /* (SAVE opens on the songs) */
++        b.bpm = 133; act(&b, K_ACT_SAVE, 0, 0); act(&b, K_ACT_SAVE, 0, 0); act(&b, K_ACT_SAVE, 0, 0);
++        assert(k_save_used(K_STORE_SONG, 0) && b.song_from == 1 && b.set_v[K_SET_LAST_SONG] == 1);   /* saved: it comes back */
++        act(&b, K_ACT_SAVE, 0, 0); assert(b.save_open == 1);
++        b.save_act = K_SAVE_ERASE; act(&b, K_ACT_SAVE, 0, 0); assert(b.save_act == K_SAVE_SURE); act(&b, K_ACT_SAVE, 0, 0);
++        assert(!k_save_used(K_STORE_SONG, 0) && b.bpm == 120 && !b.song_from && b.save_open == 1 && b.save_sel[0] == 0);   /* blank */
++        assert(b.set_v[K_SET_LAST_SONG] == 7);   /* (power-on: a new song) */
++        home(&b); assert(!b.save_open);
++        b.bpm = 99; b.song_changed = 1;   /* (as an edit marks it) */
++        act(&b, K_ACT_SAVE, 0, 0); act(&b, K_ACT_FOCUS_NEXT, 0, 0); assert(b.save_sel[0] == 1);
++        act(&b, K_ACT_SAVE, 0, 0); assert(b.save_act == K_SAVE_SAVE);
++        act(&b, K_ACT_FOCUS_NEXT, 0, 0); assert(b.save_act == K_SAVE_NEW && k_save_menu_row(K_STORE_SONG, 0, 1) == K_SAVE_NEW);
++        act(&b, K_ACT_FOCUS_NEXT, 0, 0); assert(b.save_act == K_SAVE_SAVE); act(&b, K_ACT_FOCUS_PREV, 0, 0); assert(b.save_act == K_SAVE_NEW);
++        act(&b, K_ACT_SAVE, 0, 0); assert(b.save_act == K_SAVE_NEW_SURE && b.bpm == 99);   /* changed: asked */
++        home(&b); assert(!b.save_act && b.bpm == 99);
++        assert(b.save_open && b.save_sel[0] == 1); act(&b, K_ACT_SAVE, 0, 0); act(&b, K_ACT_FOCUS_NEXT, 0, 0); act(&b, K_ACT_SAVE, 0, 0); assert(b.save_act == K_SAVE_NEW_SURE); act(&b, K_ACT_SAVE, 0, 0);
++        assert(b.bpm == 120 && b.song_from == 2 && !b.save_open && !k_save_used(K_STORE_SONG, 1) && b.set_v[K_SET_LAST_SONG] == 2);
++        b.bpm = 111; act(&b, K_ACT_HOME_DOWN, 0, 0); act(&b, K_ACT_SAVE, 0, 0); act(&b, K_ACT_HOME_UP, 0, 0);   /* HOME + SAVE: into slot 2 */
++        assert(k_save_used(K_STORE_SONG, 1));
++        {   /* power-on: the slot in hand, not the one written last; 7: none */
++            static KApp c;
++            k_init(&c); c.set_v[K_SET_LAST_SONG] = 2; assert(k_save_boot(&c) == 0 && c.bpm == 111 && c.song_from == 2);
++            k_init(&c); c.set_v[K_SET_LAST_SONG] = 7; assert(k_save_boot(&c) != 0 && c.bpm == 120);
++        }
++    }
+     puts("dialogs ok");
+     return 0;
+ }
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 61c12b7..e2284fc 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -257,7 +257,7 @@ static int frame_trespass(KApp *a, int *missing)
+         static char all[1 << 20];
+         size_t m;
+         memcpy(all, recs, sizeof all);
+-        rec_begin(); if (f.status && !(a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER))) draw_toast(f.status, frame_band); rec_end();   /* (a SAVE question: its dialog, no toast) */   /* (MuckeFM: the title the header's, drawn with it; a status a toast) */
++        rec_begin(); if (f.status && !(a->save_open && !a->name_open && (a->save_act == K_SAVE_SURE || a->save_act == K_SAVE_LOAD_SURE || a->save_act == K_SAVE_SOUNDS_SURE || a->save_act == K_SAVE_OVER || a->save_act == K_SAVE_NEW_SURE))) draw_toast(f.status, frame_band); rec_end();   /* (a SAVE question: its dialog, no toast) */   /* (MuckeFM: the title the header's, drawn with it; a status a toast) */
+         m = strlen(recs) < sizeof own - 1 ? strlen(recs) : sizeof own - 1;
+         memcpy(own, recs, m); own[m] = 0;
+         memcpy(recs, all, sizeof all);

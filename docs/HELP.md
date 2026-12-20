@@ -112,6 +112,15 @@ Not tried by us; follow their instructions.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
 - **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the
   step in the box and the box moves on. SELECT moves the box (a rest), OCT- / OCT+ the octave. REC again ends it.
+  Since 0.8.8: a note's key again on its step takes it away (on a chord only that note). Held, the note is as long as the key was held
+  at the song's tempo; held + SELECT: a step longer or shorter a detent. The box goes on past the note. LEN and VEL turned while
+  entering stay for the next notes. **PRESETS on ROLL** switches what the keys give, and it is kept (settings, Metro tab, *Step
+  entry*): *Knobs* (LEN and VEL as turned), *Length* (the time held, the default), *Velocity* (how hard the key is pressed, read even
+  with the setting *Velocity* on Fixed), *Both*.
+- **A new song / erasing / power-on** (0.8.8): erasing the slot of the song you are working on leaves a blank song. An empty slot's
+  menu has *New*: a blank song for that slot (asked first if the song in hand has changes not saved); HOME + SAVE then writes it there.
+  Power-on brings back the song you were working on (the slot it was loaded from or saved in), as last saved; a new one comes back
+  blank. What was not saved is gone: HOME + SAVE before switching off.
 - **A rest in a scene**: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's *Store*):
   the muted track rests in it, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
@@ -440,7 +449,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.8.7 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.7-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.8 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.8-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
