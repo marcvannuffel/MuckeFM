@@ -12,7 +12,8 @@
 /* whether the host's KDraw has a field (its size, not this header's: an older host's is smaller, a newer one's larger) */
 #define MFM_KD_HAS(g, f) ((g)->size >= offsetof(KDraw, f) + sizeof((g)->f))
 
-typedef struct { const KDraw *g; int x, y, w, h, px, py, on; } MfmPen;
+#define MFM_NB 64   /* (0.8.10) the points a smooth run gathers before it is drawn */
+typedef struct { const KDraw *g; int x, y, w, h, px, py, on; int16_t b[2 * MFM_NB]; int nb, bcol, bthick; } MfmPen;
 
 /* the row the knobs hold (0 when the host does not say: KDraw version < 3) and the drum's lane in hand (0 when none) */
 static inline int mfm_row(const KDraw *g) { return MFM_KD_HAS(g, row) && g->row > 0 ? g->row : 0; }
@@ -22,7 +23,7 @@ static inline int mfm_pct(int v, int max) { return v <= 0 ? 0 : v >= max ? 100 :
 
 static inline int mfm_pen(MfmPen *p, const KDraw *g)
 {
-    p->g = g; p->x = 8; p->y = 6; p->w = g->w - 16; p->h = g->h - 10; p->on = 0;
+    p->g = g; p->x = 8; p->y = 6; p->w = g->w - 16; p->h = g->h - 10; p->on = 0; p->nb = 0; p->bcol = p->bthick = 0;
     return p->w >= 24 && p->h >= 16;
 }
 static inline int mfm_px(const MfmPen *p, int x) { x = x < 0 ? 0 : x > 1000 ? 1000 : x; return p->x + x * (p->w - 1) / 1000; }
@@ -35,17 +36,36 @@ static inline void mfm_grid(const MfmPen *p)
 }
 /* the middle line (a wave's zero) */
 static inline void mfm_mid(const MfmPen *p, int y) { p->g->line(p->g, p->x, mfm_py(p, y), p->x + p->w - 1, mfm_py(p, y), K_COL_FAINT); }
-/* the curve: a point (thick: drawn twice, a pixel apart) or a break (mfm_lift) */
+/* the curve: a point (thick: about 2 px) or a break (mfm_lift). (0.8.10) On a host that offers KDraw.curve the points are gathered
+ * in 1/16 px and drawn as one smooth curve (at a break, a change of colour or thickness, or a full buffer); else as lines (thick:
+ * drawn twice, a pixel apart). A picture ends its strokes with mfm_lift */
+static inline int mfm_can_curve(const KDraw *g) { return MFM_KD_HAS(g, curve) && g->version >= 5 && g->curve; }
+static inline void mfm_flush(MfmPen *p)
+{
+    if (p->nb >= 2) p->g->curve(p->g, p->b, p->nb, p->bthick, p->bcol);
+    p->nb = 0;
+}
 static inline void mfm_to(MfmPen *p, int x, int y, int col, int thick)
 {
     const int X = mfm_px(p, x), Y = mfm_py(p, y);
-    if (p->on) {
+    if (mfm_can_curve(p->g)) {
+        const int xc = x < 0 ? 0 : x > 1000 ? 1000 : x, yc = y < 0 ? 0 : y > 100 ? 100 : y;
+        const int16_t X16 = (int16_t)(p->x * 16 + 8 + xc * (p->w - 1) * 16 / 1000), Y16 = (int16_t)((p->y + p->h - 1) * 16 + 8 - yc * (p->h - 1) * 16 / 100);
+        if (!p->on) mfm_flush(p);
+        else if (p->nb && (col != p->bcol || thick != p->bthick || p->nb >= MFM_NB)) {   /* (a new run from the last point) */
+            const int16_t lx = p->b[2 * p->nb - 2], ly = p->b[2 * p->nb - 1];
+            mfm_flush(p);
+            p->b[0] = lx; p->b[1] = ly; p->nb = 1;
+        }
+        p->b[2 * p->nb] = X16; p->b[2 * p->nb + 1] = Y16; p->nb++;
+        p->bcol = col; p->bthick = thick;
+    } else if (p->on) {
         p->g->line(p->g, p->px, p->py, X, Y, col);
         if (thick) p->g->line(p->g, p->px, p->py - 1, X, Y - 1, col);
     }
     p->px = X; p->py = Y; p->on = 1;
 }
-static inline void mfm_lift(MfmPen *p) { p->on = 0; }
+static inline void mfm_lift(MfmPen *p) { if (mfm_can_curve(p->g)) mfm_flush(p); p->on = 0; }
 static inline void mfm_dot(const MfmPen *p, int x, int y, int col) { p->g->fill(p->g, mfm_px(p, x) - 1, mfm_py(p, y) - 1, 3, 3, col); }
 /* a small word at the top left of the picture (what it shows: "LFO", "HP", "KEY FULL") */
 static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
