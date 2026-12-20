@@ -54,6 +54,8 @@ Not tried by us; follow their instructions.
   takes the colour of the pitch the track in hand plays (low warm red, high cool violet), and its first tip says how to leave it.
 - **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under
   its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
+- **Leaving the SAVE screen**: HOME, or any page key (SEL, SEQ, FX …): nothing is written, a question is let go, and the page
+  key opens its page.
 - **Walk through the song to edit it**: hold GLO + OCT+ / OCT-: the song's next or previous step, on any page; the header says
   *Step 3/10  Scene 4*. Stopped, its patterns are in hand at once. PLAY (not on SONG) loops that step: edit it, record into it with REC,
   HOME + SAVE. GLO + OCT while it loops: the next step loops, from the next bar. **GLO + PLAY**: the song goes on from the step you are
