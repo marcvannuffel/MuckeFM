@@ -1,0 +1,81 @@
+From 3f4f57fbe30bbee13e093aafd580aad31e2b91c8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 00:35:17 +0100
+Subject: [PATCH 200/200] A plugin's curve drawn in runs of 64 points (a small
+ static buffer: the FM-1's RAM headroom)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_synth.c | 42 +++++++++++++++++++++++++-----------------
+ 1 file changed, 25 insertions(+), 17 deletions(-)
+
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index ec33b87..a65a50e 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -96,40 +96,48 @@ static void pic_line(const KDraw *g, int x0, int y0, int x1, int y1, int col)
+ /* (MuckeFM 0.8.10, KDraw version 5) a plugin's smooth curve: its points (1/16 px of the frame, kept inside it) as the host's own pictures
+  * draw theirs. Where they are close (a sampled wave, a filter's fall: under 8 px apart, x rising on both sides) three more points go
+  * between each two on a Catmull-Rom spline, so a peak is round, not a corner; a long straight stretch (an envelope's) and an upright
+- * edge (a square's) stay as they are. A thick one (the picture's accent) has the host pictures' faint glow under it. A call of the
+- * budget for each eight points given */
++ * edge (a square's) stay as they are. A thick one (the picture's accent) has the host pictures' faint glow under it. Drawn in runs of
++ * up to 64 points (a small buffer: the FM-1's RAM). A call of the budget for each eight points given */
++#define PC_RUN 64
++static int pc_x(const KDraw *g, const PlugPic *q, const int16_t *xy16, int k) { const int x = xy16[2 * k]; return q->x * 16 + (x < 0 ? 0 : x > g->w * 16 - 1 ? g->w * 16 - 1 : x); }
++static int pc_y(const KDraw *g, const PlugPic *q, const int16_t *xy16, int k) { const int y = xy16[2 * k + 1]; return q->y * 16 + (y < 0 ? 0 : y > g->h * 16 - 1 ? g->h * 16 - 1 : y); }
++static void pc_run(const int *o16, int n, int thick, uint32_t c)
++{
++    if (n < 2) return;
++    if (thick) g_curve16(&cv, o16, n, 33, k_mix(th.bg, c, 20));   /* (the glow) */
++    g_curve16(&cv, o16, n, thick ? 24 : 17, c);
++}
+ static void pic_curve(const KDraw *g, const int16_t *xy16, int n, int thick, int col)
+ {
+     static const int W[3][4] = {{-9, 111, 29, -3}, {-8, 72, 72, -8}, {-3, 29, 111, -9}};   /* (t = 1/4, 1/2, 3/4; /128) */
++    static int o16[2 * PC_RUN];
+     PlugPic *q = (PlugPic *)g->host;
+-    static int p16[2 * 128], o16[2 * 4 * 128];   /* (static: 5 kB off the stack; the screen draws one picture at a time) */
+     int k, j, m2 = 0;
+     const int m = n > 128 ? 128 : n, cost = m / 8 + 1;
+     uint32_t c;
+     if (!q || m < 2 || q->left < cost) return;
+     q->left -= cost;
+     c = plug_col(col);
++    #define PC_PUT(X, Y) do { if (m2 == PC_RUN) { pc_run(o16, m2, thick, c); o16[0] = o16[2 * m2 - 2]; o16[1] = o16[2 * m2 - 1]; m2 = 1; } \
++                              o16[2 * m2] = (X); o16[2 * m2 + 1] = (Y); m2++; } while (0)
+     for (k = 0; k < m; k++) {
+-        const int x = xy16[2 * k], y = xy16[2 * k + 1];
+-        p16[2 * k] = q->x * 16 + (x < 0 ? 0 : x > g->w * 16 - 1 ? g->w * 16 - 1 : x);
+-        p16[2 * k + 1] = q->y * 16 + (y < 0 ? 0 : y > g->h * 16 - 1 ? g->h * 16 - 1 : y);
+-    }
+-    for (k = 0; k < m; k++) {
+-        o16[2 * m2] = p16[2 * k]; o16[2 * m2 + 1] = p16[2 * k + 1]; m2++;
++        const int xk = pc_x(g, q, xy16, k), yk = pc_y(g, q, xy16, k);
++        PC_PUT(xk, yk);
+         if (k + 1 < m) {
+             const int a = k > 0 ? k - 1 : k, b = k + 2 < m ? k + 2 : k + 1;
+-            const int d0 = p16[2 * k + 2] - p16[2 * k], dl = p16[2 * k] - p16[2 * a], dr = p16[2 * b] - p16[2 * k + 2];
+-            if (d0 > 0 && d0 < 8 * 16 && (a == k || dl > 0) && (b == k + 1 || dr > 0))
++            const int x1 = pc_x(g, q, xy16, k + 1), xa = pc_x(g, q, xy16, a), xb = pc_x(g, q, xy16, b);
++            const int d0 = x1 - xk, dl = xk - xa, dr = xb - x1;
++            if (d0 > 0 && d0 < 8 * 16 && (a == k || dl > 0) && (b == k + 1 || dr > 0)) {
++                const int ya = pc_y(g, q, xy16, a), y1 = pc_y(g, q, xy16, k + 1), yb = pc_y(g, q, xy16, b);
+                 for (j = 0; j < 3; j++) {
+-                    const int y = (W[j][0] * p16[2 * a + 1] + W[j][1] * p16[2 * k + 1] + W[j][2] * p16[2 * k + 3] + W[j][3] * p16[2 * b + 1]) / 128;
+-                    o16[2 * m2] = p16[2 * k] + d0 * (j + 1) / 4;
+-                    o16[2 * m2 + 1] = y < q->y * 16 ? q->y * 16 : y > (q->y + g->h) * 16 - 1 ? (q->y + g->h) * 16 - 1 : y;
+-                    m2++;
++                    const int y = (W[j][0] * ya + W[j][1] * yk + W[j][2] * y1 + W[j][3] * yb) / 128;
++                    PC_PUT(xk + d0 * (j + 1) / 4, y < q->y * 16 ? q->y * 16 : y > (q->y + g->h) * 16 - 1 ? (q->y + g->h) * 16 - 1 : y);
+                 }
++            }
+         }
+     }
+-    if (thick) g_curve16(&cv, o16, m2, 33, k_mix(th.bg, c, 20));   /* (the glow) */
+-    g_curve16(&cv, o16, m2, thick ? 24 : 17, c);
++    #undef PC_PUT
++    pc_run(o16, m2, thick, c);
+ }
+ static int pic_text(const KDraw *g, int x, int y, const char *s, int col)
+ {
