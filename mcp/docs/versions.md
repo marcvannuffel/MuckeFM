@@ -2,10 +2,10 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.6 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000806`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.7 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000807`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 16 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 11 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 7 | `plugins/plaits/plaits.c` | the same |
+| Kiesel | 8 | `plugins/plaits/plaits.c` | the same |
 | Mops | 10 | `plugins/mops/mops.c` | the same |
 | Nebel | 10 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
@@ -17,6 +17,9 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.7** (2026-12-20): Kiesel 8 has kits as its presets: *Classic*, then one for each of Groove's styles (Techno, DnB, Prog,
+  Goa, Dub, Jungle, Ambient, Balearic), each setting all eight lanes. A factory preset of a drum plugin can now set each lane
+  (LABEL.n=V).
 - **0.8.6** (2026-12-20): the instruments' pictures follow every knob of their row (Mutter 16, Stier 11, Kiesel 7, Mops 10,
   Nebel 10). Mops' and Mutter's mixer bars stood one place beside their knobs; now a bar is over each knob. Dotted curves for how far
   an envelope opens the filter, a faint second wave for a detune or beat, and a word with the value (GLIDE, VEL, KEY, DET2, VEG) for

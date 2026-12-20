@@ -914,7 +914,7 @@ static const KLayout KI_LAYOUTS[] = {{K_SCR_SQUARE, K_LPAGE_DRUM, 5, 4, (uint8_t
                                      {K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), ks_draw,
     KIESEL_PRESETS, (uint8_t)(sizeof KIESEL_PRESETS / sizeof KIESEL_PRESETS[0]), "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 7, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 8, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */

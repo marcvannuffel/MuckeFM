@@ -1,0 +1,101 @@
+From 5e89344136a98b0dbaa7187d8ff78a5320efc109 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 10:29:21 +0100
+Subject: [PATCH 184/185] Factory presets of an outside drum (Kiesel):
+ LABEL.n=V a lane's value, LABEL=V every lane's, the lanes from the drum's
+ defaults (a kit)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/presets_factory.c  | 13 +++++++++++++
+ tests/drum_lane_test.c | 26 ++++++++++++++++++++++++++
+ 2 files changed, 39 insertions(+)
+
+diff --git a/src/presets_factory.c b/src/presets_factory.c
+index dfb4063..fcc6229 100644
+--- a/src/presets_factory.c
++++ b/src/presets_factory.c
+@@ -8,6 +8,8 @@
+  *   L.LABEL=V    the LFO page's (RATE WAVE PHS FADE PIT FLT SHP AMP)
+  *   LABEL.n=V    DRUM: lane n's (1..8; PIECE LVL PAN TUNE TONE DCAY CLIK ATK PDEP PTIM), a piece by its name with _ for the space
+  *                (PIECE.1=T8_BD); every lane starts from a plain piece's settings, the kit's own (KTUN KDCY CRSH HUMN) as LABEL=V
++ *                (MuckeFM) an outside drum (a plugin whose lanes have values, Kiesel): LABEL.n=V lane n's, LABEL=V every lane's;
++ *                every lane starts from the drum's defaults (a kit, not what the lanes had)
+  * Read when one is picked, never in the audio: a few string compares. A label the engine lacks is skipped. */
+ 
+ typedef struct { uint32_t uid; const char *name, *set; } KFactory;
+@@ -151,12 +153,18 @@ static void factory_set(KApp *a, int t, const char *set)
+ {
+     const KEngine *e = k_engine_at(a->sound[t]);
+     const int phase = e->uid == K_UID('K', 'P', 'H', 'S'), drum = e->uid == K_UID('D', 'R', 'U', 'M');
++    const int pm = k_track_missing(a, t) ? 0 : k_plugin_lane_params(a->sound[t]);   /* (MuckeFM) an outside drum's lane values */
+     const char *p = set;
+     if (drum) {   /* a kit: every lane from a plain piece's settings (as k_init's kit), then the kit's words */
+         static const uint8_t PLAIN[10] = {0, 64, 64, 64, 100, 0, 50, 50, 0, 50};
+         int l, q;
+         for (l = 0; l < K_LANES; l++) for (q = 0; q < 10 && q < K_LANE_VALS; q++) a->lane_p[t][l][q] = PLAIN[q];
+     }
++    if (pm) {   /* (MuckeFM) a kit: every lane from the drum's defaults (engine_defaults has put them in the track's) */
++        int l, q;
++        for (l = 0; l < K_LANES; l++) for (q = 0; q < pm; q++) a->plug_lane[t][l][q] = a->params[t][K_PAGE_SOUND][4 + q];
++        a->plug_lane_uid[t] = e->uid;
++    }
+     while (*p) {
+         const char *w = p, *eq, *v;
+         int wn, vn, k;
+@@ -182,6 +190,10 @@ static void factory_set(KApp *a, int t, const char *set)
+                 for (k = 0; k < 10; k++)
+                     if (fac_word(w, wn - 2, e->edit[k].label)) { a->lane_p[t][w[wn - 1] - '1'][DRUM_LANE[k]] = k_param_clamp(&e->edit[k], fac_value(&e->edit[k], nm, q)); break; }
+                 if (k == 10) fac_bad++;
++            } else if (pm && wn > 2 && w[wn - 2] == '.' && w[wn - 1] >= '1' && w[wn - 1] <= '0' + K_LANES) {   /* (MuckeFM) an outside drum: a lane's */
++                for (k = 0; k < pm; k++)
++                    if (fac_word(w, wn - 2, e->edit[k].label)) { a->plug_lane[t][w[wn - 1] - '1'][k] = k_param_clamp(&e->edit[k], fac_value(&e->edit[k], v, vn)); break; }
++                if (k == pm) fac_bad++;
+             } else if (wn > 2 && w[0] == 'L' && w[1] == '.') {   /* the LFO's */
+                 const KParamDesc *L = k_page_desc(K_PAGE_LFO);
+                 const int own = (e->nomod & K_LFO_OWN) != 0, k0 = own ? K_LFO_OWN_SLOT : 0, k1 = own ? K_LFO_OWN_SLOT + K_LFO_OWN_N : 8;   /* (an engine's own targets: its words, L.VOWL; and the four before them) */
+@@ -198,6 +210,7 @@ static void factory_set(KApp *a, int t, const char *set)
+                         const int x = k_param_clamp(&e->edit[k], fac_value(&e->edit[k], v, vn));
+                         if (e->edit[k].fmt == KF_LINK_FENV) a->params[t][K_PAGE_ENV_DEST][1] = x;   /* (ENV: the host's ENV 1 -> filter, where the knob is) */
+                         else a->params[t][K_PAGE_SOUND][4 + k] = x;
++                        if (k < pm) { int l; for (l = 0; l < K_LANES; l++) a->plug_lane[t][l][k] = x; }   /* (an outside drum: every lane's) */
+                         break;
+                     }
+                 if (k == e->nparams) fac_bad++;
+diff --git a/tests/drum_lane_test.c b/tests/drum_lane_test.c
+index 275c14e..6c3261e 100644
+--- a/tests/drum_lane_test.c
++++ b/tests/drum_lane_test.c
+@@ -155,6 +155,32 @@ int main(void)
+     k_track_engine(&a, 0, d);
+     a.cur_lane[0] = 1;
+     assert(k_param_get(&a, K_PAGE_SOUND, 0) == 120);
++
++    /* (MuckeFM 0.8.6) a factory preset of an outside drum, a kit: a plain word sets every lane, LABEL.n lane n's (1 .. 8), a value
++     * past the lanes' the track's; the lanes not named go back to the drum's defaults (a kit, not what the lanes had); every word sets
++     * something (k_factory_check) */
++    {   static const KPreset KITS[1] = {{"Kit", "LVL=90 PIT.2=7 P2.8=10 PIT.8=-3 KITA=30"}};
++        static KPluginExt ext;
++        static KEngine desc;
++        KPlugin kp = TDRM;
++        char bad[32];
++        int kd;
++        k_plugin_reset();
++        desc = TDRM_DESC; kp.desc = &desc;
++        ext.size = sizeof ext; ext.version = K_PLUGIN_EXT_VERSION; ext.presets = KITS; ext.npresets = 1; kp.ext = &ext;
++        kd = k_plugin_register(&kp); assert(kd >= K_ENGINE_COUNT);
++        k_init(&a); a.track = 0; k_track_engine(&a, 0, kd);
++        for (l = 0; l < K_LANES; l++) a.plug_lane[0][l][3] = 99;   /* (what the lanes had before: P3 is not in the kit) */
++        a.plug_lane_uid[0] = desc.uid;
++        assert(k_factory_apply(&a, 0, 0) == 0 && a.factory[0] == 0 && a.plug_lane_uid[0] == desc.uid);
++        for (l = 0; l < K_LANES; l++) assert(a.plug_lane[0][l][0] == 90 && a.plug_lane[0][l][3] == 50);   /* LVL every lane; P3 its default */
++        assert(a.plug_lane[0][1][1] == 7 && a.plug_lane[0][0][1] == 0 && a.plug_lane[0][7][1] == -3);   /* PIT.2, PIT.8; lane 1 its default */
++        assert(a.plug_lane[0][7][2] == 10 && a.plug_lane[0][6][2] == 50);
++        assert(a.params[0][K_PAGE_SOUND][4 + 10] == 30);   /* KITA: the track's */
++        a.cur_lane[0] = 1; assert(k_param_get(&a, K_PAGE_SOUND, 1) == 7);   /* the knobs show it */
++        assert(k_factory_check(bad, sizeof bad) == 0);
++        k_plugin_reset();
++    }
+     puts("kreisel drum lane test: OK");
+     return 0;
+ }

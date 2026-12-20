@@ -180,7 +180,7 @@ With Tips Off none of these show; statuses and questions always do. Every tip sa
 
 INIT is no fault: the new engine starts from its plain default sound (no preset loaded yet), and it plays. Then either:
 - turn **PRESETS**: the presets of this instrument (since 0.8.6 only its own: Mutter, Stier, Mops, Nebel have their own sounds,
-  Fune's engines their factory sounds; Kiesel has none, its lanes are its sounds), then the ones you saved from it, round, or
+  Kiesel its kits, Fune's engines their factory sounds), then the ones you saved from it, round, or
 - shape it with K1–K4 (EDIT for the rest), or let the dice make one: hold SEL + turn SELECT → *Style*, ALGORITHM rolls again, SAVE keeps.
 A changed sound shows a `*` after the preset's name (bottom left of the picture). To keep it: *Your own presets*, below.
 Each track remembers its sound per engine: turning ALGORITHM back brings the earlier one again.
@@ -225,8 +225,8 @@ slot by slot.
 
 ALGORITHM picks the **instrument** (the engine) of the track: MuckeFM's five first, then the bin (Fune's engines, other
 plugins), round; SEL held + ALGORITHM goes through the bin only. PRESETS picks a **sound of that instrument** (since 0.8.6 it never
-changes the instrument): its factory presets, then your saved presets (24 slots, SAVE) of the same instrument, round. Kiesel has no
-presets: its lanes are its sounds (*No presets*).
+changes the instrument): its factory presets, then your saved presets (24 slots, SAVE) of the same instrument, round. Kiesel's presets
+are kits (since 0.8.7), one for each of Groove's styles.
 
 ## The LFO page and the oscilloscope
 
@@ -357,7 +357,8 @@ the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub 
 kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick* (their pitch fixed: a kick on any note); Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
 Bass, Trance Bass, Jungle Sub*, and four fat basses *Fat Saw, Fat Octave, Thick Square, Drive Bass*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
 Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
-has no presets of its own: its sounds are its eight lanes.
+(since 0.8.7) nine kits, each setting its eight lanes: *Classic*, then one for each of Groove's styles in Groove's order, *Techno,
+DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic*: Groove writes the beat, PRESETS the kit that goes with it.
 
 **About the instruments (legal):** MuckeFM's five instruments are our own software. Each is modelled on the sound and the way of
 working of a kind of classic instrument (a semi-modular analog drum synthesizer, a 1970s bass-pedal synthesizer, a three-oscillator
@@ -437,7 +438,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.8.6 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.6-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.7 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.7-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
