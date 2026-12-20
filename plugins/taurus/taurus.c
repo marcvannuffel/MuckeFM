@@ -272,7 +272,12 @@ static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
     int rel;
     if (n < T_N || !mfm_pen(&p, g)) return;
     rel = v[T_REL] ? 1 : 0;
-    if (id == 0 && row == 0) mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+    if (id == 0 && row == 0) {   /* the filter; dotted where the contour opens it (CAMT), the key tracking a word */
+        static const char *const KW[3] = {0, "KEY HALF", "KEY FULL"};
+        mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
+        mfm_filter_mod(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), mfm_pct(v[T_CAMT], 127) * 6 / 10,
+                       v[T_KTRK] >= 0 && v[T_KTRK] < 3 ? KW[v[T_KTRK]] : 0);
+    }
     else if (id == 0 && row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
     else if (id == 0) {   /* VCO 1 over VCO 2 (its interval in cycles), each as loud as BAL gives it */
         const int bal = mfm_pct(v[T_BAL], 127), c2 = 2 + v[T_INTV] / 6;

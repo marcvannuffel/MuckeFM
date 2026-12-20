@@ -348,7 +348,12 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
     MfmPen p;
     if (n < M_N || !mfm_pen(&p, g)) return;
     if (id == 0) {
-        if (row == 0) mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
+        if (row == 0) {   /* the filter; dotted where the contour opens it (CONT), the key tracking a word */
+            static const char *const KW[4] = {0, "KEY 1/3", "KEY 2/3", "KEY FULL"};
+            mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
+            mfm_filter_mod(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), mfm_pct(v[M_CAMT], 127) * 6 / 10,
+                           v[M_KTRK] >= 0 && v[M_KTRK] < 4 ? KW[v[M_KTRK]] : 0);
+        }
         else if (row == 1) mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
         else {   /* the mixer, a bar over each knob: OSC 2, OSC 3, the noise, the modulation (OSC 1 has no level) */
             static const char *const NM[4] = {"2", "3", "N", "M"};
