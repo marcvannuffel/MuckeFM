@@ -21,6 +21,9 @@ const PAGES = [
   { file: "guide/index.html", url: "guide/", index: 1,
     title: "MuckeFM user guide – every page and key on the FM-1",
     desc: "The MuckeFM user guide: every page, key and combination of the live firmware for the M-VAVE FM-1, with screens." },
+  { file: "guide/song.html", url: "guide/song.html", index: 1,
+    title: "A song from scratch on the FM-1 – MuckeFM user guide",
+    desc: "How to make a whole song on the M-VAVE FM-1 with MuckeFM: a skeleton from Groove, your own parts, scenes and the chain, the mix and a recording." },
   { file: "cheatsheet.html", url: "cheatsheet.html", index: 1,
     title: "MuckeFM cheatsheet – every key combination of the FM-1 firmware",
     desc: "The printable MuckeFM cheatsheet for the M-VAVE FM-1: pages, keys and combinations, live mode, scenes, patterns and the song chain." },
@@ -101,6 +104,7 @@ The five instruments: Stier (bass, after the Moog Taurus), Mops (after the Minim
 
 - [Installer](${BASE}install/): flash the firmware, add the instruments and the demo songs
 - [User guide](${BASE}guide/): every page, key and combination, with screens
+- [A song from scratch](${BASE}guide/song.html): Groove writes the skeleton, then arrange, mix and record
 - [Cheatsheet](${BASE}cheatsheet.html): all key combinations, printable
 - [Questions and answers](${BASE}llms-full.txt): the full help text, also used by the Companion and the MCP server
 
