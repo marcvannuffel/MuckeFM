@@ -94,6 +94,10 @@ Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Gl�
 früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
 
+## Stand 20.12.2026 (Mutter 16): das Bild folgt jedem Regler
+
+Im Bild über den Reglern (FM-1, SEL) verändert jetzt jeder Regler der Reihe etwas: Mix hat einen Balken über jedem Regler (über WAVE die beiden Wellen von VCO 1 und 2, dann 1, 2, N; vorher lagen die Balken einen Platz daneben), Filter punktet, wie weit VEG den Filter öffnet, und nennt FDCY, Env zeigt die Filterhüllkurve gepunktet (VEG hoch, FDCY lang, NMOD zittrig) und VEG als Zahl, Tone nennt SEQP, wenn es nicht 1+2 ist. Der Klang ist unverändert.
+
 
 ## Stier
 
@@ -206,6 +210,10 @@ Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Gl�
 früheren Stand unter Stier 9 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
 
+## Stand 20.12.2026 (Stier 11): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Filter punktet, wie weit CAMT den Filter öffnet, und nennt KTRK (KEY HALF, KEY FULL), VCO zeichnet OCT als Zahl der Zyklen und BEAT als blasse zweite Welle, Drive zeigt LVL als Höhe der Welle und nennt GLID, Amp Env nennt VEL. Der Klang ist unverändert.
+
 
 ## Kiesel
 
@@ -308,6 +316,10 @@ Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gel
   zweite Lautstärke vom Host: `ks_amp` nimmt die Velocity des Hosts wieder heraus.
 - LFO/ENV 2 des Hosts: FLT bewegt TONE, SHP DECAY eines Schlags (beim Anschlag gelesen; Plaits liest TIMBRE/MORPH laufend).
 - Offen: die 48-kHz-Glätter auf 44,1 kHz umrechnen.
+
+## Stand 20.12.2026 (Kiesel 7): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt auch TONE etwas: dunkel glättet die Kurve des Schlags, hell lässt ihre Kanten stehen. Der Klang ist unverändert.
 
 
 ## Mops
@@ -431,6 +443,10 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Mops 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Mops 10): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Mixer hat einen Balken über jedem Regler (2, 3, N, M über LV2, LV3, NOIS, MOD; vorher 1, 2, 3, N, einen Platz daneben), Filter punktet, wie weit CONT den Filter öffnet, und nennt KTRK (KEY 1/3 …), Contour nennt GLID, Osc 3 zeigt DET3 als blasse zweite Welle und nennt DET2. Der Klang ist unverändert.
 
 
 ## Nebel
@@ -568,3 +584,7 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Nebel 10): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Filter punktet, wie weit FENV den Filter öffnet, und nennt KTRK, Ensemble nennt VEL, Osc zeigt DTUN als blasse zweite Welle. Der Klang ist unverändert.

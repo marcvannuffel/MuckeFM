@@ -108,3 +108,7 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Stier 9 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Stier 11): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Filter punktet, wie weit CAMT den Filter öffnet, und nennt KTRK (KEY HALF, KEY FULL), VCO zeichnet OCT als Zahl der Zyklen und BEAT als blasse zweite Welle, Drive zeigt LVL als Höhe der Welle und nennt GLID, Amp Env nennt VEL. Der Klang ist unverändert.

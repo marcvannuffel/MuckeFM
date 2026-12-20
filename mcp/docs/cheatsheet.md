@@ -183,9 +183,9 @@ All at 0 = off, bit for bit, no CPU. New songs: on every track, neutral.
 Stereo image: Settings › Stereo (Normal, Wide, Mono).
 ### Your own presets 24 · for every song
 - Keep: on SEL or EDIT: SAVE · SELECT an empty slot (–) · SAVE · SAVE
-- Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS past MuckeFM's.
+- Use: any song, any track: SAVE · the slot · SAVE · SELECT to Load · SAVE. Or turn PRESETS on its instrument: yours come after its own.
 - Name: SAVE · the slot · SAVE · Name · K1 cursor, K2 letter · SAVE
 - Change: your preset on the track: SAVE asks, SAVE overwrites. Another slot: HOME, a SEQ page, SAVE, ALGORITHM to Sound.
-- Fune: hold SEL + ALGORITHM: Fune's engines (the bin) · hold SEL + PRESETS: its 77 factory sounds.
+- Fune: ALGORITHM goes on past MuckeFM's five to Fune's engines (hold SEL + ALGORITHM: only those) · PRESETS then: that engine's factory sounds.
 * after the name = changed. Holds SEL, EDIT, ENV, LFO and FX, not the steps. Songs keep their own copy. A used slot asks first: SAVE overwrites, HOME keeps it.
 Every engine keeps its own values per track: turn ALGORITHM back, the sound comes back. · MUCKE FM / Instruments.

@@ -133,3 +133,7 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Nebel 8 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Nebel 10): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt jeder Regler der Reihe etwas: Filter punktet, wie weit FENV den Filter öffnet, und nennt KTRK, Ensemble nennt VEL, Osc zeigt DTUN als blasse zweite Welle. Der Klang ist unverändert.

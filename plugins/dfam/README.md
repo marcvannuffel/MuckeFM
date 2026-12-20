@@ -91,3 +91,7 @@ bisherigen. Am Gerät nach Gehör nachstimmen.
 Der Code ist derselbe wie im Abschnitt davor (mit den Review-Korrekturen der Glättung). Die Testseite /dev hatte schon einen
 früheren Stand unter Mutter 14 ausgeliefert; ein FM-1, das jenen installiert hat, hätte den neuen mit gleicher Nummer als vorhanden
 behalten. Darum eine Nummer höher.
+
+## Stand 20.12.2026 (Mutter 16): das Bild folgt jedem Regler
+
+Im Bild über den Reglern (FM-1, SEL) verändert jetzt jeder Regler der Reihe etwas: Mix hat einen Balken über jedem Regler (über WAVE die beiden Wellen von VCO 1 und 2, dann 1, 2, N; vorher lagen die Balken einen Platz daneben), Filter punktet, wie weit VEG den Filter öffnet, und nennt FDCY, Env zeigt die Filterhüllkurve gepunktet (VEG hoch, FDCY lang, NMOD zittrig) und VEG als Zahl, Tone nennt SEQP, wenn es nicht 1+2 ist. Der Klang ist unverändert.

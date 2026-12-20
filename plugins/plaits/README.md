@@ -99,3 +99,7 @@ Werte und ihre Reihenfolge sind gleich geblieben (eigene MIDI-CCs auf Kiesel gel
   zweite Lautstärke vom Host: `ks_amp` nimmt die Velocity des Hosts wieder heraus.
 - LFO/ENV 2 des Hosts: FLT bewegt TONE, SHP DECAY eines Schlags (beim Anschlag gelesen; Plaits liest TIMBRE/MORPH laufend).
 - Offen: die 48-kHz-Glätter auf 44,1 kHz umrechnen.
+
+## Stand 20.12.2026 (Kiesel 7): das Bild folgt jedem Regler
+
+Im Bild über den Reglern verändert jetzt auch TONE etwas: dunkel glättet die Kurve des Schlags, hell lässt ihre Kanten stehen. Der Klang ist unverändert.
