@@ -281,19 +281,23 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
     } else if (row == 2) {   /* a bar over each knob; over WAVE, VCO 1 over VCO 2 as it sets them */
         static const char *const NM[4] = {0, "1", "2", "N"};
         const int L[4] = {0, mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
-        mfm_bars(&p, 4, L, NM);
+        mfm_bars_live(&p, 4, L, NM, 1);   /* (0.8.10) as loud as each sounds now (the VCA's hit) */
         mfm_wave(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3 ? MFM_SQR : MFM_TRI, 2, 40, 210, 72, 14, 128, K_COL_ACCENT);
         mfm_wave(&p, v[D_WAVE] >= 2 ? MFM_SQR : MFM_TRI, 2, 40, 210, 38, 14, 128, K_COL_ACCENT);
     } else if (row == 3) {   /* the filter; dotted where its envelope (VEG) opens it, its decay (FDCY) a number */
         mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0);
         if (v[D_MODE] == 1) mfm_word(&p, "HP");
-        else if (v[D_VEG] > 0) mfm_filter_mod(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);
+        else if (v[D_VEG] > 0) {
+            mfm_filter_mod(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);
+            mfm_filter_live(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);   /* (0.8.10) where its envelope has it now */
+        }
         mfm_tag(&p, 1, "DCY", mfm_pct(v[D_FDCY], 127), "%", 0);
     } else {   /* the level's envelope; dotted the filter's (VEG high, FDCY long), ragged by the noise on the cutoff (NMOD) */
         const int h = mfm_pct(v[D_VEG] < 0 ? -v[D_VEG] : v[D_VEG], 127), f = 228 + v[D_FDCY] * 26 / 127, nm = mfm_pct(v[D_NMOD], 127);
         int k, e = 256;
         uint32_t s = 0x9E3779B9u;
         mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
+        mfm_env_live(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1, 2, 1);   /* (0.8.10) where the hit is now */
         for (k = 0; k < 40; k++) {
             int y = 4 + h * 88 / 100 * e / 256;
             s = s * 1103515245u + 12345u;
@@ -303,17 +307,29 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
         }
         mfm_tag(&p, 1, "VEG", v[D_VEG] * 100 / 64, "%", 1);   /* (as the host shows a KF_BIPCT: x 100 / 64) */
     }
+    mfm_steps(&p);   /* (0.8.10) the step playing, along the foot (each hit is one) */
 }
 /* (MuckeFM) the page on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 static const KWidget DF_SOUND_W[] = {{K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0}, MFM_SROW(2, 0), MFM_SROW(3, 4), MFM_SROW(4, 8), MFM_SROW(5, 12), MFM_SROW(6, 16)};
 static const KLayout DF_LAYOUTS[] = {
     {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 7, (uint8_t)(sizeof DF_SQ_SOUND_W / sizeof DF_SQ_SOUND_W[0]), DF_SQ_SOUND_W},
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 7, (uint8_t)(sizeof DF_SOUND_W / sizeof DF_SOUND_W[0]), DF_SOUND_W}};
+/* (0.8.10) for the pictures (KPluginExt.live): 0 the VCF envelope, 1 the VCA's, 2 the VCA's stage (0 its attack, 1 the decay),
+ * 3 the VCF's (1: it only falls), 4 the VCO envelope (0 .. 1000) */
+static int df_live(const void *part, const void *voice, int16_t *o, int n)
+{
+    const voice_t *v = (const voice_t *)voice;
+    (void)part;
+    if (n < 5) return 0;
+    o[0] = mfm_q24(v->s[3] & ~DFAM_ATK); o[1] = mfm_q24(v->s[6]);
+    o[2] = (int16_t)((v->s[3] & DFAM_ATK) ? 0 : 1); o[3] = 1; o[4] = mfm_q24(v->s[2]);
+    return 5;
+}
 static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, mfm_attach, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
-    DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter",
+    DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter", 0, df_live,
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 16, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 17, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM + MFM_SM_RAM, 80, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
                                        * keys, the engine picked with its Seq Bass sound, checked on the screen): ~22.6 k instructions a
                                        * block, >= 71 us (Mutter 13 and 14 alike); declared 80 (a lower bound: room). (The ~11.5 k of before was an older image) */

@@ -384,8 +384,12 @@ static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
         if (pic == 3) {   /* the filter; dotted where ENV 1 opens it (FENV), the key tracking (KTRK) a number */
             mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
             mfm_filter_mod(&p, mfm_pct(v[N_BRIT], 127), 0, mfm_pct(v[N_FENV], 127) * 6 / 10, 0);
+            mfm_filter_live(&p, mfm_pct(v[N_BRIT], 127), 0, mfm_pct(v[N_FENV], 127) * 6 / 10, 0);   /* (0.8.10) where ENV 1 has it now */
             if (v[N_KTRK] > 0) mfm_tag(&p, 1, "KEY", mfm_pct(v[N_KTRK], 127), "%", 0);
-        } else mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
+        } else {
+            mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
+            mfm_env_live(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127), 2, 1);   /* (0.8.10) where it is now */
+        }
         return;
     }
     if (pic == 0) {   /* OSC 1 (a saw, its register's cycles) over OSC 2 (its interval: x 1/2, 1, 3/2, 2) */
@@ -397,6 +401,7 @@ static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
     } else if (pic == 1) {   /* OSC 2 (its pulse's width from PWM), the sub an octave under, the drift: each as loud as set */
         const int pw = 32 + mfm_pct(v[N_PWM], 127) * 190 / 100;
         mfm_mid(&p, 83); mfm_mid(&p, 50); mfm_mid(&p, 17);
+        if (!v[N_WAV2]) mfm_wave(&p, MFM_PLS, 4, 0, 1000, 83, 1 + mfm_pct(v[N_LV2], 127) * 13 / 100, pw, K_COL_FAINT);   /* (PWM sets the pulse: faint while OSC 2 is the saw) */
         mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, 4, 0, 1000, 83, 1 + mfm_pct(v[N_LV2], 127) * 13 / 100, pw, K_COL_ACCENT);
         mfm_wave(&p, MFM_SQR, 2, 0, 1000, 50, 1 + mfm_pct(v[N_SUB], 127) * 13 / 100, 128, K_COL_ACCENT);
         mfm_wave(&p, MFM_SINE, 1, 0, 1000, 17, 1 + mfm_pct(v[N_DRFT], 127) * 13 / 100, 128, K_COL_ACCENT);
@@ -430,12 +435,24 @@ static const KLayout NB_LAYOUTS[] = {
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof NB_SOUND_W / sizeof NB_SOUND_W[0]), NB_SOUND_W},
     {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof NB_EDIT_W / sizeof NB_EDIT_W[0]), NB_EDIT_W},
 };
+/* (0.8.10) for the pictures (KPluginExt.live): 0 the filter contour (ENV 1), 1 the amplitude contour (0 .. 1000), 2 the amplitude's
+ * stage, 3 the filter contour's (0 attack, 1 decay and sustain, 2 release) */
+static int nb_live(const void *part, const void *voice, int16_t *o, int n)
+{
+    const voice_t *v = (const voice_t *)voice;
+    (void)part;
+    if (n < 4) return 0;
+    o[0] = mfm_q24(v->s[4]); o[1] = mfm_q24(v->s[2]);
+    o[2] = (int16_t)((v->s[3] & F_ATK) ? 0 : v->gate ? 1 : 2);
+    o[3] = (int16_t)((v->s[3] & F_FATK) ? 0 : v->gate ? 1 : 2);
+    return 4;
+}
 static const KPluginExt NEBEL_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, nebel_attach, NB_LAYOUTS, (uint8_t)(sizeof NB_LAYOUTS / sizeof NB_LAYOUTS[0]), nb_draw,
-    NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0,
+    NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0, nb_live,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

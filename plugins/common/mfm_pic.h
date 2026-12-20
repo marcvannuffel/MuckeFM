@@ -172,4 +172,97 @@ static inline void mfm_bars(MfmPen *p, int n, const int *v, const char *const *n
 #define MFM_PICW(id) {K_W_PICTURE, K_ST_FLAT, (id), 0, 0, 5, 2, 0}
 /* other screens: a row of four knobs, no name (a grid of 4 columns, under a scope 4 x 2) */
 #define MFM_SROW(y, k) MFM_KN((k), 0, (y)), MFM_KN((k) + 1, 1, (y)), MFM_KN((k) + 2, 2, (y)), MFM_KN((k) + 3, 3, (y))
+
+/* (MuckeFM 0.8.10, KDraw version 4) what sounds now: a live value k of the newest voice (KPluginExt.live, 0 .. 1000), -1 none
+ * sounding or an older host; the same of the trail's screen s (0 the oldest of mfm_ntrail) */
+static inline int mfm_live(const KDraw *g, int k)
+{
+    return g->size >= sizeof(KDraw) && g->version >= 4 && g->live && k >= 0 && k < g->nlive ? g->live[k] : -1;
+}
+static inline int mfm_ntrail(const KDraw *g) { return g->size >= sizeof(KDraw) && g->version >= 4 && g->trail ? g->ntrail : 0; }
+static inline int mfm_trail(const KDraw *g, int s, int k) { return g->trail[s * K_DRAW_LIVE + k]; }
+/* a Q24 level (a contour's) as 0 .. 1000 */
+static inline int16_t mfm_q24(int32_t x) { x = x < 0 ? 0 : x > (1 << 24) ? (1 << 24) : x; return (int16_t)((x >> 14) * 1000 >> 10); }
+/* the low-pass's height at x (mfm_filter's curve) */
+static inline int mfm_lp_y(int x, int cut, int res)
+{
+    const int fc = 60 + (cut > 100 ? 100 : cut) * 8, d = x - fc, ad = d < 0 ? -d : d;
+    int y = 55 + (res > 0 && ad < 120 ? res * 4 / 10 * (14400 - ad * ad) / 14400 : 0);
+    if (d > 0) y -= d * d / 400 + d / 6;
+    return y;
+}
+/* over mfm_filter's low-pass: where the contour has it now (live value k: the contour 0 .. 1000 opens it by amt), bright; where it
+ * was the screens before, faint (a trail); nothing while none sounds */
+static inline void mfm_filter_live(MfmPen *p, int cut, int res, int amt, int k)
+{
+    const int n = mfm_ntrail(p->g), now = mfm_live(p->g, k);
+    int s, q;
+    for (s = n > 3 ? n - 3 : 0; s < n; s++) {   /* (the last three: inside the host's call budget) */
+        const int c = cut + amt * mfm_trail(p->g, s, k) / 1000;
+        for (q = 0; q <= 20; q++) mfm_to(p, q * 50, mfm_lp_y(q * 50, c, res), K_COL_LINE, 0);
+        mfm_lift(p);
+    }
+    if (now < 0) return;
+    for (q = 0; q <= 20; q++) mfm_to(p, q * 50, mfm_lp_y(q * 50, cut + amt * now / 1000, res), K_COL_TEXT, 1);
+    mfm_lift(p);
+}
+/* where on mfm_env's shape (atk dcy sus rel as it was drawn) a contour is: its stage (0 attack, 1 decay and sustain, 2 release) and
+ * its level 0 .. 1000; x 0 .. 1000 */
+static inline int mfm_env_x(int atk, int dcy, int sus, int rel, int stage, int lvl)
+{
+    const int A = 4 + atk, D = 4 + dcy, H = sus >= 0 ? 40 : 0, R = rel >= 0 ? 4 + rel : 0, T = A + D + H + R, S = sus > 0 ? sus * 10 : 0;
+    int x;
+    if (stage == 0) x = A * lvl / 1000;
+    else if (stage == 1 && (lvl > S + 30 || !H)) x = A + D * (1000 - lvl) / (1000 - S > 0 ? 1000 - S : 1);
+    else if (stage == 1) x = A + D + H / 2;
+    else x = R ? A + D + H + R * (1000 - (S > 0 && lvl < S ? lvl * 1000 / S : lvl)) / 1000 : A + D * (1000 - lvl) / 1000;
+    x = x < 0 ? 0 : x > T ? T : x;
+    return x * 1000 / T;
+}
+/* on mfm_env's shape: a dot where the contour is now (live values: ks its stage, kl its level), its last screens as fainter dots */
+static inline void mfm_env_live(MfmPen *p, int atk, int dcy, int sus, int rel, int ks, int kl)
+{
+    const int n = mfm_ntrail(p->g), st = mfm_live(p->g, ks), lv = mfm_live(p->g, kl);
+    int s;
+    for (s = 0; s < n; s++)
+        mfm_dot(p, mfm_env_x(atk, dcy, sus, rel, mfm_trail(p->g, s, ks), mfm_trail(p->g, s, kl)), mfm_trail(p->g, s, kl) / 10, K_COL_MID);
+    if (st < 0 || lv < 0) return;
+    {   const int x = mfm_px(p, mfm_env_x(atk, dcy, sus, rel, st, lv)), y = mfm_py(p, lv / 10);
+        p->g->fill(p->g, x - 2, y - 2, 5, 5, K_COL_TEXT); }
+}
+/* mfm_bars as they sound: each bar's setting dim, inside it as loud as it is now (live value k: the loudness 0 .. 1000), a mark at
+ * the loudest of the last screens */
+static inline void mfm_bars_live(MfmPen *p, int n, const int *v, const char *const *name, int k)
+{
+    const KDraw *g = p->g;
+    const int th = g->text_h > 0 ? g->text_h : 8, base = p->y + p->h - th - 2, top = p->y + 2, now = mfm_live(g, k), nt = mfm_ntrail(g);
+    int i, s, pk = now > 0 ? now : 0;
+    if (now < 0 && !nt) { mfm_bars(p, n, v, name); return; }
+    for (s = 0; s < nt; s++) if (mfm_trail(g, s, k) > pk) pk = mfm_trail(g, s, k);
+    if (n < 1 || base - top < 8) return;
+    g->line(g, p->x, base, p->x + p->w - 1, base, K_COL_FAINT);
+    for (i = 0; i < n; i++) {
+        const int cx = p->x + p->w * (2 * i + 1) / (2 * n), bw = p->w / (3 * n) < 6 ? 6 : p->w / (3 * n);
+        const int vv = v[i] < 0 ? 0 : v[i] > 100 ? 100 : v[i], bh = (base - top) * vv / 100;
+        const int nh = bh * (now > 0 ? now : 0) / 1000, ph = bh * pk / 1000;
+        if (name && !name[i]) continue;
+        g->fill(g, cx - bw / 2, top, bw, base - top, K_COL_FAINT);
+        if (bh > 0) g->fill(g, cx - bw / 2, base - bh, bw, bh, K_COL_LINE);
+        if (nh > 0) g->fill(g, cx - bw / 2 + 2, base - nh, bw - 4, nh, K_COL_ACCENT);
+        if (ph > 0) g->fill(g, cx - bw / 2, base - ph, bw, 2, K_COL_TEXT);
+        if (name && name[i]) { const int tw = g->text_w(g, name[i]); g->text(g, cx - tw / 2, base + 2, name[i], K_COL_MID); }
+    }
+}
+/* the track's steps as small marks along the picture's foot, the one playing bright (nothing while it is stopped) */
+static inline void mfm_steps(const MfmPen *p)
+{
+    const KDraw *g = p->g;
+    int k, n;
+    if (g->size < sizeof(KDraw) || g->version < 4 || g->step < 0 || g->steps < 1) return;
+    n = g->steps > 16 ? 16 : g->steps;
+    for (k = 0; k < n; k++) {
+        const int x0 = p->x + p->w * k / n, x1 = p->x + p->w * (k + 1) / n - 2;
+        g->fill(g, x0, p->y + p->h - 2, x1 - x0 > 1 ? x1 - x0 : 1, k == g->step % n ? 3 : 1, k == g->step % n ? K_COL_TEXT : K_COL_FAINT);
+    }
+}
 #endif

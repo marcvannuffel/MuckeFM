@@ -277,8 +277,12 @@ static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
         mfm_filter(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), 0, 0);
         mfm_filter_mod(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), mfm_pct(v[T_CAMT], 127) * 6 / 10,
                        v[T_KTRK] >= 0 && v[T_KTRK] < 3 ? KW[v[T_KTRK]] : 0);
+        mfm_filter_live(&p, mfm_pct(v[T_CUT], 127), mfm_pct(v[T_EMPH], 127), mfm_pct(v[T_CAMT], 127) * 6 / 10, 0);   /* (0.8.10) where the contour has it now */
     }
-    else if (id == 0 && row == 1) mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
+    else if (id == 0 && row == 1) {
+        mfm_env(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0);
+        mfm_env_live(&p, mfm_pct(v[T_FATK], 127), mfm_pct(v[T_FDCY], 127), mfm_pct(v[T_FSUS], 127), rel ? mfm_pct(v[T_FDCY], 127) : 0, 3, 0);   /* (0.8.10) where it is now */
+    }
     else if (id == 0) {   /* VCO 1 over VCO 2: their register (OCT) in cycles, VCO 2 its interval more; each as loud as BAL gives it;
                            * BEAT: VCO 2 again, faint and a little slower, drifting away from it */
         const int bal = mfm_pct(v[T_BAL], 127), c1 = v[T_OCT] < -3 ? 1 : 4 + v[T_OCT], c2x = c1 + c1 * v[T_INTV] / 12, c2 = c2x > 6 ? 6 : c2x;   /* (6 at most: the host's call budget) */
@@ -288,6 +292,7 @@ static void ta_draw(const KDraw *g, int id, const int16_t *v, int n)
         mfm_wave(&p, v[T_WAVE] >= 1 ? MFM_SQR : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 6 + 16 * bal / 100, 128, K_COL_ACCENT);
     } else if (row == 1) {   /* the amplitude envelope; how much the velocity sets the level (VEL) a number */
         mfm_env(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0);
+        mfm_env_live(&p, mfm_pct(v[T_LATK], 127), mfm_pct(v[T_LDCY], 127), mfm_pct(v[T_LSUS], 127), rel ? mfm_pct(v[T_LDCY], 127) : 0, 2, 1);   /* (0.8.10) where it is now */
         if (v[T_VEL] > 0) mfm_tag(&p, 1, "VEL", mfm_pct(v[T_VEL], 127), "%", 0);
     } else {   /* the drive: the wave louder into the soft clip, its tops flattened at the dashed limits; then as loud as LVL sets it;
               * the glide (GLID) a number */
@@ -315,14 +320,28 @@ static const KLayout TA_LAYOUTS[] = {
     {K_SCR_SQUARE, K_LPAGE_SOUND, 5, 5, (uint8_t)(sizeof TA_SQ_SOUND_W / sizeof TA_SQ_SOUND_W[0]), TA_SQ_SOUND_W},
     {K_SCR_SQUARE, K_LPAGE_EDIT, 5, 4, (uint8_t)(sizeof TA_SQ_EDIT_W / sizeof TA_SQ_EDIT_W[0]), TA_SQ_EDIT_W},
     {K_SCR_ANY, K_LPAGE_SOUND, 4, 5, (uint8_t)(sizeof TA_SOUND_W / sizeof TA_SOUND_W[0]), TA_SOUND_W}, {K_SCR_ANY, K_LPAGE_EDIT, 4, 4, (uint8_t)(sizeof TA_EDIT_W / sizeof TA_EDIT_W[0]), TA_EDIT_W}};
+/* (0.8.10) for the pictures (KPluginExt.live): 0 the filter contour, 1 the loudness contour (0 .. 1000), 2 the loudness's stage,
+ * 3 the filter contour's (0 attack, 1 decay and sustain, 2 release) */
+static int ta_live(const void *part, const void *voice, int16_t *o, int n)
+{
+    const voice_t *v = (const voice_t *)voice;
+    const uint32_t fl = (uint32_t)v->s[2];
+    (void)part;
+    if (n < 4) return 0;
+    o[0] = mfm_q24(v->s[6]); o[1] = mfm_q24(v->s[7]);
+    o[2] = (int16_t)((fl & F_LATK) ? 0 : v->gate ? 1 : 2);
+    o[3] = (int16_t)((fl & F_FATK) ? 0 : v->gate ? 1 : 2);
+    return 4;
+}
 static const KPluginExt TAU_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
     .attach = mfm_attach,
     .layouts = TA_LAYOUTS, .nlayouts = (uint8_t)(sizeof TA_LAYOUTS / sizeof TA_LAYOUTS[0]), .draw = ta_draw,
     .presets = TAU_PRESETS, .npresets = (uint8_t)(sizeof TAU_PRESETS / sizeof TAU_PRESETS[0]),
+    .live = ta_live,
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 12, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }

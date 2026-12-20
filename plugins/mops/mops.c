@@ -353,16 +353,18 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
             mfm_filter(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), 0, 0);
             mfm_filter_mod(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), mfm_pct(v[M_CAMT], 127) * 6 / 10,
                            v[M_KTRK] >= 0 && v[M_KTRK] < 4 ? KW[v[M_KTRK]] : 0);
+            mfm_filter_live(&p, mfm_pct(v[M_CUT], 127), mfm_pct(v[M_EMPH], 127), mfm_pct(v[M_CAMT], 127) * 6 / 10, 0);   /* (0.8.10) where the contour has it now */
         }
         else if (row == 1) {   /* the contour; the glide (GLID) a number */
             mfm_env(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0);
+            mfm_env_live(&p, mfm_pct(v[M_FATK], 127), mfm_pct(v[M_FDCY], 127), mfm_pct(v[M_FSUS], 127), 0, 3, 0);   /* (0.8.10) where the contour is now */
             if (v[M_GLID] > 0) mfm_tag(&p, 1, "GLIDE", mfm_pct(v[M_GLID], 127), "%", 0);
         }
         else {   /* the mixer, a bar over each knob: OSC 2, OSC 3, the noise, the modulation (OSC 1 has no level) */
-            static const char *const NM[4] = {"2", "3", "N", "M"};
+            const char *const NM[4] = {"2", "3", v[M_NOIS] < 0 ? "pink" : v[M_NOIS] > 0 ? "white" : "N", v[M_MOD] < 0 ? "pitch" : v[M_MOD] > 0 ? "filter" : "M"};   /* (NOIS: < 0 pink-ish, > 0 white; MOD: < 0 to the pitch, > 0 to the filter) */
             const int L[4] = {mfm_pct(v[M_LV2], 127), mfm_pct(v[M_LV3], 127), mfm_pct(v[M_NOIS] < 0 ? -v[M_NOIS] : v[M_NOIS], 63),
                               mfm_pct(v[M_MOD] < 0 ? -v[M_MOD] : v[M_MOD], 63)};
-            mfm_bars(&p, 4, L, NM);
+            mfm_bars_live(&p, 4, L, NM, 1);   /* (0.8.10) as loud as each sounds now */
         }
         return;
     }
@@ -375,22 +377,35 @@ static void mops_draw(const KDraw *g, int id, const int16_t *v, int n)
         const int lo = v[M_OCT3] <= 0, w3 = W3[v[M_WAV3] >= 0 && v[M_WAV3] < 5 ? v[M_WAV3] : 0], d3 = v[M_DET3] < 0 ? -v[M_DET3] : v[M_DET3];
         const int cyc = lo ? 1 + (v[M_DET3] + 50) / 26 : 1 + (v[M_OCT3] - 1) % 5;
         mfm_mid(&p, 42);   /* (under the top line its words take) */
-        if (!lo && d3) mfm_wave(&p, w3, cyc, 0, 1000 - d3 * 4, 42, 34, 32, K_COL_FAINT);
+        if (!lo && d3) mfm_wave(&p, w3, cyc, v[M_DET3] < 0 ? d3 * 4 : 0, v[M_DET3] > 0 ? 1000 - d3 * 4 : 1000, 42, 34, 32, K_COL_FAINT);   /* (up: it runs ahead, down: it lags) */
         mfm_wave(&p, w3, cyc, 0, 1000, 42, 34, 32, K_COL_ACCENT);
         if (lo) mfm_word(&p, "LFO");
         mfm_tag(&p, 1, "DET2", v[M_DET2], "ct", 1);
     }
 }
 
+/* (0.8.10) for the pictures (KPluginExt.live): 0 the filter contour, 1 the loudness contour (0 .. 1000), 2 the loudness's stage,
+ * 3 the filter contour's (0 attack, 1 decay and sustain, 2 release) */
+static int mops_live(const void *part, const void *voice, int16_t *o, int n)
+{
+    const voice_t *v = (const voice_t *)voice;
+    (void)part;
+    if (n < 4) return 0;
+    o[0] = mfm_q24(v->s[6]); o[1] = mfm_q24(v->s[7]);
+    o[2] = (int16_t)((v->s[3] & F_LATK) ? 0 : v->gate ? 1 : 2);
+    o[3] = (int16_t)((v->s[3] & F_FATK) ? 0 : v->gate ? 1 : 2);
+    return 4;
+}
 static const KPluginExt MOPS_EXT = {
     .size = sizeof(KPluginExt), .version = K_PLUGIN_EXT_VERSION,
     .attach = mfm_attach,
     .layouts = MOPS_LAYOUTS, .nlayouts = (uint8_t)(sizeof MOPS_LAYOUTS / sizeof MOPS_LAYOUTS[0]), .draw = mops_draw,
     .presets = MOPS_PRESETS, .npresets = (uint8_t)(sizeof MOPS_PRESETS / sizeof MOPS_PRESETS[0]),
     .long_name = "Mops",
+    .live = mops_live,
 };
 
-static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
+static const KPlugin MOPS = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &MOPS_DESC, &MOPS_DSP,
                              FS, 4 + MFM_DRIFT_RAM + MFM_SM_RAM, 85, 0, 0, &MOPS_EXT};   /* ram: the noise's generator, the drift's table, the host's pointer. cost: Mops 3 ~22.6 k at the defaults (>= 71 us, measure/mops.txt), declared 85. Before (Mops 2): ~18.5 k
                                                              * instructions a block at the defaults (>= 58 us), ~22.6 k with all three
                                                              * oscillators square, the noise on (>= 71 us): declared the heavy case */
