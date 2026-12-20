@@ -238,6 +238,9 @@ ALGORITHM picks the **instrument** (the engine) of the track: MuckeFM's five fir
 plugins), round; SEL held + ALGORITHM goes through the bin only. PRESETS picks a **sound of that instrument** (since 0.8.6 it never
 changes the instrument): its factory presets, then your saved presets (24 slots, SAVE) of the same instrument, round. Kiesel's presets
 are kits (since 0.8.7), one for each of Groove's styles.
+Since 0.8.8 Fune's engines (Retro, Phase, Trio, Lofi, Organ, Digital, Drum) draw their pictures as ours do: every knob moves the picture
+(a dim copy shows what a soft note, a high key or the detuned oscillator would draw). Organ's and Drum's ENV and LFO, which they do
+without, show what they have instead (Organ: on while the key is held; Drum: the lane's hit, set on SEL).
 
 ## The LFO page and the oscilloscope
 

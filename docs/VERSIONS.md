@@ -21,7 +21,8 @@ FM-1 says when it connects and offer the update.
   note); the length is how long the key was held, or SELECT turned while holding; LEN and VEL turned while entering stay; the box
   goes on past the note. PRESETS on ROLL switches what the keys give (Knobs, Length, Velocity, Both) and keeps it. Erasing the slot of
   the song in hand leaves a blank song; an empty slot has *New*; power-on brings the song you were working on (a new one blank), not
-  the one written last. A page key leaves the SAVE screen as HOME does. Website: the guide page *a song from scratch*.
+  the one written last. A page key leaves the SAVE screen as HOME does. Fune's engines draw their pictures as ours: every knob moves the
+  picture (Organ's drawbars, Lofi's chip wave, Drum's pads, Digital's FM wave). Website: the guide page *a song from scratch*.
 - **0.8.7** (2026-12-20): Kiesel 8 has kits as its presets: *Classic*, then one for each of Groove's styles (Techno, DnB, Prog,
   Goa, Dub, Jungle, Ambient, Balearic), each setting all eight lanes. A factory preset of a drum plugin can now set each lane
   (LABEL.n=V).

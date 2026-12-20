@@ -4,12 +4,13 @@ MUCKE FM 0.8.8 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 
 **Five classics, rebuilt:** Stier after the Moog Taurus, Mops after the Minimoog Model D, Mutter after the Moog DFAM, Kiesel after the Mutable Instruments Plaits drums, Nebel after the string machines of the late 1970s. [How each is built, and the demo songs to hear](https://marcvannuffel.github.io/MuckeFM/#klassiker)
 
-**New in 0.8.8** (step entry on ROLL, a new song, the song you were working on at power-on)
+**New in 0.8.8** (step entry on ROLL, a new song, the song you were working on at power-on, Fune's engines drawn as ours)
 - **Step entry on ROLL** (stopped, REC, then the keys): a note's key again on its step **takes it away** (on a chord only that note). **Hold the key** and the note is as long as you held it, at the song's tempo; hold it and **turn SELECT** for a step more or less a detent. The box then goes on past the note. **LEN and VEL** turned while entering stay for the next notes (before, the next step's old note put them back).
 - **PRESETS on ROLL** switches what the keys give, and the FM-1 keeps it: *Knobs* (LEN and VEL as turned), *Length* (the time held, the default), *Velocity* (how hard you press – read even with the setting *Velocity* on Fixed), *Both*. Also in the settings, Metro tab, *Step entry*.
 - **Erasing the song you are working on** leaves a blank song (before, it stayed loaded with no slot). **An empty slot has *New*:** SAVE, the slot, SAVE, SELECT to *New*, SAVE – a blank song for that slot (asked first when the song in hand has changes not saved); HOME + SAVE then writes it there.
 - **Power-on brings back the song you were working on** – the one you loaded or saved last, as last saved – instead of the song written last (on a fresh install that was always Beton). A new song comes back blank. What was not saved is still gone: HOME + SAVE before switching off.
 - **A page key leaves the SAVE screen** as HOME does (SEL, SEQ, FX … open their page; nothing is written).
+- **Fune's engines look like ours**: Retro, Phase, Trio, Lofi, Organ, Digital and Drum now draw their pictures the way Mutter, Stier and the others do – **every knob moves the picture**. Organ shows its drawbars as bars with Rotor, Vib and Perc over them and its percussion on EDIT; Lofi its chip wave with every knob (crush, sample rate, sweep, arp, noise); Drum its kit as eight pads, each with its hit; Digital its FM wave with every knob. A dim copy shows a soft note (VEL), a high key (KTR) or the detuned oscillator (DTN). Organ's and Drum's ENV and LFO pages show what they have instead of saying *no ENV*. Your songs and sounds are unchanged.
 - Website: a guide page, *a song from scratch* – Groove writes the skeleton, then arrange, mix and record.
 
 **New in 0.8.7** (drum kits for Kiesel)
@@ -158,7 +159,7 @@ MUCKE FM 0.8.8 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and 
 - BUS 1, BUS 2: SELECT to a second row, the sends of tracks 1–4 to the bus on K1–K4; a bus no track sends to says so
 
 **Package:** identity `FM-1_6633000808`, Felucca's update loader, size 612223 B,
-SHA-256 `6121667a1d18d185b346b7975af0253c5a7b2c2b60329990f7331302c92833c2`.
+SHA-256 `1e471da980c42402e0f9cfcb409709d9dfc40bf061bb7f6927aa18a2fea41b07`.
 
 **Sounds:** none – all synthesised.
 
