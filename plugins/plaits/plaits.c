@@ -857,7 +857,7 @@ static const KWidget KI_SQ_W[] = {MFM_PICW(0), MFM_ROW("Tone", 2, E_TONE), {K_W_
 static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
 {
     const int lane = mfm_lane(g), m = LANES[lane].model, row = mfm_row(g);
-    int d, f, noise, inc, k, e = 25600, ph = 0, lvl = 100;
+    int d, f, noise, inc, k, e = 25600, ph = 0, lvl = 100, ys;
     uint32_t s = 0x2545F491u;
     MfmPen p;
     (void)id;
@@ -884,13 +884,16 @@ static void ks_draw(const KDraw *g, int id, const int16_t *v, int n)
         return;
     }
     mfm_mid(&p, 50);
-    for (k = 0; k <= 80; k++) {   /* the hit: tone and noise, falling; a bass drum's pitch falls too (its punch: CHAR) */
+    ys = 0;
+    for (k = 0; k <= 80; k++) {   /* the hit: tone and noise, falling; a bass drum's pitch falls too (its punch: CHAR); TONE: its edges
+                                   * smoothed (dark) or kept (bright), as its low-pass does */
         const int a = e >> 8, sw = m == M_ABD || m == M_SBD ? a * (8 + v[E_CHAR] / 8) / 100 : 0;
         int y = mfm_wave_at(MFM_SINE, ph, 128) * (100 - noise) / 100;
         s = s * 1103515245u + 12345u;
         y += ((int)(s >> 24) - 128) * noise / 128;
         if (m == M_SBD) y = y > 60 ? 60 + (y - 60) / 3 : y < -60 ? -60 + (y + 60) / 3 : y;   /* (the synthetic one: clipped) */
-        mfm_to(&p, k * 1000 / 80, 50 + y * a / 210, K_COL_ACCENT, 1);
+        ys += (y - ys) * (12 + v[E_TONE] * 88 / 127) / 100;
+        mfm_to(&p, k * 1000 / 80, 50 + ys * a / 210, K_COL_ACCENT, 1);
         ph = (ph + inc + sw) & 255;
         e = e * f >> 8;
     }

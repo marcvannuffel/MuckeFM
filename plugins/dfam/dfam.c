@@ -277,14 +277,32 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
         mfm_lift(&p);
         for (k = 0; k < 20; k++) mfm_dot(&p, k * 50 + 25, 4 + (k & 1 ? fm / 10 : 0), fm ? K_COL_ACCENT : K_COL_FAINT);
         if (v[D_SYNC]) mfm_word(&p, "SYNC");
-    } else if (row == 2) {
-        static const char *const NM[4] = {0, "1", "2", "N"};   /* a bar over each knob: WAVE none */
+        if (v[D_SEQP] == 1) mfm_word_r(&p, "SEQ OFF"); else if (v[D_SEQP] == 2) mfm_word_r(&p, "SEQ VCO 2");   /* (SEQP: 1+2 the default) */
+    } else if (row == 2) {   /* a bar over each knob; over WAVE, VCO 1 over VCO 2 as it sets them */
+        static const char *const NM[4] = {0, "1", "2", "N"};
         const int L[4] = {0, mfm_pct(v[D_LV1], 127), mfm_pct(v[D_LV2], 127), mfm_pct(v[D_NOIS], 127)};
         mfm_bars(&p, 4, L, NM);
-    } else if (row == 3) {
+        mfm_wave(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3 ? MFM_SQR : MFM_TRI, 2, 40, 210, 72, 14, 128, K_COL_ACCENT);
+        mfm_wave(&p, v[D_WAVE] >= 2 ? MFM_SQR : MFM_TRI, 2, 40, 210, 38, 14, 128, K_COL_ACCENT);
+    } else if (row == 3) {   /* the filter; dotted where its envelope (VEG) opens it, its decay (FDCY) a number */
         mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0);
         if (v[D_MODE] == 1) mfm_word(&p, "HP");
-    } else mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
+        else if (v[D_VEG] > 0) mfm_filter_mod(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);
+        mfm_tag(&p, 1, "DCY", mfm_pct(v[D_FDCY], 127), "%", 0);
+    } else {   /* the level's envelope; dotted the filter's (VEG high, FDCY long), ragged by the noise on the cutoff (NMOD) */
+        const int h = mfm_pct(v[D_VEG] < 0 ? -v[D_VEG] : v[D_VEG], 127), f = 228 + v[D_FDCY] * 26 / 127, nm = mfm_pct(v[D_NMOD], 127);
+        int k, e = 256;
+        uint32_t s = 0x9E3779B9u;
+        mfm_env(&p, v[D_ATK] ? 30 : 0, mfm_pct(v[D_ADCY], 127), -1, -1);
+        for (k = 0; k < 40; k++) {
+            int y = 4 + h * 88 / 100 * e / 256;
+            s = s * 1103515245u + 12345u;
+            y += ((int)(s >> 24) - 128) * nm / 1000;
+            mfm_dot(&p, k * 25 + 12, y < 2 ? 2 : y > 98 ? 98 : y, K_COL_MID);
+            e = e * f >> 8;
+        }
+        mfm_tag(&p, 1, "VEG", v[D_VEG] * 100 / 64, "%", 1);   /* (as the host shows a KF_BIPCT: x 100 / 64) */
+    }
 }
 /* (MuckeFM) the page on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
 static const KWidget DF_SOUND_W[] = {{K_W_SCOPE, K_ST_FLAT, -1, 0, 0, 4, 2, 0}, MFM_SROW(2, 0), MFM_SROW(3, 4), MFM_SROW(4, 8), MFM_SROW(5, 12), MFM_SROW(6, 16)};

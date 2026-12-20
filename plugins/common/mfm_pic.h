@@ -46,6 +46,22 @@ static inline void mfm_lift(MfmPen *p) { p->on = 0; }
 static inline void mfm_dot(const MfmPen *p, int x, int y, int col) { p->g->fill(p->g, mfm_px(p, x) - 1, mfm_py(p, y) - 1, 3, 3, col); }
 /* a small word at the top left of the picture (what it shows: "LFO", "HP", "KEY FULL") */
 static inline void mfm_word(const MfmPen *p, const char *s) { p->g->text(p->g, p->x, p->y, s, K_COL_MID); }
+/* a word at the picture's top right */
+static inline void mfm_word_r(const MfmPen *p, const char *s) { p->g->text(p->g, p->x + p->w - p->g->text_w(p->g, s), p->y, s, K_COL_MID); }
+/* a word and a number at the picture's top, left (right 0) or right (right 1): "GLIDE 40%", "DET3 -6"; sign: a + before one > 0 */
+static inline void mfm_tag(const MfmPen *p, int right, const char *word, int val, const char *unit, int sign)
+{
+    char s[24], d[8];
+    int n = 0, k = 0, a = val < 0 ? -val : val;
+    while (word && word[n] && n < 12) { s[n] = word[n]; n++; }
+    if (n) s[n++] = ' ';
+    if (val < 0) s[n++] = '-'; else if (sign && val > 0) s[n++] = '+';
+    do { d[k++] = (char)('0' + a % 10); a /= 10; } while (a && k < 6);
+    while (k) s[n++] = d[--k];
+    while (unit && *unit && n < 23) s[n++] = *unit++;
+    s[n] = 0;
+    p->g->text(p->g, right ? p->x + p->w - p->g->text_w(p->g, s) : p->x, p->y, s, K_COL_MID);
+}
 
 /* a low-pass (hp: a high-pass) at cut 0 .. 100 with its resonance res 0 .. 100: flat, a bump at the cutoff, then the fall (the host's
  * curve for its own engines); lo > 0: a low cut too, at lo 0 .. 100 */

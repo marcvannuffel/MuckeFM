@@ -381,13 +381,17 @@ static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
     MfmPen p;
     if (n < N_N || !mfm_pen(&p, g)) return;
     if (pic >= 3) {
-        if (pic == 3) mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
-        else mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
+        if (pic == 3) {   /* the filter; dotted where ENV 1 opens it (FENV), the key tracking (KTRK) a number */
+            mfm_filter(&p, mfm_pct(v[N_BRIT], 127), 0, 0, mfm_pct(v[N_LOW], 127));
+            mfm_filter_mod(&p, mfm_pct(v[N_BRIT], 127), 0, mfm_pct(v[N_FENV], 127) * 6 / 10, 0);
+            if (v[N_KTRK] > 0) mfm_tag(&p, 1, "KEY", mfm_pct(v[N_KTRK], 127), "%", 0);
+        } else mfm_env(&p, mfm_pct(v[N_ATK], 127), mfm_pct(v[N_DCY], 127), mfm_pct(v[N_SUS], 127), mfm_pct(v[N_REL], 127));
         return;
     }
     if (pic == 0) {   /* OSC 1 (a saw, its register's cycles) over OSC 2 (its interval: x 1/2, 1, 3/2, 2) */
         const int c1 = 2 + (v[N_OCT] & 3) % 3, c2 = c1 * (1 + (v[N_INTV] & 3)) / 2;
         mfm_mid(&p, 72); mfm_mid(&p, 28);
+        if (v[N_DTUN] > 0) mfm_wave(&p, MFM_SAW, c1, 0, 1000 - v[N_DTUN] * 4, 72, 20, 128, K_COL_FAINT);   /* (DTUN: OSC 1 again, drifting) */
         mfm_wave(&p, MFM_SAW, c1, 0, 1000, 72, 20, 128, K_COL_ACCENT);
         mfm_wave(&p, v[N_WAV2] ? MFM_PLS : MFM_SAW, c2 < 1 ? 1 : c2, 0, 1000, 28, 20, 128, K_COL_ACCENT);
     } else if (pic == 1) {   /* OSC 2 (its pulse's width from PWM), the sub an octave under, the drift: each as loud as set */
@@ -404,6 +408,7 @@ static void nb_draw(const KDraw *g, int id, const int16_t *v, int n)
             for (k = 0; k <= 24; k++) mfm_to(&p, k * 1000 / 24, 50 + mfm_wave_at(MFM_SINE, k * 256 * cyc / 24 + j * off, 128) * amp / 100, j ? K_COL_LINE : K_COL_ACCENT, j ? 0 : 1);
             mfm_lift(&p);
         }
+        if (v[N_VEL] > 0) mfm_tag(&p, 1, "VEL", mfm_pct(v[N_VEL], 127), "%", 0);   /* (VEL: the velocity's share of the level) */
     }
 }
 /* the pages on other screens: an oscilloscope over the knobs, four a row in edit[]'s order (the knobs take them so) */
