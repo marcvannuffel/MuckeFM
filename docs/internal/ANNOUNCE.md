@@ -128,3 +128,11 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - Resource hub: one comment on issues/63 for both (issuecomment-7897644559): the LFO as a scope, ENV 1 in real time, the instruments' pictures moving with the sound, smooth curves.
 - awesome-fm-1: unchanged.
 - r/MVaveFM1, Elektronauts: no post.
+
+## 0.8.11 (2026-12-21)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.11 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comment on issues/63 drafted (QNT Show, notes over the pattern's end, LFO and ENV traces fading by age, a steady ENV picture).
+- awesome-fm-1: unchanged.
+- r/MVaveFM1, Elektronauts: no post.
