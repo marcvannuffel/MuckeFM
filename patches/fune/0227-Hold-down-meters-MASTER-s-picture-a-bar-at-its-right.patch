@@ -1,0 +1,138 @@
+From 40a240a8b69560676a4e3f293b5ac2c3efe9fc50 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 00:56:46 +0100
+Subject: [PATCH 227/227] Hold-down meters: MASTER's picture a bar at its
+ right, DUCK's picture a bar under its name, live (the audio's deepest since
+ the meters took it)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md      |  2 +-
+ src/kreisel.h       |  1 +
+ src/kreisel_audio.c |  5 +++++
+ src/kreisel_audio.h |  1 +
+ src/ui/draw_fx.c    | 15 ++++++++++++++-
+ tests/step_test.c   |  3 +++
+ 6 files changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index f9a0da7..15431cf 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -290,7 +290,7 @@ runs), K2 SPD how fast it lets go, K3 SC what it listens to: Self (the sum) or a
+ 
+ **DUCK** (MuckeFM 0.8.13), an insert: the track gives way while another track sounds (its level followed, the track's fader down). K1
+ SRC the track it listens to, K2 REL how fast it comes back, K3 MODE Duck or Gate (the track sounds only while the source does), K4 (MIX)
+-how deep. Presets Pump, Soft, Gate.
++how deep. Presets Pump, Soft, Gate. (0.8.15) Its picture: a bar, live, how far the track is held down; MASTER's picture has the same at its right.
+ 
+ ## Tools
+ 
+diff --git a/src/kreisel.h b/src/kreisel.h
+index a32e9e7..ab26be7 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -288,6 +288,7 @@ typedef struct KApp {
+     uint8_t hit_v[K_TRACKS];
+     uint8_t tone[K_TRACKS];      /* (MuckeFM) the pitch a track sounded last (a step's note, a drum lane's place, a key, the arp's): the live bar's colour */
+     uint8_t trk_lv[K_TRACKS], trk_live;   /* the tracks' meters from the audio (0..100 over 48 dB, falling), once it reports (k_set_track_peaks) */
++    uint8_t gr_m, gr_t[K_TRACKS];   /* (MuckeFM 0.8.15) how far MASTER's compressor and each track's DUCK hold it down now, 0 .. 100 % (k_audio_take_peaks) */
+     uint32_t trk_ms;
+     int beat;               /* 0..3 while playing (the beat in the bar, from k_tick), -1 when stopped. */
+     uint32_t play_ms;
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 5dc9b2e..d1c624b 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -1386,6 +1386,7 @@ static void master_block(KAudio *a, int32_t *sl, int32_t *sr)
+         const int32_t k = a->key[(a->m_sc - 1) & (K_TRACKS - 1)];
+         if (k > a->sc_env) a->sc_env = k; else a->sc_env -= (a->sc_env - k) >> sh;
+         g1 = 4096 - a->sc_env * (a->m_drv * 9 / 10) / 100;
++        { const int r = (4096 - g1) * 100 / 4096 * a->m_mix / 100; if (r > a->gr_m) a->gr_m = (uint8_t)r; }   /* (0.8.15: the meter) */
+     } else {
+         const int32_t fs = 32767 << 9, thr = fs / 100 * (100 - a->m_drv * 4 / 5);
+         int32_t peak = 0, env = a->glue_env;
+@@ -1397,6 +1398,7 @@ static void master_block(KAudio *a, int32_t *sl, int32_t *sr)
+         if (peak > env) env += (peak - env) >> 2; else env -= (env - peak) >> sh;
+         a->glue_env = env;
+         if (env > thr) { const int32_t target = thr + (env - thr) / 4; g1 = target / ((env >> 12) | 1); if (g1 > 4096) g1 = 4096; }
++        { const int r = (4096 - g1) * 100 / 4096; if (r > a->gr_m) a->gr_m = (uint8_t)r; }   /* (0.8.15: the meter, before the make-up) */
+         g1 = (g1 * (4096 + a->m_drv * 20)) >> 12;   /* (the make-up) */
+     }
+     for (i = 0; i < CTL; i++) {
+@@ -1716,6 +1718,7 @@ static void mix_block(KAudio *a)
+             if(a->duck_src[t] >= 0) {   /* (MuckeFM 0.8.12) DUCK: the fader down as its source sounds (Gate: up), the ramp below smooths it */
+                 const int32_t e = a->duck_env[t], d = a->duck_dep[t], g = a->duck_gate[t] ? 4096 - d * (4096 - e) / 100 : 4096 - d * e / 100;
+                 gl = (gl * g) >> 12; gr = (gr * g) >> 12;
++                { const int r = (4096 - g) * 100 / 4096; if (r > a->gr_t[t]) a->gr_t[t] = (uint8_t)r; }   /* (0.8.15: the meter) */
+             }
+             {   int32_t pk = a->pk_trk[t];   /* (the track's peak after its fader, for the mixer's meter: two compares a sample) */
+                 const int32_t cl = a->gcur_l[t] < 0 ? gl : a->gcur_l[t], cr = a->gcur_r[t] < 0 ? gr : a->gcur_r[t];
+@@ -2280,6 +2283,8 @@ void k_audio_take_peaks(KAudio *a, KApp *p, uint32_t ms, int out)
+     uint16_t pk[K_TRACKS];
+     int t;
+     for(t = 0; t < K_TRACKS; t++) { pk[t] = a->pk_trk[t]; a->pk_trk[t] = 0; }
++    p->gr_m = a->gr_m; a->gr_m = 0;   /* (0.8.15: the hold-down meters) */
++    for(t = 0; t < K_TRACKS; t++) { p->gr_t[t] = a->gr_t[t]; a->gr_t[t] = 0; }
+     memcpy(&p->live.scope, &a->lv.scope, sizeof p->live.scope);   /* (Live FX's waveform and spectrum, for the screens) */
+     k_set_track_peaks(p, pk, ms);
+     if(out) { k_set_out_peak(p, a->pk_out[0], a->pk_out[1], ms); a->pk_out[0] = a->pk_out[1] = 0; }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index ffec988..53b5a9c 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -150,6 +150,7 @@ typedef struct {
+     int8_t duck_src[K_TRACKS];               /* (0.8.12) DUCK on a track: the track it follows (-1 none), its depth %, release, Gate (1) or Duck */
+     uint8_t duck_dep[K_TRACKS], duck_rel[K_TRACKS], duck_gate[K_TRACKS];
+     int32_t duck_env[K_TRACKS], sc_env;      /* (0.8.12) their followers (Q12), MASTER's */
++    volatile uint8_t gr_m, gr_t[K_TRACKS];   /* (0.8.15) the deepest hold-down since the meters last took it, % (MASTER, each DUCK) */
+     int32_t glue_env, glue_g;               /* (0.8.12) Glue: the sum's level as it follows (Q24), its gain now (Q12) */
+     uint8_t lane_mute[K_TRACKS];      /* a drum track's lanes muted (KApp.lane_mute): their steps not played */
+     uint8_t arp_hold[K_TRACKS];       /* ARP's Hold: keys let go keep sounding (arp_hold_drop lets them go) */
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 3566a3c..9681f84 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -423,7 +423,15 @@ static int fx_picture(KApp *a, KRect r, int slot, int type, uint32_t hue)
+     case K_FXP_DRIVE: case K_FXP_CLIP: case K_FXP_GAIN: fx_transfer(a, g, &fx, kind, hue); break;
+     case K_FXP_DELAY: case K_FXP_REVERB: fx_echoes(a, g, &fx, kind, hue); break;
+     case K_FXP_MOD: case K_FXP_TREMOLO: case K_FXP_CRUSH: case K_FXP_NOISE: case K_FXP_PITCH: fx_wave(a, g, &fx, kind, hue); break;
+-    default: g_text_box(&cv, g.x, g.y, g.w, g.h, GF_M, fx_name(type), hue, 0); break;   /* (no kind: its name) */
++    default:
++        if (type == K_FX_DUCK) {   /* (MuckeFM 0.8.15) DUCK: its name, under it how far the track is held down now, from the right */
++            const int p = a->gr_t[a->track % K_TRACKS], bw = g.w - 16, by = g.y + g.h * 2 / 3;
++            g_text_box(&cv, g.x, g.y, g.w, g.h * 2 / 3, GF_M, fx_name(type), hue, 0);
++            g_rrect(&cv, g.x + 8, by, bw, 6, 3, k_mix(th.bg, th.text, 16));
++            if (p) g_rrect(&cv, g.x + 8 + bw - bw * p / 100, by, bw * p / 100, 6, 3, hue);
++            break;
++        }
++        g_text_box(&cv, g.x, g.y, g.w, g.h, GF_M, fx_name(type), hue, 0); break;   /* (no kind: its name) */
+     }
+     return 1;
+ }
+@@ -755,6 +763,11 @@ void master_framed(KApp *a)
+         p16[2 * i + 1] = (gy + gh - (int)((int64_t)gh * y / (4096 + 1024))) * 16;
+     }
+     g_curve16(&cv, p16, 33, drv ? 24 : 16, drv ? th.accent : k_mix(th.bg, th.text, 30));
++    if (drv) {   /* (0.8.15) how far it holds the mix down now: a bar at the right, from the top */
++        const int bx = gx + gw + 4, bh = gh * a->gr_m / 100;
++        g_fill(&cv, bx, gy, 3, gh, k_mix(th.bg, th.text, 16));
++        if (bh) g_fill(&cv, bx, gy, 3, bh, th.accent);
++    }
+     if (!drv) snprintf(w, sizeof w, "Off");
+     else if (sc) snprintf(w, sizeof w, "Pump on T%d", sc);
+     else snprintf(w, sizeof w, "Compressor");
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 36ab277..9a68a47 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -584,6 +584,9 @@ static void test_master(void)
+     fprintf(stderr, "master peaks: off %.3f comp %.3f comp mix0 %.3f pump %.3f; duck: none %d ducked %d gated(silent source) %d\n", off, comp, comp0, pump, none, ducked, gated);
+     assert(off > 0.05f && comp < off * 0.9f && fabsf(comp0 - off) < off * 0.02f && pump < off * 0.5f);
+     assert(none > 200 && ducked < none / 4 && gated < none / 4);
++    (void)master_peak(100, 1, 100); k_audio_take_peaks(&au, &b, 0, 0); assert(b.gr_m > 20);   /* (0.8.15: the meter sees the pump) */
++    (void)master_peak(0, 0, 100); k_audio_take_peaks(&au, &b, 0, 0); assert(b.gr_m == 0);
++    (void)duck_peak(1, 0, 0); k_audio_take_peaks(&au, &b, 0, 0); assert(b.gr_t[1] > 50 && b.gr_t[0] == 0);
+     k_init(k);
+     for (i = 0; i < 4; i++) { k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 100u * i}); k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 100u * i + 20}); }
+     assert(k->page == K_PAGE_MASTER);

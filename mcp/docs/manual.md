@@ -290,7 +290,7 @@ runs), K2 SPD how fast it lets go, K3 SC what it listens to: Self (the sum) or a
 
 **DUCK** (MuckeFM 0.8.13), an insert: the track gives way while another track sounds (its level followed, the track's fader down). K1
 SRC the track it listens to, K2 REL how fast it comes back, K3 MODE Duck or Gate (the track sounds only while the source does), K4 (MIX)
-how deep. Presets Pump, Soft, Gate.
+how deep. Presets Pump, Soft, Gate. (0.8.15) Its picture: a bar, live, how far the track is held down; MASTER's picture has the same at its right.
 
 ## Tools
 
