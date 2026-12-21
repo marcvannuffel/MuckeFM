@@ -254,7 +254,7 @@ without, show what they have instead (Organ: on while the key is held; Drum: the
 **ENV 1** (Fune's engines, Mops, Nebel) draws the envelope in real time: as the sound really runs, over whole beats at the song's
 tempo, with a faint line at each 16th (each beat brighter; a long envelope gets beats or bars instead). Its times stand in a line at
 the top (A, D, R), the sustain at its level. Play a note and a beam draws what that note's envelope did – a key let go early falls
-early, a small mark on the foot line where the key went up; the note before stays faint beside it. Turn a knob afterwards and the
+early, a small mark on the foot line where the key went up; the note before stays beside it. Since 0.8.11 the traces fade by their age as a scope's trace does (the newest bright, the older dimmer, in the track's colour), and the picture holds still: its time axis only grows while you play (a knob turned or another track sets it anew), the filled shape takes the hold of the last note let go, and a new note keeps the old trace until its own begins. Turn a knob afterwards and the
 shape changes while the note's trace stays, to compare. Mops' contour runs by its own laws: its ENV 1 shows the notes' traces only
 (the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: AMT sets how high the curve
 reaches (50 none; under 50 it pulls down, the curve hung from the top); on a drum track the level it moves stands at the top right.
@@ -271,7 +271,7 @@ detune (DET3) runs its faint wave ahead (up) or behind (down); Nebel's PWM shows
 
 The LFO page draws the LFO as a scope does (since 0.8.9): a bright beam runs over its cycles (as many as RATE puts on the screen,
 from PHASE) as the LFO runs, drawing what it really does – faded in over FADE where a note began it – as tall as the deepest of
-PITCH FILTER SHAPE AMP. Ahead of the beam the pass before stays, fading from its oldest end: turn RATE or WAVE and the new wave
+PITCH FILTER SHAPE AMP. Ahead of the beam the pass before stays, fading from its oldest end (since 0.8.11 by its age, so it fades away before the beam comes round, and the beam fades out at the right edge and in again at the left): turn RATE or WAVE and the new wave
 is drawn over the old one to compare. The LFO runs with no note too; a note begins it again at PHASE (the beam jumps back).
 At depth 0 (all four at 0 %) it is drawn full height, in the track's colour. The depths are on the LFO page's second row (SELECT
 to **Dest**: PIT FLT SHP AMP). The oscilloscope on an instrument's page (SEL)

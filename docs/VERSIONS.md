@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.10 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000810`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.11 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000811`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,12 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.11** (2026-12-21): QNT *Show* lights the scale on the keys and corrects nothing; with the LEDs on DIM the scale's light
+  stays. A note's length: an earlier step makes it last over the pattern's end, its own last step again makes it one step; a held
+  step shows its start and end bright, the steps between dim. The LFO's line fades by its age, its beam fades out at the right edge
+  and in at the left; ENV 1's traces fade by their age the same way, and its picture holds still (the time axis only grows, the
+  shape keeps the hold of the last note let go, no flash of the plain shape at a new note). Installer: when another tab holds the
+  FM-1's connection it asks again, then names the tabs to close. The instruments are unchanged.
 - **0.8.10** (2026-12-21): ENV 1 in real time (the envelope as the sound runs over whole beats, 16ths as lines, the last note's
   trace with a beam, the note before faint, a mark where the key went up; Mops: the traces alone, its own laws; Nebel says Filter);
   ENV 2 AMT sets the height (bipolar); our instruments' pictures move with the sound (the filter where the contour has it, a dot on
