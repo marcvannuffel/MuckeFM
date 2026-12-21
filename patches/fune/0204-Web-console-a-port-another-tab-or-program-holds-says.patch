@@ -1,0 +1,48 @@
+From fe83e15aa11d8eb1aae342c2ab21fa8c851f4771 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 09:50:47 +0100
+Subject: [PATCH 204/204] Web console: a port another tab or program holds says
+ so (code inuse) instead of Chrome's bare NetworkError
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/web/transfer/transfer.js | 9 ++++++++-
+ tests/transfer_test.mjs            | 5 +++++
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/platforms/web/transfer/transfer.js b/platforms/web/transfer/transfer.js
+index d4b84e3..d0dbbdb 100644
+--- a/platforms/web/transfer/transfer.js
++++ b/platforms/web/transfer/transfer.js
+@@ -61,7 +61,14 @@ export function fileName(kind, n, name) {
+ export class Console {
+   constructor(port) { this.port = port; this.buf = ""; this.queue = Promise.resolve(); this.closed = false; }
+   async open() {
+-    await this.port.open({ baudRate: 115200 });
++    try { await this.port.open({ baudRate: 115200 }); }
++    catch (e) {   // (MuckeFM) held by another tab (the Companion, the Archiv, the app, an installer) or program: say so
++      if (e && (e.name === "NetworkError" || /Failed to open serial port/i.test(e.message || ""))) {
++        const x = new Error("The FM-1's connection is in use: another tab (the Companion, the Archiv, the app, an installer) or a program has it. Close that, then try again.");
++        x.code = "inuse"; throw x;
++      }
++      throw e;
++    }
+     if (this.port.setSignals) await this.port.setSignals({ dataTerminalReady: true });   // (the FM-1 speaks only while DTR is up)
+     this.writer = this.port.writable.getWriter();
+     this.reader = this.port.readable.getReader();
+diff --git a/tests/transfer_test.mjs b/tests/transfer_test.mjs
+index 5815369..47bbbf6 100644
+--- a/tests/transfer_test.mjs
++++ b/tests/transfer_test.mjs
+@@ -110,6 +110,11 @@ while True:
+ }
+ 
+ if (!portArg) {
++  {   // (MuckeFM) a port another tab or program holds: Chrome's NetworkError becomes "inuse", with a message that says so
++    const busy = { open: async () => { const e = new Error("Failed to execute 'open' on 'SerialPort': Failed to open serial port."); e.name = "NetworkError"; throw e; } };
++    await throwsCode(() => new X.Console(busy).open(), "inuse", "a port in use elsewhere");
++    try { await new X.Console(busy).open(); } catch (e) { check(/another tab/.test(e.message), "its message names another tab"); }
++  }
+   const { st, port } = simDevice();
+   const con = new X.Console(port);
+   await con.open();
