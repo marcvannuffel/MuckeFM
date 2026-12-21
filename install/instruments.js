@@ -174,6 +174,7 @@ async function go(link) {
 async function song(given) {
   if (busy) return { ok: false, why: "Another step is still running." };
   const auto = !!given, fail = () => ({ ok: false, why: $("status3").textContent });
+  const fresh = !!($("fresh") && $("fresh").checked);   // (ticked: a song already in its slot is put over again, as it ships)
   const picks = [...document.querySelectorAll(".pick:checked")].map((x) => ({ file: x.value, name: x.dataset.name, slot: x.dataset.slot }));
   if (!picks.length) { say3("Pick a song first.", "bad"); return fail(); }
   let port = given || await knownPort(), con = null, out = null;
@@ -186,7 +187,7 @@ async function song(given) {
     const slots = (await listSlots(con)).song, put = [], left = [];
     for (const p of picks) {
       const had = slots.indexOf(p.slot) + 1;
-      if (had && (auto || !confirm(`Song slot ${had} already holds ${p.name}. Put this one over it? (Changes of yours in it are lost.)`))) { put.push({ ...p, n: had, kept: true }); continue; }
+      if (had && !fresh && (auto || !confirm(`Song slot ${had} already holds ${p.name}. Put this one over it? (Changes of yours in it are lost.)`))) { put.push({ ...p, n: had, kept: true }); continue; }
       let n = had || slots.findIndex((x) => x === null) + 1;
       if (!n && !put.length && !left.length && confirm(`All six song slots are used. Replace slot 6 (“${slots[5] || "unnamed"}”) with ${p.name}?`)) n = 6;
       if (!n) { left.push(p.name); continue; }
