@@ -1,0 +1,363 @@
+From 4438d8f2951abc127fdf80a7eab1a9db6de72ef8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:15:05 +0100
+Subject: [PATCH 215/215] ARP: OCT -3 .. +3 (stored as before, 1 the notes
+ alone); a second row HOLD PROB VEL SWG (chance, velocity played/fixed/accent,
+ swing); the new values outside the largest song, as SLFX
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c       |  6 +++---
+ src/kreisel.h       |  1 +
+ src/kreisel_arp.c   | 40 +++++++++++++++++++++++++++++++---------
+ src/kreisel_audio.c |  5 ++++-
+ src/kreisel_audio.h |  4 +++-
+ src/kreisel_param.c |  2 ++
+ src/kreisel_song.c  | 10 +++++++---
+ src/pagedefs.c      |  8 +++++---
+ src/ui/draw_fx.c    |  2 +-
+ tests/arp_test.c    | 24 ++++++++++++++++++++++++
+ tests/play_test.c   |  2 +-
+ tests/song_test.c   |  4 ++--
+ 12 files changed, 84 insertions(+), 24 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5595c0c..ca3bb4a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -82,7 +82,7 @@ static const KTip TIP_FX[]={
+     {"FX + white key 16","Duck: the pump"}};
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+-static const KTip TIP_ARP[]={{"SELECT past Gate","Hold: the arp goes on"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
++static const KTip TIP_ARP[]={{"SELECT","row 2: HOLD PROB VEL SWG"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+ static const KTip TIP_SCL[]={{"QNT: White","keys as notes: walk the scale"},{"HOME held: Key","one key, or each track"},{"SPD: 1/4","sixteen steps last four bars"}};
+ #define TIPS(x) (*out=x,(int)(sizeof x/sizeof x[0]))
+ int k_tips(KPage page,const KTip **out) {
+@@ -788,7 +788,7 @@ int k_track_step(const KApp *a, int t)   /* (MuckeFM) the step the track plays n
+     if (len >= K_STEPS) return a->step;
+     return a->last_idx >= 0 ? (int)((unsigned)a->last_idx % (unsigned)len) : a->step % len;
+ }
+-int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_SCL ? 6 : page == K_PAGE_ARP ? 5 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, SPD, MuckeFM) */
++int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_SCL ? 6 : page == K_PAGE_ARP ? 8 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, SPD, MuckeFM) */
+ static int drum_kit(const KApp *a) { return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track); }   /* Kreisel's DRUM */
+ /* PHASE has three envelopes, as phase-distortion synths have them: DCO (pitch), DCW (wave), DCA (level), on one ENV page of three rows. They are kept where
+  * the songs had them: DCW ENV 1's A D S R, DCA ENV 2's, DCO ENV 2's items 4 .. 7 (saved with ENV 2 since 2026-11-06). */
+@@ -1034,7 +1034,7 @@ void k_init(KApp *a) {
+         a->params[t][K_PAGE_BUS1][3]=a->params[t][K_PAGE_BUS2][3]=K_LEVEL_0DB;   /* the buses' RTN: 0 dB */
+         a->params[t][K_PAGE_MIXER][2]=a->params[t][K_PAGE_MIXER][3]=0;   /* B1, B2: sending nothing (a bus runs only while sent to) */
+         engine_defaults(a,t);
+-        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?6:pg==K_PAGE_ARP?5:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
++        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?6:pg==K_PAGE_ARP?8:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
+     }
+     a->page=K_PAGE_MIXER;   /* HOME is the mixer */
+     layout(a);
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ab92e77..34d22ed 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -982,6 +982,7 @@ typedef enum {
+     K_P_ARP_HOLD,                              /* ARP's fifth: Hold (2026-11-21; last, the ids before it as they were) */
+     K_P_SEQLEN,                                /* (MuckeFM) SCL's fifth: the track's pattern length (0..15: 1..16 steps); STEP's and DRUM's third card */
+     K_P_SEQSPD,                                /* (MuckeFM) SCL's sixth: the track's speed (0..3: a step 1, 2, 4, 8 sixteenths) */
++    K_P_ARP_PROB, K_P_ARP_VEL, K_P_ARP_SWG,    /* (MuckeFM 0.8.12) ARP's sixth to eighth: a note's chance, its velocity, the swing */
+     K_P_COUNT
+ } KParamId;
+ /* an item looked up: the value's id, the track it is of, where (a slot of K_P_RAW, an engine's k), and how the item shows it */
+diff --git a/src/kreisel_arp.c b/src/kreisel_arp.c
+index 835b760..800820f 100644
+--- a/src/kreisel_arp.c
++++ b/src/kreisel_arp.c
+@@ -102,10 +102,10 @@ static void arp_live_off(KAudio *a, int t, int note)
+ 
+ /* Sorted pitches for UP/DN and sorted press order for ORD.
+  * Duplicates between a held key and a sequenced note are one pitch. */
+-static void arp_add(arp_item_t *items, unsigned *count, int note, int vel, uint32_t order, unsigned oct)
++static void arp_add(arp_item_t *items, unsigned *count, int note, int vel, uint32_t order, unsigned oct, int dir)
+ {
+     unsigned i;
+-    int pitch = note + 12 * (int)oct;
++    int pitch = note + 12 * dir * (int)oct;   /* (0.8.12: dir -1, OCT under 0: the octaves below) */
+     if (pitch > 127 || pitch < 0) return;
+     for (i = 0; i < *count; i++) if (items[i].pitch == pitch) {
+         if (vel > items[i].vel) items[i].vel = (uint8_t)vel;
+@@ -121,18 +121,19 @@ static void arp_add(arp_item_t *items, unsigned *count, int note, int vel, uint3
+ }
+ static unsigned arp_collect(KAudio *a, int t, arp_item_t *items)
+ {
+-    const unsigned octs = a->arp_oct[t] ? a->arp_oct[t] : 1u;
++    const int ov = a->arp_oct[t], dir = ov >= 1 ? 1 : -1;
++    const unsigned octs = ov >= 1 ? (unsigned)ov : (unsigned)(2 - ov);   /* (stored 1: the notes alone; 2 .. 4 above; 0 .. -2 one to three below) */
+     unsigned n = 0, i, o, j;
+     for (i = 0; i < K_ARP_LIVE_MAX; i++) {
+         const KArpKey *k = &a->arp_live[t][i];
+         if (!k->vel) continue;
+-        for (o = 0; o < octs; o++) arp_add(items, &n, k->note, k->vel, k->order, o);
++        for (o = 0; o < octs; o++) arp_add(items, &n, k->note, k->vel, k->order, o, dir);
+     }
+     for (i = 0; i < K_STEPS; i++) {
+         KArpSeqNote *k = &a->arp_seq[t][i];
+         if (k->until && k->until <= a->frame) k->until = 0;
+         if (!k->until) continue;
+-        for (o = 0; o < octs; o++) arp_add(items, &n, k->note, k->vel, k->order, o);
++        for (o = 0; o < octs; o++) arp_add(items, &n, k->note, k->vel, k->order, o, dir);
+     }
+     for (i = 1; i < n; i++) {
+         arp_item_t tmp = items[i];
+@@ -156,6 +157,16 @@ static uint64_t arp_period_q16(const KAudio *a, int t)
+     unsigned bpm = (unsigned)(a->bpm > 0 ? a->bpm : 120);
+     return k_umul(a->rate * 60u, 65536u * K_ARP_CLOCKS[rate]) / (bpm * 24u);   /* (each factor 32 bits: the CPU erratum, kreisel_mul.h) */
+ }
++/* (MuckeFM 0.8.12) ARP's VEL: as played, Fixed (100), or Accent (the first note of each beat 127, the others 72) */
++static int arp_velocity(const KAudio *a, int t, int vel)
++{
++    if (a->arp_vel[t] == 1u) return 100;
++    if (a->arp_vel[t] == 2u) {
++        const unsigned clk = K_ARP_CLOCKS[a->arp_rate[t] < 10u ? a->arp_rate[t] : 2u], per = clk && clk < 24u ? 24u / clk : 1u;
++        return a->arp_step[t] % per == 0u ? 127 : 72;
++    }
++    return vel;
++}
+ static void arp_play(KAudio *a, int t)
+ {
+     arp_item_t items[ARP_ITEMS];
+@@ -165,13 +176,17 @@ static void arp_play(KAudio *a, int t)
+     unsigned octave = 0, k, i;
+     int index;
+     if (!n) { arp_release(a, t); return; }
++    if (a->arp_prob[t] < 100u) {   /* (MuckeFM 0.8.12) PROB: the note sounds with that chance; a silent one still counts its step */
++        a->arp_rng[t] = a->arp_rng[t] * 1664525u + 1013904223u;
++        if ((a->arp_rng[t] >> 16) % 100u >= a->arp_prob[t]) { arp_release(a, t); a->arp_step[t]++; return; }
++    }
+     if (gate_frames < 1) gate_frames = 1;
+     arp_release(a, t);
+     if (a->arp_mode[t] == 14) {    /* CHORD retriggers up to the six host voices */
+         for (i = 0; i < n && i < NVOICE; i++) {
+             k = (a->arp_step[t] + i) % n;
+-            index = tone_on(a, t, items[k].pitch, items[k].vel);
+-            mo_arp_on(a, t, index, items[k].pitch, items[k].vel);
++            index = tone_on(a, t, items[k].pitch, arp_velocity(a, t, items[k].vel));
++            mo_arp_on(a, t, index, items[k].pitch, arp_velocity(a, t, items[k].vel));
+             if (i == 0) a->arp_last[t] = (uint8_t)items[k].pitch;   /* (CHORD: its first note stands for it) */
+             if (index >= 0) {
+                 a->arp_voice_mask[t] |= (uint8_t)(1u << index);
+@@ -186,8 +201,8 @@ static void arp_play(KAudio *a, int t)
+         if (index >= 0 && (unsigned)index < n) {
+             int pitch = items[index].pitch + (int)octave * 12;
+             if (pitch > 127) pitch = 127;
+-            k = (unsigned)tone_on(a, t, pitch, items[index].vel);
+-            mo_arp_on(a, t, (int)k, pitch, items[index].vel);
++            k = (unsigned)tone_on(a, t, pitch, arp_velocity(a, t, items[index].vel));
++            mo_arp_on(a, t, (int)k, pitch, arp_velocity(a, t, items[index].vel));
+             a->arp_last[t] = (uint8_t)pitch;
+             if (k < NVOICE) {
+                 a->arp_voice_mask[t] |= (uint8_t)(1u << k);
+@@ -245,6 +260,13 @@ static void arp_process(KAudio *a)
+         if (a->arp_next_q16[t] > now) continue;
+         arp_play(a, t);
+         period = arp_period_q16(a, t);
++        if (a->arp_swg[t]) {   /* (MuckeFM 0.8.12) SWG: every second note later, up to a third of the step (a triplet's swing at 100 %) */
++            const uint32_t fr = (uint32_t)(period >> 16), d = fr / 300u * a->arp_swg[t] + fr % 300u * a->arp_swg[t] / 300u;
++            const uint64_t dq = (uint64_t)d << 16;
++            const uint32_t k = a->arp_step[t] - 1u;   /* (the note just played) */
++            if ((k & 1u) && a->arp_next_q16[t] > dq) a->arp_next_q16[t] -= dq;   /* (back to its grid) */
++            if ((k + 1u) & 1u) a->arp_next_q16[t] += dq;   /* (the next one an odd one: late) */
++        }
+         a->arp_next_q16[t] += period;
+         if (a->arp_next_q16[t] <= now) a->arp_next_q16[t] = now + period;
+     }
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 5e9f1a2..e3d356e 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -605,7 +605,10 @@ void k_audio_sync(KAudio *a, const KApp *p)
+                 arp_mode_switch(a, t, a->arp_mode[t], mode);
+             a->arp_mode[t] = (uint8_t)mode;
+             a->arp_rate[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][1], 0, 9);
+-            a->arp_oct[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][2], 1, 4);
++            a->arp_oct[t] = (int8_t)bound(p->params[t][K_PAGE_ARP][2], -2, 4);
++            a->arp_prob[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][5], 0, 100);   /* (MuckeFM 0.8.12: the second row, after HOLD) */
++            a->arp_vel[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][6], 0, 2);
++            a->arp_swg[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][7], 0, 100);
+             a->arp_gate[t] = (uint8_t)bound(p->params[t][K_PAGE_ARP][3], 1, 127);
+             a->lane_mute[t] = p->lane_mute[t];
+             {   /* Hold: turned off, the keys it kept let go */
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index aeee09f..1e81074 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -139,7 +139,9 @@ typedef struct {
+     uint64_t arp_next_q16[K_TRACKS];
+     uint32_t arp_step[K_TRACKS], arp_rng[K_TRACKS], arp_walk[K_TRACKS], arp_order;
+     uint16_t arp_ext_acc[K_TRACKS];
+-    uint8_t arp_mode[K_TRACKS], arp_rate[K_TRACKS], arp_oct[K_TRACKS], arp_gate[K_TRACKS];
++    uint8_t arp_mode[K_TRACKS], arp_rate[K_TRACKS], arp_gate[K_TRACKS];
++    int8_t arp_oct[K_TRACKS];          /* ARP's OCT as stored: 1 the notes alone, 2 .. 4 up to three octaves above, 0 .. -2 one to three below (0.8.12) */
++    uint8_t arp_prob[K_TRACKS], arp_vel[K_TRACKS], arp_swg[K_TRACKS];   /* (0.8.12) a note's chance %, its velocity (0 as played, 1 fixed, 2 accent), swing % */
+     uint8_t lane_mute[K_TRACKS];      /* a drum track's lanes muted (KApp.lane_mute): their steps not played */
+     uint8_t arp_hold[K_TRACKS];       /* ARP's Hold: keys let go keep sounding (arp_hold_drop lets them go) */
+     uint8_t arp_pending[K_TRACKS], arp_voice_mask[K_TRACKS];
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 9b2b501..f1e9548 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -63,6 +63,7 @@ static const Entry T[K_P_COUNT] = {
+     [K_P_ARP + 0] = DESC(AT_TRACK, K_PAGE_ARP, 0, 0), [K_P_ARP + 1] = DESC(AT_TRACK, K_PAGE_ARP, 1, 0),
+     [K_P_ARP + 2] = DESC(AT_TRACK, K_PAGE_ARP, 2, 0), [K_P_ARP + 3] = DESC(AT_TRACK, K_PAGE_ARP, 3, 0),
+     [K_P_ARP_HOLD] = DESC(AT_TRACK, K_PAGE_ARP, 4, 0),
++    [K_P_ARP_PROB] = DESC(AT_TRACK, K_PAGE_ARP, 5, 0), [K_P_ARP_VEL] = DESC(AT_TRACK, K_PAGE_ARP, 6, 0), [K_P_ARP_SWG] = DESC(AT_TRACK, K_PAGE_ARP, 7, 0),
+     [K_P_SEQLEN] = DESC(AT_TRACK, K_PAGE_SCL, 4, 0), [K_P_SEQSPD] = DESC(AT_TRACK, K_PAGE_SCL, 5, 0),
+     [K_P_SCL + 0] = DESC(AT_TRACK, K_PAGE_SCL, 0, 0), [K_P_SCL + 1] = DESC(AT_TRACK, K_PAGE_SCL, 1, 0),
+     [K_P_SCL + 2] = DESC(AT_TRACK, K_PAGE_SCL, 2, 0), [K_P_SCL + 3] = DESC(AT_TRACK, K_PAGE_SCL, 3, 0),
+@@ -152,6 +153,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_LFO && i < 9) return ID(K_P_LFO + i);
+     if (page == K_PAGE_ARP && i < 4) return ID(K_P_ARP + i);
+     if (page == K_PAGE_ARP && i == 4) return ID(K_P_ARP_HOLD);
++    if (page == K_PAGE_ARP && i >= 5 && i <= 7) return ID(K_P_ARP_PROB + (i - 5));   /* (MuckeFM 0.8.12) */
+     if (page == K_PAGE_SCL && i < 4) return ID(K_P_SCL + i);
+     if (page == K_PAGE_SCL && i == 4) return ID(K_P_SEQLEN);   /* (MuckeFM) */
+     if (page == K_PAGE_SCL && i == 5) return ID(K_P_SEQSPD);
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 0eb945d..6d08348 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -32,7 +32,7 @@ static const struct { uint8_t id; KPage page; } PAGES[] = {
+ 
+ /* ---------------------------------------------------------------- parameters --- */
+ static int pdesc_page(KPage p) { return p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL; }
+-static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4; }   /* the descriptors such a page has */
++static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 8 : 4; }   /* the descriptors such a page has */
+ static int pdef(KPage p, int j)
+ {
+     if (pdesc_page(p) && j < pdesc_n(p)) return k_page_desc(p)[j].def;
+@@ -46,7 +46,11 @@ static int pclamp(KPage p, int j, int v)
+     if (p == K_PAGE_FX && (j == 0 || j == 4)) return v < 0 ? 0 : v > K_FX_TYPES - 1 ? K_FX_TYPES - 1 : v;
+     return v < 0 ? 0 : v > 100 ? 100 : v;
+ }
++/* (MuckeFM 0.8.12) ARP's sixth to eighth (PROB VEL SWG) are written as any value that differs, but not counted in the largest
++ * song (an FM-1 slot's 3584 bytes were full to 3): as SLFX and CCMP, a song that would not fit is refused whole (k_song_save 0) */
++static int pcount_max(KPage p);
+ static int pcount(KPage p) { int n = p == K_PAGE_SCL ? 4 : p == K_PAGE_ENV1 ? 4 : p == K_PAGE_ENV2 ? 8 :   /* (ENV 2's 4 .. 7: PHASE's DCO envelope) */ p == K_PAGE_LFO ? 16 : p == K_PAGE_BUS1 || p == K_PAGE_BUS2 ? 4 : k_param_count(p);   /* (LFO: and a drum track's LANE, an engine's own targets) */ return n > K_MAX_PARAMS ? K_MAX_PARAMS : n; }   /* (ENV 1, 2: their own four; the destinations are ENV DEST's) */
++static int pcount_max(KPage p) { return pcount(p) - (p == K_PAGE_ARP ? 3 : 0); }
+ 
+ /* A parameter's id: FNV-1a of its label, folded to 16 bits (never 0). Not its position: the table may grow or be reordered. */
+ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+@@ -204,7 +208,7 @@ static size_t song_track_max(void)
+     size_t params = 0;
+     int i;
+     const size_t synth = TRAK_MAX + ROL2_MAX, drum = TRAK_MAX + LANES_MAX + DRM2_MAX;
+-    for (i = 0; i < NPAGES; i++) params += (size_t)pcount(PAGES[i].page) * 3u;
++    for (i = 0; i < NPAGES; i++) params += (size_t)pcount_max(PAGES[i].page) * 3u;
+     return (synth > drum ? synth : drum) + (CH_HDR + 1 + params) /* PRMS */ + (CH_HDR + COND_LEN)
+ #if K_WITH_SAMPLES
+               + (CH_HDR + 1 + K_SMP_NAME)                               /* SMPL */
+@@ -935,7 +939,7 @@ size_t k_preset_max_size(void)
+ {
+     size_t params = 0;
+     int i;
+-    for (i = 0; i < NPAGES; i++) if (sound_mask() >> i & 1u) params += (size_t)pcount(PAGES[i].page) * 3u;
++    for (i = 0; i < NPAGES; i++) if (sound_mask() >> i & 1u) params += (size_t)pcount_max(PAGES[i].page) * 3u;
+     return HDR + (CH_HDR + K_NAME_LEN) + (CH_HDR + 1 + 4 + 1 + 1 + 1 + 1 + K_ENGINE_PARAMS * 3) + (CH_HDR + 1 + K_LANES * K_LANE_VALS) + (CH_HDR + 1 + params) + CRCLEN   /* (TRAK's lanes, or KIT) */
+ #if K_WITH_SAMPLES
+            + (CH_HDR + 1 + K_SMP_NAME)   /* SMPL */
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index 5ef286f..a157be2 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -37,9 +37,11 @@ static const KParamDesc LFO[16] = {   /* the LFO, then (the second row) where it
+     {"TONE", KF_BIPCT, -64, 63, 0, 0, 0}, {"PIT", KF_BIPCT, -64, 63, 0, 0, 0}, {"LVL", KF_BIPCT, -64, 63, 0, 0, 0},
+ };
+ static const char *const N_HOLD[] = {"Off", "On", 0};
+-static const KParamDesc ARP[5] = {   /* (HOLD, 2026-11-21: the keys let go keep sounding; new ones after all were let go replace them) */
+-    {"MODE", KF_ENUM, 0, 14, 0, N_AMODE, 0}, {"RATE", KF_ENUM, 0, 9, 2, N_DIV, 0}, {"OCT", KF_INT, 1, 4, 1, 0, 0}, {"GATE", KF_PCT, 1, 127, 64, 0, 0},
+-    {"HOLD", KF_ENUM, 0, 1, 0, N_HOLD, 0},
++static const char *const N_AVEL[] = {"Played", "Fixed", "Accent", 0};
++static const KParamDesc ARP[8] = {   /* (HOLD, 2026-11-21: the keys let go keep sounding; new ones after all were let go replace them) (MuckeFM 0.8.12:
++                                      * OCT -3 .. +3, stored -2 .. 4 with 1 the notes alone, as before; the second row HOLD PROB VEL SWG) */
++    {"MODE", KF_ENUM, 0, 14, 0, N_AMODE, 0}, {"RATE", KF_ENUM, 0, 9, 2, N_DIV, 0}, {"OCT", KF_CENTER, -2, 4, 1, 0, 0}, {"GATE", KF_PCT, 1, 127, 64, 0, 0},
++    {"HOLD", KF_ENUM, 0, 1, 0, N_HOLD, 0}, {"PROB", KF_PCT, 0, 100, 100, 0, 0}, {"VEL", KF_ENUM, 0, 2, 0, N_AVEL, 0}, {"SWG", KF_PCT, 0, 100, 0, 0, 0},
+ };
+ static const char *const N_SPD[] = {"1x", "1/2", "1/4", "1/8", 0};
+ static const KParamDesc SCL[6] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 8a03179..e43992d 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -641,7 +641,7 @@ static int arp_live_view(KApp *a, KRect P, uint32_t hue)
+ static void arp_picture(KApp *a, KRect P, uint32_t hue, uint32_t ink)   /* (in P: its live bars lit in hue, the pattern's in ink) */
+ {
+     if (arp_live_view(a, P, hue)) return;
+-    const int mode = table_val(a, K_PAGE_ARP, 0), oct = table_val(a, K_PAGE_ARP, 2);   /* (their ranges: the values' table's) */
++    const int mode = table_val(a, K_PAGE_ARP, 0), ov = table_val(a, K_PAGE_ARP, 2), oct = ov >= 1 ? ov : 2 - ov;   /* (0.8.12: OCT under 0 spans the octaves below as many) */   /* (their ranges: the values' table's) */
+     const int span = 3 * oct, n = 8, gx = P.x + 6, gy = P.y + 8;
+     const int gw = P.w - 12, gh = P.h - 16, bw = gw / n;
+     const int gate = (bw - 2) * table_val(a, K_PAGE_ARP, 3) / 127;
+diff --git a/tests/arp_test.c b/tests/arp_test.c
+index 6a8c388..a73fcca 100644
+--- a/tests/arp_test.c
++++ b/tests/arp_test.c
+@@ -144,5 +144,29 @@ int main(void)
+     assert(b.triggers[0] == one_count && b.last_trigger_frame[0] == one_at);
+ 
+     puts("arp: patterns, live, sequencer, clocks and buffer partition OK");
++    /* (MuckeFM 0.8.12) OCT under the notes: stored 0 is one octave below (UP: the low one first); PROB 0: nothing sounds;
++     * SWG 100: the second note a third of a step late */
++    setup(&p, &a, 1);
++    p.params[0][K_PAGE_ARP][2] = 0; k_audio_sync(&a, &p);
++    assert(a.arp_oct[0] == 0);
++    k_audio_note(&a, 0, 60, 100, 1);
++    render(&a, 1); assert(a.triggers[0] == 1 && a.arp_last[0] == 48);
++    render(&a, 5600); assert(a.triggers[0] == 2 && a.arp_last[0] == 60);
++    k_audio_note(&a, 0, 60, 0, 0); render(&a, 20000);
++    setup(&p, &a, 1);
++    p.params[0][K_PAGE_ARP][2] = -2; k_audio_sync(&a, &p);
++    k_audio_note(&a, 0, 60, 100, 1); render(&a, 1); assert(a.arp_last[0] == 24);   /* (-3: three octaves below) */
++    setup(&p, &a, 1);
++    p.params[0][K_PAGE_ARP][5] = 0; k_audio_sync(&a, &p);
++    k_audio_note(&a, 0, 60, 100, 1); render(&a, 18000); assert(a.triggers[0] == 0);
++    setup(&p, &a, 1);
++    p.params[0][K_PAGE_ARP][7] = 100; k_audio_sync(&a, &p);
++    k_audio_note(&a, 0, 60, 100, 1);
++    render(&a, 1); assert(a.triggers[0] == 1);
++    render(&a, 7000); assert(a.triggers[0] == 1);   /* (straight it would be at ~5513) */
++    render(&a, 600); assert(a.triggers[0] == 2);    /* (~7350: 5513 + a third) */
++    render(&a, 3700); assert(a.triggers[0] == 3);   /* (the third on the grid again, ~11025) */
++    assert(a.last_trigger_frame[0] >= 11024 && a.last_trigger_frame[0] <= 11026);
++
+     return 0;
+ }
+diff --git a/tests/play_test.c b/tests/play_test.c
+index b38d4d7..bc9f925 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -334,7 +334,7 @@ static void test_arp_hold(void)
+     k_init(&a); a.set_v[K_SET_KEYS] = 1;
+     t = synth_track(&a); to_track(&a, t);
+     for (i = 0; i < 4; i++) a.steps[t][i] = 0;
+-    assert(a.params[t][K_PAGE_ARP][4] == 0 && k_param_count(K_PAGE_ARP) == 5);
++    assert(a.params[t][K_PAGE_ARP][4] == 0 && k_param_count(K_PAGE_ARP) == 8);
+     a.params[t][K_PAGE_ARP][0] = 1; a.params[t][K_PAGE_ARP][4] = 1;   /* Up, Hold */
+     k_audio_init(&au, 48000); k_audio_sync(&au, &a);
+     assert(au.arp_hold[t]);
+diff --git a/tests/song_test.c b/tests/song_test.c
+index 99f289e..bc9ac51 100644
+--- a/tests/song_test.c
++++ b/tests/song_test.c
+@@ -46,7 +46,7 @@ static void check_valid(const KApp *a)
+             assert(!n->len || ((n->at >> 4) < K_PATTERNS && n->len <= K_STEPS && n->note <= 127 && n->vel >= 1 && n->vel <= 127)); }
+         for (s = 0; s < K_LANES; s++) for (i = 0; i < 5; i++) assert(a->lane_p[t][s][i] >= 0 && a->lane_p[t][s][i] <= (i ? 127 : K_DRUM_PIECES - 1));
+         for (p = 0; p < K_PAGE_COUNT; p++) { const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
+-            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
++            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 8 : 4); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
+         for (i = 0; i < 4; i++) { int v = a->params[t][K_PAGE_MIXER][i]; assert(v >= 0 && v <= 100); }
+         assert(a->params[t][K_PAGE_FX][0] >= 0 && a->params[t][K_PAGE_FX][0] < K_FX_TYPES && a->params[t][K_PAGE_FX][4] >= 0 && a->params[t][K_PAGE_FX][4] < K_FX_TYPES);
+     }
+@@ -75,7 +75,7 @@ static void randomize(KApp *a)
+             const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
+             if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND) continue;
+             for (i = 0; i < (p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_BUS1 || p == K_PAGE_BUS2 ? 4 : k_param_count((KPage)p)); i++)
+-                a->params[t][p][i] = d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 5 : 4) ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
++                a->params[t][p][i] = d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 8 : 4) ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
+         }
+     }
+ }
