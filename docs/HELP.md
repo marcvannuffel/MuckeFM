@@ -88,7 +88,7 @@ Not tried by us; follow their instructions.
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
-  Holding a step shows its note's length as a lit row (step + a later step sets it).
+  Holding a step shows its note's length as a lit row (step + another step sets it).
 - **The scale on the keys** (since 0.8.11): ARP twice (SCALE), QNT *Show*: where the keys play notes (ROLL, or *Keys: notes*) the
   scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
@@ -107,7 +107,8 @@ Not tried by us; follow their instructions.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Track length** (1–16 steps): hold SEQ + white key N. On STEP and DRUM K3 (*LEN*) turns it too; K1 is the tempo (BPM), K2 the swing
   (SWG), K4 the step's condition (PROB).
-- **A note's length**: hold the step and press a later step – the note lasts up to there (also shorter). The same later step
+- **A note's length**: hold the step and press another step – the note lasts up to there (also shorter); since 0.8.11 an earlier
+  step makes it last over the pattern's end, round to there, and the note's own last step pressed again makes it one step long. The same step
   twice quickly: a copy there instead. This works on every page whose keys are steps (all but ROLL), not only on STEP. On ROLL:
   K3 (LEN), 1–16 steps. A step key switches when you let go of it (a tap); a step that plays, held a moment to see its
   length, stays on when let go. A note can last 16 steps from any step: over the pattern's end it goes on from its start. It stops where
@@ -183,7 +184,7 @@ Lime is only for play and Live FX; everything else is drawn in the track's colou
 **Off out of the box** (also after the update). To have them: settings (hold HOME) → Display → **Tips: On**. Then:
 
 - each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + ALGORITHM* Fune's engines; STEP:
-  *step + later step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
+  *step + other step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
   time, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it fades away. The keys are drawn as
   what they are: a **button** square, a **knob** round, a **piano key** white or black (a step is a white key);
 - the pages' key hints show as a status: FX *ALGORITHM picks the effect*, the tracker *PRESETS picks the column*, a held step

@@ -49,7 +49,7 @@ tempo, the pattern, Undo) show for a moment just above the knob band; questions 
 until answered. Lime is only for play and Live FX; the rest is in the track's colour.
 
 **Tips (MuckeFM).** Off out of the box since 0.8.5 (also after the update). Settings > Display > Tips On: opening a page shows one
-of its hidden key combinations for four seconds (SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + a later step for the
+of its hidden key combinations for four seconds (SYNTH: SEL + PRESETS for Fune's sounds; STEP: a step held + another step for the
 note's length ...), the next one each time, round, and the pages' key hints show as a status (FX: *ALGORITHM picks the effect*;
 the tracker: *PRESETS picks the column*; a step held: *K1-4 lock step · SELECT nudge*; the drum lanes). The same page opened again
 within 20 s shows none; turning a knob drops it out of the way. Off: none of these; statuses and questions always show.
@@ -122,9 +122,10 @@ turn is DRUM, then the tracker view.
   - HOME + K1–K4 takes that lock off.
   - SELECT moves the step earlier or later, in twelfths of a step (5 early to 6 late): its line moves left or right.
   - ALGORITHM strikes it 1, 2, 3 or 4 times within the step (a ratchet): 2 to 4 lines.
-  - A later step's key (a synth track; MuckeFM: on every page whose keys are steps): the held step's notes last up to that step (an empty step gets a note
-    first); shorter works the same way. The same key twice quickly: a copy there instead.
-  - An earlier step's key (and on DRUM any other step's): copies the step there: its notes, locks, timing, strength and condition.
+  - Another step's key (a synth track; MuckeFM: on every page whose keys are steps): the held step's notes last up to that step (an empty step gets a note
+    first); shorter works the same way. MuckeFM 0.8.11: an earlier step's key makes them last over the pattern's end, round to it; the notes' own last
+    step again: one step long. The same key twice quickly: a copy there instead.
+  - On DRUM another step's key (before MuckeFM 0.8.11 also an earlier one on a synth track) copies the step there: its notes, locks, timing, strength and condition.
   - Let go without turning anything: the step switches on or off, as a press always did (MuckeFM: one that plays, held 0.4 s to look at it, stays on). Once you turned something it stays
     as it is.
   - On a drum track K1 is the hit's strength (Soft, Mid, Hard; drawn darker or brighter), K2–K4 lock the lane's values.
@@ -135,8 +136,8 @@ turn is DRUM, then the tracker view.
   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
 - **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum
-  track always) a step key works as on STEP: it switches when you let go of it untouched; held, a later step's key sets the length
-  (a drum track: a copy), the same key twice quickly copies, an earlier key copies. Only on STEP and DRUM do the knobs lock values.
+  track always) a step key works as on STEP: it switches when you let go of it untouched; held, another step's key sets the length
+  (an earlier one round the end; a drum track: a copy), the same key twice quickly copies. Only on STEP and DRUM do the knobs lock values.
 - **(MuckeFM) The step menu.** Hold a step's key a moment without turning anything (as long as SEQ for its tools, the *Hold*
   setting) and a box opens for that step, on every page and in the web app: K1 its condition (100 %, 75 %, 50 %, 25 %, 1:2, 2:2,
   1:4 .. 4:4, 1st, !1st, Fill, !Fill), K2 its velocity (a drum hit: its strength), K3 its length (a synth step: 1 .. 16, *max* where the same note comes again), K4 its ratchet
