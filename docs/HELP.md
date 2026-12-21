@@ -94,7 +94,9 @@ Not tried by us; follow their instructions.
   scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
   With the LEDs set to DIM the scale's faint light stays on (before 0.8.11 it went out).
-- **OCT+ / OCT-**: the keys an octave up or down, everywhere (HOME + PRESETS too); where the white keys are steps also the note a
+- **OCT+ / OCT-** (since 0.8.12): the next or previous **track**, round. **The octave**: hold the last black key (the one that
+  switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
+  dialog or the tools OCT alone stays the octave. The octave moves the keys, and where the white keys are steps also the note a
   new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
