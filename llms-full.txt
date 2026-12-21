@@ -52,10 +52,12 @@ Not tried by us; follow their instructions.
   page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
   the page says so. Since 0.8.12 **PRESETS** turns through the bus's presets: BUS 1 *Room, Hall, Plate, Big*, BUS 2 *1/16, 1/8,
   Dotted, Dub* (its return level stays).
-- **MASTER (GLO four times, since 0.8.12)**: one effect on the sum of every track, the song's. K1 the effect: *Off* (nothing runs),
-  *Drive* (the whole mix roughened, made up to about as loud), *Glue* (a bus compressor: the tracks held together, a light pump),
-  *Filter* (a DJ filter over everything: AMT under 50 a low-pass, over it a high-pass, 50 open). K2 AMT how much, K3 TONE (Drive's tone,
-  Glue's speed, Filter's resonance), K4 MIX. The picture draws what it does to the level (or, Filter, to low and high).
+- **MASTER (GLO four times)**: since 0.8.13 a compressor on the sum of every track, as a groovebox's master. K1 **DRIV** how hard (0:
+  off, nothing runs), K2 **SPD** how fast it lets go, K3 **SC** what it listens to: *Self* (the mix itself: held together, louder) or
+  a track *T1 .. T4* (the whole mix pumps on that track, the kick's usually), K4 MIX. The picture draws the curve, or the pump over a beat.
+- **DUCK** (since 0.8.13), an effect for a track's FX slot: the track gives way while another track sounds. K1 SRC the track it
+  listens to, K2 REL how fast it comes back, K3 MODE *Duck* or *Gate* (the track sounds only while the source does: a gate cut by a
+  rhythm), K4 how deep. Presets *Pump*, *Soft*, *Gate*. On the bass or the pads with SRC on the drums: room for the kick.
 - **The FX page (since 0.8.12)**: SELECT walks a slot after the other: FX 1, its second row if its effect has one (named *REV 2*),
   then FX 2 and its second row. ALGORITHM puts an effect into the slot of the row you are on; **PRESETS** turns through that effect's
   presets (3 or 4 each: DIST *Warm, Crunch, Hard*, DLY *Slap, 1/8, Dotted, Dub*, REV *Room, Hall, Plate, Big*, AMP *Clean, Crunch,
