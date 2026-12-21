@@ -1,0 +1,63 @@
+From 763e9a4241f263487c875d72b8d07c1b1890fa33 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 20:39:35 +0100
+Subject: [PATCH 212/214] SEQ held + REC clears the pattern, SEQ held + PRESETS
+ lets Groove write it anew
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 10 ++++++++++
+ tests/step_test.c | 14 ++++++++++++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index d83f06e..6cb4e16 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2758,6 +2758,16 @@ static void dispatch(KApp *a,KAction e) {
+         k_balloon_show(&a->balloon,K_BALLOON_TEMPO,e.time_ms);
+         return;
+     }
++    if((e.type==K_ACT_REC||(e.type==K_ACT_SOUND_DELTA&&e.a)) && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open &&
++       !a->save_open && !a->save_ask && !a->name_open){
++        /* (MuckeFM 0.8.12) SEQ held + REC: the pattern in hand cleared (a drum track: every lane); SEQ held + PRESETS turned: Groove
++         * writes it anew, in the style Groove had last, a new roll each detent. HOME + REC takes either back */
++        if(a->tools_open)tools_close(a,0);
++        a->group_combo=1;
++        if(e.type==K_ACT_REC)k_seq_tool(a,K_TOOL_CLEAR,k_is_drum(a,a->track)?1:0,0);
++        else k_seq_tool(a,K_TOOL_GROOVE,a->tool_x[K_TOOL_GROOVE],1);
++        layout(a);return;
++    }
+     if(e.type==K_ACT_KEY && e.b && a->group_held==K_GROUP_PATTERN && e.a>=0 && e.a<K_STEPS && !a->menu_open && !a->settings_open &&
+        !a->save_open && !a->save_ask && !a->name_open){
+         /* (MuckeFM) SEQ held + white key N: the track is N steps long (SCALE's LEN, also ARP twice); the tools a long hold opened give way */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 1773912..eacc933 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -438,11 +438,25 @@ static void test_song_knobs(void)
+     k->group_held = K_GROUP_GLO; assert(k_glo_key_level(k, 2) == 64 && k_glo_key_level(k, 0) == 0); k->group_held = -1;
+ }
+ 
++/* (MuckeFM 0.8.12) SEQ held + REC: the pattern cleared; SEQ held + PRESETS: Groove writes it anew (a new roll each detent); the page stays */
++static void test_seq_clear_groove(void)
++{
++    KApp *k = &b;
++    uint16_t g1;
++    k_init(k); k_open_page(k, K_PAGE_STEP);
++    k_roll_add(k, 0, 0, 0, 60, 1, 100); k_roll_add(k, 0, 0, 4, 62, 1, 100); assert(k->steps[0][0]);
++    k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 100});
++    k_dispatch(k, (KAction){K_ACT_REC, 0, 0, 110}); assert(k->steps[0][0] == 0 && !k->recording);
++    k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, 1, 0, 120}); g1 = k->steps[0][0]; assert(g1);
++    k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 130}); assert(k->page == K_PAGE_STEP);
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+     test_oct_track();
+     test_song_knobs();
++    test_seq_clear_groove();
+     test_roll_time();
+     test_timing();
+     test_drum();

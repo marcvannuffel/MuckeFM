@@ -73,7 +73,7 @@ function apply(song, changes) {
 }
 function summary(d) {
   return `${d.name || "(no name)"} – ${d.bpm} BPM, swing ${d.swing}\n` +
-    d.tracks.map((t) => `  ${t.track}: ${t.engine}${t.preset ? ` "${t.preset}"` : ""}${t.drum ? " (drums)" : ""}, ${t.length} steps${t.missing ? `, MISSING instrument ${t.missing}` : ""}`).join("\n") +
+    d.tracks.map((t) => `  ${t.track}: ${t.engine}${t.preset ? ` "${t.preset}"` : ""}${t.drum ? " (drums)" : ""}, ${t.length} steps${t.missing === "none" ? ", Empty (no instrument yet: ALGORITHM or fm1_edit_song picks one)" : t.missing ? `, MISSING instrument ${t.missing}` : ""}`).join("\n") +
     (d.scenes.length ? `\n  scenes: ${d.scenes.map((s) => `${s.scene}=${s.tracks}`).join(" ")}` : "") +
     (d.chain.length ? `\n  chain: ${d.chain.map((c) => `${c.scene}×${c.bars}`).join(" ")}${d.chain_loop ? " (loops)" : ""}` : "");
 }

@@ -111,6 +111,11 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
+- **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
+  PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent. HOME + REC takes either back.
+- **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
+  that scene, 4 bars, at the song's end, in the order pressed (3 3 4 4 2 3 16). REC again, or another page: done. (REC on SONG
+  no longer arms recording there.)
 - **Track length** (1–16 steps): hold SEQ + white key N. On STEP and DRUM K3 (*LEN*) turns it too; K1 is the tempo (BPM), K2 the swing
   (SWG), K4 the step's condition (PROB).
 - **A note's length**: hold the step and press another step – the note lasts up to there (also shorter); since 0.8.11 an earlier
@@ -131,6 +136,8 @@ Not tried by us; follow their instructions.
   with the setting *Velocity* on Fixed), *Both*.
 - **A new song / erasing / power-on** (0.8.8): erasing the slot of the song you are working on leaves a blank song. An empty slot's
   menu has *New*: a blank song for that slot (asked first if the song in hand has changes not saved); HOME + SAVE then writes it there.
+  **Since 0.8.12 blank means blank**: every track *Empty* (no instrument, silent, the screen says *Empty* and *ALGORITHM*), no preset,
+  no notes; ALGORITHM picks a track's instrument (SEL + ALGORITHM Fune's engines). Notes entered on an Empty track sound once it has one.
   Power-on brings back the song you were working on (the slot it was loaded from or saved in), as last saved; a new one comes back
   blank. What was not saved is gone: HOME + SAVE before switching off.
 - **A rest in a scene**: mute the track (GLO + black key 1–4), then keep the scene (GLO + an empty white key, or SONG's *Store*):

@@ -1,0 +1,242 @@
+From c5ff200f7872a425b743ece6cdb146052116950c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 20:46:10 +0100
+Subject: [PATCH 214/214] New and Clear all: a blank song, every track Empty
+ (no instrument, silent) until ALGORITHM picks one, no preset, no notes; tips
+ for SEQ + REC / PRESETS and SONG's REC entry
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c        | 26 +++++++++++++++++++-------
+ src/kreisel.h        |  1 +
+ src/kreisel_audio.c  |  4 ++--
+ src/kreisel_frame.c  |  2 +-
+ src/kreisel_song.c   |  2 +-
+ src/ui/draw_header.c |  2 +-
+ src/ui/draw_labels.c |  3 ++-
+ tests/step_test.c    | 32 ++++++++++++++++++++++++++++++++
+ 8 files changed, 59 insertions(+), 13 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 7aea9f5..5595c0c 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -58,7 +58,8 @@ static const KTip TIP_HOME[]={
+ static const KTip TIP_STEP[]={
+     {"SEQ + white key","track length 1-16"},{"step + other step","the note lasts to there"},{"step + other step 2x","copy the step there"},
+     {"step + K1-K4","lock a value on the step"},{"step + HOME + K1-K4","the lock off"},{"SEQ + SELECT","tools: Groove, Euclid ..."},
+-    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."},{"last black key","to the piano roll"}};
++    {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."},{"last black key","to the piano roll"},
++    {"SEQ + REC","clear the pattern"},{"SEQ + PRESETS","Groove: a new pattern"}};
+ static const KTip TIP_DRUM[]={
+     {"black key","pick the lane"},{"SEQ + black key","mute a lane"},{"step + K1-K4","lock a value on the step"},
+     {"SEQ + SELECT","tools: Groove, Euclid ..."},{"SEQ + white key","track length 1-16"}};
+@@ -67,6 +68,7 @@ static const KTip TIP_ROLL[]={
+     {"REC, stopped + keys","a note a step: SELECT moves"},{"PRESETS","entry: knobs, length, velocity"},{"the same key again","takes the note away"}};
+ static const KTip TIP_SONG[]={
+     {"GLO + white key","launch a scene"},{"GLO + empty white key","keep what plays as a scene"},{"GLO + SELECT","the song's tools"},
++    {"REC + white keys","scenes onto the song"},{"K3, K4","a track's pattern in the scene"},
+     {"SEQ + tap PLAY","tap tempo"},{"step held long","its menu: chance, ratchet .."}};
+ static const KTip TIP_SOUND[]={
+     {"SELECT","move row"},{"ALGORITHM","instrument: ours, then Fune's"},{"SEL + ALGORITHM","Fune's engines, plugins"},
+@@ -495,6 +497,10 @@ static const int WHITE_SEMI[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21,
+ static const int BLACK_AFTER[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};
+ static int key_chroma(int id) { return id < 16 ? WHITE_SEMI[id] : WHITE_SEMI[BLACK_AFTER[id - 16]] + 1; }
+ int k_track_missing(const KApp *a, int t) { return (unsigned)t < K_TRACKS && a->missing[t].uid != 0; }
++/* (MuckeFM 0.8.12) a track of a new song (New, Clear all): no instrument yet, silent, "Empty" until ALGORITHM picks one. Kept as a missing
++ * engine of its own id, so a song saved so opens so (an older MuckeFM: a missing plugin) */
++#define K_UID_EMPTY K_UID('n','o','n','e')
++int k_track_empty(const KApp *a, int t) { return (unsigned)t < K_TRACKS && a->missing[t].uid == K_UID_EMPTY; }
+ int k_track_newer(const KApp *a, int t) { return k_track_missing(a, t) && a->missing[t].newer; }
+ int k_page_unused(const KApp *a, KPage page)
+ {
+@@ -567,12 +573,18 @@ static void own_tracks(KApp *a) {
+             if (n > 0) k_factory_apply(a, t, (int)(x % (unsigned)n)); }
+     }
+ }
+-void k_strip_defaults(KApp *a) {   /* (MuckeFM) a new song's tracks: our own instruments (own_tracks), then the channel strip KANAL in the
+-                                    * second insert, all wet, as it is (after the presets: a factory one empties the inserts) */
++static void strip_kanal(KApp *a) {   /* the channel strip KANAL in the second insert, all wet, as it is (after the presets: a factory one empties the inserts) */
+     int t;
+-    own_tracks(a);
+     for (t = 0; t < K_TRACKS; t++) if (!a->params[t][K_PAGE_FX][4]) { a->params[t][K_PAGE_FX][4] = (KVal)(K_FX_TYPES - 1); a->params[t][K_PAGE_FX][7] = 100; }
+ }
++void k_strip_defaults(KApp *a) { own_tracks(a); strip_kanal(a); }   /* (MuckeFM) no song kept at power-on: our own instruments (own_tracks), the strip */
++/* (MuckeFM 0.8.12) New and Clear all: a blank song, every track Empty (no instrument, no preset, no notes), the strip ready */
++static void song_blank(KApp *a) {
++    int t;
++    memset(a->roll, 0, sizeof a->roll);
++    for (t = 0; t < K_TRACKS; t++) { memset(&a->missing[t], 0, sizeof a->missing[t]); a->missing[t].uid = K_UID_EMPTY; }
++    strip_kanal(a);
++}
+ int k_keys_are_steps(const KApp *a) {
+     return k_is_drum(a, a->track) || (!a->set_v[K_SET_KEYS] && a->page != K_PAGE_ROLL) || a->page == K_PAGE_STEP;
+ }
+@@ -1290,7 +1302,7 @@ static void song_clear(KApp *a) {
+ #endif   /* (a setting changed before: still to keep) */
+     k_set_battery(a,battery,charging);k_set_shown(a,shown);a->master=master;a->octave=octave;
+     memset(a->steps,0,sizeof a->steps);memset(a->lane_on,0,sizeof a->lane_on);memset(a->lane_pat,0,sizeof a->lane_pat);   /* (no first pattern either: all clear) */
+-    k_strip_defaults(a);   /* (MuckeFM) */
++    song_blank(a);   /* (MuckeFM 0.8.12: every track Empty; before, one of ours each at random, a preset with its notes) */
+     k_balloon_show(&a->balloon,K_BALLOON_ERASED,clock_ms);
+ }
+ void k_song_clear(KApp *a) { song_clear(a); }   /* (MuckeFM 0.8.8: SAVE's New, a loaded song's slot erased) */
+@@ -2410,10 +2422,10 @@ static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin,
+         /* (0.8.6) ALGORITHM: ours, then the rest (Fune's engines, other plugins) after them, round; SEL held + ALGORITHM the rest only */
+     if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);   /* (a touch, a D-pad on the engine's bar: every engine) */
+     if(!n)return;
+-    for(i=0;i<n;i++)if(list[i]==old)pos=i;
++    for(i=0;i<n;i++)if(list[i]==old&&!k_track_empty(a,a->track))pos=i;   /* (0.8.12: Empty: from the list's first, or last) */
+     e=pos<0?list[d>0?0:n-1]:list[((pos+(d>0?1:-1))%n+n)%n];
+     a->sound[a->track]=e;
+-    if(e!=old){engine_switch(a,a->track,old);seq_follow(a);}
++    if(e!=old||k_track_empty(a,a->track)){engine_switch(a,a->track,old);seq_follow(a);}   /* (0.8.12: an Empty track takes it even when it is the same index) */
+     k_balloon_show(&a->balloon,K_BALLOON_ENGINE,ms);   /* (MuckeFM: the instrument and its kind, a toast) */
+ }
+ static void engine_step(KApp *a,int d,uint32_t ms) { engine_go(a,d,0,ms); }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 3b0b344..ab92e77 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -808,6 +808,7 @@ const KParamDesc *k_page_desc(KPage page);   /* the four descriptors of a ROLL,
+ KPage k_seq_page(const KApp *app);        /* the SEQ view of the selected track: DRUM for a drum engine, else STEP */
+ int k_is_drum(const KApp *app, int track);
+ int k_track_missing(const KApp *app, int track);
++int k_track_empty(const KApp *app, int track);     /* (MuckeFM 0.8.12) a new song's track: no instrument yet (silent, "Empty")  */
+ int k_track_newer(const KApp *app, int track);     /* missing because the song names a newer version of an engine that is here */
+ /* a page the track's engine does without (ORGAN, DRUM: no ENV 1, ENV 2, ENV DEST, LFO): shown as such, its knobs turn nothing */
+ int k_page_unused(const KApp *app, KPage page);   /* its engine is a plugin that is not here: silent, NO PLUGIN, its knobs still */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 36bc866..5e9f1a2 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -488,13 +488,13 @@ void k_audio_sync(KAudio *a, const KApp *p)
+         a->sound[t] = sound;
+         { int q; for(q = 0; q < K_PATTERNS; ++q) { a->steps[t][q] = p->steps[t][q]; a->chance[t][q] = p->chance[t][q]; } }
+         memcpy(a->lane_lv[t], p->lane_lv[t], sizeof a->lane_lv[t]);
+-        a->aud[t] = (uint8_t)k_track_audible(p, t);
++        a->aud[t] = (uint8_t)(k_track_audible(p, t) && !k_track_empty(p, t));   /* (MuckeFM 0.8.12: an Empty track is silent, not the sine) */
+         if(a->pat_done[t] && p->pattern[t] == a->pat_done[t] - 1 && !(p->rest >> t & 1)) a->pat_done[t] = 0;   /* (the app has the bar's pattern: k_audio_song_follow) */
+         a->pat_next[t] = (a->chain_on || held || p->pat_next[t] == a->pat_done[t]) ? 0 : p->pat_next[t];   /* (the one just taken, not yet cleared on the screen: not again) */
+         if(!a->chain_on && !held && !a->pat_done[t])   /* (the chain: its entry's scene, set at the bar; a scene or pattern taken at the bar and not yet
+                                                  * the app's: as it was taken) */
+             a->play_pat[t] = (uint8_t)((p->rest >> t & 1) ? K_SCENE_REST : bound(p->pattern[t], 0, K_PAT_M));
+-        f = k_track_audible(p, t) ? bound(p->params[t][K_PAGE_MIXER][0], 0, 100) : 0;   /* muted, or not soloed: silent */
++        f = k_track_audible(p, t) && !k_track_empty(p, t) ? bound(p->params[t][K_PAGE_MIXER][0], 0, 100) : 0;   /* muted, or not soloed: silent */
+         if (f != a->fader[t] || bound(p->params[t][K_PAGE_MIXER][1], 0, 100) != a->pan[t] || !(a->gains_set >> t & 1u)) {   /* (only when they move: soft
+                                          * float powf / cosf / sinf on the FM-1, with its audio interrupt held off meanwhile) */
+             const int pan = bound(p->params[t][K_PAGE_MIXER][1], 0, 100);
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index d5400cb..f6bfe77 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -49,7 +49,7 @@ static void foot_of(const KApp *a, KFrame *f)
+ /* the preset as the header shows it (ui trk_preset, which the core cannot call): a missing plugin says why, no preset INIT, a changed one a '*' */
+ static void preset_text(const KApp *a, int t, char *out, size_t n)
+ {
+-    if (k_track_missing(a, t)) snprintf(out, n, "%s", k_track_newer(a, t) ? "Update" : "No plugin");
++    if (k_track_missing(a, t)) snprintf(out, n, "%s", k_track_empty(a, t) ? "Empty" : k_track_newer(a, t) ? "Update" : "No plugin");
+     else if (a->preset_name[t][0]) {
+         const int star = a->preset_dirty[t] && (a->preset_slot[t] >= 0 || a->factory[t] >= 0);
+         snprintf(out, n, "%s%s", a->preset_name[t], star ? "*" : "");
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 239161d..0eb945d 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -923,7 +923,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+     k_open_page(a, K_PAGE_MIXER);   /* opened on the mixer, HOME's first (the layout anew: the engines may have changed) */
+     {   /* a plugin missing: said at once, as a DAW lists them on opening */
+         int t;
+-        for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t)) { k_balloon_show(&a->balloon, K_BALLOON_MISSING, a->clock_ms); break; }
++        for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t) && !k_track_empty(a, t)) { k_balloon_show(&a->balloon, K_BALLOON_MISSING, a->clock_ms); break; }   /* (an Empty track: nothing to say) */
+     }
+     return K_SONG_OK;
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index dcc97ac..f652a17 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -105,7 +105,7 @@ void draw_balloon(const KApp *a)
+     case K_BALLOON_PRESET: case K_BALLOON_DIRTY: case K_BALLOON_ENGINE: snprintf(b, sizeof b, "%s", trk_preset(a, a->track)); break;
+     case K_BALLOON_MISSING: {   /* (every one missing a newer version of an engine here: Update) */
+         int t, upd = 0, gone = 0;
+-        for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t)) { if (k_track_newer(a, t)) upd = 1; else gone = 1; }
++        for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t) && !k_track_empty(a, t)) { if (k_track_newer(a, t)) upd = 1; else gone = 1; }
+         snprintf(b, sizeof b, "%s", upd && !gone ? "Update" : "No plugin");
+     } break;
+     case K_BALLOON_SAVE_FAIL: snprintf(b, sizeof b, "Not saved"); break;
+diff --git a/src/ui/draw_labels.c b/src/ui/draw_labels.c
+index d9b59ae..ac81625 100644
+--- a/src/ui/draw_labels.c
++++ b/src/ui/draw_labels.c
+@@ -44,11 +44,12 @@ const char *preset_name(int engine, int track)
+     return "INIT";   /* (a plugin's too, 2026-11-23: its name is the selector's beside it) */
+ }
+ /* a track's engine and preset as shown: a plugin missing says NO PLUGIN, and its id where the preset goes */
+-const char *gone_word(const KApp *a, int t) { return k_track_newer(a, t) ? "Update" : "No plugin"; }   /* (a newer version named) */
++const char *gone_word(const KApp *a, int t) { return k_track_empty(a, t) ? "Empty" : k_track_newer(a, t) ? "Update" : "No plugin"; }   /* (0.8.12: a new song's track: Empty) */   /* (a newer version named) */
+ const char *trk_engine(const KApp *a, int t) { return k_track_missing(a, t) ? gone_word(a, t) : k_engine_at(a->sound[t])->name; }
+ const char *trk_preset(const KApp *a, int t)
+ {
+     static char id[8];
++    if (k_track_empty(a, t)) return "ALGORITHM";   /* (MuckeFM 0.8.12: what picks its instrument) */
+     if (k_track_missing(a, t)) {
+         uint32_t u = a->missing[t].uid;
+         int k;
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 02c3f89..760eb21 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -9,6 +9,7 @@
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
++#include <stdlib.h>
+ 
+ #define RATE 48000u
+ #define STEP_FR 6000   /* a 16th at 120 BPM, 48 kHz */
+@@ -470,6 +471,36 @@ static void test_song_rec_entry(void)
+     k_dispatch(k, (KAction){K_ACT_REC, 0, 0, 420}); k_open_page(k, K_PAGE_STEP); assert(!k->song_rec);
+ }
+ 
++/* (MuckeFM 0.8.12) New: every track Empty (no instrument, no preset, no notes), silent; ALGORITHM picks an instrument and it sounds */
++static void test_new_blank(void)
++{
++    static float buf[2 * 512];
++    KApp *k = &b;
++    int t, i, f, peak = 0;
++    k_init(k);
++    k_song_clear(k);
++    for (t = 0; t < K_TRACKS; t++) {
++        assert(k_track_empty(k, t) && k_track_missing(k, t) && k->preset_slot[t] < 0 && k->factory[t] < 0);
++        for (i = 0; i < K_PATTERNS; i++) assert(k->steps[t][i] == 0);
++    }
++    for (i = 0; i < K_ROLL_NOTES; i++) assert(!k->roll[0][i].len);
++    k->track = 0; k_open_page(k, K_PAGE_STEP);
++    k_dispatch(k, (KAction){K_ACT_KEY, 0, 1, 100}); k_dispatch(k, (KAction){K_ACT_KEY, 0, 0, 120});
++    k_dispatch(k, (KAction){K_ACT_KEY, 8, 1, 140}); k_dispatch(k, (KAction){K_ACT_KEY, 8, 0, 160});
++    assert(k->steps[0][0] == 0x0101);
++    k_audio_init(&au, RATE); k->playing = 1; k_audio_sync(&au, k);
++    for (f = 0; f < 16; f++) { k_audio_render(&au, buf, 512); for (i = 0; i < 1024; i++) if (buf[i] != 0.f) peak = 1; }
++    assert(peak == 0);   /* (Empty: silent, not the sine) */
++    k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, 0, 0, 200});   /* (no turn: nothing) */
++    k->playing = 0; k_open_page(k, K_PAGE_SOUND);
++    k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 290}); k_dispatch(k, (KAction){K_ACT_TYPE_DELTA, 1, 0, 300});   /* (no instrument of ours in the test: SEL + ALGORITHM, Fune's) */
++    assert(!k_track_empty(k, 0) && !k_track_missing(k, 0) && k_track_empty(k, 1));
++    k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 310});
++    k_audio_init(&au, RATE); k->playing = 1; k_audio_sync(&au, k); peak = 0;
++    for (f = 0; f < 16; f++) { k_audio_render(&au, buf, 512); for (i = 0; i < 1024; i++) if (buf[i] != 0.f) peak = 1; }
++    assert(peak);   /* (an instrument picked: the same notes heard) */
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -477,6 +508,7 @@ int main(void)
+     test_song_knobs();
+     test_seq_clear_groove();
+     test_song_rec_entry();
++    test_new_blank();
+     test_roll_time();
+     test_timing();
+     test_drum();
