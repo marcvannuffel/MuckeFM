@@ -1,0 +1,112 @@
+From d50891a31333822f889efd470f42c58ab8e5d3de Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:13:22 +0100
+Subject: [PATCH 207/207] ENV 1 in real time: the notes as a scope's trace
+ (trace_level, as the LFO's): each point by its age, the note before fading on
+ from where it was
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_engines.c   | 20 ++++++++++++++++----
+ src/ui/draw_fx.c        |  9 ++++++++-
+ src/ui/draw_int.h       |  1 +
+ tests/frame_draw_test.c |  4 ++++
+ 4 files changed, 29 insertions(+), 5 deletions(-)
+
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index e1fe388..ca82076 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -595,6 +595,7 @@ static void env_drum_hit(KApp *a, KRect g)
+  * legato from a level), a beam at its head while it runs, the note before it faint; a mark on the foot line where its key went up */
+ #define ER_N 201
+ static void er_line(const int *p16, int n, uint32_t col) { g_curve16(&cv, p16, n, 24, col); }
++static void er_thin(const int *p16, int n, uint32_t col) { g_curve16(&cv, p16, n, 16, col); }
+ static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue)
+ {
+     static uint16_t last[256], prev[256];
+@@ -660,15 +661,26 @@ static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue
+     }
+     if (!own && ih > id) env_sus_line(g, (yb - sus * gh * 16 / 32767) >> 4, hue);
+     if (!own) g_curve16(&cv, p16, ER_N, last_n ? 17 : 24, last_n ? k_mix(th.bg, hue, 55) : hue);
++    /* (MuckeFM 0.8.11) the notes as a scope's trace (trace_level, as the LFO's): each point by its age over two screens, the last
++     * note from bright at its head, the one before on from where it was (its age the last note's time more): it fades on as a new
++     * note begins, no step to grey */
+     if (prev_n > 1) {   /* the note before, faint */
+         int m = 0;
+-        for (i = 0; i < prev_n && i * prev_div <= W; i++, m++) { q16[2 * m] = g.x * 16 + (int)(i * prev_div * g.w * 16 / W); q16[2 * m + 1] = yb - prev[i] * gh * 16 / 32767; }
+-        if (m > 1) g_curve16(&cv, q16, m, 16, k_mix(th.bg, th.text, 30));
++        uint8_t lv[256];
++        for (i = 0; i < prev_n && i * prev_div <= W; i++, m++) {
++            q16[2 * m] = g.x * 16 + (int)(i * prev_div * g.w * 16 / W); q16[2 * m + 1] = yb - prev[i] * gh * 16 / 32767;
++            lv[m] = trace_level((prev_n - 1 - i) * prev_div + last_n * last_div, 2 * W);
++        }
++        if (m > 1) lfo_runs16(q16, lv, m, th.bg, hue, er_thin);
+     }
+     if (last_n > 1) {   /* the last note, as it went; its head a beam while it runs */
+         int m = 0;
+-        for (i = 0; i < last_n && i * last_div <= W; i++, m++) { q16[2 * m] = g.x * 16 + (int)(i * last_div * g.w * 16 / W); q16[2 * m + 1] = yb - last[i] * gh * 16 / 32767; }
+-        if (m > 1) g_curve16(&cv, q16, m, 24, hue);
++        uint8_t lv[256];
++        for (i = 0; i < last_n && i * last_div <= W; i++, m++) {
++            q16[2 * m] = g.x * 16 + (int)(i * last_div * g.w * 16 / W); q16[2 * m + 1] = yb - last[i] * gh * 16 / 32767;
++            lv[m] = trace_level((last_n - 1 - i) * last_div, 2 * W);
++        }
++        if (m > 1) lfo_runs16(q16, lv, m, th.bg, hue, er_line);
+         if (run && m > 1) lfo_beam16(q16, m - 1, hue, 0xFFFFFF, er_line);
+         if (last_held >= 0 && last_held * last_div <= W) {   /* where the key went up: a small mark on the foot line */
+             const int xk = g.x + last_held * last_div * g.w / W;
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 3ce10ef..8a03179 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -510,6 +510,13 @@ static void ls_put(int wv, int n, uint32_t L, int32_t fade)
+     ls.v[i] = ls_val(wv, n, sw, i, fade); ls.sw[i] = sw;
+     if (!i) { ls.v[LS_N] = ls_val(wv, n, sw - 1u, LS_N, fade); ls.sw[LS_N] = sw - 1u; }   /* (the pass before ends where this one begins) */
+ }
++/* (MuckeFM 0.8.11) a trace's level by its age over span (any unit): 64 just drawn, 6 a span ago and older, falling slowly at
++ * first, then faster (a scope's trace: the LFO's sweep, ENV 1's notes) */
++uint8_t trace_level(int age, int span)
++{
++    const int64_t s = span > 0 ? span : 1, x = age < 0 ? 0 : age > s ? s : age;
++    return (uint8_t)(64 - 58 * x * (x + s) / (2 * s * s));
++}
+ /* (MuckeFM 0.8.11) a sweep's column i with the head at h, of the pass back (0 this one, 1 the one before, more older): its level
+  * by its age, the columns since the head drew it, as a scope's trace fades: 64 just drawn, down to 6 a whole pass ago (falling
+  * slowly at first, then faster: the line fades from its oldest end while the head runs on, the same before the head wraps and
+@@ -518,7 +525,7 @@ static void ls_put(int wv, int n, uint32_t L, int32_t fade)
+ uint8_t lfo_level(int i, int h, int back)
+ {
+     const int age = back == 0 && i <= h ? h - i : back == 1 && i > h ? LS_N - (i - h) : LS_N;
+-    return (uint8_t)(64 - 58 * age * (age + LS_N) / (2 * LS_N * LS_N));
++    return trace_level(age, LS_N);
+ }
+ /* the head's beam at column h, % (0 .. 100): faint at the edges, out at the right one and in again at the left */
+ int lfo_edge(int h)
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 08427c2..e99fcdb 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -423,6 +423,7 @@ int lfo_sweep(KApp *a, int *v, uint8_t *lv);   /* the LFO as a scope draws it: 1
+ void lfo_runs16(const int *p16, const uint8_t *lv, int n, uint32_t bg, uint32_t col, void (*line)(const int *, int, uint32_t));   /* a sweep's line by its levels */
+ void lfo_beam16(const int *p16, int h, uint32_t col, uint32_t tip, void (*line)(const int *, int, uint32_t));   /* the head as a beam */
+ uint8_t lfo_level(int i, int h, int back);   /* a sweep column's level by its age: 64 just drawn, down to 6 a pass ago */
++uint8_t trace_level(int age, int span);   /* a trace's level by its age over span: 64 just drawn, 6 a span ago (lfo_level, ENV 1's notes) */
+ int lfo_edge(int h);   /* the head's beam at column h, % : out at the right edge, in at the left */
+ /* draw_sheets.c */
+ void page_save(const KApp *a);
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 51431bb..111553c 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -303,6 +303,10 @@ int main(void)
+         assert(lfo_level(10, 100, 0) < 40);                          /* (the oldest end well faded before the head is at the end) */
+         { int i; for (i = 1; i <= 160; i++) assert(lfo_level(i, 160, 0) == lfo_level(i, 0, 1)); }   /* (the wrap: no step) */
+         assert(lfo_level(140, 100, 1) == 64 - 58 * 120 * 280 / (2 * 160 * 160));
++        /* (the same trace for ENV 1's notes: by age over a span, 64 just played, 6 a span ago and older) */
++        assert(trace_level(0, 400) == 64 && trace_level(400, 400) == 6 && trace_level(900, 400) == 6);
++        assert(trace_level(100, 400) > trace_level(200, 400) && trace_level(200, 400) > 32);
++        assert(lfo_level(30, 100, 0) == trace_level(70, 160));
+     }
+     {   /* (MuckeFM 0.8.5) one of our five here (a copy of Retro as Mops): with none, SEL and HOME show "No instruments" (tested at the end) */
+         static KEngine od;
