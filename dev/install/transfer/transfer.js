@@ -61,7 +61,14 @@ export function fileName(kind, n, name) {
 export class Console {
   constructor(port) { this.port = port; this.buf = ""; this.queue = Promise.resolve(); this.closed = false; }
   async open() {
-    await this.port.open({ baudRate: 115200 });
+    try { await this.port.open({ baudRate: 115200 }); }
+    catch (e) {   // (MuckeFM) held by another tab (the Companion, the Archiv, the app, an installer) or program: say so
+      if (e && (e.name === "NetworkError" || /Failed to open serial port/i.test(e.message || ""))) {
+        const x = new Error("The FM-1's connection is in use: another tab (the Companion, the Archiv, the app, an installer) or a program has it. Close that, then try again.");
+        x.code = "inuse"; throw x;
+      }
+      throw e;
+    }
     if (this.port.setSignals) await this.port.setSignals({ dataTerminalReady: true });   // (the FM-1 speaks only while DTR is up)
     this.writer = this.port.writable.getWriter();
     this.reader = this.port.readable.getReader();
