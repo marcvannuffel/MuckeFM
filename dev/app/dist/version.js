@@ -1,0 +1,1 @@
+self.FUNE_VERSION = '249849cb30f1';
