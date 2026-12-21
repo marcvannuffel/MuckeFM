@@ -1,0 +1,115 @@
+From e766ecaa08621be41c39614fb5c5b75c88680751 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 12:13:03 +0100
+Subject: [PATCH 206/206] LFO picture: the line fades by its age, from its
+ oldest end while the head runs (a scope's trace), the same across the wrap
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_fx.c        | 26 +++++++++++++-------------
+ src/ui/draw_int.h       |  2 +-
+ tests/frame_draw_test.c | 14 +++++++-------
+ 3 files changed, 21 insertions(+), 21 deletions(-)
+
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 0358572..3ce10ef 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -493,7 +493,7 @@ void lfo_framed(KApp *a)
+ }
+ /* (MuckeFM, 2026-12-20) the LFO as a scope draws it: a head runs over the screen as the LFO runs, its cycles by RATE (1 .. 8 a
+  * pass) from PHS; behind it the line it has just drawn (the LFO's values as they were, the FADE's fade-in where a note began
+- * it), ahead of it the pass before, fading from its oldest end (just ahead of the head) to its newest (the right edge): the
++ * it), ahead of it the pass before; the line fades by its age (lfo_level), from its oldest end just ahead of the head: the
+  * new wave over the old one, to compare when RATE or WAVE turns. The LFO runs with no note too (the audio's phase runs on). */
+ #define LS_N 160
+ static struct { int v[LS_N + 1]; uint32_t sw[LS_N + 1]; uint32_t L; int32_t fade; int track, n, ok; } ls;
+@@ -510,15 +510,15 @@ static void ls_put(int wv, int n, uint32_t L, int32_t fade)
+     ls.v[i] = ls_val(wv, n, sw, i, fade); ls.sw[i] = sw;
+     if (!i) { ls.v[LS_N] = ls_val(wv, n, sw - 1u, LS_N, fade); ls.sw[LS_N] = sw - 1u; }   /* (the pass before ends where this one begins) */
+ }
+-/* (MuckeFM 0.8.11) a sweep's column i with the head at h: 64 for the new pass (cur: of this pass, behind the head), else the
+- * pass before, fading from its oldest end; over the head's first LS_EDGE columns the pass just drawn dims from near full to that,
+- * not at once as the head wraps (63 at most: it never joins the new pass's runs) */
++/* (MuckeFM 0.8.11) a sweep's column i with the head at h, of the pass back (0 this one, 1 the one before, more older): its level
++ * by its age, the columns since the head drew it, as a scope's trace fades: 64 just drawn, down to 6 a whole pass ago (falling
++ * slowly at first, then faster: the line fades from its oldest end while the head runs on, the same before the head wraps and
++ * after it: no step) */
+ #define LS_EDGE 16
+-uint8_t lfo_level(int i, int h, int cur)
++uint8_t lfo_level(int i, int h, int back)
+ {
+-    const int old = i > h ? 6 + 46 * (i - h) / LS_N : 6;
+-    if (cur && i <= h) return 64;
+-    return (uint8_t)(i > h && h < LS_EDGE ? old + (63 - old) * (LS_EDGE - h) / LS_EDGE : old);
++    const int age = back == 0 && i <= h ? h - i : back == 1 && i > h ? LS_N - (i - h) : LS_N;
++    return (uint8_t)(64 - 58 * age * (age + LS_N) / (2 * LS_N * LS_N));
+ }
+ /* the head's beam at column h, % (0 .. 100): faint at the edges, out at the right one and in again at the left */
+ int lfo_edge(int h)
+@@ -553,21 +553,21 @@ int lfo_sweep(KApp *a, int *v, uint8_t *lv)
+         ls.L = L; ls.fade = fade; ls.track = a->track; ls.n = n; ls.ok = 1;
+         for (i = 0; i <= LS_N; i++) {
+             v[i] = ls.v[i];
+-            lv[i] = lfo_level((int)i, h, ls.sw[i] == s);   /* (an older pass: as the one before) */
++            lv[i] = lfo_level((int)i, h, (int)(s - ls.sw[i] > 2u ? 2u : s - ls.sw[i]));   /* (by its age) */
+         }
+         for (i = (uint32_t)h + 1u; i <= (uint32_t)h + 3u && i <= LS_N; i++) lv[i] = 0;   /* (a gap ahead of the head: the new pass apart from the old) */
+         return h;
+     }
+ }
+-/* a sweep's line: its runs by their level (64 the new pass, lower the old one fading), each in col mixed toward bg; a run of the
+- * new pass never joins one of the old */
++/* a sweep's line: its runs by their level (64 just drawn, lower older), each in col mixed toward bg; a level 0 breaks it (the gap
++ * ahead of the head: the new pass apart from the old) */
+ void lfo_runs16(const int *p16, const uint8_t *lv, int n, uint32_t bg, uint32_t col, void (*line)(const int *, int, uint32_t))
+ {
+     int i = 0;
+     while (i < n - 1) {
+-        const int q = (lv[i] == 64) == (lv[i + 1] == 64) && lv[i] && lv[i + 1] ? (lv[i + 1] + 7) / 8 : 0;
++        const int q = lv[i] && lv[i + 1] ? (lv[i + 1] + 7) / 8 : 0;
+         int j = i + 1;
+-        while (j < n - 1 && ((lv[j] == 64) == (lv[j + 1] == 64) && lv[j] && lv[j + 1] ? (lv[j + 1] + 7) / 8 : 0) == q) j++;
++        while (j < n - 1 && (lv[j] && lv[j + 1] ? (lv[j + 1] + 7) / 8 : 0) == q) j++;
+         if (q) line(p16 + 2 * i, j - i + 1, q >= 8 ? col : k_mix(bg, col, q * 100 / 8));
+         i = j;
+     }
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index c6dca85..08427c2 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -422,7 +422,7 @@ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t f
+ int lfo_sweep(KApp *a, int *v, uint8_t *lv);   /* the LFO as a scope draws it: 161 columns, their values (Q16) and levels (64 new, lower old fading, 0 none); the head's column (draw_fx.c) */
+ void lfo_runs16(const int *p16, const uint8_t *lv, int n, uint32_t bg, uint32_t col, void (*line)(const int *, int, uint32_t));   /* a sweep's line by its levels */
+ void lfo_beam16(const int *p16, int h, uint32_t col, uint32_t tip, void (*line)(const int *, int, uint32_t));   /* the head as a beam */
+-uint8_t lfo_level(int i, int h, int cur);   /* a sweep column's level: 64 new, lower old; the pass just drawn dims over the head's first columns */
++uint8_t lfo_level(int i, int h, int back);   /* a sweep column's level by its age: 64 just drawn, down to 6 a pass ago */
+ int lfo_edge(int h);   /* the head's beam at column h, % : out at the right edge, in at the left */
+ /* draw_sheets.c */
+ void page_save(const KApp *a);
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 5f0a3bb..51431bb 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -295,14 +295,14 @@ int main(void)
+     KCursorVisual c = {0};
+     const KProfile *fm1 = k_profile_find("fm1");
+     assert(fm1 && ui_draw_init(fm1, K_THEME_DARK));
+-    {   /* (MuckeFM 0.8.11) the LFO's head fades out at the right edge and in at the left; the pass just drawn dims over the
+-         * head's first columns, not at once */
++    {   /* (MuckeFM 0.8.11) the LFO's head fades out at the right edge and in at the left; the line fades by its age from its oldest
++         * end while the head runs, the same before the wrap and after it (no step) */
+         assert(lfo_edge(0) == 0 && lfo_edge(160) == 0 && lfo_edge(80) == 100 && lfo_edge(8) == 50 && lfo_edge(152) == 50);
+-        assert(lfo_level(40, 100, 1) == 64 && lfo_level(140, 100, 0) == 6 + 46 * 40 / 160);
+-        assert(lfo_level(10, 0, 0) >= 62);                          /* (the wrap: the pass just drawn still near full) */
+-        assert(lfo_level(10, 8, 0) > lfo_level(10, 30, 0));        /* (dimming as the head goes on) */
+-        assert(lfo_level(50, 30, 0) == 6 + 46 * 20 / 160);         /* (after the first columns: as before) */
+-        assert(lfo_level(140, 10, 0) < 64);                         /* (never joins the new pass's runs) */
++        assert(lfo_level(100, 100, 0) == 64 && lfo_level(0, 160, 0) == 6 && lfo_level(50, 100, 2) == 6);
++        assert(lfo_level(40, 100, 0) > lfo_level(10, 100, 0));     /* (older behind the head: fainter, before the wrap too) */
++        assert(lfo_level(10, 100, 0) < 40);                          /* (the oldest end well faded before the head is at the end) */
++        { int i; for (i = 1; i <= 160; i++) assert(lfo_level(i, 160, 0) == lfo_level(i, 0, 1)); }   /* (the wrap: no step) */
++        assert(lfo_level(140, 100, 1) == 64 - 58 * 120 * 280 / (2 * 160 * 160));
+     }
+     {   /* (MuckeFM 0.8.5) one of our five here (a copy of Retro as Mops): with none, SEL and HOME show "No instruments" (tested at the end) */
+         static KEngine od;
