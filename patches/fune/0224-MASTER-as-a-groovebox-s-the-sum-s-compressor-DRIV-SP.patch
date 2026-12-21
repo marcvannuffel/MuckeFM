@@ -1,0 +1,597 @@
+From fc6cfa377038056b30fea90704c09c57483cceb8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:44:08 +0100
+Subject: [PATCH 224/225] MASTER as a groovebox's: the sum's compressor (DRIV,
+ SPD, SC Self or a track: the mix pumps on it, MIX); DUCK, an insert: the
+ track ducks or gates on another track's level (SRC REL MODE, MIX the depth),
+ with presets; Drive/Filter on the sum gone
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/fx_kanal.c      | 26 ++++++++++++
+ src/kreisel.c       |  4 +-
+ src/kreisel.h       |  4 +-
+ src/kreisel_audio.c | 96 +++++++++++++++++++++++++++++++--------------
+ src/kreisel_audio.h |  8 +++-
+ src/kreisel_frame.c |  2 +-
+ src/kreisel_fx.c    | 47 +++-------------------
+ src/kreisel_fx.h    |  1 -
+ src/pagedefs.c      | 16 ++++----
+ src/ui/draw_fx.c    | 39 ++++++++++--------
+ tests/core_test.c   |  2 +-
+ tests/fx_test.c     |  4 +-
+ tests/step_test.c   | 39 ++++++++++++------
+ 13 files changed, 172 insertions(+), 116 deletions(-)
+
+diff --git a/src/fx_kanal.c b/src/fx_kanal.c
+index a314764..e5bfd20 100644
+--- a/src/fx_kanal.c
++++ b/src/fx_kanal.c
+@@ -221,3 +221,29 @@ static const KPlugin KANAL = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_EFFECT, &
+                                                                 * buffer (8 blocks) more, also on silence: 12 us a block, +15 %. Was 25, an estimate) */
+ 
+ const KPlugin *k_fx_kanal(void) { return &KANAL; }   /* (built in: effect type K_FX_BUILTINS + 1, pagedefs.c) */
++
++/* (MuckeFM 0.8.12) DUCK: an insert with no sound of its own. The track ducks (or, Gate, opens) on another track's level, in the mix
++ * (kreisel_audio.c, the track's fader): SRC the track it follows, REL how fast it comes back, MODE Duck or Gate; K4 (MIX) how deep */
++static const char *const DUCK_SRC[] = {"T1", "T2", "T3", "T4", 0}, *const DUCK_MODES[] = {"Duck", "Gate", 0};
++static const KEngine DUCK_DESC = {
++    .name = "DUCK",
++    .uid = K_UID('D', 'U', 'C', 'K'),
++    .page_title = {"", "", ""},
++    .edit = {
++        {"SRC", KF_ENUM, 0, 3, 0, DUCK_SRC, 0},
++        {"REL", KF_PCT, 0, 100, 40, 0, 0},
++        {"MODE", KF_ONOFF, 0, 100, 0, DUCK_MODES, 0},
++    },
++    .macro = {0, 1, 2, 0},
++    .nparams = 3,
++    .page2 = 3,
++};
++typedef struct { int32_t unused; } DuckState;   /* (its sound is the fader's: the insert itself passes the track as it is) */
++static void duck_init(void *st, void *mem, uint32_t fs) { (void)st; (void)mem; (void)fs; }
++static void duck_process(void *st, const int32_t *in, int32_t *out, unsigned n) { unsigned i; (void)st; if (in != out) for (i = 0; i < n; i++) out[i] = in[i]; }
++static void duck_reset(void *st) { (void)st; }
++static void duck_set(void *st, unsigned id, int32_t v) { (void)st; (void)id; (void)v; }
++static const char *const DUCK_NAMES[] = {"SRC", "REL", "MODE"};
++static const KEffectDSP DUCK_DSP = {"DUCK", sizeof(DuckState), kanal_mem, 3, DUCK_NAMES, duck_init, duck_process, duck_reset, duck_set};
++static const KPlugin DUCK = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_EFFECT, &DUCK_DESC, &DUCK_DSP, 44100, sizeof(DuckState), 1, 0, 0, 0};   /* (cost 1 us: a copy) */
++const KPlugin *k_fx_duck(void) { return &DUCK; }   /* (built in: effect type K_FX_DUCK, pagedefs.c) */
+diff --git a/src/kreisel.c b/src/kreisel.c
+index edcd159..e9ef8c8 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -80,7 +80,7 @@ static const KTip TIP_ENV[]={{"HOME + K1-K4","a value to its default"},{"SAVE, S
+ static const KTip TIP_FX[]={
+     {"ALGORITHM","an effect into the slot"},{"PRESETS","the effect's presets"},{"K4","the effect's mix"},{"FX + white key","live FX, tap twice: lock"},
+     {"FX + white key 16","Duck: the pump"}};
+-static const KTip TIP_MASTER[]={{"K1","the effect: Drive, Glue, Filter"},{"K4","how much of it"},{"GLO again","back to SONG"}};   /* (MuckeFM 0.8.12) */
++static const KTip TIP_MASTER[]={{"K1 DRIV","how hard (0 off)"},{"K3 SC","a track: the mix pumps on it"},{"GLO again","back to SONG"}};   /* (MuckeFM 0.8.12) */
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+ static const KTip TIP_ARP[]={{"SELECT","row 2: HOLD PROB VEL SWG"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+@@ -577,7 +577,7 @@ static void own_tracks(KApp *a) {
+ }
+ static void strip_kanal(KApp *a) {   /* the channel strip KANAL in the second insert, all wet, as it is (after the presets: a factory one empties the inserts) */
+     int t;
+-    for (t = 0; t < K_TRACKS; t++) if (!a->params[t][K_PAGE_FX][4]) { a->params[t][K_PAGE_FX][4] = (KVal)(K_FX_TYPES - 1); a->params[t][K_PAGE_FX][7] = 100; }
++    for (t = 0; t < K_TRACKS; t++) if (!a->params[t][K_PAGE_FX][4]) { a->params[t][K_PAGE_FX][4] = (KVal)K_FX_KANAL; a->params[t][K_PAGE_FX][7] = 100; }
+ }
+ void k_strip_defaults(KApp *a) { own_tracks(a); strip_kanal(a); }   /* (MuckeFM) no song kept at power-on: our own instruments (own_tracks), the strip */
+ /* (MuckeFM 0.8.12) New and Clear all: a blank song, every track Empty (no instrument, no preset, no notes), no effect (no KANAL either) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 2569967..36b8319 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -74,7 +74,9 @@ typedef struct { uint8_t scene, bars; } KChainEntry;   /* bars 1..K_CHAIN_BARS;
+ #define K_ITEM_SLOTS (K_ITEM_SLOTS_A > K_ENGINE_PARAMS + K_SYNTH_ALL_MOD ? K_ITEM_SLOTS_A : K_ENGINE_PARAMS + K_SYNTH_ALL_MOD)   /* a page's items at most */
+ _Static_assert(K_ITEM_SLOTS <= 64, "KApp.touched is a bit an item");
+ #define K_DEFAULT_SHOWN 4
+-#define K_FX_TYPES 17        /* NONE plus 15 built-in effects and (MuckeFM) KANAL, 16; legacy ids 1..4 preserved */
++#define K_FX_TYPES 18        /* NONE plus 15 built-in effects, (MuckeFM) KANAL 16 and DUCK 17 (0.8.12); legacy ids 1..4 preserved */
++#define K_FX_KANAL 16        /* (MuckeFM) the channel strip's type */
++#define K_FX_DUCK 17         /* (MuckeFM 0.8.12) DUCK: the track ducks (or gates) on another track's level, in the mix (no DSP of its own) */
+ #define K_FX_SLOTS 2
+ #define K_FX_EXTRA_PER_SLOT 8    /* extra parameters after the original TYPE / P0 / P1 / MIX */
+ #define K_FX_ITEMS (8 + K_FX_SLOTS * K_FX_EXTRA_PER_SLOT) /* 24 stored values per track */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index eb0594f..5b5eb2d 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -441,9 +441,23 @@ void k_audio_sync(KAudio *a, const KApp *p)
+     int t, s, i, lane, held;
+     int want = p->playing != 0;
+     bind(a);
+-    a->m_type = (uint8_t)bound(p->params[0][K_PAGE_MASTER][0], 0, 3);   /* (MuckeFM 0.8.12) MASTER, the song's */
+-    a->m_amt = (uint8_t)bound(p->params[0][K_PAGE_MASTER][1], 0, 100); a->m_tone = (uint8_t)bound(p->params[0][K_PAGE_MASTER][2], 0, 100);
++    a->m_drv = (uint8_t)bound(p->params[0][K_PAGE_MASTER][0], 0, 100);   /* (MuckeFM 0.8.12) MASTER, the song's */
++    a->m_spd = (uint8_t)bound(p->params[0][K_PAGE_MASTER][1], 0, 100); a->m_sc = (uint8_t)bound(p->params[0][K_PAGE_MASTER][2], 0, 4);
+     a->m_mix = (uint8_t)bound(p->params[0][K_PAGE_MASTER][3], 0, 100);
++    a->key_need = (uint8_t)(a->m_drv && a->m_sc);
++    for(t = 0; t < K_TRACKS; ++t) {   /* (0.8.12) DUCK in a track's insert: what it follows, how deep, how fast back, Duck or Gate */
++        a->duck_src[t] = -1;
++        for(s = 0; s < K_FX_SLOTS; s++) if(p->params[t][K_PAGE_FX][s * 4] == K_FX_DUCK) {
++            const int src = bound(p->params[t][K_PAGE_FX][k_fx_store_param(s, 0)], 0, K_TRACKS - 1);
++            if(src == t) break;   /* (itself: nothing) */
++            a->duck_src[t] = (int8_t)src;
++            a->duck_dep[t] = (uint8_t)bound(p->params[t][K_PAGE_FX][s * 4 + 3], 0, 100);   /* (its MIX: how deep) */
++            a->duck_rel[t] = (uint8_t)bound(p->params[t][K_PAGE_FX][k_fx_store_param(s, 1)], 0, 100);
++            a->duck_gate[t] = (uint8_t)(p->params[t][K_PAGE_FX][k_fx_store_param(s, 2)] >= 50);
++            a->key_need = 1;
++            break;
++        }
++    }
+     for(t = 0; t < K_TRACKS; ++t) {   /* (MuckeFM) the tracks' lengths: a shorter loop over the bar (8 steps against 16) */
+         const int l = p->params[t][K_PAGE_SCL][4] + 1;
+         a->tlen[t] = (uint8_t)(l < 1 || l > K_STEPS ? K_STEPS : l);
+@@ -1330,40 +1344,40 @@ static void click_mix(KAudio *a, int32_t *l, int32_t *r)
+     }
+ }
+ 
+-/* (MuckeFM 0.8.12) MASTER's Glue: a bus compressor on the sum, both sides by one gain, a block at a time (its peak followed: fast up,
+- * down as TONE says, 45 ms .. 750 ms). AMT lowers the threshold (full scale .. -14 dB), 4:1 above it, and makes up to about +4 dB.
+- * Integers only (the FM-1 has no FPU); the gain glides across the block */
+-static void glue_block(KAudio *a, int32_t *sl, int32_t *sr)
++/* (MuckeFM 0.8.12) MASTER, the sum's compressor (as a groovebox's master): DRIV how hard, SPD how fast it lets go (SPD 0 ~750 ms,
++ * 100 ~45 ms), SC what it listens to. Self: the sum's own peak, the threshold down to -14 dB with DRIV, 4:1, made up to about +4 dB.
++ * A track (SC 1 .. 4): that track's level (key), the whole sum ducking on it, DRIV the depth (90 % at full): the pump. A block at a time,
++ * the gain gliding across it, MIX blending the dry sum; integers only (the FM-1 has no FPU) */
++#define KEY_FULL 16384   /* a track's level before its fader that counts as full (key 4096): a loud note or a kick reaches it */
++static void master_block(KAudio *a, int32_t *sl, int32_t *sr)
+ {
+-    const int32_t fs = 32767 << 9, thr = fs / 100 * (100 - a->m_amt * 4 / 5);
+-    int32_t peak = 0, env = a->glue_env, g0 = a->glue_g ? a->glue_g : 4096, g1 = 4096;
++    int32_t dl[CTL], dr[CTL], g1 = 4096;
++    const int32_t g0 = a->glue_g ? a->glue_g : 4096;
++    const int sh = 10 - a->m_spd / 25;
+     int i;
+-    for (i = 0; i < CTL; i++) {
+-        const int32_t l = sl[i] < 0 ? -sl[i] : sl[i], r = sr[i] < 0 ? -sr[i] : sr[i];
+-        if (l > peak) peak = l;
+-        if (r > peak) peak = r;
+-    }
+-    if (peak > env) env += (peak - env) >> 2;
+-    else env -= (env - peak) >> (6 + a->m_tone / 25);
+-    a->glue_env = env;
+-    if (env > thr) { const int32_t target = thr + (env - thr) / 4; g1 = target / ((env >> 12) | 1); if (g1 > 4096) g1 = 4096; }
+-    g1 = (g1 * (4096 + a->m_amt * 20)) >> 12;   /* (the make-up) */
++    if (a->m_mix < 100) { memcpy(dl, sl, sizeof dl); memcpy(dr, sr, sizeof dr); }
++    if (a->m_sc) {
++        const int32_t k = a->key[(a->m_sc - 1) & (K_TRACKS - 1)];
++        if (k > a->sc_env) a->sc_env = k; else a->sc_env -= (a->sc_env - k) >> sh;
++        g1 = 4096 - a->sc_env * (a->m_drv * 9 / 10) / 100;
++    } else {
++        const int32_t fs = 32767 << 9, thr = fs / 100 * (100 - a->m_drv * 4 / 5);
++        int32_t peak = 0, env = a->glue_env;
++        for (i = 0; i < CTL; i++) {
++            const int32_t l = sl[i] < 0 ? -sl[i] : sl[i], r = sr[i] < 0 ? -sr[i] : sr[i];
++            if (l > peak) peak = l;
++            if (r > peak) peak = r;
++        }
++        if (peak > env) env += (peak - env) >> 2; else env -= (env - peak) >> sh;
++        a->glue_env = env;
++        if (env > thr) { const int32_t target = thr + (env - thr) / 4; g1 = target / ((env >> 12) | 1); if (g1 > 4096) g1 = 4096; }
++        g1 = (g1 * (4096 + a->m_drv * 20)) >> 12;   /* (the make-up) */
++    }
+     for (i = 0; i < CTL; i++) {
+         const int32_t g = g0 + (((g1 - g0) * (i + 1)) / CTL);
+         sl[i] = k_mulsh(sl[i], g, 12); sr[i] = k_mulsh(sr[i], g, 12);
+     }
+     a->glue_g = g1;
+-}
+-/* (MuckeFM 0.8.12) MASTER on the sum, before MASTER's level and the limiter: Glue here, Drive and Filter the inserts' (k_fx_process_master);
+- * MIX blends it with the dry sum */
+-static void master_block(KAudio *a, int32_t *sl, int32_t *sr)
+-{
+-    int32_t dl[CTL], dr[CTL];
+-    int i;
+-    if (a->m_type != 2) a->glue_g = a->glue_env = 0;
+-    if (a->m_mix < 100) { memcpy(dl, sl, sizeof dl); memcpy(dr, sr, sizeof dr); }
+-    if (a->m_type == 2) glue_block(a, sl, sr);
+-    else if (!k_fx_process_master(sl, sr, CTL)) return;
+     if (a->m_mix < 100) {
+         const int32_t mq = a->m_mix * 32768 / 100;
+         for (i = 0; i < CTL; i++) { sl[i] = dl[i] + k_mulsh(sl[i] - dl[i], mq, 15); sr[i] = dr[i] + k_mulsh(sr[i] - dr[i], mq, 15); }
+@@ -1598,6 +1612,23 @@ static void bus_block(KAudio *a)
+     if (k_audio_ticks) { const uint32_t d = PROF_NOW() - p0; prof_add(&prof.bus_sum, &prof.bus_max, d); cost_take(&par_bus_cost, d); }
+ }
+ static void par_job(uint32_t mask) { bus_block(par_a); render_tracks(par_a, (unsigned)mask); }   /* (on the other core) */
++/* (MuckeFM 0.8.12) the tracks' levels this block (key, 0 .. 4096, before their faders), for DUCK and MASTER's SC; each DUCK's follower */
++static void key_block(KAudio *a)
++{
++    int t, i;
++    for (t = 0; t < K_TRACKS; t++) {
++        int32_t m = 0;
++        if (par_state[t] != PAR_QUIET && par_state[t] != PAR_SILENT) {
++            const int32_t *b = par_b[t], *dl = par_dl[t], *dr = par_dr[t];
++            for (i = 0; i < CTL; i++) { int32_t v = b[i] + ((dl[i] + dr[i]) >> 1); if (v < 0) v = -v; if (v > m) m = v; }
++        }
++        a->key[t] = (int16_t)(m >= KEY_FULL ? 4096 : m / (KEY_FULL / 4096));
++    }
++    for (t = 0; t < K_TRACKS; t++) if (a->duck_src[t] >= 0) {   /* fast down (at once), back up as REL says (0 ~45 ms .. 100 ~750 ms) */
++        const int32_t k = a->key[a->duck_src[t]];
++        if (k > a->duck_env[t]) a->duck_env[t] = k; else a->duck_env[t] -= (a->duck_env[t] - k) >> (6 + a->duck_rel[t] / 25);
++    }
++}
+ static void mix_block(KAudio *a)
+ {
+     k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
+@@ -1644,6 +1675,7 @@ static void mix_block(KAudio *a)
+     } else par_job(0xFu);
+     for(i = 0; i < CTL; i++) bus[0][i] = bus[1][i] = 0;   /* (bus_in: done with: this block's sends from here) */
+     const uint32_t pm = PROF_NOW();
++    if(a->key_need) key_block(a);   /* (MuckeFM 0.8.12) the levels DUCK and MASTER's SC listen to */
+     for(t = 0; t < K_TRACKS; t++) {
+         const int32_t *dl = par_dl[t], *dr = par_dr[t];
+         int32_t *b = par_b[t];
+@@ -1655,6 +1687,10 @@ static void mix_block(KAudio *a)
+             int32_t *ol = (a->lv.routed && (a->lv.tmask >> t & 1u)) ? ll : sl, *orr = ol == ll ? lr : sr;   /* (Live FX's tracks: apart) */
+             int32_t gl = a->ov_gain[t] ? a->ov_gl[t] : a->gain_l[t], gr = a->ov_gain[t] ? a->ov_gr[t] : a->gain_r[t], bl, br;   /* (a step's level or pan: its own) */
+             if(k_fx_track_balance((unsigned)t, &bl, &br)) { gl = (gl * bl) >> 12; gr = (gr * br) >> 12; }   /* GAIN's PAN (after the inserts, before the track's own) */
++            if(a->duck_src[t] >= 0) {   /* (MuckeFM 0.8.12) DUCK: the fader down as its source sounds (Gate: up), the ramp below smooths it */
++                const int32_t e = a->duck_env[t], d = a->duck_dep[t], g = a->duck_gate[t] ? 4096 - d * (4096 - e) / 100 : 4096 - d * e / 100;
++                gl = (gl * g) >> 12; gr = (gr * g) >> 12;
++            }
+             {   int32_t pk = a->pk_trk[t];   /* (the track's peak after its fader, for the mixer's meter: two compares a sample) */
+                 const int32_t cl = a->gcur_l[t] < 0 ? gl : a->gcur_l[t], cr = a->gcur_r[t] < 0 ? gr : a->gcur_r[t];
+                 pk <<= 9;   /* (Q24 while it is followed) */
+@@ -1699,7 +1735,7 @@ static void mix_block(KAudio *a)
+         return;
+     }
+     click_mix(a, sl, sr);
+-    if(a->m_type) master_block(a, sl, sr);   /* (MuckeFM 0.8.12) MASTER: Off costs nothing */
++    if(a->m_drv) master_block(a, sl, sr);   /* (MuckeFM 0.8.12) MASTER: DRIV 0 costs nothing */
+     {
+         const int32_t mg = a->master_out ? 4096 : a->master_q12;   /* (MASTER outside: the platform's, k_audio_master_outside) */
+         const int32_t mc = a->mcur < 0 ? mg : a->mcur;   /* (MASTER moved: it ramps across the block, as the faders) */
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 3c60f3e..d177a1b 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -142,7 +142,13 @@ typedef struct {
+     uint8_t arp_mode[K_TRACKS], arp_rate[K_TRACKS], arp_gate[K_TRACKS];
+     int8_t arp_oct[K_TRACKS];          /* ARP's OCT as stored: 1 the notes alone, 2 .. 4 up to three octaves above, 0 .. -2 one to three below (0.8.12) */
+     uint8_t arp_prob[K_TRACKS], arp_vel[K_TRACKS], arp_swg[K_TRACKS];   /* (0.8.12) a note's chance %, its velocity (0 as played, 1 fixed, 2 accent), swing % */
+-    uint8_t m_type, m_amt, m_tone, m_mix;   /* (MuckeFM 0.8.12) MASTER: 0 Off, 1 Drive, 2 Glue, 3 Filter; its AMT TONE MIX */
++    uint8_t m_drv, m_spd, m_sc, m_mix;      /* (MuckeFM 0.8.12) MASTER, the sum's compressor: DRIV (0 off), SPD, SC (0 itself, 1 .. 4 a
++                                             * track: the sum pumps on it), MIX */
++    uint8_t key_need;                        /* (0.8.12) a DUCK or MASTER's SC wants the tracks' levels (key) this block */
++    int16_t key[K_TRACKS];                   /* (0.8.12) each track's level this block, before its fader, 0 .. 4096 (KEY_FULL and over: 4096) */
++    int8_t duck_src[K_TRACKS];               /* (0.8.12) DUCK on a track: the track it follows (-1 none), its depth %, release, Gate (1) or Duck */
++    uint8_t duck_dep[K_TRACKS], duck_rel[K_TRACKS], duck_gate[K_TRACKS];
++    int32_t duck_env[K_TRACKS], sc_env;      /* (0.8.12) their followers (Q12), MASTER's */
+     int32_t glue_env, glue_g;               /* (0.8.12) Glue: the sum's level as it follows (Q24), its gain now (Q12) */
+     uint8_t lane_mute[K_TRACKS];      /* a drum track's lanes muted (KApp.lane_mute): their steps not played */
+     uint8_t arp_hold[K_TRACKS];       /* ARP's Hold: keys let go keep sounding (arp_hold_drop lets them go) */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index d8fd4cd..ac10e57 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -42,7 +42,7 @@ static void foot_of(const KApp *a, KFrame *f)
+     case K_PAGE_SONG: l0 = "SELECT entry"; break;
+     case K_PAGE_BUS1: case K_PAGE_BUS2: l0 = "SELECT row"; break;
+     case K_PAGE_ARP: case K_PAGE_SCL: l0 = "SELECT row"; break;
+-    case K_PAGE_MASTER: l0 = "K1 effect"; break;   /* (0.8.12: one row, the effect on K1) */
++    case K_PAGE_MASTER: l0 = "K1 drive"; break;   /* (0.8.12: one row, the compressor) */
+     default: break;
+     }
+     snprintf(f->foot[0], sizeof f->foot[0], "%s", l0);
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index 2e8095a..ccfce9f 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -9,9 +9,7 @@
+ #include <string.h>
+ 
+ #define FX_TRACKS K_TRACKS
+-#define FX_ROWS (FX_TRACKS + 2)   /* the tracks' inserts, then the buses' row: slot 0 bus 1 (a reverb), slot 1 bus 2 (a delay); (MuckeFM 0.8.12)
+-                                   * then MASTER's: its effect twice, slot 0 the left, slot 1 the right (Drive: DIST, Filter: KANAL's DJ filter) */
+-#define FX_MASTER_ROW (FX_TRACKS + 1)
++#define FX_ROWS (FX_TRACKS + 1)   /* the tracks' inserts, then the buses' row: slot 0 bus 1 (a reverb), slot 1 bus 2 (a delay) */
+ #define FX_BUS_ROW FX_TRACKS
+ #define FX_BUS1_TYPE 4            /* REV */
+ #define FX_BUS2_TYPE 3            /* DLY */
+@@ -133,7 +131,7 @@ static void *alloc_state(size_t len)
+ #define FX_HEADROOM 2   /* the inserts run this many bits down (k_fx_process_track) */
+ int k_fx_slot_runs(unsigned t, unsigned s, int type)
+ {
+-    if (t >= FX_TRACKS || s >= FX_SLOTS || !type || slots[t][s].type != type) return 1;
++    if (t >= FX_TRACKS || s >= FX_SLOTS || !type || type == K_FX_DUCK || slots[t][s].type != type) return 1;   /* (DUCK: the mix's, it always runs) */
+     return slots[t][s].dsp != 0;
+ }
+ static uint32_t insert_cost = K_FX_INSERT_COST;
+@@ -255,14 +253,6 @@ void k_fx_sync(const KApp *app)
+         cost[FX_BUS_ROW][s] = (uint16_t)fx_cost(app, FX_BUS_ROW, s, desired[FX_BUS_ROW][s]);
+         if (desired[FX_BUS_ROW][s] != slots[FX_BUS_ROW][s].type || cost[FX_BUS_ROW][s] != slots[FX_BUS_ROW][s].cost) dirty = 1;
+     }
+-    {   /* (MuckeFM 0.8.12) MASTER: Drive (DIST) or Filter (KANAL) on the sum, a side a slot; Off and Glue (the audio's own) none */
+-        const int mt = app->params[0][K_PAGE_MASTER][0], type = mt == 1 ? 1 : mt == 3 ? (int)K_FX_BUILTINS + 1 : 0;
+-        for (unsigned s = 0; s < FX_SLOTS; s++) {
+-            desired[FX_MASTER_ROW][s] = type <= k_effect_count() ? type : 0;
+-            cost[FX_MASTER_ROW][s] = (uint16_t)fx_cost(app, FX_MASTER_ROW, s, desired[FX_MASTER_ROW][s]);
+-            if (desired[FX_MASTER_ROW][s] != slots[FX_MASTER_ROW][s].type || cost[FX_MASTER_ROW][s] != slots[FX_MASTER_ROW][s].cost) dirty = 1;
+-        }
+-    }
+     if (dirty && !fx_place(desired, cost, 0)) {   /* the slots that changed, from the pool's free end: the others keep their state (a
+                                              * delay's tail on another track went on). Out of room: every slot anew, packed */
+         used = 0;
+@@ -313,20 +303,6 @@ void k_fx_sync(const KApp *app)
+                                                   * the bus delay keeps time: TIME is a division of the beat (1/32 .. 1/1, 1/8D at 50) */
+         fx_tempo(node, bpm);   /* (the room's third value stays at its start: its tone as it was) */
+     }
+-    for (unsigned s = 0; s < FX_SLOTS; s++) {   /* (MuckeFM 0.8.12) MASTER's values to its two sides: Drive DRIV = AMT, TONE = TONE, LVL a
+-                                                  * little down as it drives; Filter (KANAL) FILT = AMT (50 open), its bands flat, RES = TONE */
+-        FxSlot *node = &slots[FX_MASTER_ROW][s];
+-        const int amt = app->params[0][K_PAGE_MASTER][1], tone = app->params[0][K_PAGE_MASTER][2];
+-        int want[5], n = 0;
+-        node->mix = 100; node->mix_q15 = 32768;
+-        if (!node->dsp) continue;
+-        if (node->type == 1) { want[0] = amt; want[1] = tone; want[2] = 100; n = 3; }
+-        else { want[0] = amt; want[1] = want[2] = want[3] = 50; want[4] = tone; n = 5; }
+-        for (int k = 0; k < n && k < (int)node->dsp->num_params; k++) {
+-            int v = want[k] < 0 ? 0 : want[k] > 100 ? 100 : want[k];
+-            if (node->v[k] != v) { node->dsp->set_param(node->state, (unsigned)k, (v * 32767 + 50) / 100); node->v[k] = v; }
+-        }
+-    }
+ }
+ int k_fx_track_balance(unsigned t, int32_t *l, int32_t *r)
+ {
+@@ -393,22 +369,6 @@ int k_fx_process_bus(unsigned b, int32_t *samples, int32_t *right, unsigned fram
+     }
+     return 0;
+ }
+-/* (MuckeFM 0.8.12) MASTER's Drive or Filter on the sum (Q24, full scale 2^24), a side each, in place: run 8 bits down (the effects work
+- * at +/-65535), clamped there, back up. 0: none placed (Off, Glue, or no room) */
+-int k_fx_process_master(int32_t *l, int32_t *r, unsigned frames)
+-{
+-    FxSlot *nl = &slots[FX_MASTER_ROW][0], *nr = &slots[FX_MASTER_ROW][1];
+-    unsigned i;
+-    if (!fx_owner || !nl->dsp || !nr->dsp || !l || !r || frames > FX_BLOCK) return 0;
+-    const int32_t mk = nl->type == 1 ? 640 : 256;   /* (Drive: its clip far under the sum's full scale, made up x 2.5 to about as loud) */
+-    for (i = 0; i < frames; i++) { l[i] >>= 8; r[i] >>= 8; }
+-    fx_run(nl, l, frames); fx_run(nr, r, frames);
+-    for (i = 0; i < frames; i++) {
+-        const int32_t a = l[i] < -65535 ? -65535 : l[i] > 65535 ? 65535 : l[i], b = r[i] < -65535 ? -65535 : r[i] > 65535 ? 65535 : r[i];
+-        l[i] = a * mk; r[i] = b * mk;
+-    }
+-    return 1;
+-}
+ int k_fx_track_active(unsigned t)
+ {
+     unsigned s;
+@@ -538,6 +498,9 @@ static const KFxPreset FX_PRESETS[] = {
+     {K_UID('k','a','n','l'), "Warm",    {50, 60, 45, 40, 0, -1, -1, 100}},
+     {K_UID('k','a','n','l'), "Bright",  {50, 45, 50, 62, 0, -1, -1, 100}},
+     {K_UID('k','a','n','l'), "Low cut", {62, 50, 50, 50, 20, -1, -1, 100}},
++    {K_UID('D','U','C','K'), "Pump",    {-1, 35, 0, -1, -1, -1, -1, 85}},   /* (DUCK: SRC kept, REL, MODE, MIX the depth) */
++    {K_UID('D','U','C','K'), "Soft",    {-1, 60, 0, -1, -1, -1, -1, 45}},
++    {K_UID('D','U','C','K'), "Gate",    {-1, 15, 100, -1, -1, -1, -1, 100}},
+ };
+ int k_fx_preset_count(uint32_t uid)
+ {
+diff --git a/src/kreisel_fx.h b/src/kreisel_fx.h
+index cd9b048..1f0708c 100644
+--- a/src/kreisel_fx.h
++++ b/src/kreisel_fx.h
+@@ -48,7 +48,6 @@ int k_fx_track_asleep(unsigned t);   /* every insert of track t idle, its memory
+ void k_fx_idle_track(unsigned t, unsigned frames);
+ int k_fx_bus_asleep(unsigned b);     /* the same for a bus's effect (k_fx_idle_bus) */
+ void k_fx_idle_bus(unsigned b, unsigned frames);
+-int k_fx_process_master(int32_t *l, int32_t *r, unsigned frames);   /* (MuckeFM 0.8.12) MASTER's Drive or Filter on the sum; 0 none */
+ uint32_t k_fx_idle_test(int off);   /* tests only: the effects' idle step off (1) or on (0); the blocks it has taken */
+ 
+ #endif
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index 57db6c4..c8d8376 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -43,10 +43,10 @@ static const KParamDesc ARP[8] = {   /* (HOLD, 2026-11-21: the keys let go keep
+     {"MODE", KF_ENUM, 0, 14, 0, N_AMODE, 0}, {"RATE", KF_ENUM, 0, 9, 2, N_DIV, 0}, {"OCT", KF_CENTER, -2, 4, 1, 0, 0}, {"GATE", KF_PCT, 1, 127, 64, 0, 0},
+     {"HOLD", KF_ENUM, 0, 1, 0, N_HOLD, 0}, {"PROB", KF_PCT, 0, 100, 100, 0, 0}, {"VEL", KF_ENUM, 0, 2, 0, N_AVEL, 0}, {"SWG", KF_PCT, 0, 100, 0, 0, 0},
+ };
+-static const char *const N_MTYPE[] = {"Off", "Drive", "Glue", "Filter", 0};
+-static const KParamDesc MASTER[4] = {   /* (MuckeFM 0.8.12) the sum's effect: TYPE, AMT (how much: the drive, the squeeze, the filter: 50 open, under it
+-                                         * low-pass, over it high-pass), TONE (the drive's tone, the glue's speed, the filter's resonance), MIX */
+-    {"TYPE", KF_ENUM, 0, 3, 0, N_MTYPE, 0}, {"AMT", KF_PCT, 0, 100, 50, 0, 0}, {"TONE", KF_PCT, 0, 100, 50, 0, 0}, {"MIX", KF_PCT, 0, 100, 100, 0, 0},
++static const char *const N_MSC[] = {"Self", "T1", "T2", "T3", "T4", 0};
++static const KParamDesc MASTER[4] = {   /* (MuckeFM 0.8.12) the sum's compressor, as a groovebox's master: DRIV how hard (0 off), SPD how fast
++                                         * it lets go, SC what it listens to (Self: the sum; T1 .. T4: that track, the whole mix pumping on it), MIX */
++    {"DRIV", KF_PCT, 0, 100, 0, 0, 0}, {"SPD", KF_PCT, 0, 100, 50, 0, 0}, {"SC", KF_ENUM, 0, 4, 0, N_MSC, 0}, {"MIX", KF_PCT, 0, 100, 100, 0, 0},
+ };
+ static const char *const N_SPD[] = {"1x", "1/2", "1/4", "1/8", 0};
+ static const KParamDesc SCL[6] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
+@@ -96,13 +96,15 @@ const KPlugin *k_plugin_at(int i)
+     return &K_BUILTIN_PLUGINS[0];
+ }
+ const KPlugin *k_fx_kanal(void);   /* (MuckeFM: fx_kanal.c, the channel strip, built in as type K_FX_BUILTINS + 1) */
+-int k_effect_count(void) { return (int)K_FX_BUILTINS + 1 + neffect; }
++const KPlugin *k_fx_duck(void);    /* (MuckeFM 0.8.12: fx_kanal.c, DUCK, type K_FX_DUCK) */
++int k_effect_count(void) { return (int)K_FX_BUILTINS + 2 + neffect; }
+ const KPlugin *k_effect_at(int type)
+ {
+     if (type <= 0 || type > k_effect_count()) return 0;
+     if (type <= (int)K_FX_BUILTINS) return k_fx_builtin_at((unsigned)(type - 1));
+     if (type == (int)K_FX_BUILTINS + 1) return k_fx_kanal();
+-    return &effect_slot[type - (int)K_FX_BUILTINS - 2];
++    if (type == (int)K_FX_BUILTINS + 2) return k_fx_duck();
++    return &effect_slot[type - (int)K_FX_BUILTINS - 3];
+ }
+ int k_effect_find(uint32_t uid)
+ {
+@@ -352,7 +354,7 @@ int k_plugin_register(const KPlugin *p)
+     if (p->kind == K_PLUG_EFFECT) {
+         effect_slot[neffect] = *p;
+         effect_slot[neffect].size = sizeof(KPlugin);
+-        return (int)K_FX_BUILTINS + 1 + ++neffect;   /* (MuckeFM: after the built-in KANAL) */
++        return (int)K_FX_BUILTINS + 2 + ++neffect;   /* (MuckeFM: after the built-in KANAL and DUCK) */
+     }
+     slot[nslot] = *p;
+     slot[nslot].size = sizeof(KPlugin);
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 3367778..3566a3c 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -722,37 +722,42 @@ void scl_framed(KApp *a)
+     } else scl_picture(a, r, track_hue(a->track));
+     frame_close(a, &b);
+ }
+-/* (MuckeFM 0.8.12) MASTER on the frame: what its effect does to the sum, as a curve, MIX in it. Drive and Glue: level in, level out (the
+- * drive's knee, the glue's threshold and its 4:1); Filter: the sum's response, low to high (AMT under 50 a low-pass, over it a high-pass).
+- * Off: a straight line, faint. Its name under it. Integers only */
++/* (MuckeFM 0.8.12) MASTER on the frame: the compressor's curve (SC Self: level in, level out, its threshold and 4:1, MIX in it) or, SC a
++ * track, the pump over one beat (down at the hit as deep as DRIV, back as SPD says). DRIV 0: a straight line, faint, Off. Its words
++ * under it. Integers only */
+ void master_framed(KApp *a)
+ {
+-    static const char *const NM[4] = {"Off", "Drive", "Glue", "Filter"};
+     KBand b;
+     const KRect r = frame_open(a, &b);
+     const KVal *m = a->params[0][K_PAGE_MASTER];
+-    const int type = m[0] < 0 ? 0 : m[0] > 3 ? 3 : m[0], amt = m[1] < 0 ? 0 : m[1] > 100 ? 100 : m[1], mix = m[3] < 0 ? 0 : m[3] > 100 ? 100 : m[3];
++    const int drv = m[0] < 0 ? 0 : m[0] > 100 ? 100 : m[0], spd = m[1] < 0 ? 0 : m[1] > 100 ? 100 : m[1], sc = m[2] < 0 ? 0 : m[2] > 4 ? 4 : m[2];
++    const int mix = m[3] < 0 ? 0 : m[3] > 100 ? 100 : m[3];
+     const int gx = r.x + 10, gy = r.y + 8, gw = r.w - 20, gh = r.h - 30, fh = g_text_h(GF_S);
+     int p16[2 * 33], i;
++    char w[24];
+     g_fill(&cv, gx, gy + gh, gw, 1, k_mix(th.bg, th.text, 18));
+     g_fill(&cv, gx, gy, 1, gh, k_mix(th.bg, th.text, 18));
+     for (i = 0; i <= 32; i++) {
+-        const int x = i * 4096 / 32;   /* (Q12: in, or the frequency low .. high) */
+-        int y = x;
+-        if (type == 1) { const int d = 4096 + amt * 160, v = (int)((int64_t)x * d >> 12); y = (int)((int64_t)v * (4096 + d) / (4096 + v) * 4096 / d); }   /* (soft: v / (1 + v), 1 at 1) */
+-        else if (type == 2) { const int thr = 4096 - amt * 4096 * 4 / 500; y = x < thr ? x : thr + (x - thr) / 4; y = y * (4096 + amt * 20) >> 12; }
+-        else if (type == 3) {
+-            const int c = amt < 50 ? amt * 4096 / 50 : (amt - 50) * 4096 / 50;
+-            y = 4096;
+-            if (amt < 50 && x > c) y = 4096 - (x - c) * 3; else if (amt > 50 && x < c) y = 4096 - (c - x) * 3;
+-            if (y < 0) y = 0;
++        int y;   /* (Q12) */
++        if (!drv) y = sc ? 4096 : i * 4096 / 32;
++        else if (sc) {   /* the gain over a beat: the hit at the start, back up along 1 - e^-x (a rough curve, SPD the pace) */
++            const int t = i * (2 + spd / 10), back = 4096 - 4096 * 4 / (4 + t);
++            y = 4096 - (drv * 9 / 10) * (4096 - back) / 100;
++            y = 4096 - (4096 - y) * mix / 100;
++        } else {
++            const int x = i * 4096 / 32, thr = 4096 - drv * 4096 * 4 / 500;
++            y = x < thr ? x : thr + (x - thr) / 4;
++            y = y * (4096 + drv * 20) >> 12;
++            y = x + (y - x) * mix / 100;
+         }
+-        if (type) y = type == 3 ? 4096 - ((4096 - y) * mix / 100) : x + (y - x) * mix / 100;
+         if (y > 4096 + 1024) y = 4096 + 1024;
+         p16[2 * i] = (gx + gw * i / 32) * 16;
+         p16[2 * i + 1] = (gy + gh - (int)((int64_t)gh * y / (4096 + 1024))) * 16;
+     }
+-    g_curve16(&cv, p16, 33, type ? 24 : 16, type ? th.accent : k_mix(th.bg, th.text, 30));
+-    g_text_box(&cv, r.x, gy + gh + 4, r.w, fh + 2, GF_S, NM[type], type ? th.text : th.dim, 0);
++    g_curve16(&cv, p16, 33, drv ? 24 : 16, drv ? th.accent : k_mix(th.bg, th.text, 30));
++    if (!drv) snprintf(w, sizeof w, "Off");
++    else if (sc) snprintf(w, sizeof w, "Pump on T%d", sc);
++    else snprintf(w, sizeof w, "Compressor");
++    g_text_box(&cv, r.x, gy + gh + 4, r.w, fh + 2, GF_S, w, drv ? th.text : th.dim, 0);
+     frame_close(a, &b);
+ }
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 82d71f8..4379a1a 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1199,7 +1199,7 @@ int main(void){
+             for (t = 0; t < K_TRACKS; t++) {
+                 assert(k_engine_source(n.sound[t]) == K_SRC_MUCKEFM);
+                 for (k = 0; k < t; k++) assert(n.sound[k] != n.sound[t]);
+-                assert(n.params[t][K_PAGE_FX][4] == K_FX_TYPES - 1);   /* (the channel strip still in) */
++                assert(n.params[t][K_PAGE_FX][4] == K_FX_KANAL);   /* (the channel strip still in) */
+             }
+             assert(k_engine_uid(n.sound[0]) == U[0] || k_engine_uid(n.sound[0]) == U[1]);
+             seen_first[k_engine_uid(n.sound[0]) == U[1]] = 1;
+diff --git a/tests/fx_test.c b/tests/fx_test.c
+index b55505e..f5f563c 100644
+--- a/tests/fx_test.c
++++ b/tests/fx_test.c
+@@ -148,7 +148,7 @@ int main(void)
+      * limit is the one left out (NO CPU), the others run on; it comes in again at rest. Placed anew (a song loaded), one pass in
+      * track and slot order, as 0.7.0: the earlier tracks' and slots' kept */
+     {
+-        const int kanal = K_FX_TYPES - 1;
++        const int kanal = K_FX_KANAL;
+         const KPlugin *kan = k_effect_at(kanal), *rev = k_effect_at(4), *flt = k_effect_at(6), *dst = k_effect_at(1);
+         const uint32_t limit = K_FM1_INSERT_COST;
+         const int low = k_fx_store_param(1, 1);   /* the second insert's LOW */
+@@ -220,7 +220,7 @@ int main(void)
+     }
+     /* (MuckeFM) a running KANAL turned past its track's own time (the device's per-track cost) is left out and shown NO CPU */
+     {
+-        const int kanal = K_FX_TYPES - 1;
++        const int kanal = K_FX_KANAL;
+         const KDeviceCaps row = {K_AUDIO_FS, 1u << 20, 20, K_AUDIO_VOICES, 0xffff};
+         k_plugin_set_caps(&row);
+         k_fx_set_insert_cost(0);
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 847158f..af0dd9e 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -541,9 +541,9 @@ static void test_fx_presets(void)
+     assert(k->bus_preset[1] == 2 && k->params[0][K_PAGE_BUS2][0] == 40 && !strcmp(k_bus_preset_name(1, 1), "1/8"));
+ }
+ 
+-/* (MuckeFM 0.8.12) MASTER on the sum: Off leaves it as it is; Glue at full squeezes a loud chord (its peak down) and MIX 0 brings it back;
+- * Drive and Filter change it; GLO a fourth time opens MASTER */
+-static float master_peak(int type, int amt, int mix)
++/* (MuckeFM 0.8.12) MASTER, the sum's compressor: DRIV 0 leaves the sum as it is; Self at full squeezes a loud chord, MIX 0 brings it
++ * back; SC on a track pumps the sum on it. DUCK on a track: it gives way while its source sounds (Gate: it sounds only then) */
++static float master_peak(int drv, int sc, int mix)
+ {
+     static float buf[2 * 256];
+     KApp *k = &b;
+@@ -551,26 +551,43 @@ static float master_peak(int type, int amt, int mix)
+     int f, i;
+     k_init(k);
+     k->params[0][K_PAGE_MIXER][0] = 100;
+-    k->params[0][K_PAGE_MASTER][0] = (KVal)type; k->params[0][K_PAGE_MASTER][1] = (KVal)amt; k->params[0][K_PAGE_MASTER][3] = (KVal)mix;
++    k->params[0][K_PAGE_MASTER][0] = (KVal)drv; k->params[0][K_PAGE_MASTER][2] = (KVal)sc; k->params[0][K_PAGE_MASTER][3] = (KVal)mix;
+     k_audio_init(&au, RATE); k_audio_sync(&au, k);
+     k_audio_note(&au, 0, 48, 127, 1); k_audio_note(&au, 0, 55, 127, 1); k_audio_note(&au, 0, 60, 127, 1); k_audio_note(&au, 0, 64, 127, 1);
+     for (f = 0; f < 120; f++) { k_audio_sync(&au, k); k_audio_render(&au, buf, 256); if (f > 60) for (i = 0; i < 512; i++) if (fabsf(buf[i]) > pk) pk = fabsf(buf[i]); }
+     return pk;
+ }
++static int duck_peak(int duck, int src, int gate)
++{
++    static float buf[2 * 256];
++    KApp *k = &b;
++    int f, pk = 0;
++    k_init(k);
++    k->params[0][K_PAGE_MIXER][0] = 100; k->params[1][K_PAGE_MIXER][0] = 35;   /* (the ducked track under the meter's top) */
++    if (duck) {
++        k->params[1][K_PAGE_FX][0] = K_FX_DUCK; k->params[1][K_PAGE_FX][k_fx_store_param(0, 0)] = (KVal)src;
++        k->params[1][K_PAGE_FX][k_fx_store_param(0, 1)] = 40; k->params[1][K_PAGE_FX][k_fx_store_param(0, 2)] = gate ? 100 : 0;
++        k->params[1][K_PAGE_FX][3] = 100;
++    }
++    k_audio_init(&au, RATE); k_audio_sync(&au, k);
++    k_audio_note(&au, 0, 48, 127, 1); k_audio_note(&au, 0, 60, 127, 1);   /* (track 1: the source) */
++    k_audio_note(&au, 1, 64, 110, 1); k_audio_note(&au, 1, 67, 110, 1);   /* (track 2: the one ducked) */
++    for (f = 0; f < 120; f++) { k_audio_sync(&au, k); if (f == 70) au.pk_trk[1] = 0; k_audio_render(&au, buf, 256); if (f >= 70 && au.pk_trk[1] > pk) pk = au.pk_trk[1]; }
++    return pk;
++}
+ static void test_master(void)
+ {
+-    const float off = master_peak(0, 50, 100), glue = master_peak(2, 100, 100), glue0 = master_peak(2, 100, 0), drive = master_peak(1, 100, 100);
+-    const float filt = master_peak(3, 0, 100), drive30 = master_peak(1, 30, 100);
+-    fprintf(stderr, "drive 30: %.3f\n", drive30);
++    const float off = master_peak(0, 0, 100), comp = master_peak(100, 0, 100), comp0 = master_peak(100, 0, 0), pump = master_peak(100, 1, 100);
++    const int none = duck_peak(0, 0, 0), ducked = duck_peak(1, 0, 0), gated = duck_peak(1, 2, 1);
+     KApp *k = &b;
+     int i;
+-    fprintf(stderr, "master peaks: off %.3f glue %.3f glue mix0 %.3f drive %.3f filter %.3f\n", off, glue, glue0, drive, filt);
+-    assert(off > 0.05f && glue < off * 0.9f && fabsf(glue0 - off) < off * 0.02f && fabsf(drive - off) > off * 0.02f && fabsf(filt - off) > off * 0.02f);
++    fprintf(stderr, "master peaks: off %.3f comp %.3f comp mix0 %.3f pump %.3f; duck: none %d ducked %d gated(silent source) %d\n", off, comp, comp0, pump, none, ducked, gated);
++    assert(off > 0.05f && comp < off * 0.9f && fabsf(comp0 - off) < off * 0.02f && pump < off * 0.5f);
++    assert(none > 200 && ducked < none / 4 && gated < none / 4);
+     k_init(k);
+     for (i = 0; i < 4; i++) { k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 100u * i}); k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 100u * i + 20}); }
+     assert(k->page == K_PAGE_MASTER);
+-    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 0, 1, 600}); k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 0, 1, 610});
+-    assert(k->params[0][K_PAGE_MASTER][0] == 2);   /* (K1, two detents: Glue) */
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 2, 1, 600}); assert(k->params[0][K_PAGE_MASTER][2] == 1);   /* (K3: SC on track 1) */
+ }
+ 
+ /* (MuckeFM 0.8.12) SEQ held + ALGORITHM: the track's speed, 1x .. 1/8, stops at the ends; the page stays */

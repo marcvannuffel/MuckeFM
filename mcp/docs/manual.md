@@ -284,9 +284,12 @@ With QNT on (Show too), the FM-1's keys show the scale where they play notes (RO
   holds (~0.54 s on the FM-1), a time is halved on the grid.
 - (MuckeFM 0.8.12) PRESETS on a bus: BUS 1 Room, Hall, Plate, Big; BUS 2 1/16, 1/8, Dotted, Dub (RTN stays).
 
-**MASTER** (MuckeFM 0.8.12, GLO four times): one effect on the sum of all tracks, the song's. K1 Off, Drive, Glue (a bus
-compressor), Filter (a DJ filter: AMT under 50 low-pass, over it high-pass); K2 AMT, K3 TONE (Drive's tone, Glue's speed, the filter's
-resonance), K4 MIX. Off runs nothing.
+**MASTER** (MuckeFM, GLO four times; 0.8.13): a compressor on the sum of all tracks, the song's. K1 DRIV how hard (0 off: nothing
+runs), K2 SPD how fast it lets go, K3 SC what it listens to: Self (the sum) or a track T1 .. T4 (the whole mix pumps on it), K4 MIX.
+
+**DUCK** (MuckeFM 0.8.13), an insert: the track gives way while another track sounds (its level followed, the track's fader down). K1
+SRC the track it listens to, K2 REL how fast it comes back, K3 MODE Duck or Gate (the track sounds only while the source does), K4 (MIX)
+how deep. Presets Pump, Soft, Gate.
 
 ## Tools
 

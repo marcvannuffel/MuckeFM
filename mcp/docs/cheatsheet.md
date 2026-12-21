@@ -45,7 +45,8 @@ GLO+PLAY song from here
 GLO+SAVE own pattern
 SONG: K3 track · K4 its pattern
 SONG: REC+white adds scenes
-GLO 4× MASTER: Drive · Glue · Filter
+GLO 4× MASTER: compressor · SC a track = pump
+FX: DUCK = give way to a track
 ### Livein: HOME + GLO · out: HOME
 white scenes
 black 1–4 mute

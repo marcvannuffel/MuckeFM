@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.12 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000812`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.13 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000813`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,9 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.13** (2026-12-21): MASTER is the sum's compressor, as a groovebox's: DRIV, SPD, SC (Self, or a track: the whole mix
+  pumps on it), MIX; Drive and Filter on the sum gone. DUCK, a new effect for a track's slot: the track gives way while another
+  sounds (SRC, REL, MODE Duck or Gate, K4 the depth; presets Pump, Soft, Gate). The instruments are unchanged.
 - **0.8.12** (2026-12-21): a new or loaded song no longer takes the old song's last scene (every track resting), and an empty scene
   in the song is a hole, not silence. New is blank (every track Empty until ALGORITHM picks, no notes, no effects). OCT picks the
   track (the last black key held + OCT the octave). SONG: K3 a track, K4 its pattern in the entry's scene; REC + white keys add
