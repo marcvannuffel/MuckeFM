@@ -138,7 +138,7 @@ Not tried by us; follow their instructions.
   +n so many octaves above, -n below), and SELECT goes to a **second row**: K1 HOLD (the keys let go keep sounding), K2 PROB (each
   note sounds with that chance), K3 VEL (*Played*, *Fixed*, *Accent*: the first note of each beat louder), K4 SWG (every second note
   later, up to a triplet's swing at 100 %).
-- **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8. At 1/4 sixteen steps last four bars: a pad over four
+- **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four
   bars while the drums play on. The notes, locks and ratchets stretch with it; a slowed pattern starts at step 1 in the bar it begins in.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
 - **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the

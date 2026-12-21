@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.11 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000811`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.12 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000812`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,12 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.12** (2026-12-21): a new or loaded song no longer takes the old song's last scene (every track resting), and an empty scene
+  in the song is a hole, not silence. New is blank (every track Empty until ALGORITHM picks, no notes, no effects). OCT picks the
+  track (the last black key held + OCT the octave). SONG: K3 a track, K4 its pattern in the entry's scene; REC + white keys add
+  scenes in a row; GLO held lights the entry's scene. SEQ + REC clears, SEQ + PRESETS Groove anew, SEQ + ALGORITHM the speed.
+  ARP: OCT -3 .. +3, a second row HOLD PROB VEL SWG, SELECT by rows. FX: the rows a slot after the other, PRESETS the effect's
+  presets; the buses' presets; MASTER (GLO four times): Drive, Glue, Filter on the sum. The instruments are unchanged.
 - **0.8.11** (2026-12-21): QNT *Show* lights the scale on the keys and corrects nothing; with the LEDs on DIM the scale's light
   stays. A note's length: an earlier step makes it last over the pattern's end, its own last step again makes it one step; a held
   step shows its start and end bright, the steps between dim. The LFO's line fades by its age, its beam fades out at the right edge
