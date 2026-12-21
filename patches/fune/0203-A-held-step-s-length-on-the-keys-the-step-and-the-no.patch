@@ -1,0 +1,91 @@
+From e9a0afe4b399ad676e40f240fe8b27dfd51a623d Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 08:59:53 +0100
+Subject: [PATCH 203/203] A held step's length on the keys: the step and the
+ note's end bright, the steps between a quarter (k_step_focus_end)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c | 6 +++---
+ src/kreisel.c              | 9 +++++++++
+ src/kreisel.h              | 1 +
+ tests/core_test.c          | 6 ++++--
+ 4 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 836325c..8441547 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1082,13 +1082,13 @@ static void leds_update(uint32_t now)
+     /* a drum track, on every page: its white keys are the lane's sixteen steps, in quarters of the light: a step on
+      * 75 %, a step off dark but the beats' (1, 5, 9, 13) at 25 %; the step playing turns it over (on: dark, off: full) */
+     const int drum = !app.stage && (k_is_drum(&app, app.track) || k_keys_are_steps(&app));   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too; the live mode: the scenes, k_key_lit) */
+-    const int focus = k_step_focus(&app);
++    const int focus = k_step_focus(&app), focus_end = k_step_focus_end(&app);
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+         if (glo >= 0) { aim[14u + i] = (uint8_t)glo; continue; }   /* GLO held: the scenes, the mutes and solos (k_glo_key_level; the keys held too) */
+         if ((notes_down & (1u << i)) && (!arp_on || k_keys_are_steps(&app))) { aim[14u + i] = LV_FULL; continue; }   /* (MuckeFM: the keys being steps, the arp's note is not shown: the keys held are) */   /* (the arp on: the keys follow the note it plays, not the ones held) */
+-        if (drum && id < K_STEPS && focus >= 0)   /* (MuckeFM: a step edited, alone: the step full, its length behind it) */
+-            aim[14u + i] = (uint8_t)(id == focus ? LV_FULL : k_key_lit(&app, id) ? LV_FULL / 2u : 0u);
++        if (drum && id < K_STEPS && focus >= 0)   /* (MuckeFM: a step edited, alone: the step and its note's end full, the steps between a quarter, 0.8.11) */
++            aim[14u + i] = (uint8_t)(id == focus || id == focus_end ? LV_FULL : k_key_lit(&app, id) ? LV_FULL / 4u : 0u);
+         else if (drum && id < K_STEPS) {
+             const int on = k_key_lit(&app, id);
+             aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL * 3u / 4u : (id & 3) == 0 ? LV_FULL / 4u : 0u);
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 43172a0..bfe59b9 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -584,6 +584,15 @@ int k_step_focus(const KApp *a) {
+     if (a->hold_step >= 0 && (a->hold_used || a->clock_ms - a->hold_since_ms >= K_FOCUS_MS)) return a->hold_step & 15;
+     return -1;
+ }
++int k_step_focus_end(const KApp *a) {   /* (MuckeFM 0.8.11) the FM-1 lights it as bright as the step, the steps between dimmer: the length read at a glance */
++    const int s = k_step_focus(a), t = a->track;
++    int k, i, len = 1;
++    if (s < 0) return -1;
++    if (k_is_drum(a, t)) return s;
++    for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len > len && a->roll[t][k].at == (uint8_t)((a->pattern[t] & K_PAT_M) << 4 | s)) len = a->roll[t][k].len;
++    for (i = 0; i < K_STEPS; i++) if (k_note_in_to(a, t, s, i) == len - 1) return i;
++    return s;   /* (longer than the track's loop: the step itself) */
++}
+ int k_key_lit(const KApp *a, int i) {
+     int t = a->track;
+     if (i < 0 || i > 26) return 0;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 702b786..f073f89 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -941,6 +941,7 @@ void k_track_engine(KApp *app, int t, int engine);     /* track t onto that engi
+ int k_factory_apply(KApp *app, int t, int n);          /* track t's engine's n-th factory preset onto it; 0 done */
+ int k_factory_check(char *bad, int len);               /* (tests) the words of the factory presets that set nothing; 0 all right */
+ int k_step_focus(const KApp *app);   /* (MuckeFM) the step being edited (held, or its menu up), -1 none: the white keys show it alone */
++int k_step_focus_end(const KApp *app);   /* (MuckeFM 0.8.11) the last step its longest note sounds on (itself when one step long; round the end), -1 none */
+ int k_key_lit(const KApp *app, int id);     /* key i of the bed is lit: step i of the page in hand (STEP, or the lane in hand on DRUM) */
+ int k_key_playing(const KApp *app, int id);   /* key i is the step playing where the white keys are steps (a drum track, Keys: Steps), at the track's own length */
+ int k_page_rowed(KPage page);              /* SELECT steps the page a row of cards at a time (the mixer, the synth, the inserts) */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index df24a9f..d0c9733 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -38,7 +38,7 @@ int main(void){
+      assert(q.roll[t][n0].len==3&&(q.steps[t][p]>>9&1));   /* a double tap: the length as it was, a copy on 9 */
+      {int n9=-1;for(i=0;i<K_ROLL_NOTES;i++)if(q.roll[t][i].len&&q.roll[t][i].at==(p<<4|9))n9=i;assert(n9>=0&&q.roll[t][n9].len==3);
+       act(&q,K_ACT_KEY,9,1,7000);act(&q,K_ACT_KEY,1,1,7050);act(&q,K_ACT_KEY,1,0,7100);   /* (since 0.8.11) an earlier step: the length round the end, steps 10 .. 16, 1, 2 (ids 9 .. 15, 0, 1) */
+-      assert(q.roll[t][n9].len==9&&!(q.steps[t][p]>>1&1)&&k_key_lit(&q,0)&&k_key_lit(&q,1)&&!k_key_lit(&q,8));
++      assert(q.roll[t][n9].len==9&&!(q.steps[t][p]>>1&1)&&k_key_lit(&q,0)&&k_key_lit(&q,1)&&!k_key_lit(&q,8)&&k_step_focus_end(&q)==1);
+       act(&q,K_ACT_KEY,1,1,7200);act(&q,K_ACT_KEY,1,0,7250);act(&q,K_ACT_KEY,9,0,7300);   /* that key again at once: the length back, a copy there */
+       assert(q.roll[t][n9].len==3&&(q.steps[t][p]>>1&1));}
+      act(&q,K_ACT_KEY,2,1,9000);act(&q,K_ACT_KEY,4,1,9050);act(&q,K_ACT_KEY,4,0,9100);act(&q,K_ACT_KEY,2,0,9200);   /* the note's own end tapped: back to one step */
+@@ -1007,7 +1007,9 @@ int main(void){
+             f.clock_ms = 1000; act(&f, K_ACT_KEY, 4, 1, 1000); assert(k_step_focus(&f) < 0 && k_key_lit(&f, 0) && k_key_lit(&f, 8));
+             k_tick(&f, 1000 + K_FOCUS_MS); assert(k_step_focus(&f) == 4);
+             for (i = 0; i < 16; i++) assert(!!k_key_lit(&f, i) == (i == 4));
+-            if (!drum) { act(&f, K_ACT_KEY, 6, 1, 1200); act(&f, K_ACT_KEY, 6, 0, 1220); for (i = 0; i < 16; i++) assert(!!k_key_lit(&f, i) == (i >= 4 && i <= 6)); }
++            if (!drum) { act(&f, K_ACT_KEY, 6, 1, 1200); act(&f, K_ACT_KEY, 6, 0, 1220); for (i = 0; i < 16; i++) assert(!!k_key_lit(&f, i) == (i >= 4 && i <= 6));
++                         assert(k_step_focus_end(&f) == 6); }   /* (0.8.11: its end, lit bright as the step, the steps between dimmer) */
++            else assert(k_step_focus_end(&f) == 4);
+             act(&f, K_ACT_KEY, 4, 0, 1700); assert(k_step_focus(&f) < 0 && k_key_lit(&f, 0) && k_key_lit(&f, 4) && k_key_lit(&f, 12));
+             f.clock_ms = 3000; act(&f, K_ACT_KEY, 4, 1, 3000); k_tick(&f, 3000 + k_hold_ms(&f, K_HOLD_TOOLS) + 5); act(&f, K_ACT_KEY, 4, 0, 5000);
+             assert(f.smenu_open && k_step_focus(&f) == 4 && !k_key_lit(&f, 0) && k_key_lit(&f, 4));
