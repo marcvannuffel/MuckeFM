@@ -88,7 +88,8 @@ Not tried by us; follow their instructions.
 - **White keys as notes instead of steps** (to play the arp, or a scale): hold HOME + SEQ, the screen says *Keys: notes*;
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
-  Holding a step shows its note's length as a lit row (step + another step sets it).
+  Holding a step shows its note's length as a lit row (step + another step sets it): since 0.8.11 the step and the note's last step
+  bright, the steps between dim, so the end reads at a glance (round the pattern's end too).
 - **The scale on the keys** (since 0.8.11): ARP twice (SCALE), QNT *Show*: where the keys play notes (ROLL, or *Keys: notes*) the
   scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
