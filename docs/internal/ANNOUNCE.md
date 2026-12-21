@@ -120,3 +120,11 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - Resource hub: comment on issues/63 (issuecomment-7892222711): ROLL step entry, *New* on an empty slot, a blank song after erasing, power-on brings back the song in hand, Fune's engines drawn as ours.
 - awesome-fm-1: unchanged.
 - r/MVaveFM1, Elektronauts: no post for this release.
+
+## 0.8.9 and 0.8.10 (2026-12-21)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub releases v0.8.9 and v0.8.10 (pre-release), each with muckefm-fm1.fwsc.
+- Resource hub: one comment on issues/63 for both (issuecomment-7897644559): the LFO as a scope, ENV 1 in real time, the instruments' pictures moving with the sound, smooth curves.
+- awesome-fm-1: unchanged.
+- r/MVaveFM1, Elektronauts: no post.
