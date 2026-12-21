@@ -1,0 +1,157 @@
+From 0a7efa05a23bdc46e7e1db3948b53dfadc10cb80 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 20:11:33 +0100
+Subject: [PATCH 211/211] SONG: K3 the track, K4 its pattern in the entry's
+ scene (every entry playing it follows); GLO held lights the entry's scene
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c           | 19 +++++++++++++++++--
+ src/kreisel_frame.c     | 10 ++++++++++
+ src/kreisel_scene.c     |  3 ++-
+ tests/frame_draw_test.c |  6 +++---
+ tests/frame_test.c      |  3 ++-
+ tests/step_test.c       | 21 +++++++++++++++++++++
+ 6 files changed, 55 insertions(+), 7 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index e9629a0..d83f06e 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1737,7 +1737,22 @@ static void add_param_raw(KApp *a,KPage page,int i,int delta) {
+  * entry's; 4 bars), K2 is the end: Stop or Loop */
+ static void song_turn(KApp *a,int e,int k,int d) {
+     const int len=k_chain_len(a);
+-    if(!d||k<0||k>1)return;
++    if(!d||k<0||k>3)return;
++    if(k==2){a->track=clamp(a->track+(d>0?1:-1),0,K_TRACKS-1);seq_follow(a);roll_aim(a);layout(a);song_focus(a,e);return;}   /* (MuckeFM 0.8.12) K3: the track, its lane lit */
++    if(k==3){   /* (MuckeFM 0.8.12) K4: the track's pattern in the entry's scene (-, A .. H), the scene itself: every entry playing it */
++        const int t=a->track;
++        int s,v,i,used=0;
++        if(e>=len)return;
++        s=a->chain[e].scene;
++        for(i=0;i<K_TRACKS;i++)used|=a->scene[s][i]!=K_SCENE_FREE;
++        if(!used)for(i=0;i<K_TRACKS;i++)a->scene[s][i]=K_SCENE_REST;   /* (an empty scene: every track resting, then this one) */
++        v=a->scene[s][t]>=K_PATTERNS?-1:a->scene[s][t];
++        v=clamp(v+(d>0?1:-1),-1,K_PAT_M);
++        a->scene[s][t]=(uint8_t)(v<0?K_SCENE_REST:v);
++        if(!a->playing&&a->scene_now==s)k_scene_apply(a,s);   /* (stopped on it: its patterns in hand, as GLO + OCT left them) */
++        song_focus(a,e);
++        return;
++    }
+     if(e>=len){
+         if(k==1){a->chain_loop=d>0;return;}
+         if(d>0&&k_chain_insert(a,len,a->scene_now>=0?a->scene_now:len?a->chain[len-1].scene:0,4))song_focus(a,len);
+@@ -3026,7 +3041,7 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(a->page==K_PAGE_SONG && (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||e.type==K_ACT_LEFT||e.type==K_ACT_RIGHT||e.type==K_ACT_PARAM_DELTA)){
+         /* SONG, the chain: SELECT (left / right) the entry, its end's column last (stops at the
+-         * ends); K1 its scene, K2 its bars (on the end's column: K1 adds an entry, K2 Stop / Loop); K3 K4 nothing */
++         * ends); K1 its scene, K2 its bars (on the end's column: K1 adds an entry, K2 Stop / Loop); K3 the track, K4 its pattern in the entry's scene (0.8.12) */
+         const int f=k_chain_entry(a);
+         if(e.type==K_ACT_PARAM_DELTA)song_turn(a,f,e.a,e.b);
+         else song_focus(a,f+(e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_RIGHT?1:-1));
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index fb6eb9a..d5400cb 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -389,6 +389,16 @@ static void band_song(const KApp *a, KBand *b)
+         k[0].pct = (int16_t)(a->chain[e].scene * 100 / (K_SCENES - 1));
+         snprintf(k[1].label, sizeof k[1].label, "BARS"); snprintf(k[1].value, sizeof k[1].value, "%d", a->chain[e].bars);
+         k[1].pct = (int16_t)(a->chain[e].bars * 100 / K_CHAIN_BARS);
++        {   /* (MuckeFM 0.8.12) K3 the track, K4 its pattern in that scene (- a rest) */
++            const int t = a->track, c = a->scene[a->chain[e].scene][t];
++            snprintf(k[2].label, sizeof k[2].label, "TRACK"); k[2].value[0] = (char)('1' + t); k[2].value[1] = 0;
++            k[2].pct = (int16_t)(t * 100 / (K_TRACKS - 1));
++            snprintf(k[3].label, sizeof k[3].label, "PAT");
++            if (c < K_PATTERNS) snprintf(k[3].value, sizeof k[3].value, "%c", 'A' + c); else snprintf(k[3].value, sizeof k[3].value, "-");
++            k[3].pct = (int16_t)(c < K_PATTERNS ? (c + 1) * 100 / K_PATTERNS : 0);
++            k[2].active = k[3].active = 1;
++            b->map[0][2] = (uint8_t)k[2].pct; b->map[0][3] = (uint8_t)k[3].pct;
++        }
+     } else {
+         snprintf(k[0].label, sizeof k[0].label, "ADD"); snprintf(k[0].value, sizeof k[0].value, "+");
+         snprintf(k[1].label, sizeof k[1].label, "END"); snprintf(k[1].value, sizeof k[1].value, "%s", a->chain_loop ? "Loop" : "Stop");
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index a5de0ee..65eb17c 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -186,8 +186,9 @@ int k_glo_key_level(const KApp *a, int id)
+     if (id < 16) {   /* the white keys: the scenes */
+         if (id >= K_SCENES) return 0;
+         if (a->scene_next == id) return (a->clock_ms / 300u) & 1u ? 0 : 64;   /* (as a yes or no blinks) */
++        if (a->page == K_PAGE_SONG && k_chain_entry(a) < k_chain_len(a) && a->chain[k_chain_entry(a)].scene == id) return 64;   /* (MuckeFM 0.8.12) SONG: the entry's scene bright, used or not */
+         if (!k_scene_used(a, id)) return 0;
+-        return a->scene_now == id ? 64 : 16;
++        return a->scene_now == id ? (a->page == K_PAGE_SONG ? 40 : 64) : 16;   /* (on SONG the one sounding a little less: the entry's is the brightest) */
+     }
+     if (id < 20) {   /* the first four black keys: mutes */
+         const int t = id - 16;
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 111553c..d4459be 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -485,10 +485,10 @@ int main(void)
+                 assert(texts("FX 1", pic.y, frame_band.y - 1) == 1 && texts("FX 2", pic.y, frame_band.y - 1) == 1);
+                 assert(texts(fx_name(fx0), pic.y, frame_band.y - 1) >= 1 && texts(fx_name(fx1), pic.y, frame_band.y - 1) >= 1);
+                 break; }
+-            case K_PAGE_SONG:   /* K1 the entry's scene, K2 its bars, K3 K4 nothing */
+-                assert(b.k[0].active && b.k[1].active && !b.k[2].active && !b.k[3].active);
++            case K_PAGE_SONG:   /* K1 the entry's scene, K2 its bars, K3 the track, K4 its pattern (0.8.12) */
++                assert(b.k[0].active && b.k[1].active && b.k[2].active && b.k[3].active);
+                 assert(texts("SCENE", frame_band.y, frame_band.y + 20) == 1 && texts("BARS", frame_band.y, frame_band.y + 20) == 1);
+-                assert(texts("-", frame_band.y + 20, frame_band.y + frame_band.h) == 2);
++                assert(texts("TRACK", frame_band.y, frame_band.y + 20) == 1 && texts("PAT", frame_band.y, frame_band.y + 20) == 1);
+                 break;
+             case K_PAGE_BUS1: case K_PAGE_BUS2:   /* the bus's four, or (SELECT: its second row) the tracks' sends; the rows named */
+                 assert(b.rows == 2 && b.row == (a.win >= 4));
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 63e1350..e9e1c5b 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -279,7 +279,8 @@ static void band_song(void)
+     A.chain[0].scene = 2; A.chain[0].bars = 4; A.chain[1].scene = 0; A.chain[1].bars = 0;
+     k_open_page(&A, K_PAGE_SONG);
+     k_band(&A, &B);
+-    assert(B.k[0].active && B.k[1].active && !B.k[2].active && !B.k[3].active && B.rows == 1);
++    assert(B.k[0].active && B.k[1].active && B.k[2].active && B.k[3].active && B.rows == 1);   /* (0.8.12: K3 the track, K4 its pattern) */
++    want_text(B.k[2].label, "TRACK", "K3"); want_text(B.k[3].value, "-", "a scene not used: a rest");
+     want_text(B.k[0].value, "3", "the entry's scene"); want_text(B.k[1].value, "4", "its bars");
+     act(K_ACT_PARAM_DELTA, 1, 1); k_band(&A, &B); want_text(B.k[1].value, "5", "K2 turned");
+     act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);   /* the chain's end: K2 Stop or Loop */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 6229988..1773912 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -418,10 +418,31 @@ static void test_oct_track(void)
+     k_dispatch(k, (KAction){K_ACT_OCTAVE_DELTA, -1, 0, 400}); assert(k->octave == 0 && k->track == 0);   /* (b 0: the octave) */
+ }
+ 
++/* (MuckeFM 0.8.12) SONG: K3 the track, K4 its pattern in the entry's scene (-, A .. H): the scene itself, so every entry playing it
++ * follows; an empty scene rests on every track but that one; GLO held lights the entry's scene bright */
++static void test_song_knobs(void)
++{
++    KApp *k = &b;
++    int i;
++    k_init(k);
++    assert(k_chain_insert(k, 0, 2, 4) && k_chain_insert(k, 1, 0, 4) && k_chain_insert(k, 2, 2, 4) && k_chain_len(k) == 3);
++    k_open_page(k, K_PAGE_SONG);
++    for (i = 0; i < K_TRACKS; i++) assert(k->scene[2][i] == K_SCENE_FREE);
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 2, 1, 100}); assert(k->track == 1 && k->page == K_PAGE_SONG && k_chain_entry(k) == 0);
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, 1, 110}); assert(k->scene[2][1] == 0 && k->scene[2][0] == K_SCENE_REST && k->scene[2][3] == K_SCENE_REST);
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, 1, 120}); k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, 1, 130}); assert(k->scene[2][1] == 2);   /* (C) */
++    for (i = 0; i < 9; i++) k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, 1, 140 + i}); assert(k->scene[2][1] == K_PAT_M);   /* (stops at H) */
++    for (i = 0; i < 12; i++) k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, -1, 160 + i}); assert(k->scene[2][1] == K_SCENE_REST);   /* (stops at -) */
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 3, 1, 180}); assert(k->scene[2][1] == 0 && k->chain[2].scene == 2);   /* (entry 3 plays the same scene) */
++    for (i = 0; i < 6; i++) k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 2, 1, 200 + i}); assert(k->track == K_TRACKS - 1);   /* (stops at 4) */
++    k->group_held = K_GROUP_GLO; assert(k_glo_key_level(k, 2) == 64 && k_glo_key_level(k, 0) == 0); k->group_held = -1;
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+     test_oct_track();
++    test_song_knobs();
+     test_roll_time();
+     test_timing();
+     test_drum();

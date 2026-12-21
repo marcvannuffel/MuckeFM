@@ -57,6 +57,9 @@ Not tried by us; follow their instructions.
   its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
 - **Leaving the SAVE screen**: HOME, or any page key (SEL, SEQ, FX …): nothing is written, a question is let go, and the page
   key opens its page.
+- **SONG's knobs** (GLO once): SELECT the entry, K1 its scene, K2 its bars; since 0.8.12 **K3 a track and K4 its pattern** in that
+  scene (– a rest, A–H). The scene itself changes, so every entry that plays it follows (choose scene 1 again later: you get what is in
+  it); an empty scene starts with every track resting. With GLO held the entry's scene is the brightest white key.
 - **Walk through the song to edit it**: hold GLO + OCT+ / OCT-: the song's next or previous step, on any page; the header says
   *Step 3/10  Scene 4*. Stopped, its patterns are in hand at once. PLAY (not on SONG) loops that step: edit it, record into it with REC,
   HOME + SAVE. GLO + OCT while it loops: the next step loops, from the next bar. **GLO + PLAY**: the song goes on from the step you are
