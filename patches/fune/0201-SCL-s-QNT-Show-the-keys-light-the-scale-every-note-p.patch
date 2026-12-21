@@ -1,0 +1,147 @@
+From 0630f756972f2f6a990b4ad6917914115698be79 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 08:11:41 +0100
+Subject: [PATCH 201/201] SCL's QNT Show: the keys light the scale, every note
+ plays as Off; Seq checks no longer take any value past Seq; DIM keeps the
+ scale's faint key light
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md             |  3 ++-
+ platforms/fm1hw/fm1_main.c |  2 ++
+ src/kreisel.h              |  2 +-
+ src/kreisel_audio.c        |  2 +-
+ src/kreisel_play.c         |  3 ++-
+ src/pagedefs.c             |  4 ++--
+ tests/play_test.c          | 21 +++++++++++++++++++++
+ 7 files changed, 31 insertions(+), 6 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 8c1c737..5d806ac 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -258,8 +258,9 @@ the keys and MIDI in). QNT says how the scale plays:
+ | White | the white keys walk the scale from C4, the root; the black keys are silent | as written |
+ | Seq | as Snap | snapped to the scale as they play |
+ | Seq+T | as Snap | moved by TRN, then snapped |
++| Show | as Off (TRN moves them) | as written; the keys only light the scale, a guide |
+ 
+-With QNT on, the FM-1's keys show the scale: its notes dim, the root brighter.
++With QNT on (Show too), the FM-1's keys show the scale where they play notes (ROLL, or *Keys: notes*): its notes dim, the root brighter.
+ 
+ ## Effects
+ 
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 3c480fe..836325c 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1113,6 +1113,8 @@ static void leds_update(uint32_t now)
+         if (c < a) c = a;
+         lv_cur[i] = (uint16_t)c;
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
++            if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
++                                                 * eighth, at the floor rather than dropping it under it) */
+             if (lv < LV_FLOOR) lv = 0;   /* (the lowest levels flicker, a lit frame now and then: from ~5 % down they are off) */
+             fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(lv | FM1_ANIM_GLOW); }   /* (the glow under all: the panel found in the dark) */
+     }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index fb5f049..702b786 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -912,7 +912,7 @@ void k_preview(KApp *app, int note, int on);      /* a note heard on the track i
+ int k_key_pitch(const KApp *app, int id);   /* the note key id plays on a ROLL page (F3 and up from the lowest key, by the octave) */
+ /* SCL on the keys (kreisel_play.c): QNT's values; the note n (a key's, or MIDI's) plays as k_play_note (-1: silent, White's black
+  * keys), oct the semitones the octave buttons add; k_key_scale: key id on the scale (1), its root (2), or not lit by it (0) */
+-enum { K_QNT_OFF, K_QNT_SNAP, K_QNT_WHITE, K_QNT_SEQ, K_QNT_SEQT };
++enum { K_QNT_OFF, K_QNT_SNAP, K_QNT_WHITE, K_QNT_SEQ, K_QNT_SEQT, K_QNT_SHOW };   /* (MuckeFM: Show, last so songs keep theirs: plays as Off, the keys light the scale) */
+ int k_scale_snap(int n, int root, unsigned mask);
+ int k_scale_map(int qnt, int root, int scl, int trn, int n, int oct);
+ int k_play_note(const KApp *app, int t, int n, int oct);
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index b79709b..36bc866 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -616,7 +616,7 @@ void k_audio_sync(KAudio *a, const KApp *p)
+         }
+         {   /* SCL's QNT Seq, Seq+T: the steps' notes snap to the scale as they play (kreisel_play.c) */
+             const KVal *sc = p->params[t][K_PAGE_SCL];
+-            const int seq = !is_drum(sound) && !is_synth_drum(sound) && sc[2] >= K_QNT_SEQ;
++            const int seq = !is_drum(sound) && !is_synth_drum(sound) && (sc[2] == K_QNT_SEQ || sc[2] == K_QNT_SEQT);   /* (not Show: it plays as Off) */
+             a->scl_mask[t] = (uint16_t)(seq ? k_scale_masks[sc[1] & 15] : 0);
+             a->scl_root[t] = (int8_t)bound(sc[0], 0, 11);
+             a->scl_trn[t] = (int8_t)(seq && sc[2] == K_QNT_SEQT ? bound(sc[3], -24, 24) : 0);
+diff --git a/src/kreisel_play.c b/src/kreisel_play.c
+index 0a65696..63c23a6 100644
+--- a/src/kreisel_play.c
++++ b/src/kreisel_play.c
+@@ -8,6 +8,7 @@
+  *   White  the white keys walk the scale's degrees, C4 the root; the black keys are silent; then TRN
+  *   Seq    Snap, and the sequenced notes snap too as they play (not TRN: the steps keep their pitch otherwise)
+  *   Seq+T  Seq, and TRN moves the sequenced notes as well
++ *   Show   (MuckeFM) Off, and the keys light the scale (a guide: nothing moved)
+  * Felucca rounded down; Fune takes the nearest (it is the same on the scales whose gaps are two semitones). */
+ #include "kreisel.h"
+ 
+@@ -29,7 +30,7 @@ int k_scale_map(int qnt, int root, int scl, int trn, int n, int oct)
+ {
+     static const signed char DEGREE[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
+     const unsigned mask = k_scale_masks[scl & 15];
+-    if (qnt == K_QNT_SNAP || qnt >= K_QNT_SEQ) return clampn(k_scale_snap(n + oct + trn, root, mask));
++    if (qnt == K_QNT_SNAP || qnt == K_QNT_SEQ || qnt == K_QNT_SEQT) return clampn(k_scale_snap(n + oct + trn, root, mask));
+     if (qnt == K_QNT_WHITE) {
+         int count = 0, degree, wo, i;
+         if (n < 0 || DEGREE[n % 12] < 0) return -1;
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index bb356d1..5ef286f 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -17,7 +17,7 @@ static const char *const N_AMODE[] = {"Off", "Up", "Dn", "UpDn", "Rnd", "Ord", "
+ static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2bar", "4bar", 0};
+ static const char *const N_SCALE[] = {"Chr", "Maj", "Min", "Dor", "Mix", "Pen", "MPen", "Harm", "Phry", "Lyd", "Loc", "Mel", "Blues",
+                                       "Whole", "DimHW", "DimWH", 0};
+-static const char *const N_QUANT[] = {"Off", "Snap", "White", "Seq", "Seq+T", 0};
++static const char *const N_QUANT[] = {"Off", "Snap", "White", "Seq", "Seq+T", "Show", 0};   /* (MuckeFM: Show last) */
+ #if defined(KREISEL_RTPMIDI) && KREISEL_RTPMIDI   /* (the Switch: its clock comes over the network, RTP-MIDI, as source 1) */
+ static const char *const N_CLOCK[] = {"INT", "NET", "TRS", 0};
+ #else
+@@ -43,7 +43,7 @@ static const KParamDesc ARP[5] = {   /* (HOLD, 2026-11-21: the keys let go keep
+ };
+ static const char *const N_SPD[] = {"1x", "1/2", "1/4", "1/8", 0};
+ static const KParamDesc SCL[6] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
+-    {"ROOT", KF_NOTE, 0, 11, 0, 0, 0}, {"SCL", KF_ENUM, 0, 15, 0, N_SCALE, 0}, {"QNT", KF_ENUM, 0, 4, 0, N_QUANT, 0}, {"TRN", KF_SEMI, -24, 24, 0, 0, 0},
++    {"ROOT", KF_NOTE, 0, 11, 0, 0, 0}, {"SCL", KF_ENUM, 0, 15, 0, N_SCALE, 0}, {"QNT", KF_ENUM, 0, 5, 0, N_QUANT, 0}, {"TRN", KF_SEMI, -24, 24, 0, 0, 0},
+     {"LEN", KF_STEPS, 0, 15, 15, 0, 0}, {"SPD", KF_ENUM, 0, 3, 0, N_SPD, 0},   /* (SPD, MuckeFM: a step lasts 1, 2, 4 or 8 sixteenths: sixteen steps 1 .. 8 bars) */
+ };
+ static const char *const N_PROB[] = {"100%", "75%", "50%", "25%", "1:2", "2:2", "1:4", "2:4", "3:4", "4:4", "1st", "!1st", "Fill", "!Fil", 0};   /* a step's condition (KApp.chance,
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 10ed332..b38d4d7 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -102,6 +102,27 @@ static void test_scale(void)
+         }
+         a.playing = 0;
+     }
++    /* (MuckeFM) Show: the keys light the scale, but every note plays as Off (TRN moves the keys, the steps as written) */
++    {
++        uint8_t m[3];
++        static int32_t buf[2 * 4096];
++        int got;
++        assert(k_scale_map(K_QNT_SHOW, 0, 1, 2, 61, 12) == 75 && k_scale_map(K_QNT_SHOW, 0, 1, 0, 61, 0) == 61);
++        a.params[t][K_PAGE_SCL][1] = 1; a.params[t][K_PAGE_SCL][2] = K_QNT_SHOW; a.params[t][K_PAGE_SCL][3] = 0;
++        assert(key_note(&a, 16, 900) == 54);   /* F#3 plays F#3 (Snap: F3) */
++        assert(k_key_scale(&a, 1) == 1 && k_key_scale(&a, 4) == 2 && !k_key_scale(&a, 16));
++        memset(a.roll[t], 0, sizeof a.roll[t]);
++        a.steps[t][a.pattern[t]] = 0;
++        k_roll_fill(&a, t, a.pattern[t], 1u, 61);
++        a.params[t][K_PAGE_SCL][3] = 2;
++        a.playing = 1; a.bpm = 120;
++        k_audio_init(&au, 48000); k_audio_sync(&au, &a); au.mo_on = 1;
++        k_audio_render_s32(&au, buf, 4096);
++        got = -1;
++        while (k_audio_midi_pop(&au, m)) if ((m[0] & 0xF0) == 0x90 && m[2]) got = m[1];
++        assert(got == 61);   /* the step's C#4 as written */
++        a.playing = 0; a.params[t][K_PAGE_SCL][3] = 0;
++    }
+ }
+ 
+ /* the knobs' speed: a slow turn one a detent, a fast one more; enums one a detent; the centre still stops a turn */

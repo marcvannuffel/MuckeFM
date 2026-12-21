@@ -89,6 +89,10 @@ Not tried by us; follow their instructions.
   again: *Keys: steps*. The last black key does the same on a synth track (lit while they play notes); on ROLL and STEP it
   swaps the two pages. On ROLL they always play, on STEP and a drum track they stay steps. The other black keys play notes (on a drum track 1–8 are the lanes). In the live mode the keys keep their fixed jobs.
   Holding a step shows its note's length as a lit row (step + a later step sets it).
+- **The scale on the keys** (since 0.8.11): ARP twice (SCALE), QNT *Show*: where the keys play notes (ROLL, or *Keys: notes*) the
+  scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
+  play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
+  With the LEDs set to DIM the scale's faint light stays on (before 0.8.11 it went out).
 - **OCT+ / OCT-**: the keys an octave up or down, everywhere (HOME + PRESETS too); where the white keys are steps also the note a
   new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.

@@ -258,8 +258,9 @@ the keys and MIDI in). QNT says how the scale plays:
 | White | the white keys walk the scale from C4, the root; the black keys are silent | as written |
 | Seq | as Snap | snapped to the scale as they play |
 | Seq+T | as Snap | moved by TRN, then snapped |
+| Show | as Off (TRN moves them) | as written; the keys only light the scale, a guide |
 
-With QNT on, the FM-1's keys show the scale: its notes dim, the root brighter.
+With QNT on (Show too), the FM-1's keys show the scale where they play notes (ROLL, or *Keys: notes*): its notes dim, the root brighter.
 
 ## Effects
 
