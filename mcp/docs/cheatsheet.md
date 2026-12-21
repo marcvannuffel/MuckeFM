@@ -6,7 +6,7 @@
  SELECTrows · steps
  PRESETSnext sound
  ALGORITHMinstrument · pattern
- OCT−octaveOCT+octave
+ OCT−trackOCT+track
  screen
  K1value 1K2value 2K3value 3K4value 4
  FXeffectsSELsoundENVenvelopesLFOLFOEDITmore soundGLOscenes · song
@@ -24,7 +24,8 @@ ALGORITHM instrument · SEL+ALGORITHM the bin
 PRESETS preset
 K1–K4 the 4 values · SELECT next row (the dots)
 HOME+K value to default
-FX effects
+FX effects · PRESETS its presets
+last black+OCT± octave
 ### Stepspress SEQ
 white step on · off
 step+K lock a value
@@ -33,6 +34,8 @@ step long step menu
 SEQ+white N N steps long
 ALGORITHM pattern A–H
 PRESETS tracker: the column
+SEQ+REC clear · +PRESETS Groove
+SEQ+ALGORITHM speed 1x–1/8
 ### Scenes & songhold GLO
 GLO+white launch scene
 GLO+empty keep as scene
@@ -40,6 +43,9 @@ GLO+black mute · solo
 GLO+OCT± song step
 GLO+PLAY song from here
 GLO+SAVE own pattern
+SONG: K3 track · K4 its pattern
+SONG: REC+white adds scenes
+GLO 4× MASTER: Drive · Glue · Filter
 ### Livein: HOME + GLO · out: HOME
 white scenes
 black 1–4 mute
@@ -54,11 +60,11 @@ HOME+SAVE quick save
 HOME+REC undo
 HOME long settings
 ### AYour first song
-New: SAVE → an empty slot → New (or HOME held → System → Clear all)
+New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL+ALGORITHM an instrument each
 Track 1, the drums: SEQ, white keys = the beat
-HOME+SELECT track 2 · SEQ · REC+PLAY, play a bass
+OCT+ track 2 · SEQ · REC+PLAY, play a bass
 GLO+empty white = scene 1 · change it, keep scene 2
-GLO = SONG: K1 scene, K2 bars · PLAY · SAVEguide → your first song
+GLO = SONG: K1 scene, K2 bars, K3/K4 a track's pattern · PLAY · SAVEguide → your first song
 ### BEdit the song
 Listen: SONG page, PLAY · stop where to change
 GLO+OCT± to that step

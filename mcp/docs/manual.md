@@ -20,7 +20,7 @@ written for the FM-1 first. The computer, the Cardputer Zero and handhelds with 
 | PRESETS (encoder) | the next or previous preset of the track in hand |
 | Page buttons | SEQ, GLO, HOME, SEL (sound), EDIT, ENV, LFO, FX, ARP: a press opens the family's first page, the next press its next page |
 | PLAY, REC | play (from the bar's first step) / stop; HOME held + PLAY plays on from where it stopped; arm recording |
-| OCT+ / OCT- | the octave of the keys, everywhere; (MuckeFM) where the keys are steps, the note a new step gets (C4 at first) moves too |
+| OCT+ / OCT- | (MuckeFM 0.8.12) the next or previous track, round. The octave: the last black key held + OCT (or HOME + OCT, HOME + PRESETS); where the keys are steps, the note a new step gets (C4 at first) moves too |
 | SAVE | save, load, name and erase songs; on a synth page, overwrite the preset in hand; when something asks, OK |
 | 27 keys | MuckeFM: the 16 lower keys are the steps of the track in hand on every page but ROLL (a drum track: of the lane in hand, the upper keys pick and play the lanes); on ROLL the keys play. Settings' *Keys: Notes* (or HOME + SEQ) plays them everywhere, as Fune did. In the live mode: scenes, mutes, tracks |
 
@@ -29,7 +29,7 @@ Rules that hold everywhere:
   Cancel at the left, [SAVE] OK at the right (OK red where something is lost: erase, clear all). The tools, a name and the
   SAVE page's menu answer the same way. While something asks, SAVE never opens the SAVE page and a HOME press never turns to
   the mixer; SAVE and HOME blink.
-- **OCT+ / OCT-** only move the octave, also while something asks (the question stays).
+- **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12).
 - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
 - **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
   PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
@@ -81,7 +81,7 @@ The top line of the screen shows:
 
 ## Playing and recording
 
-- The keys play the track in hand. OCT+ / OCT- move the octave; HOME held + PRESETS does the same.
+- The keys play the track in hand. OCT+ / OCT- pick the track; the last black key held + OCT, HOME + OCT or HOME + PRESETS move the octave.
 - On the FM-1 the keys play at 100 unless the settings' *Velocity* is Keys or Soft: then as hard as they are pressed (the seven highest keys, C#5 to G5, cannot be read: they play as hard as the last key that was). Recording keeps it.
 - To record live, press REC, then PLAY. Notes go into the pattern as you play, on the nearest step: a note played a little early lands on the beat. A note's length is how long you held it.
 - **Count-in**: with *Count-in* on in the settings' *Metro* tab, REC then PLAY counts a bar first. A balloon shows a red ring
@@ -174,7 +174,7 @@ GLO opens SONG, then BUS 1, then BUS 2.
 
 **SONG** is the song, a **chain** of scenes: each column an entry, a scene played for so many bars (the ruler says *3x4*:
 scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
-- SELECT picks the entry. K1 sets its scene, K2 its bars (1–16).
+- SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
 - On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop.
 - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
 - Launching a scene while the chain plays leaves the chain: that scene loops.
