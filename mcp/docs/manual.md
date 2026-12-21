@@ -57,7 +57,7 @@ within 20 s shows none; turning a knob drops it out of the way. Off: none of the
 ## First start
 
 On the first start Fune opens an empty song: (MuckeFM) track 1 on Mutter or Kiesel, the others each on another of our
-instruments, each on a random preset (without our instruments: Fune's first engine), as *Clear all* leaves it, 120 BPM, nothing playing. Play the keys to hear the track in hand. After that Fune opens the song you saved
+instruments, each on a random preset (without our instruments: Fune's first engine), 120 BPM, nothing playing. (MuckeFM 0.8.12) *New* and *Clear all* leave every track Empty instead: no instrument (silent, ALGORITHM picks one), no notes, no effects. Play the keys to hear the track in hand. After that Fune opens the song you saved
 last, unless *Restore last* is off in the settings.
 
 The top line of the screen shows:
@@ -95,7 +95,7 @@ The top line of the screen shows:
 ## The sequencer (SEQ)
 
 **A track's length (MuckeFM):** hold SEQ and press white key N: the track plays N steps (1–16), each track its own (8 against 16,
-7 against 16 …). Also ARP twice, the row LEN. Beside it SPD: the track at 1x, 1/2, 1/4 or 1/8 of the speed (sixteen steps at 1/4: four bars), from step 1 in
+7 against 16 …). Also ARP twice, the row LEN. Beside it SPD (or, 0.8.12, SEQ held + ALGORITHM): the track at 1x, 1/2, 1/4 or 1/8 of the speed (sixteen steps at 1/4: four bars), from step 1 in
 the bar its pattern begins in.
 
 A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
@@ -268,7 +268,9 @@ With QNT on (Show too), the FM-1's keys show the scale where they play notes (RO
 **FX** shows the track's two insert slots.
 - In an empty slot, turn ALGORITHM to insert an effect: Dist, Cho, Dly, Rev, Gain, Filter, Fuzz, Wah, Crush, Phaser,
   Tremolo, Wobble, Noise, Pitch or Amp.
-- K1–K4 set its values. K4 is the mix.
+- K1–K4 set its values. K4 is the mix. (MuckeFM 0.8.12) An effect with more values has a second row; SELECT goes FX 1, its
+  second row, then FX 2 and its second row.
+- (MuckeFM 0.8.12) PRESETS turns through the effect's presets (3 or 4 each), its values and mix set, the name shown.
 - A value with two positions is drawn as a switch.
 - A value that picks a wave is drawn as that wave.
 
@@ -280,6 +282,11 @@ With QNT on (Show too), the FM-1's keys show the scale where they play notes (RO
 - BUS 2 is a delay in time with the song (MuckeFM): TIME is a note value (1/32 .. 1/1, triplets and dotted; 1/8D at the middle),
   FB the repeats, each one a little darker and rounder than the last (a tape echo's feedback), TONE, RTN. Longer than the line
   holds (~0.54 s on the FM-1), a time is halved on the grid.
+- (MuckeFM 0.8.12) PRESETS on a bus: BUS 1 Room, Hall, Plate, Big; BUS 2 1/16, 1/8, Dotted, Dub (RTN stays).
+
+**MASTER** (MuckeFM 0.8.12, GLO four times): one effect on the sum of all tracks, the song's. K1 Off, Drive, Glue (a bus
+compressor), Filter (a DJ filter: AMT under 50 low-pass, over it high-pass); K2 AMT, K3 TONE (Drive's tone, Glue's speed, the filter's
+resonance), K4 MIX. Off runs nothing.
 
 ## Tools
 
