@@ -2,12 +2,12 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.9 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000809`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 16 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
-| Stier | 11 | `plugins/taurus/taurus.c` | the same |
-| Kiesel | 8 | `plugins/plaits/plaits.c` | the same |
-| Mops | 10 | `plugins/mops/mops.c` | the same |
-| Nebel | 10 | `plugins/nebel/nebel.c` | the same |
+| **MuckeFM firmware** | **0.8.10 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000810`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| Stier | 15 | `plugins/taurus/taurus.c` | the same |
+| Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
+| Mops | 14 | `plugins/mops/mops.c` | the same |
+| Nebel | 15 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -17,6 +17,12 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.10** (2026-12-21): ENV 1 in real time (the envelope as the sound runs over whole beats, 16ths as lines, the last note's
+  trace with a beam, the note before faint, a mark where the key went up; Mops: the traces alone, its own laws; Nebel says Filter);
+  ENV 2 AMT sets the height (bipolar); our instruments' pictures move with the sound (the filter where the contour has it, a dot on
+  the contours, the mixers as they sound, Mutter's step, Kiesel's pills light) and draw smooth curves (KPluginExt.live, KDraw 4 and
+  5: live, trail, step, curve); the LFO in the track's colour at depth 0, no depth-0 words; Mops NOIS MOD DET3 and Nebel PWM drawn;
+  the installer can put the songs over the ones the FM-1 has. Mutter 20, Stier 15, Kiesel 9, Mops 14, Nebel 15.
 - **0.8.9** (2026-12-20): the LFO page draws the LFO as a scope does: a beam runs over its cycles as it runs, the new pass
   behind it, the pass before ahead of it fading from its oldest end (turn RATE or WAVE and compare); no dot. The audio counts the
   LFO's cycles for it; the sound is unchanged.

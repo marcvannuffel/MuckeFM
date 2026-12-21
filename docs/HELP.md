@@ -14,7 +14,8 @@ four steps below it, one by one:
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
 3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, Nachtzug, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
-   the first is loaded: press PLAY.
+   the first is loaded: press PLAY. A song the FM-1 already has stays as it is (your changes in it kept); tick **Replace the ones the
+   FM-1 already has with the originals** to put them over again as they ship (since 0.8.10). Your own songs are never touched.
 4. **The Companion** opens and connects by itself.
 
 On Android a list of devices opens at the top of the screen: tap **MuckeFM** in it, only then does *Verbinden / Connect* light
@@ -242,13 +243,32 @@ Since 0.8.8 Fune's engines (Retro, Phase, Trio, Lofi, Organ, Digital, Drum) draw
 (a dim copy shows what a soft note, a high key or the detuned oscillator would draw). Organ's and Drum's ENV and LFO, which they do
 without, show what they have instead (Organ: on while the key is held; Drum: the lane's hit, set on SEL).
 
+## ENV 1 in real time, and the pictures that move (0.8.10)
+
+**ENV 1** (Fune's engines, Mops, Nebel) draws the envelope in real time: as the sound really runs, over whole beats at the song's
+tempo, with a faint line at each 16th (each beat brighter; a long envelope gets beats or bars instead). Its times stand in a line at
+the top (A, D, R), the sustain at its level. Play a note and a beam draws what that note's envelope did – a key let go early falls
+early, a small mark on the foot line where the key went up; the note before stays faint beside it. Turn a knob afterwards and the
+shape changes while the note's trace stays, to compare. Mops' contour runs by its own laws: its ENV 1 shows the notes' traces only
+(the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: AMT sets how high the curve
+reaches (50 none; under 50 it pulls down, the curve hung from the top); on a drum track the level it moves stands at the top right.
+
+**Our instruments' pictures move with the sound**: the filter shows where the contour has it now (a dashed upright line and a dot,
+the moments before as small dots; Mops, Stier, Nebel, Mutter); the contours a dot where the note is, its trail fainter; the mixers
+(Mops, Mutter) each bar's setting dim and inside it how loud that source sounds now, a white mark at the last peak; Mutter's
+picture marks the step playing along its foot; Kiesel's lane pills (BD SD CH …) light as they are struck and fade. Their curves are
+smooth now (round peaks, a light glow, as the firmware's own pictures). The screen draws again only while something moves (about
+ten times a second), never ahead of the sound. Mops' mixer says *pink* or *white* under N and *pitch* or *filter* under M; OSC 3's
+detune (DET3) runs its faint wave ahead (up) or behind (down); Nebel's PWM shows the pulse faint behind a saw.
+
 ## The LFO page and the oscilloscope
 
 The LFO page draws the LFO as a scope does (since 0.8.9): a bright beam runs over its cycles (as many as RATE puts on the screen,
 from PHASE) as the LFO runs, drawing what it really does – faded in over FADE where a note began it – as tall as the deepest of
 PITCH FILTER SHAPE AMP. Ahead of the beam the pass before stays, fading from its oldest end: turn RATE or WAVE and the new wave
 is drawn over the old one to compare. The LFO runs with no note too; a note begins it again at PHASE (the beam jumps back).
-At depth 0 (all four at 0 %) the wave is drawn faint, full height, with *depth 0*. The oscilloscope on an instrument's page (SEL)
+At depth 0 (all four at 0 %) it is drawn full height, in the track's colour. The depths are on the LFO page's second row (SELECT
+to **Dest**: PIT FLT SHP AMP). The oscilloscope on an instrument's page (SEL)
 shows about 12 ms of the track; settings > Display > **Scope**: Normal
 (~12 ms), Long (~23 ms), Short (~6 ms, as before). A quiet sound is drawn larger, up to 4 times (it was 16: everything filled the box).
 
@@ -455,7 +475,7 @@ song): `fm1_midi_setup` with `cc`, e.g. CC 20 onto Mops' EMPH; it also lists wha
 
 ## Versions
 
-MuckeFM firmware 0.8.9 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.9-<date>-<commit>`; About shows MuckeFM's).
+MuckeFM firmware 0.8.10 Alpha (the console's `ver` shows Fune's 0.0.3 and `muckefm=0.8.10-<date>-<commit>`; About shows MuckeFM's).
 Instruments have their own numbers (above). See docs/VERSIONS.md.
 
 ## Asking Claude (MCP)
