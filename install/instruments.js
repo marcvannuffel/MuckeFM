@@ -24,7 +24,15 @@ const light = (id) => { ["s3", "s4", "s5"].forEach((x) => $(x).classList.toggle(
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const WHY = { playing: "The FM-1 is playing: press STOP, then again.", noroom: "No room left on the FM-1 for this one.",
   full: "The FM-1 holds no more plugins (an older firmware: eight; install the firmware first, step 1).", garbled: "The line was garbled: try again.", noreply: "No answer from the FM-1: unplug, plug in, try again.",
-  fetch: "Could not download it: are you online?" };
+  fetch: "Could not download it: are you online?",
+  inuse: "The FM-1's connection is in use: another tab (the Companion, the Archiv, the app, an installer) or a program has it. Close that, then click again." };
+// (a tab asked to let go may need a moment longer to close: ask again and retry, then say so)
+async function opened(open) {
+  for (let i = 0; ; i++) {
+    try { return await open(); }
+    catch (e) { if (e.code !== "inuse" || i >= 3) throw e; await want("installer"); await new Promise((r) => setTimeout(r, 800)); }
+  }
+}
 let busy = false;
 // Install everything runs: the single steps' buttons (here and page.js's Connect/Install) do nothing until it ends
 let running = false;
@@ -115,7 +123,7 @@ async function go(link) {
   busy = true; $("ins").disabled = true; $("bar2").hidden = false; $("bar2").value = 0;
   try {
     say("Connecting…");
-    if (!io) io = await P.consoleIo(port);
+    if (!io) io = await opened(() => P.consoleIo(port));
     if (await P.isPlaying(io)) throw Object.assign(new Error("playing"), { code: "playing" });
     const ours = [];
     for (const m of list) ours.push(await fetchKpl(m));
@@ -183,7 +191,7 @@ async function song(given) {
   busy = true; $("song").disabled = true;
   try {
     say3("Connecting…");
-    con = new Console(port); await con.open();
+    con = await opened(async () => { const c = new Console(port); await c.open(); return c; });
     const slots = (await listSlots(con)).song, put = [], left = [];
     for (const p of picks) {
       const had = slots.indexOf(p.slot) + 1;
@@ -207,7 +215,7 @@ async function song(given) {
     light("s5");
     out = { ok: true, where, loaded: r.startsWith("ok") ? put[0].name : "" };
   } catch (e) {
-    say3({ playing: "The FM-1 is playing: press STOP, then again.", busy: "The FM-1 is still writing another file: a moment, then again.", garbled: "The line was garbled: try again." }[e.code] || "Stopped: " + (e.reply || e.message), "bad");
+    say3({ playing: "The FM-1 is playing: press STOP, then again.", busy: "The FM-1 is still writing another file: a moment, then again.", garbled: "The line was garbled: try again.", inuse: WHY.inuse }[e.code] || "Stopped: " + (e.reply || e.message), "bad");
   } finally {
     busy = false; $("song").disabled = running;
     if (con) con.close().catch(() => {});
