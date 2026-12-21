@@ -152,3 +152,10 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - Resource hub: comment on issues/63 (issuecomment-7929611042).
 - awesome-fm-1: unchanged.
 - r/MVaveFM1, Elektronauts: not posted.
+
+## 0.8.14 (2026-12-22)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.14 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comment on issues/63 drafted, not posted yet.
+- awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
