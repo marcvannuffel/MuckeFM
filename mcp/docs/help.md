@@ -141,7 +141,7 @@ Not tried by us; follow their instructions.
   with the setting *Velocity* on Fixed), *Both*.
 - **A new song / erasing / power-on** (0.8.8): erasing the slot of the song you are working on leaves a blank song. An empty slot's
   menu has *New*: a blank song for that slot (asked first if the song in hand has changes not saved); HOME + SAVE then writes it there.
-  **Since 0.8.12 blank means blank**: every track *Empty* (no instrument, silent, the screen says *Empty* and *ALGORITHM*), no preset,
+  **Since 0.8.12 blank means blank**: every track *Empty* (no instrument, silent, the screen says *Empty* and *ALGORITHM*), no preset, no effect (not even the KANAL strip),
   no notes; ALGORITHM picks a track's instrument (SEL + ALGORITHM Fune's engines). Notes entered on an Empty track sound once it has one.
   Power-on brings back the song you were working on (the slot it was loaded from or saved in), as last saved; a new one comes back
   blank. What was not saved is gone: HOME + SAVE before switching off.
