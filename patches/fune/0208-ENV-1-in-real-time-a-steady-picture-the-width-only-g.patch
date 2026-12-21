@@ -1,0 +1,49 @@
+From 65c01ff4c5e78ea443c50c305eaa76726d26c4cb Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 17:44:57 +0100
+Subject: [PATCH 208/208] ENV 1 in real time: a steady picture: the width only
+ grows (till a knob turns or the track changes), the ideal held as the last
+ note let go (to the 16th; a legato or a held note leaves it), a new note's
+ first moment keeps the trace before (no flash of the plain shape)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/ui/draw_engines.c | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index ca82076..2a88aef 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -613,12 +613,19 @@ static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue
+     int16_t fo[8];
+     const int own = k_plugin_live(a->sound[a->track], 0, 0, fo, 8) == 8 && !fo[6];   /* (a plugin's ENV 1 contour by its own laws: no ideal drawn ahead, its trace alone) */
+     const uint16_t *tr = k_audio_env_trace(&id_now, &n, &held, &div, &run);
+-    if (prev_track != t || prev_eng != a->sound[t]) { seen = id_now; last_n = prev_n = 0; last_held = -1; prev_track = t; prev_eng = a->sound[t]; n = 0; k_audio_env_trace_set(-1, 1); k_audio_env_trace_set(t, 1); }   /* (another track: no trace of this one yet; the audio's is the last track's still) */
++    static int keep_hold, keep_W, ek[6] = {-1};   /* (MuckeFM 0.8.11) the ideal's hold and the width kept: a steady picture, not one per note */
++    if (prev_track != t || prev_eng != a->sound[t]) { seen = id_now; last_n = prev_n = 0; last_held = -1; prev_track = t; prev_eng = a->sound[t]; n = 0; keep_hold = keep_W = 0; k_audio_env_trace_set(-1, 1); k_audio_env_trace_set(t, 1); }   /* (another track: no trace of this one yet; the audio's is the last track's still) */
++    {   const int e[6] = {bpm, E1[0], E1[1], E1[2], E1[3], a->sound[t]};
++        if (memcmp(e, ek, sizeof e)) { memcpy(ek, e, sizeof ek); keep_W = 0; }   /* (a knob turned: the width worked out anew) */
++    }
+     if (id_now != seen) { memcpy(prev, last, sizeof prev); prev_n = last_n; prev_div = last_div; seen = id_now; }   /* (a new note: the last one is the one before) */
+     if (n > 256) n = 256;
+     memcpy(last, tr, (size_t)n * sizeof last[0]); last_n = n; last_div = div; last_held = held;
+-    if (own && last_n < 2) { k_audio_env_trace_set(t, (2 * beat + 199) / 200); return 0; }   /* (nothing played yet: the shape as before) */
+-    hold = n ? (held >= 0 ? held : n) * div : beat;   /* (the ideal: held as the last note was, else a beat) */
++    if (own && last_n < 2 && prev_n < 2) { k_audio_env_trace_set(t, (2 * beat + 199) / 200); return 0; }   /* (nothing played yet: the shape as before; not at a new note's first moment, its trace a point still: the one before stays) */
++    /* (the ideal: held as the last note let go was, else a beat; a note still held, or one a legato ended before its key went
++     * up, leaves it as it was: no long flat sustain, no shape growing while a note sounds) */
++    if (n && held >= 0) keep_hold = (held * div + beat / 8) / (beat / 4) * (beat / 4);   /* (to the 16th: a note a little shorter, the same shape) */
++    hold = keep_hold > 0 ? keep_hold : beat;
+     if (hold < 1) hold = 1;
+     if (own) { len = 0; model_new = 0; }
+     else {   const int key[8] = {t, hold, bpm, E1[0], E1[1], E1[2], E1[3], a->sound[t]};
+@@ -635,6 +642,8 @@ static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue
+     W = (W + beat - 1) / beat * beat;
+     if (W < beat) W = beat;
+     if (W > 32 * beat) W = 32 * beat;
++    if (W < keep_W) W = keep_W;   /* (it only grows, till a knob turns or the track changes: no zoom with every note) */
++    keep_W = W;
+     di = (W + ER_N - 2) / (ER_N - 1);
+     k_audio_env_trace_set(t, (W + 199) / 200);   /* (the next note's points: 200 over the screen) */
+     {   static int cdi = -1, cW = -1;
