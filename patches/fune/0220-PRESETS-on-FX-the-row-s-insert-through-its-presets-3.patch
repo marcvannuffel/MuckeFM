@@ -1,0 +1,281 @@
+From badd9389efa0e74dc9032020ec97473d139a59ef Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:00:01 +0100
+Subject: [PATCH 220/221] PRESETS on FX: the row's insert through its presets
+ (3-4 each, all 16 effects); on BUS 1 and BUS 2 their own (Room Hall Plate
+ Big; 1/16 1/8 Dotted Dub); the name shown
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c       | 48 +++++++++++++++++++++++++++++++
+ src/kreisel.h       |  9 +++++-
+ src/kreisel_frame.c | 14 ++++++++-
+ src/kreisel_fx.c    | 69 +++++++++++++++++++++++++++++++++++++++++++++
+ tests/step_test.c   | 24 ++++++++++++++++
+ 5 files changed, 162 insertions(+), 2 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 0a61772..d5a7e91 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -849,6 +849,7 @@ int k_fx_type_set(KApp *a, int slot, int type)
+     type = clamp(type, 0, k_effect_count());
+     if (*v == type) return 0;
+     *v = type;
++    a->fx_preset[a->track][slot] = 0;   /* (0.8.12: another effect, its presets from the first) */
+     {   /* (MuckeFM) a channel strip (KANAL, id `kanl`) is all wet: an EQ mixed with its dry signal would comb */
+         const KPlugin *p = k_effect_at(type);
+         if (p && p->desc && p->desc->uid == K_UID('k', 'a', 'n', 'l')) a->params[a->track][K_PAGE_FX][slot * 4 + 3] = 100;
+@@ -856,6 +857,49 @@ int k_fx_type_set(KApp *a, int slot, int type)
+     a->preset_dirty[a->track] = 1;
+     return 1;
+ }
++int k_fx_preset_step(KApp *a, int slot, int d)   /* (MuckeFM 0.8.12) PRESETS on FX: the row's insert to its next or previous preset, round */
++{
++    const int t = a->track;
++    const KPlugin *p;
++    int8_t v[8];
++    int n, i, k;
++    if (slot < 0 || slot >= K_FX_SLOTS || !d) return 0;
++    p = k_effect_at(a->params[t][K_PAGE_FX][slot * 4]);
++    if (!p || !p->desc) return 0;
++    n = k_fx_preset_count(p->desc->uid);
++    if (n <= 0) return 0;
++    k = a->fx_preset[t][slot] ? ((a->fx_preset[t][slot] - 1 + (d > 0 ? 1 : -1)) % n + n) % n : (d > 0 ? 0 : n - 1);
++    if (!k_fx_preset(p->desc->uid, k, v)) return 0;
++    for (i = 0; i < 7 && i < p->desc->nparams; i++) if (v[i] >= 0) a->params[t][K_PAGE_FX][k_fx_store_param(slot, i)] = v[i];
++    if (v[7] >= 0) a->params[t][K_PAGE_FX][slot * 4 + 3] = v[7];   /* its MIX */
++    a->fx_preset[t][slot] = (uint8_t)(k + 1);
++    a->preset_dirty[t] = 1;
++    return 1;
++}
++/* (MuckeFM 0.8.12) the buses' presets (PRESETS on BUS 1 / BUS 2): the reverb's SIZE DCY TONE, the delay's TIME (a division: 22 1/16,
++ * 40 1/8, 50 1/8D, 59 1/4) FB TONE; RTN is left as it is */
++static const struct { uint8_t bus; const char *name; uint8_t v[3]; } BUS_PRESETS[] = {
++    {0, "Room", {30, 35, 55}}, {0, "Hall", {70, 70, 45}}, {0, "Plate", {50, 55, 65}}, {0, "Big", {95, 90, 40}},
++    {1, "1/16", {22, 25, 55}}, {1, "1/8", {40, 35, 50}}, {1, "Dotted", {50, 45, 50}}, {1, "Dub", {59, 70, 35}},
++};
++const char *k_bus_preset_name(int bus, int k)
++{
++    unsigned i;
++    for (i = 0; i < sizeof BUS_PRESETS / sizeof BUS_PRESETS[0]; i++) if (BUS_PRESETS[i].bus == bus && k-- == 0) return BUS_PRESETS[i].name;
++    return 0;
++}
++int k_bus_preset_step(KApp *a, int bus, int d)
++{
++    unsigned i;
++    int n = 0, k, j;
++    if (bus < 0 || bus > 1 || !d) return 0;
++    for (i = 0; i < sizeof BUS_PRESETS / sizeof BUS_PRESETS[0]; i++) n += BUS_PRESETS[i].bus == bus;
++    k = a->bus_preset[bus] ? ((a->bus_preset[bus] - 1 + (d > 0 ? 1 : -1)) % n + n) % n : (d > 0 ? 0 : n - 1);
++    for (i = 0, j = k; i < sizeof BUS_PRESETS / sizeof BUS_PRESETS[0]; i++) if (BUS_PRESETS[i].bus == bus && j-- == 0) break;
++    for (j = 0; j < 3; j++) a->params[0][bus ? K_PAGE_BUS2 : K_PAGE_BUS1][j] = BUS_PRESETS[i].v[j];
++    a->bus_preset[bus] = (uint8_t)(k + 1);
++    return 1;
++}
+ int k_fx_type_step(KApp *a, int slot, int d, int wrap)
+ {
+     const int top = k_effect_count();
+@@ -3143,6 +3187,10 @@ static void dispatch(KApp *a,KAction e) {
+                 a->set_v[K_SET_ENTRY]=(uint8_t)((a->set_v[K_SET_ENTRY]+(e.a>0?1:3))&3);a->set_pending=1;
+                 k_balloon_show(&a->balloon,K_BALLOON_ENTRY,e.time_ms);
+             }
++            else if(!e.b&&e.a&&a->page==K_PAGE_FX){int slot=0;k_fx_item(a,a->win,&slot,0);   /* (MuckeFM 0.8.12) FX: the row's insert's presets */
++                if(k_fx_preset_step(a,slot,e.a))k_balloon_show(&a->balloon,K_BALLOON_FXPRESET,e.time_ms);}
++            else if(!e.b&&e.a&&(a->page==K_PAGE_BUS1||a->page==K_PAGE_BUS2)){   /* (0.8.12) a bus: its presets */
++                if(k_bus_preset_step(a,a->page==K_PAGE_BUS2,e.a))k_balloon_show(&a->balloon,K_BALLOON_FXPRESET,e.time_ms);}
+             else if(e.b||k_page_presets(a->page))   /* (the mixer: its strips name the presets) */
+                 k_save_preset_step(a,e.a);
+             break;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 2f7d1a7..db81e77 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -122,7 +122,7 @@ typedef enum {
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY } KBalloonKind;   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET } KBalloonKind;   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -342,6 +342,8 @@ typedef struct KApp {
+     uint8_t hold_lane;                   /* the lane in hand as it was taken (a drum track) */
+     uint32_t hold_copied;                /* the keys pressed as copy targets while it was held: their releases do nothing */
+     uint8_t song_rec;                    /* (MuckeFM 0.8.12) SONG, REC on: each white key adds an entry of its scene at the chain's end */
++    uint8_t fx_preset[K_TRACKS][K_FX_SLOTS];   /* (MuckeFM 0.8.12) an insert's preset PRESETS put in last (1 ..; 0 none): where the next turn goes on */
++    uint8_t bus_preset[2];                /* (MuckeFM 0.8.12) the same for BUS 1 and BUS 2 (the song's) */
+     uint8_t flip_held, flip_used;        /* (MuckeFM 0.8.12) the last black key held (its steps / notes switch on the release), OCT turned meanwhile (the octave): no switch */
+     KPage lock_page;                     /* the row the held cards show: the SOUND, EDIT or MIXER page last seen, and its window */
+     int8_t lock_win;
+@@ -783,6 +785,11 @@ void k_set_shown(KApp *app, int n);        /* from the device's profile, after k
+                             * parameters, P1 P2 P3 MIX, then P4 .. four a row; else TYPE P1 P2 MIX, then P3 .. */
+ void k_set_layout(KApp *app, unsigned lay);
+ int k_fx_row0(const KApp *app, int slot);         /* (MuckeFM 0.8.12) a slot's first item on the FX page (FX 2 after FX 1's rows) */
++int k_fx_preset_count(uint32_t uid);             /* (MuckeFM 0.8.12) an effect's presets (kreisel_fx.c) */
++const char *k_fx_preset(uint32_t uid, int k, int8_t v[8]);   /* its k-th: the name, its values and MIX into v (-1 kept); 0 none */
++int k_fx_preset_step(KApp *app, int slot, int d); /* PRESETS on FX: the slot's effect to its next or previous preset, round; 1 done */
++int k_bus_preset_step(KApp *app, int bus, int d); /* (MuckeFM 0.8.12) PRESETS on BUS 1 (0) / BUS 2 (1): the bus's next or previous preset */
++const char *k_bus_preset_name(int bus, int k);   /* its k-th preset's name (0 first), 0 none */
+ int k_fx_item(const KApp *app, int item, int *slot, int *param); /* page index -> stored index; -1 TYPE, -2 MIX, -3 blank */
+ /* an insert's effect on the track in hand (0 NONE .. k_effect_count()): every way of picking one (ALGORITHM, < >, a list) goes
+  * through these; a change marks the preset changed. step: d one way or the other, wrap: round the ends (NONE after the last). 1 changed */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index b14be89..063d519 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -214,7 +214,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -239,6 +239,18 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     case K_BALLOON_SAVE_OFF: snprintf(buf, n, "Cancelled"); return 1;
+     case K_BALLOON_NO_PRESET: snprintf(buf, n, "No presets"); return 1;
+     case K_BALLOON_KEYS: snprintf(buf, n, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); return 1;   /* (HOME + SEQ) */
++    case K_BALLOON_FXPRESET: {   /* (MuckeFM 0.8.12) PRESETS on FX or a bus: the preset's name */
++        const char *nm = 0;
++        if (a->page == K_PAGE_BUS1 || a->page == K_PAGE_BUS2) { const int b = a->page == K_PAGE_BUS2; if (a->bus_preset[b]) nm = k_bus_preset_name(b, a->bus_preset[b] - 1); }
++        else {
++            int slot = 0;
++            const KPlugin *p;
++            k_fx_item(a, a->win, &slot, 0);
++            p = k_effect_at(a->params[a->track][K_PAGE_FX][slot * 4]);
++            if (p && p->desc && a->fx_preset[a->track][slot]) nm = k_fx_preset(p->desc->uid, a->fx_preset[a->track][slot] - 1, 0);
++        }
++        snprintf(buf, n, "%s", nm ? nm : "No presets"); return 1;
++    }
+     case K_BALLOON_ENTRY: { static const char *const M[4] = {"Entry: knobs", "Entry: length", "Entry: velocity", "Entry: len+vel"}; snprintf(buf, n, "%s", M[a->set_v[K_SET_ENTRY] & 3]); return 1; }   /* (PRESETS on ROLL, MuckeFM) */
+     default: return 0;
+     }
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index 1c870ce..ad684e9 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -443,3 +443,72 @@ uint32_t k_fx_idle_test(int off)   /* (tests: the idle step off or on; the block
+     fx_idle_off = (uint8_t)(off != 0);
+     return fx_idle_blocks;
+ }
++
++/* (MuckeFM 0.8.12) the inserts' presets: PRESETS on FX turns through those of the effect in the row's slot. A preset sets the effect's
++ * values in their order and (the eighth) its MIX, 0 .. 100 as the effect keeps them; -1 leaves one as it is. Names short (the balloon) */
++typedef struct { uint32_t uid; const char *name; int8_t v[8]; } KFxPreset;
++static const KFxPreset FX_PRESETS[] = {
++    {K_UID('D','R','V','E'), "Warm",    {30, 40, 55, -1, -1, -1, -1, 100}},
++    {K_UID('D','R','V','E'), "Crunch",  {60, 55, 50, -1, -1, -1, -1, 100}},
++    {K_UID('D','R','V','E'), "Hard",    {90, 65, 42, -1, -1, -1, -1, 100}},
++    {K_UID('F','L','N','G'), "Chorus",  {25, 20, 50, -1, -1, -1, -1, 50}},
++    {K_UID('F','L','N','G'), "Flanger", {35, 70, 60, -1, -1, -1, -1, 50}},
++    {K_UID('F','L','N','G'), "Slow",    {10, 40, 80, -1, -1, -1, -1, 50}},
++    {K_UID('D','E','L','Y'), "Slap",    {12, 10, 0, -1, -1, -1, -1, 35}},    /* (SYNC off: TIME free, short) */
++    {K_UID('D','E','L','Y'), "1/8",     {40, 35, 100, -1, -1, -1, -1, 35}},  /* (SYNC on: TIME a division, 40 = 1/8) */
++    {K_UID('D','E','L','Y'), "Dotted",  {53, 45, 100, -1, -1, -1, -1, 35}},  /* (1/8D) */
++    {K_UID('D','E','L','Y'), "Dub",     {59, 70, 100, -1, -1, -1, -1, 45}},  /* (1/4, long) */
++    {K_UID('R','O','O','M'), "Room",    {30, 35, 50, -1, -1, -1, -1, 30}},
++    {K_UID('R','O','O','M'), "Hall",    {70, 70, 45, -1, -1, -1, -1, 35}},
++    {K_UID('R','O','O','M'), "Plate",   {50, 55, 65, -1, -1, -1, -1, 35}},
++    {K_UID('R','O','O','M'), "Big",     {95, 90, 40, -1, -1, -1, -1, 45}},
++    {K_UID('G','A','I','N'), "Boost",   {70, 50, 0, -1, -1, -1, -1, 100}},
++    {K_UID('G','A','I','N'), "Hot",     {80, 50, 100, -1, -1, -1, -1, 100}},
++    {K_UID('G','A','I','N'), "Quiet",   {25, 50, 0, -1, -1, -1, -1, 100}},
++    {K_UID('F','I','L','T'), "Low",     {35, 40, 15, -1, -1, -1, -1, 100}},  /* (MODE: LP under 33, BP, HP over 66) */
++    {K_UID('F','I','L','T'), "Band",    {50, 55, 50, -1, -1, -1, -1, 100}},
++    {K_UID('F','I','L','T'), "High",    {55, 30, 85, -1, -1, -1, -1, 100}},
++    {K_UID('F','U','Z','Z'), "Fuzz",    {50, 50, 50, -1, -1, -1, -1, 100}},
++    {K_UID('F','U','Z','Z'), "Gated",   {70, 80, 45, -1, -1, -1, -1, 100}},
++    {K_UID('F','U','Z','Z'), "Dark",    {60, 50, 25, -1, -1, -1, -1, 100}},
++    {K_UID('W','A','H','0'), "Auto",    {60, 60, 0, -1, -1, -1, -1, 100}},   /* (MODE off: the envelope) */
++    {K_UID('W','A','H','0'), "Sweep",   {40, 50, 100, -1, -1, -1, -1, 100}}, /* (MODE on: the LFO) */
++    {K_UID('C','R','S','H'), "Lofi",    {40, 30, 45, -1, -1, -1, -1, 100}},
++    {K_UID('C','R','S','H'), "8 bit",   {70, 50, 50, -1, -1, -1, -1, 100}},
++    {K_UID('C','R','S','H'), "Broken",  {90, 85, 40, -1, -1, -1, -1, 100}},
++    {K_UID('P','H','S','R'), "Slow",    {15, 70, 40, -1, -1, -1, -1, 60}},
++    {K_UID('P','H','S','R'), "Fast",    {65, 60, 30, -1, -1, -1, -1, 60}},
++    {K_UID('P','H','S','R'), "Deep",    {30, 90, 75, -1, -1, -1, -1, 70}},
++    {K_UID('T','R','M','L'), "Soft",    {35, 40, 0, -1, -1, -1, -1, 100}},
++    {K_UID('T','R','M','L'), "Chop",    {60, 90, 100, -1, -1, -1, -1, 100}}, /* (WAVE: square) */
++    {K_UID('W','O','B','L'), "1/8",     {40, 70, 100, -1, -1, -1, -1, 100}}, /* (SYNC on: RATE a division) */
++    {K_UID('W','O','B','L'), "1/4",     {59, 70, 100, -1, -1, -1, -1, 100}},
++    {K_UID('W','O','B','L'), "Free",    {45, 60, 0, -1, -1, -1, -1, 100}},
++    {K_UID('N','O','I','S'), "Tape",    {35, 0, 45, -1, -1, -1, -1, 100}},
++    {K_UID('N','O','I','S'), "Vinyl",   {15, 45, 40, -1, -1, -1, -1, 100}},
++    {K_UID('N','O','I','S'), "Dust",    {5, 70, 50, -1, -1, -1, -1, 100}},
++    {K_UID('P','I','T','C'), "Oct up",  {100, 0, 50, -1, -1, -1, -1, 40}},  /* (SEMI: 0 -12 .. 50 0 .. 100 +12) */
++    {K_UID('P','I','T','C'), "Oct dn",  {0, 0, 50, -1, -1, -1, -1, 40}},
++    {K_UID('P','I','T','C'), "Fifth",   {79, 0, 50, -1, -1, -1, -1, 40}},   /* (+7) */
++    {K_UID('P','I','T','C'), "Detune",  {50, 0, 62, -1, -1, -1, -1, 50}},
++    {K_UID('A','M','P','0'), "Clean",   {30, 40, 55, 50, 55, 55, 100, 100}}, /* (MODE: off, clean, crunch, lead a quarter each) */
++    {K_UID('A','M','P','0'), "Crunch",  {55, 55, 55, 55, 50, 50, 100, 100}},
++    {K_UID('A','M','P','0'), "Lead",    {85, 65, 50, 60, 55, 45, 100, 100}},
++    {K_UID('k','a','n','l'), "Flat",    {50, 50, 50, 50, 0, -1, -1, 100}},
++    {K_UID('k','a','n','l'), "Warm",    {50, 60, 45, 40, 0, -1, -1, 100}},
++    {K_UID('k','a','n','l'), "Bright",  {50, 45, 50, 62, 0, -1, -1, 100}},
++    {K_UID('k','a','n','l'), "Low cut", {62, 50, 50, 50, 20, -1, -1, 100}},
++};
++int k_fx_preset_count(uint32_t uid)
++{
++    int i, n = 0;
++    for (i = 0; i < (int)(sizeof FX_PRESETS / sizeof FX_PRESETS[0]); i++) n += FX_PRESETS[i].uid == uid;
++    return n;
++}
++const char *k_fx_preset(uint32_t uid, int k, int8_t v[8])   /* the effect's k-th preset (0 first): its name, its values into v; 0 none */
++{
++    int i;
++    for (i = 0; i < (int)(sizeof FX_PRESETS / sizeof FX_PRESETS[0]); i++)
++        if (FX_PRESETS[i].uid == uid && k-- == 0) { if (v) memcpy(v, FX_PRESETS[i].v, 8); return FX_PRESETS[i].name; }
++    return 0;
++}
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 2a27312..f82ca5d 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -6,6 +6,8 @@
+ #include "kreisel_audio.h"
+ #include "kreisel_song.h"
+ #include "kreisel_save.h"
++#include "kreisel_engine.h"
++#include "kreisel_plugin.h"
+ #include <assert.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -517,6 +519,27 @@ static void test_unused_scene_hole(void)
+     k_scene_apply(k, 6); assert(k->rest == 0xD && k->pattern[1] == 0);
+ }
+ 
++/* (MuckeFM 0.8.12) PRESETS on FX: the row's insert through its presets, round (REV: Room, Hall ...), its values and MIX set; on a bus its
++ * own; the FX rows a slot after the other */
++static void test_fx_presets(void)
++{
++    KApp *k = &b;
++    int rev = -1, i, slot = -1;
++    k_init(k);
++    for (i = 1; i <= k_effect_count(); i++) if (k_effect_at(i) && k_effect_at(i)->desc && k_effect_at(i)->desc->uid == K_UID('R','O','O','M')) rev = i;
++    assert(rev > 0 && k_fx_preset_count(K_UID('R','O','O','M')) == 4);
++    k_open_page(k, K_PAGE_FX);
++    k->params[0][K_PAGE_FX][4] = (KVal)rev;   /* (FX 2: the room) */
++    k->win = k_fx_row0(k, 1); k_fx_item(k, k->win, &slot, 0); assert(slot == 1);
++    k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, 1, 0, 100});
++    assert(k->fx_preset[0][1] == 1 && k->params[0][K_PAGE_FX][k_fx_store_param(1, 0)] == 30 && k->params[0][K_PAGE_FX][7] == 30 && k->balloon.kind == K_BALLOON_FXPRESET);
++    k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, -1, 0, 110});
++    assert(k->fx_preset[0][1] == 4 && k->params[0][K_PAGE_FX][k_fx_store_param(1, 0)] == 95);   /* (round: Room, back, Big) */
++    k_open_page(k, K_PAGE_BUS2);
++    k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, 1, 0, 200}); k_dispatch(k, (KAction){K_ACT_SOUND_DELTA, 1, 0, 210});
++    assert(k->bus_preset[1] == 2 && k->params[0][K_PAGE_BUS2][0] == 40 && !strcmp(k_bus_preset_name(1, 1), "1/8"));
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -526,6 +549,7 @@ int main(void)
+     test_song_rec_entry();
+     test_new_blank();
+     test_unused_scene_hole();
++    test_fx_presets();
+     test_roll_time();
+     test_timing();
+     test_drum();

@@ -50,7 +50,16 @@ Not tried by us; follow their instructions.
   **Mute**: GLO + black key 1–4.
 - **Buses (GLO twice: BUS 1 reverb, three times: BUS 2 delay)**: a bus only sounds for a track that sends to it. SELECT goes to the
   page's second row: K1–K4 there are the sends of tracks 1–4 to this bus (the same as B1 / B2 on the mixer). No track sending:
-  the page says so.
+  the page says so. Since 0.8.12 **PRESETS** turns through the bus's presets: BUS 1 *Room, Hall, Plate, Big*, BUS 2 *1/16, 1/8,
+  Dotted, Dub* (its return level stays).
+- **MASTER (GLO four times, since 0.8.12)**: one effect on the sum of every track, the song's. K1 the effect: *Off* (nothing runs),
+  *Drive* (the whole mix roughened, made up to about as loud), *Glue* (a bus compressor: the tracks held together, a light pump),
+  *Filter* (a DJ filter over everything: AMT under 50 a low-pass, over it a high-pass, 50 open). K2 AMT how much, K3 TONE (Drive's tone,
+  Glue's speed, Filter's resonance), K4 MIX. The picture draws what it does to the level (or, Filter, to low and high).
+- **The FX page (since 0.8.12)**: SELECT walks a slot after the other: FX 1, its second row if its effect has one (named *REV 2*),
+  then FX 2 and its second row. ALGORITHM puts an effect into the slot of the row you are on; **PRESETS** turns through that effect's
+  presets (3 or 4 each: DIST *Warm, Crunch, Hard*, DLY *Slap, 1/8, Dotted, Dub*, REV *Room, Hall, Plate, Big*, AMP *Clean, Crunch,
+  Lead* ...), its values and its MIX set, the name shown.
 - **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, the tape reel at the top
   takes the colour of the pitch the track in hand plays (low warm red, high cool violet), and its first tip says how to leave it.
 - **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under

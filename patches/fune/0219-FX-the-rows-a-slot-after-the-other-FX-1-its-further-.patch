@@ -1,0 +1,181 @@
+From 7b0114a55f2c3a86e97073fff69cd9096d174605 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:55:03 +0100
+Subject: [PATCH 219/221] FX: the rows a slot after the other (FX 1, its
+ further rows, FX 2, its further rows), the further rows named REV 2; storage
+ as ever
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c       |  9 ++++++++-
+ src/kreisel.h       |  1 +
+ src/kreisel_frame.c |  1 +
+ src/ui/draw_fx.c    | 16 ++++++++--------
+ tests/core_test.c   |  2 +-
+ tests/ui_test.c     | 10 +++++-----
+ 6 files changed, 24 insertions(+), 15 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 8f45e9c..0a61772 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -804,6 +804,7 @@ static int fx_extra_rows(const KApp *a, int slot)
+     int n = plug && plug->desc ? (int)plug->desc->nparams - ((a->lay & K_LAY_FX_ALGO) ? 3 : 2) : 0;
+     return n > 0 ? (n + 3) / 4 : 0;
+ }
++int k_fx_row0(const KApp *a, int slot) { return slot ? 4 + 4 * fx_extra_rows(a, 0) : 0; }   /* (0.8.12) a slot's first item on the page */
+ int k_fx_item(const KApp *a, int item, int *slot, int *param)
+ {
+     int s, k, store;
+@@ -812,6 +813,12 @@ int k_fx_item(const KApp *a, int item, int *slot, int *param)
+         if (param) *param = -3;
+         return K_FX_ITEMS - 1; /* invalid/unused virtual item: never index past stored values */
+     }
++    {   /* (MuckeFM 0.8.12) the rows a slot after the other: FX 1, its further rows, FX 2, its further rows (before: FX 1, FX 2, then
++         * the further rows of both). Read here as the order below has them (the storage as ever) */
++        const int e0 = 4 * fx_extra_rows(a, 0);
++        if (item >= 4 && item < 4 + e0) item = 8 + (item - 4);   /* FX 1's further rows */
++        else if (item >= 4 + e0 && item < 8 + e0) item = 4 + (item - 4 - e0);   /* FX 2's first */
++    }
+     if (item < 8 && (a->lay & K_LAY_FX_ALGO)) {   /* ALGORITHM picks the type: P1 P2 P3 MIX (P3 kept with the extras) */
+         s = item < 4 ? 0 : 1;
+         k = item % 4 == 3 ? -2 : item % 4;
+@@ -3145,7 +3152,7 @@ static void dispatch(KApp *a,KAction e) {
+                 const int t=a->track,cur=a->pat_next[t]?a->pat_next[t]-1:a->pattern[t];   /* (playing: it waits for the bar; turned on from what waits) */
+                 if(k_pattern_ask(a,t,cur+(e.a>0?1:-1)))k_balloon_show(&a->balloon,K_BALLOON_PATTERN,e.time_ms);}
+             else if(a->page==K_PAGE_FX){int slot=0;k_fx_item(a,a->win,&slot,0);   /* the effect of the row's slot (stops at the ends) */
+-                k_fx_type_step(a,slot,e.a,0);a->touched|=(uint64_t)1<<(slot*4);a->touch_ms[slot*4]=e.time_ms;}
++                k_fx_type_step(a,slot,e.a,0);{const int r0=k_fx_row0(a,slot);a->touched|=(uint64_t)1<<r0;a->touch_ms[r0]=e.time_ms;}}
+             break;
+         case K_ACT_STEP_TOGGLE:
+             if((a->page==K_PAGE_STEP||a->page==K_PAGE_ROLL||a->page==K_PAGE_DRUM) && e.a>=0 && e.a<K_STEPS){
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 34d22ed..2f7d1a7 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -782,6 +782,7 @@ void k_set_shown(KApp *app, int n);        /* from the device's profile, after k
+ #define K_LAY_FX_ALGO 2u   /* the device turns the effect type with an encoder of its own (the FM-1's ALGORITHM): FX's rows are all
+                             * parameters, P1 P2 P3 MIX, then P4 .. four a row; else TYPE P1 P2 MIX, then P3 .. */
+ void k_set_layout(KApp *app, unsigned lay);
++int k_fx_row0(const KApp *app, int slot);         /* (MuckeFM 0.8.12) a slot's first item on the FX page (FX 2 after FX 1's rows) */
+ int k_fx_item(const KApp *app, int item, int *slot, int *param); /* page index -> stored index; -1 TYPE, -2 MIX, -3 blank */
+ /* an insert's effect on the track in hand (0 NONE .. k_effect_count()): every way of picking one (ALGORITHM, < >, a list) goes
+  * through these; a change marks the preset changed. step: d one way or the other, wrap: round the ends (NONE after the last). 1 changed */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index f6bfe77..b14be89 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -287,6 +287,7 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         for (r = 0; r < b->rows && r < K_BAND_ROWS; r++) {
+             int slot = 0;
+             k_fx_item(a, r * 4, &slot, 0);
++            if (r * 4 > k_fx_row0(a, slot)) { snprintf(b->row_name[r], sizeof b->row_name[r], "%.6s %d", fx_name(a->params[t][K_PAGE_FX][slot * 4]), (r * 4 - k_fx_row0(a, slot)) / 4 + 1); continue; }   /* (0.8.12: its further rows, 2, 3) */
+             snprintf(b->row_name[r], sizeof b->row_name[r], "%s", fx_name(a->params[t][K_PAGE_FX][slot * 4]));
+         }
+         return;
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index e43992d..0c10306 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -38,7 +38,7 @@ static void pic_fx_wide(KApp *a)
+     const int gap = 6, w = (pic.w - gap) / 2;
+     int slot;
+     for (slot = 0; slot < K_FX_SLOTS; slot++) {
+-        const int x0 = pic.x + slot * (w + gap), y0 = pic.y, type = fx_type(a, slot * 4), bh = 24;
++        const int x0 = pic.x + slot * (w + gap), y0 = pic.y, type = fx_type(a, k_fx_row0(a, slot)), bh = 24;
+         const uint32_t hue = fx_accent(type);
+         const int nw = w - 2 * 24 - 4 - 70, bx = x0 + 60, by = y0 + 8;
+         int items[K_FX_ITEMS], k, idx, ky, cw, rows;
+@@ -96,8 +96,8 @@ void pic_fx(KApp *a)
+     k_fx_item(a, a->win, &selected, 0);
+     for (slot = 0; slot < K_FX_SLOTS; slot++) {
+         int top = pic.y + slot * (h + 2), on = slot == selected;
+-        int type = fx_type(a, slot * 4), gx = pic.x + 10, gy = top + 18;
+-        const int algo = (a->lay & K_LAY_FX_ALGO) != 0, ext = on && a->win >= 8;   /* (ALGORITHM picks the type: four a row) */
++        int type = fx_type(a, k_fx_row0(a, slot)), gx = pic.x + 10, gy = top + 18;
++        const int algo = (a->lay & K_LAY_FX_ALGO) != 0, ext = on && a->win > k_fx_row0(a, slot);   /* (ALGORITHM picks the type: four a row) */
+         int cols = ext || algo ? 4 : 3, tight = cols == 4 && pic.w < 280;   /* (a narrow screen: the name small, the knobs apart) */
+         int xbase = pic.x + (tight ? 66 : 88), space = pic.w - (tight ? 70 : 95), radius = (h - 30) / 3, fh = g_text_h(GF_S), ly, cy;
+         uint32_t hue = fx_accent(type), ink = on ? th.text : th.dim;
+@@ -156,7 +156,7 @@ void pic_fx(KApp *a)
+             }
+         }
+         for (int i = 0; i < cols; i++) {
+-            const int item = ext ? a->win + i : slot * 4 + (algo ? 0 : 1) + i;
++            const int item = ext ? a->win + i : k_fx_row0(a, slot) + (algo ? 0 : 1) + i;
+             int x0, x1, hot;
+             KnobText kt;
+             {
+@@ -181,7 +181,7 @@ void pic_fx(KApp *a)
+ static int fx_mix_item(const KApp *a, int slot)   /* the FX page's item of a slot's MIX, or -1 */
+ {
+     int item;
+-    for (item = 0; item < 8; item++) {
++    for (item = 0; item < K_FX_ITEMS; item++) {
+         int s = -1, p = -3;
+         k_fx_item(a, item, &s, &p);
+         if (s == slot && p == -2) return item;
+@@ -194,7 +194,7 @@ static int fx_mix_item(const KApp *a, int slot)   /* the FX page's item of a slo
+ typedef struct FxV { const KEngine *d; int n; int v[K_ENGINE_PARAMS]; } FxV;   /* an insert's values (0..100), read once a drawing */
+ static void fx_read(const KApp *a, int slot, FxV *f)   /* (one pass over the page's items: none a point) */
+ {
+-    const KPlugin *p = k_effect_at(fx_type(a, slot * 4));
++    const KPlugin *p = k_effect_at(fx_type(a, k_fx_row0(a, slot)));
+     int item, i;
+     f->d = p ? p->desc : 0;
+     f->n = f->d ? (f->d->nparams < K_ENGINE_PARAMS ? f->d->nparams : K_ENGINE_PARAMS) : 0;
+@@ -443,7 +443,7 @@ void fx_framed(KApp *a)
+         char rt[20];
+         uint32_t rc = th.mid;
+         int x, n = 0, at = 0, k;
+-        type = fx_type(a, slot * 4);
++        type = fx_type(a, k_fx_row0(a, slot));
+         rt[0] = 0;
+         if (on) g_rrect_frame(&cv, pic.x + 1, y, pic.w - 2, lh, 5, hue, th.bg);
+         x = g_text(&cv, pic.x + 7, ty, GF_S, nm, on ? hue : th.dim) + 10;
+@@ -464,7 +464,7 @@ void fx_framed(KApp *a)
+             text_fit(x, ty, GF_S, fx_name(type), xr - 8 - x, type ? (on ? th.text : th.mid) : th.dim); }
+         if (on && ti >= 0) k_set_bounds(a, K_NODE_PARAM, ti, (KRect){pic.x, (int16_t)y, pic.w, (int16_t)lh});   /* (no ALGORITHM: the effect is an item) */
+     }
+-    type = fx_type(a, sel * 4);
++    type = fx_type(a, k_fx_row0(a, sel));
+     r = (KRect){pic.x, (int16_t)(pic.y + 2 * (lh + 3) + 2), pic.w, (int16_t)(pic.h - 2 * (lh + 3) - 2)};
+     if (!type) g_text_box(&cv, r.x, r.y, r.w, r.h, GF_S, algo ? "Empty: ALGORITHM picks an effect" : "Empty", th.mid, 0);
+     else {
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 394dbc4..d5d973a 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -535,7 +535,7 @@ int main(void){
+         act(&b,K_ACT_PARAM_DELTA,0,-5,2);act(&b,K_ACT_PARAM_DELTA,0,-5,3);assert(b.params[0][K_PAGE_FX][0]==0);   /* back, and no lower than NONE */
+         for(int i=0;i<K_FX_TYPES+5;i++)act(&b,K_ACT_PARAM_DELTA,0,2,4+i);assert(b.params[0][K_PAGE_FX][0]==K_FX_TYPES-1);    /* no higher than the last */
+         act(&b,K_ACT_PARAM_DELTA,3,5,20);assert(b.params[0][K_PAGE_FX][3]==55);                                /* the mix: a percentage */
+-        act(&b,K_ACT_FOCUS_NEXT,0,0,21);assert(b.win==4);                                                     /* SELECT: the second slot */
++        while(b.win<k_fx_row0(&b,1))act(&b,K_ACT_FOCUS_NEXT,0,0,21);assert(b.win==k_fx_row0(&b,1));   /* SELECT: the second slot, after the first one's rows (0.8.12) */
+         act(&b,K_ACT_PARAM_DELTA,0,1,22);  /* give FX2 an effect before editing it */
+         act(&b,K_ACT_PARAM_DELTA,1,10,23);assert(b.params[0][K_PAGE_FX][5]==60);                              /* its first parameter */
+     }
+diff --git a/tests/ui_test.c b/tests/ui_test.c
+index 0005377..75f5bcf 100644
+--- a/tests/ui_test.c
++++ b/tests/ui_test.c
+@@ -248,14 +248,14 @@ int main(void)
+             a.params[0][K_PAGE_FX][4] = 2; /* CHO */
+             ui_draw(&a, &cur, 100);
+             assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 1), "DRIV"));
+-            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 5), "RATE"));
++            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, k_fx_row0(&a, 1) + 1), "RATE"));   /* (FX 2 after FX 1's rows, 0.8.12) */
+             a.params[0][K_PAGE_FX][0] = 15; /* AMP: extended parameters */
+             k_set_shown(&a, p->shown);
+-            a.win = 8;
++            a.win = 4;   /* (0.8.12: FX 1's further row right after its first) */
+             ui_draw(&a, &cur, 200);
+-            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 8), "BASS"));
+-            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 9), "MID"));
+-            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 10), "TREB"));
++            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 4), "BASS"));
++            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 5), "MID"));
++            assert(!strcmp(ui_item_name(&a, K_PAGE_FX, 6), "TREB"));
+             ui_draw_shutdown();
+         }
+     }
