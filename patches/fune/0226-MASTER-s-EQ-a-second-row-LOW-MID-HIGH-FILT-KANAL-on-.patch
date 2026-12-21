@@ -1,0 +1,244 @@
+From e076a5267b6068493fe7a733b70841d9b54f5220 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 00:38:33 +0100
+Subject: [PATCH 226/226] MASTER's EQ: a second row LOW MID HIGH FILT (KANAL on
+ the sum, a state a side), before the compressor; at rest it runs nothing
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/MANUAL.md      |  3 ++-
+ src/kreisel.c       |  8 ++++----
+ src/kreisel.h       |  2 +-
+ src/kreisel_audio.c | 27 +++++++++++++++++++++++++++
+ src/kreisel_audio.h |  1 +
+ src/kreisel_param.c |  4 +++-
+ src/kreisel_song.c  |  2 +-
+ src/pagedefs.c      |  3 ++-
+ tests/step_test.c   | 25 +++++++++++++++++++++++++
+ 9 files changed, 66 insertions(+), 9 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 19be1d4..f9a0da7 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -284,7 +284,8 @@ With QNT on (Show too), the FM-1's keys show the scale where they play notes (RO
+   holds (~0.54 s on the FM-1), a time is halved on the grid.
+ - (MuckeFM 0.8.12) PRESETS on a bus: BUS 1 Room, Hall, Plate, Big; BUS 2 1/16, 1/8, Dotted, Dub (RTN stays).
+ 
+-**MASTER** (MuckeFM, GLO four times; 0.8.13): a compressor on the sum of all tracks, the song's. K1 DRIV how hard (0 off: nothing
++**MASTER** (MuckeFM, GLO four times; 0.8.13): a compressor on the sum of all tracks, the song's. (0.8.14) SELECT, second row: an EQ
++before it, K1 LOW, K2 MID, K3 HIGH, K4 FILT (KANAL's bands and DJ filter; all at 50 it runs nothing). First row: K1 DRIV how hard (0 off: nothing
+ runs), K2 SPD how fast it lets go, K3 SC what it listens to: Self (the sum) or a track T1 .. T4 (the whole mix pumps on it), K4 MIX.
+ 
+ **DUCK** (MuckeFM 0.8.13), an insert: the track gives way while another track sounds (its level followed, the track's fader down). K1
+diff --git a/src/kreisel.c b/src/kreisel.c
+index e9ef8c8..fef59cd 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -80,7 +80,7 @@ static const KTip TIP_ENV[]={{"HOME + K1-K4","a value to its default"},{"SAVE, S
+ static const KTip TIP_FX[]={
+     {"ALGORITHM","an effect into the slot"},{"PRESETS","the effect's presets"},{"K4","the effect's mix"},{"FX + white key","live FX, tap twice: lock"},
+     {"FX + white key 16","Duck: the pump"}};
+-static const KTip TIP_MASTER[]={{"K1 DRIV","how hard (0 off)"},{"K3 SC","a track: the mix pumps on it"},{"GLO again","back to SONG"}};   /* (MuckeFM 0.8.12) */
++static const KTip TIP_MASTER[]={{"K1 DRIV","how hard (0 off)"},{"K3 SC","a track: the mix pumps on it"},{"SELECT","row 2: EQ LOW MID HIGH FILT"}};   /* (MuckeFM 0.8.12) */
+ static const KTip TIP_BUS[]={
+     {"SELECT","the tracks' sends to it"},{"GLO + white key","launch a scene"},{"GLO + black key","mute (1-4), solo (6-9)"},{"BUS 2: TIME","note values, 1/8D mid"}};
+ static const KTip TIP_ARP[]={{"SELECT","row 2: HOLD PROB VEL SWG"},{"last black key","white keys play the arp"},{"ARP again","the scale page"}};
+@@ -730,7 +730,7 @@ int k_engine_macro(int index, int k) {   /* an engine's macros are its own decla
+     return m < k_engine_at(index)->nparams ? m : 0;
+ }
+ int k_page_presets(KPage page) { return page==K_PAGE_SOUND||page==K_PAGE_EDIT||page==K_PAGE_ENV1||page==K_PAGE_ENV2||page==K_PAGE_LFO||page==K_PAGE_HOME||page==K_PAGE_MIXER; }
+-int k_page_rowed(KPage page) { return K_IS_HOME(page) || page == K_PAGE_BUS1 || page == K_PAGE_BUS2 || page == K_PAGE_SOUND || page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 || page == K_PAGE_FX || page == K_PAGE_LFO || page == K_PAGE_SCL || page == K_PAGE_ARP; }   /* (0.8.12: ARP too, its second row HOLD PROB VEL SWG) */   /* (SCL, MuckeFM: LEN and SPD its second row) */
++int k_page_rowed(KPage page) { return K_IS_HOME(page) || page == K_PAGE_BUS1 || page == K_PAGE_BUS2 || page == K_PAGE_SOUND || page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 || page == K_PAGE_FX || page == K_PAGE_LFO || page == K_PAGE_SCL || page == K_PAGE_ARP || page == K_PAGE_MASTER; }   /* (0.8.14: MASTER, its second row the EQ) */   /* (0.8.12: ARP too, its second row HOLD PROB VEL SWG) */   /* (SCL, MuckeFM: LEN and SPD its second row) */
+ void k_motion_rec(KApp *a, KParamRef r)   /* (MuckeFM) motion recording: REC and PLAY, a turned value of the track's sound, level or pan
+                                           * a lock on the step its track plays now; played back on that step, a note there or not */
+ {
+@@ -789,7 +789,7 @@ int k_track_step(const KApp *a, int t)   /* (MuckeFM) the step the track plays n
+     if (len >= K_STEPS) return a->step;
+     return a->last_idx >= 0 ? (int)((unsigned)a->last_idx % (unsigned)len) : a->step % len;
+ }
+-int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_SCL ? 6 : page == K_PAGE_ARP ? 8 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, SPD, MuckeFM) */
++int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_SCL ? 6 : page == K_PAGE_ARP || page == K_PAGE_MASTER ? 8 : page == K_PAGE_BUS1 || page == K_PAGE_BUS2 ? 8 : 4; }   /* (BUS: its four, then the tracks' sends to it, SELECT's second row) */   /* (SCL: and LEN, SPD, MuckeFM) */
+ static int drum_kit(const KApp *a) { return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track); }   /* Kreisel's DRUM */
+ /* PHASE has three envelopes, as phase-distortion synths have them: DCO (pitch), DCW (wave), DCA (level), on one ENV page of three rows. They are kept where
+  * the songs had them: DCW ENV 1's A D S R, DCA ENV 2's, DCO ENV 2's items 4 .. 7 (saved with ENV 2 since 2026-11-06). */
+@@ -1086,7 +1086,7 @@ void k_init(KApp *a) {
+         a->params[t][K_PAGE_BUS1][3]=a->params[t][K_PAGE_BUS2][3]=K_LEVEL_0DB;   /* the buses' RTN: 0 dB */
+         a->params[t][K_PAGE_MIXER][2]=a->params[t][K_PAGE_MIXER][3]=0;   /* B1, B2: sending nothing (a bus runs only while sent to) */
+         engine_defaults(a,t);
+-        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?6:pg==K_PAGE_ARP?8:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
++        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?6:pg==K_PAGE_ARP||pg==K_PAGE_MASTER?8:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
+     }
+     a->page=K_PAGE_MIXER;   /* HOME is the mixer */
+     layout(a);
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 36b8319..a32e9e7 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -994,7 +994,7 @@ typedef enum {
+     K_P_SEQLEN,                                /* (MuckeFM) SCL's fifth: the track's pattern length (0..15: 1..16 steps); STEP's and DRUM's third card */
+     K_P_SEQSPD,                                /* (MuckeFM) SCL's sixth: the track's speed (0..3: a step 1, 2, 4, 8 sixteenths) */
+     K_P_ARP_PROB, K_P_ARP_VEL, K_P_ARP_SWG,    /* (MuckeFM 0.8.12) ARP's sixth to eighth: a note's chance, its velocity, the swing */
+-    K_P_MASTER, K_P_MASTER_END = K_P_MASTER + 3,   /* (MuckeFM 0.8.12) MASTER's four: TYPE AMT TONE MIX (the song's, track 1) */
++    K_P_MASTER, K_P_MASTER_END = K_P_MASTER + 7,   /* (MuckeFM 0.8.12) MASTER's: DRIV SPD SC MIX, (0.8.14) LOW MID HIGH FILT (the song's, track 1) */
+     K_P_COUNT
+ } KParamId;
+ /* an item looked up: the value's id, the track it is of, where (a slot of K_P_RAW, an engine's k), and how the item shows it */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 5b5eb2d..5dc9b2e 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -444,6 +444,7 @@ void k_audio_sync(KAudio *a, const KApp *p)
+     a->m_drv = (uint8_t)bound(p->params[0][K_PAGE_MASTER][0], 0, 100);   /* (MuckeFM 0.8.12) MASTER, the song's */
+     a->m_spd = (uint8_t)bound(p->params[0][K_PAGE_MASTER][1], 0, 100); a->m_sc = (uint8_t)bound(p->params[0][K_PAGE_MASTER][2], 0, 4);
+     a->m_mix = (uint8_t)bound(p->params[0][K_PAGE_MASTER][3], 0, 100);
++    for(s = 0; s < 4; s++) a->m_eq[s] = (uint8_t)bound(p->params[0][K_PAGE_MASTER][4 + s], 0, 100);   /* (0.8.14) the EQ */
+     a->key_need = (uint8_t)(a->m_drv && a->m_sc);
+     for(t = 0; t < K_TRACKS; ++t) {   /* (0.8.12) DUCK in a track's insert: what it follows, how deep, how fast back, Duck or Gate */
+         a->duck_src[t] = -1;
+@@ -1344,6 +1345,31 @@ static void click_mix(KAudio *a, int32_t *l, int32_t *r)
+     }
+ }
+ 
++/* (MuckeFM 0.8.14) MASTER's EQ, before its compressor: KANAL's three bands and DJ filter (fx_kanal.c) on the sum, a state a side.
++ * At rest (all at 50) it runs on a few blocks while KANAL fades to its bypass, then not at all */
++int k_fx_kanal_rests(int filt, int low, int mid, int high);
++static int32_t meq_st[2][48];
++static uint8_t meq_set[4] = {255, 255, 255, 255};
++static void master_eq(KAudio *a, int32_t *sl, int32_t *sr)
++{
++    const KEffectDSP *d = (const KEffectDSP *)k_effect_at(K_FX_KANAL)->dsp;
++    static const uint8_t ID[4] = {1, 2, 3, 0};   /* (LOW MID HIGH FILT: KANAL's ids) */
++    int32_t b[CTL];
++    int i, k, s;
++    if (k_fx_kanal_rests(a->m_eq[3], a->m_eq[0], a->m_eq[1], a->m_eq[2])) { if (!a->m_eq_run) return; a->m_eq_run--; }
++    else a->m_eq_run = 32;
++    if (meq_set[0] == 255) for (s = 0; s < 2; s++) d->init(meq_st[s], 0, K_AUDIO_FS);
++    for (k = 0; k < 4; k++) if (meq_set[k] != a->m_eq[k]) {
++        meq_set[k] = a->m_eq[k];
++        for (s = 0; s < 2; s++) d->set_param(meq_st[s], ID[k], (int32_t)a->m_eq[k] * 32767 / 100);
++    }
++    for (s = 0; s < 2; s++) {
++        int32_t *x = s ? sr : sl;
++        for (i = 0; i < CTL; i++) b[i] = x[i] >> 8;   /* (Q24 to the inserts' ±65535) */
++        d->process(meq_st[s], b, b, CTL);
++        for (i = 0; i < CTL; i++) x[i] = b[i] << 8;
++    }
++}
+ /* (MuckeFM 0.8.12) MASTER, the sum's compressor (as a groovebox's master): DRIV how hard, SPD how fast it lets go (SPD 0 ~750 ms,
+  * 100 ~45 ms), SC what it listens to. Self: the sum's own peak, the threshold down to -14 dB with DRIV, 4:1, made up to about +4 dB.
+  * A track (SC 1 .. 4): that track's level (key), the whole sum ducking on it, DRIV the depth (90 % at full): the pump. A block at a time,
+@@ -1735,6 +1761,7 @@ static void mix_block(KAudio *a)
+         return;
+     }
+     click_mix(a, sl, sr);
++    master_eq(a, sl, sr);   /* (MuckeFM 0.8.14) MASTER's EQ: at rest it costs nothing */
+     if(a->m_drv) master_block(a, sl, sr);   /* (MuckeFM 0.8.12) MASTER: DRIV 0 costs nothing */
+     {
+         const int32_t mg = a->master_out ? 4096 : a->master_q12;   /* (MASTER outside: the platform's, k_audio_master_outside) */
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index d177a1b..ffec988 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -144,6 +144,7 @@ typedef struct {
+     uint8_t arp_prob[K_TRACKS], arp_vel[K_TRACKS], arp_swg[K_TRACKS];   /* (0.8.12) a note's chance %, its velocity (0 as played, 1 fixed, 2 accent), swing % */
+     uint8_t m_drv, m_spd, m_sc, m_mix;      /* (MuckeFM 0.8.12) MASTER, the sum's compressor: DRIV (0 off), SPD, SC (0 itself, 1 .. 4 a
+                                              * track: the sum pumps on it), MIX */
++    uint8_t m_eq[4], m_eq_run;               /* (0.8.14) MASTER's EQ: LOW MID HIGH FILT (50 each: at rest), blocks it runs on after rest */
+     uint8_t key_need;                        /* (0.8.12) a DUCK or MASTER's SC wants the tracks' levels (key) this block */
+     int16_t key[K_TRACKS];                   /* (0.8.12) each track's level this block, before its fader, 0 .. 4096 (KEY_FULL and over: 4096) */
+     int8_t duck_src[K_TRACKS];               /* (0.8.12) DUCK on a track: the track it follows (-1 none), its depth %, release, Gate (1) or Duck */
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index ffe7838..cfad09d 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -66,6 +66,8 @@ static const Entry T[K_P_COUNT] = {
+     [K_P_ARP_PROB] = DESC(AT_TRACK, K_PAGE_ARP, 5, 0), [K_P_ARP_VEL] = DESC(AT_TRACK, K_PAGE_ARP, 6, 0), [K_P_ARP_SWG] = DESC(AT_TRACK, K_PAGE_ARP, 7, 0),
+     [K_P_MASTER + 0] = DESC(AT_TRACK, K_PAGE_MASTER, 0, 0), [K_P_MASTER + 1] = DESC(AT_TRACK, K_PAGE_MASTER, 1, 0),
+     [K_P_MASTER + 2] = DESC(AT_TRACK, K_PAGE_MASTER, 2, 0), [K_P_MASTER + 3] = DESC(AT_TRACK, K_PAGE_MASTER, 3, 0),
++    [K_P_MASTER + 4] = DESC(AT_TRACK, K_PAGE_MASTER, 4, 0), [K_P_MASTER + 5] = DESC(AT_TRACK, K_PAGE_MASTER, 5, 0),
++    [K_P_MASTER + 6] = DESC(AT_TRACK, K_PAGE_MASTER, 6, 0), [K_P_MASTER + 7] = DESC(AT_TRACK, K_PAGE_MASTER, 7, 0),
+     [K_P_SEQLEN] = DESC(AT_TRACK, K_PAGE_SCL, 4, 0), [K_P_SEQSPD] = DESC(AT_TRACK, K_PAGE_SCL, 5, 0),
+     [K_P_SCL + 0] = DESC(AT_TRACK, K_PAGE_SCL, 0, 0), [K_P_SCL + 1] = DESC(AT_TRACK, K_PAGE_SCL, 1, 0),
+     [K_P_SCL + 2] = DESC(AT_TRACK, K_PAGE_SCL, 2, 0), [K_P_SCL + 3] = DESC(AT_TRACK, K_PAGE_SCL, 3, 0),
+@@ -156,7 +158,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_ARP && i < 4) return ID(K_P_ARP + i);
+     if (page == K_PAGE_ARP && i == 4) return ID(K_P_ARP_HOLD);
+     if (page == K_PAGE_ARP && i >= 5 && i <= 7) return ID(K_P_ARP_PROB + (i - 5));   /* (MuckeFM 0.8.12) */
+-    if (page == K_PAGE_MASTER && i < 4) { r.track = 0; return ID(K_P_MASTER + i); }   /* (MuckeFM 0.8.12: the song's, kept with track 1, as a bus) */
++    if (page == K_PAGE_MASTER && i < 8) { r.track = 0; return ID(K_P_MASTER + i); }   /* (MuckeFM 0.8.12: the song's, kept with track 1, as a bus) */
+     if (page == K_PAGE_SCL && i < 4) return ID(K_P_SCL + i);
+     if (page == K_PAGE_SCL && i == 4) return ID(K_P_SEQLEN);   /* (MuckeFM) */
+     if (page == K_PAGE_SCL && i == 5) return ID(K_P_SEQSPD);
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index a84cefb..cebea07 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -32,7 +32,7 @@ static const struct { uint8_t id; KPage page; } PAGES[] = {
+ 
+ /* ---------------------------------------------------------------- parameters --- */
+ static int pdesc_page(KPage p) { return p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL || p == K_PAGE_MASTER; }
+-static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP ? 8 : 4; }   /* the descriptors such a page has */
++static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_SCL ? 6 : p == K_PAGE_ARP || p == K_PAGE_MASTER ? 8 : 4; }   /* the descriptors such a page has */
+ static int pdef(KPage p, int j)
+ {
+     if (pdesc_page(p) && j < pdesc_n(p)) return k_page_desc(p)[j].def;
+diff --git a/src/pagedefs.c b/src/pagedefs.c
+index c8d8376..169ae40 100644
+--- a/src/pagedefs.c
++++ b/src/pagedefs.c
+@@ -44,9 +44,10 @@ static const KParamDesc ARP[8] = {   /* (HOLD, 2026-11-21: the keys let go keep
+     {"HOLD", KF_ENUM, 0, 1, 0, N_HOLD, 0}, {"PROB", KF_PCT, 0, 100, 100, 0, 0}, {"VEL", KF_ENUM, 0, 2, 0, N_AVEL, 0}, {"SWG", KF_PCT, 0, 100, 0, 0, 0},
+ };
+ static const char *const N_MSC[] = {"Self", "T1", "T2", "T3", "T4", 0};
+-static const KParamDesc MASTER[4] = {   /* (MuckeFM 0.8.12) the sum's compressor, as a groovebox's master: DRIV how hard (0 off), SPD how fast
++static const KParamDesc MASTER[8] = {   /* (MuckeFM 0.8.12) the sum's compressor, as a groovebox's master: DRIV how hard (0 off), SPD how fast
+                                          * it lets go, SC what it listens to (Self: the sum; T1 .. T4: that track, the whole mix pumping on it), MIX */
+     {"DRIV", KF_PCT, 0, 100, 0, 0, 0}, {"SPD", KF_PCT, 0, 100, 50, 0, 0}, {"SC", KF_ENUM, 0, 4, 0, N_MSC, 0}, {"MIX", KF_PCT, 0, 100, 100, 0, 0},
++    {"LOW", KF_CENTER, 0, 100, 50, 0, 0}, {"MID", KF_CENTER, 0, 100, 50, 0, 0}, {"HIGH", KF_CENTER, 0, 100, 50, 0, 0}, {"FILT", KF_CENTER, 0, 100, 50, 0, 0},   /* (0.8.14: the EQ, before the compressor) */
+ };
+ static const char *const N_SPD[] = {"1x", "1/2", "1/4", "1/8", 0};
+ static const KParamDesc SCL[6] = {   /* (LEN, MuckeFM: the track's own pattern length, 1 .. 16 steps; shown on STEP and DRUM too) */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index af0dd9e..36ab277 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -603,6 +603,30 @@ static void test_seq_speed(void)
+     k_dispatch(k, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 140}); assert(k->page == K_PAGE_STEP && k->pattern[2] == 0);
+ }
+ 
++/* (MuckeFM 0.8.14) MASTER's EQ: all at 50 leaves the sum as it is; LOW all the way down takes a low chord's weight; FILT low-passes */
++static float eq_peak(int low, int high, int filt)
++{
++    static float buf[2 * 256];
++    KApp *k = &b;
++    float pk = 0.f;
++    int f, i;
++    k_init(k);
++    k->params[0][K_PAGE_MIXER][0] = 100;
++    k->params[0][K_PAGE_MASTER][4] = (KVal)low; k->params[0][K_PAGE_MASTER][6] = (KVal)high; k->params[0][K_PAGE_MASTER][7] = (KVal)filt;
++    k_audio_init(&au, RATE); k_audio_sync(&au, k);
++    k_audio_note(&au, 0, 36, 127, 1); k_audio_note(&au, 0, 43, 127, 1);
++    for (f = 0; f < 120; f++) { k_audio_sync(&au, k); k_audio_render(&au, buf, 256); if (f > 60) for (i = 0; i < 512; i++) if (fabsf(buf[i]) > pk) pk = fabsf(buf[i]); }
++    return pk;
++}
++static void test_master_eq(void)
++{
++    const float flat = eq_peak(50, 50, 50), nolow = eq_peak(0, 50, 50), lp = eq_peak(50, 50, 10);
++    fprintf(stderr, "master eq peaks: flat %.3f low 0 %.3f filt 10 %.3f\n", flat, nolow, lp);
++    assert(flat > 0.05f && nolow < flat * 0.7f && lp < flat * 0.9f);
++    assert(k_effect_at(K_FX_KANAL)->ram <= 192);   /* (master_eq's states: 48 words a side) */
++    assert(k_param_count(K_PAGE_MASTER) == 8 && k_page_rowed(K_PAGE_MASTER));
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -615,6 +639,7 @@ int main(void)
+     test_fx_presets();
+     test_master();
+     test_seq_speed();
++    test_master_eq();
+     test_roll_time();
+     test_timing();
+     test_drum();

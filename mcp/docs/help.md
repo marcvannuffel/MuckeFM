@@ -55,6 +55,8 @@ Not tried by us; follow their instructions.
 - **MASTER (GLO four times)**: since 0.8.13 a compressor on the sum of every track, as a groovebox's master. K1 **DRIV** how hard (0:
   off, nothing runs), K2 **SPD** how fast it lets go, K3 **SC** what it listens to: *Self* (the mix itself: held together, louder) or
   a track *T1 .. T4* (the whole mix pumps on that track, the kick's usually), K4 MIX. The picture draws the curve, or the pump over a beat.
+  Since 0.8.14 SELECT: a second row, an **EQ** before the compressor: K1 LOW, K2 MID, K3 HIGH, K4 FILT (a DJ filter: under 50
+  low-pass, over it high-pass). All at 50: nothing runs.
 - **DUCK** (since 0.8.13), an effect for a track's FX slot: the track gives way while another track sounds. K1 SRC the track it
   listens to, K2 REL how fast it comes back, K3 MODE *Duck* or *Gate* (the track sounds only while the source does: a gate cut by a
   rhythm), K4 how deep. Presets *Pump*, *Soft*, *Gate*. On the bass or the pads with SRC on the drums: room for the kick.
