@@ -136,3 +136,11 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - Resource hub: comment on issues/63 drafted (QNT Show, notes over the pattern's end, LFO and ENV traces fading by age, a steady ENV picture).
 - awesome-fm-1: unchanged.
 - r/MVaveFM1, Elektronauts: no post.
+
+## 0.8.12 (2026-12-21)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.12 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comment on issues/63 drafted together with 0.8.11's, not posted.
+- awesome-fm-1: unchanged.
+- r/MVaveFM1, Elektronauts: not posted.
