@@ -1,0 +1,78 @@
+From 78b0cee5859a6e18319374feccfb9a5e65be73c7 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:19:33 +0100
+Subject: [PATCH 216/216] A scene never set is a hole in the chain: the tracks
+ play on (before: every track rested, and stayed so after the stop)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_audio.c |  5 ++++-
+ src/kreisel_scene.c |  4 +++-
+ tests/step_test.c   | 16 ++++++++++++++++
+ 3 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index e3d356e..6e145fb 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -407,7 +407,10 @@ static void chain_cells(KAudio *a)
+ {
+     const KChainEntry *e = &a->chain[a->chain_pos];
+     int t;
+-    for(t = 0; t < K_TRACKS; ++t) { const int c = e->scene < K_SCENES ? a->scenes[e->scene][t] : K_SCENE_REST; a->play_pat[t] = (uint8_t)(c > K_PAT_M ? K_SCENE_REST : c); }
++    int used = 0;
++    for(t = 0; t < K_TRACKS; ++t) used |= e->scene < K_SCENES && a->scenes[e->scene][t] != K_SCENE_FREE;
++    if(used)   /* (MuckeFM 0.8.12) a scene never set: a hole, every track plays on what it played (before: all rested) */
++        for(t = 0; t < K_TRACKS; ++t) { const int c = a->scenes[e->scene][t]; a->play_pat[t] = (uint8_t)(c > K_PAT_M ? K_SCENE_REST : c); }
+     a->chain_left = e->bars;
+ }
+ /* (MuckeFM) Live FX: the app's own (what is held or locked), and the effects of the scene sounding beside them (KSceneFx): an effect
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 60fd5e4..5364dbc 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -41,7 +41,9 @@ void k_scene_apply(KApp *a, int s)
+ {
+     int t;
+     if ((unsigned)s >= K_SCENES) return;
+-    for (t = 0; t < K_TRACKS; t++) {   /* (an unused scene, as a chain may name one: every track rests) */
++    if (!k_scene_used(a, s)) { if (a->scene_next == s) a->scene_next = -1; return; }   /* (MuckeFM 0.8.12) a scene never set, as a chain may
++                                                 * name one: a hole, what plays goes on (before: every track rested, and stayed so) */
++    for (t = 0; t < K_TRACKS; t++) {
+         const int c = a->scene[s][t];
+         a->pat_next[t] = 0;
+         if (c < K_PATTERNS) { k_pattern_set(a, t, c); a->rest &= (uint8_t)~(1u << t); }
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 760eb21..f767c74 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -501,6 +501,21 @@ static void test_new_blank(void)
+     assert(peak);   /* (an instrument picked: the same notes heard) */
+ }
+ 
++/* (MuckeFM 0.8.12) a scene never set (a chain may name one, the keys add one): a hole, the tracks play on; a scene with its rests set
++ * still rests them */
++static void test_unused_scene_hole(void)
++{
++    KApp *k = &b;
++    int i;
++    k_init(k);
++    for (i = 0; i < K_TRACKS; i++) k->scene[0][i] = 1;
++    k_scene_apply(k, 0); assert(k->rest == 0 && k->pattern[2] == 1 && k->scene_now == 0);
++    k_scene_apply(k, 5); assert(k->rest == 0 && k->pattern[2] == 1);   /* (before: rest 0xF, and it stayed) */
++    for (i = 0; i < K_TRACKS; i++) k->scene[6][i] = K_SCENE_REST;
++    k->scene[6][1] = 0;
++    k_scene_apply(k, 6); assert(k->rest == 0xD && k->pattern[1] == 0);
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -509,6 +524,7 @@ int main(void)
+     test_seq_clear_groove();
+     test_song_rec_entry();
+     test_new_blank();
++    test_unused_scene_hole();
+     test_roll_time();
+     test_timing();
+     test_drum();

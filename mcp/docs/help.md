@@ -115,7 +115,8 @@ Not tried by us; follow their instructions.
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent. HOME + REC takes either back.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
   that scene, 4 bars, at the song's end, in the order pressed (3 3 4 4 2 3 16). REC again, or another page: done. (REC on SONG
-  no longer arms recording there.)
+  no longer arms recording there.) A key whose scene is still empty adds a hole: the tracks play on as they were until you fill the
+  scene (K3/K4, or GLO + that key while it plays). Before 0.8.12 an empty scene in the song made every track rest.
 - **Track length** (1–16 steps): hold SEQ + white key N. On STEP and DRUM K3 (*LEN*) turns it too; K1 is the tempo (BPM), K2 the swing
   (SWG), K4 the step's condition (PROB).
 - **A note's length**: hold the step and press another step – the note lasts up to there (also shorter); since 0.8.11 an earlier
