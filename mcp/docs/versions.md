@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.25 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000825`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.26 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000826`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.26** (2026-12-22): Song Dice's songs build up layer by layer and have a second, bigger drop; every song has all seven parts, so the white keys
+  1–7 always go somewhere (dub and ambient had no build).
 - **0.8.25** (2026-12-22): Song Dice (HOME + ARP): pick a genre, tap a beat with sticks, whistle a melody, and a whole song is rolled from it, nine
   genres in four ways each, its name as the picture; SAVE puts it into the next free slot. Synth tracks sound in patterns E–H too; Groove sets the song's
   tempo, and has Trip Hop.

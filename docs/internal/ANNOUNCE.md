@@ -236,3 +236,10 @@ Song Dice (tap, whistle, roll a whole song), synth tracks heard in patterns E-H,
 - GitHub release v0.8.25 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8295367f4bc2841ca126f97e99ef789fe58c40fdb17ef5a5d0381b7e0f18577e`.
 - Not yet tried on the FM-1 itself (said so in the notes).
+
+## 0.8.26 (2026-12-22)
+
+Song Dice: songs built layer by layer, a second and bigger drop, the white keys 1-7 always go to their part.
+- GitHub release v0.8.26 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `8d857c0fbd61124d0f8e03486e510b70cbfdf98f7c81168d410c34989d73308d`.
+- Resource hub: no comment posted (0.8.25 neither).

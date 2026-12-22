@@ -1,0 +1,56 @@
+From 8fb1475044b4426f80fdb5e1a343f46afa85c5b8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:25:45 +0100
+Subject: [PATCH 252/253] Song Dice: every song has all seven parts, so the
+ white keys 1-7 always go somewhere (dub and ambient never had a build)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 10 +++++-----
+ tests/dice_test.c  |  5 +++--
+ 2 files changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index f7bae3c..b3a7f00 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -31,11 +31,11 @@ static const uint8_t OTHER[7] = {MAJ, MIX, PHD, PHR, MIN, DOR, DOR};   /* the sa
+ static const uint8_t PROG[8][4] = {{0, 0, 0, 0}, {0, 0, 6, 6}, {0, 6, 5, 6}, {0, 5, 2, 6}, {0, 3, 0, 3}, {0, 1, 0, 1}, {0, 3, 5, 4}, {0, 5, 3, 6}};
+ /* a form: a small letter a scene (a ..) and its bars; a capital a pair of scenes in turn, a bar each, so many times, the last bar the
+  * scene after them (the fill, the voice coming in early) */
+-static const char *const FORM[11] = {
+-    "a4b4C4E4H4j3k1L4L4o4p4", "a8C4E4E4h4i4j3k1L4L4c8a4", "a4b4E4h2i2k1C4E4H4j3k1L4L4p4", "h4i4a4j3k1E4E4H4j3k1L4L4o4p4",   /* clubs */
+-    "a4b4c8C4E4h4E4o4h4L4L4o4p8", "h8a4C4E4i4E4L4h4o4L4p8",                                                     /* dub: no drop */
+-    "a8b8c8E4h8L4L4o8p8", "a8h8b8c8e8f8h8l8m8o8p8",                                                             /* slow */
+-    "E4E4h2j2k1L4L4H4j2k1L4o4p4", "a4E4h4E4c4L4h8L4o4p8", "a8b8h4j3k1E4L4h4i4j3k1L4L4o4p4"};                          /* right in; a loop, its holes; two drops */
++static const char *const FORM[11] = {   /* (each has all seven parts: the white keys 1-7 go to them) */
++    "a4b4C4E4H4j3k1L4L4o4p4", "a8C4E4E4h4i4j3k1L4L4c8o4p4", "a4b4E4h2i2k1C4E4H4j3k1L4L4p4", "h4i4a4c4j3k1E4E4H4j3k1L4L4o4p4",   /* clubs */
++    "a4b4c8C4E4h4E4o4h4j4L4L4o4p8", "h8a4C4E4i4E4L4h4j4L4o4p8",                                                     /* dub: no drop, a hole and rims before it comes back */
++    "a8b8c8E4h8j4L4L4o8p8", "a8h8b8c8e8f8h8j4l8m8o8p8",                                                             /* slow */
++    "a2c2E4h2j2k1L4L4H4j2k1L4o4p4", "a4E4h4E4c4L4h8j4L4o4p8", "a8b4c4h4j3k1E4L4h4i4j3k1L4L4o4p4"};                          /* right in; a loop, its holes; two drops */
+ #define CLUB 0x0F
+ #define DUB_ 0x30
+ #define COLD 0x100
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 33c2220..a611b1c 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -53,7 +53,8 @@ static void rolls(int say)
+                 if (t == 3) assert(f == 2);
+             }
+             for (i = 0; i < K_CHAIN && a.chain[i].bars; i++) assert(k_scene_used(&a, a.chain[i].scene));
+-            assert(i >= 8 && a.chain[a.dice.drop].scene == 4);
++            assert(i >= 8 && i < K_CHAIN && a.chain[a.dice.drop].scene == 4);
++            {   static const char P[] = "0011222334455566"; unsigned has = 0; for (i = 0; i < K_CHAIN && a.chain[i].bars; i++) has |= 1u << (P[a.chain[i].scene] - '0'); assert(has == 0x7F); }   /* every part is there: no key without one */
+             for (p = 0; p < 6; p++) { unsigned any = 0; for (i = 0; i < K_LANES; i++) any |= k_lanes(&a, 0, p)[i]; assert(any); }
+             n = k_song_save(&a, buf, sizeof buf);
+             if (n > most) most = n;
+@@ -137,7 +138,7 @@ static void mode(void)
+         assert(!memcmp(&was, &a.roll[1][0], sizeof was) && a.bpm == bpm && a.playing);
+         act(K_ACT_TYPE_DELTA, 1, 0); wait_ms(1500); assert(a.playing && a.chain_play && a.dice.genre == 1); }
+     key(11, 30); wait_ms(1200); assert(a.playing && a.dice.genre == 4 && a.dice.n_ev && a.dice.nch == 3 && a.bpm < 162);   /* the same song as a dub */
+-    key(6, 30); wait_ms(200); assert(k_dice_part(&a) == 6);   /* its outro */
++    for (i = 0; i < 7; i++) { key(i, 30); wait_ms(200); assert(a.playing && a.chain_play && k_dice_part(&a) == i); }   /* its parts, one after another: a dub, the build too */
+     k_open_page(&a, K_PAGE_HOME); act(K_ACT_HOME_DOWN, 0, 0); wait_ms(3000); assert(!a.settings_open); act(K_ACT_HOME_UP, 0, 0);   /* HOME: the old song */
+     assert(!a.dice.on && !a.playing && a.song_from == 4 && a.bpm == 97 && !strcmp(a.song_name, "OLD"));
+     m = k_song_save(&a, buf2, sizeof buf2); assert(m == n && !memcmp(buf, buf2, n));
