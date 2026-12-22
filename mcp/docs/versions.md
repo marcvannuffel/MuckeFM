@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.15 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000815`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.16 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000816`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.16** (2026-12-22): room in the flash: the small and middle fonts stored in two positions a letter, not four (15.7 KB back,
+  the screens look the same). Nothing else changes; the instruments are unchanged.
 - **0.8.15** (2026-12-22): a live meter of the hold-down: MASTER's picture a bar at its right, DUCK's picture a bar under its
   name, how far the mix or the track is held down now. The instruments are unchanged.
 - **0.8.14** (2026-12-22): MASTER has an EQ, its second row (SELECT): LOW, MID, HIGH and a DJ filter on the whole mix, before the
