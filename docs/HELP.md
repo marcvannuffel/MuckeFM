@@ -144,19 +144,21 @@ Not tried by us; follow their instructions.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
 - **Song Dice** (0.8.25): sing the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP**; the singer on the screen
   asks, the keys that do something are lit:
-  1. **Your type**: a white key 1–8 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic). His beat starts at once, he dances to it. The same key
-     again (or SAVE): on.
-  2. **Tap a beat**, in silence, in your own tempo: the left white keys are kicks, the middle snares, the right hats. Two bars at most; stop
-     (or press the last black key) and it goes on. Your tempo is taken as far as the genre goes, your hits go into the drums, the other tracks lean on the
-     rhythm. Nothing tapped: the genre's own.
-  3. **Sing along**: your beat goes round, two bars. Play a melody on the keys; it comes back each round, and what you play over it takes its place, as
-     often as you like. Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the
-     bass. The last black key: on.
-  4. **Roll**: ALGORITHM (or the last black key, *ALL*) a whole new song from the same idea, with fills, a build, breaks, echoes. The black keys 1–4 (or
-     K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords; the rest stays. White 1–7 jump to a part (intro, main, voice,
-     break, build, drop, outro), white 9–16 play the same idea in another style. PRESETS another way of the genre (each has three).
-  **SAVE keeps it** (it plays on, on SONG, in no slot yet: HOME + SAVE). **HOME: your old song is back**, whole. OCT- a step back. An old song
-  that was not saved: SAVE asks once more. Without MuckeFM's instruments it uses Fune's engines.
+  1. **Pick your type**: white 1–9 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, Trip Hop). Nothing plays: the singer dances the genre's
+     groove. The same key again, or the last black key (*OK*): on.
+  2. **Tap a beat** with wooden sticks, in silence, in your own tempo: left low, the middle, right high (in the song: kicks, snares, hats). Stop, and what
+     you tapped goes round, two bars. One tap over it mends that place, three and more are another run and take the old one's place. The black key before
+     the last (*CLEAR*) wipes it. The last black key: on.
+  3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round, played over it is replaced the same way, *CLEAR* wipes it.
+     Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
+     key: on.
+  4. **Roll**: the dice roll, then the whole song plays, with a second theme, fills, breaks, echoes. ALGORITHM or the last black key (*ROLL*) rolls another
+     from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
+     (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
+
+  **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
+  1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes
+  a step back. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
