@@ -229,3 +229,10 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - GitHub release v0.8.24 (pre-release), with muckefm-fm1.fwsc.
 - Resource hub: one comment on issues/63 for 0.8.20 to 0.8.24 (issuecomment-7964997421).
 - awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
+
+## 0.8.25 (2026-12-22)
+
+Song Dice (tap, whistle, roll a whole song), synth tracks heard in patterns E-H, Groove's tempo and Trip Hop.
+- GitHub release v0.8.25 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `8295367f4bc2841ca126f97e99ef789fe58c40fdb17ef5a5d0381b7e0f18577e`.
+- Not yet tried on the FM-1 itself (said so in the notes).

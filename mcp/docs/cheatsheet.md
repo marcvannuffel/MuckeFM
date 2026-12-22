@@ -34,6 +34,7 @@ step long step menu
 SEQ+white N N steps long
 ALGORITHM pattern A–H
 PRESETS tracker: the column
+HOME+ARP Song Dice: type · tap · whistle · ALGORITHM rolls · SAVE
 SEQ+REC clear · +PRESETS Groove
 SEQ+ALGORITHM speed 1x–1/8
 SEQ+SELECT Duplicate: pattern copy

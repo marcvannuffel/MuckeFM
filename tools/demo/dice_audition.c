@@ -42,7 +42,8 @@ int main(int argc, char **argv)
         for (i = 0; i < 9; i++) { g.dice.ev[i].at = AT[i]; g.dice.ev[i].note = NT[i]; g.dice.ev[i].len = (uint8_t)(1 + i % 3); }
         g.dice.n_ev = 9; g.dice.nch = 3; g.dice.ch[0] = 57; g.dice.ch[1] = 60; g.dice.ch[2] = 64;
         k_dice_make(&g);
-        { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; } }
+        { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; }
+          if (getenv("KRS_OUT")) { FILE *o; snprintf(p, sizeof p, "%s/%d%d.krs", argv[1], ge, w); if ((o = fopen(p, "wb"))) { fwrite(f, 1, n, o); fclose(o); } } }   /* (for tools/profile) */
         if (bars > 40) g.chain_pos = 0;
         b = play(bars, -1, &fr);
         all = rms(b, fr);

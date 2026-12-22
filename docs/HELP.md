@@ -142,17 +142,17 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Song Dice** (0.8.25): sing the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP**; the singer on the screen
+- **Song Dice** (0.8.25): tap and whistle the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP**; the screen
   asks, the keys that do something are lit:
-  1. **Pick your type**: white 1–9 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, Trip Hop). Nothing plays: the singer dances the genre's
-     groove. The same key again, or the last black key (*OK*): on.
+  1. **Pick your type**: white 1–9 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, Trip Hop). Nothing plays: the genre's name moves to its
+     groove, each breaking in its own way; every key hits it. The same key again, or the last black key (*OK*): on.
   2. **Tap a beat** with wooden sticks, in silence, in your own tempo: left low, the middle, right high (in the song: kicks, snares, hats). Stop, and what
      you tapped goes round, two bars. One tap over it mends that place, three and more are another run and take the old one's place. The black key before
      the last (*CLEAR*) wipes it. The last black key: on.
   3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round, played over it is replaced the same way, *CLEAR* wipes it.
      Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
      key: on.
-  4. **Roll**: the dice roll, then the whole song plays, with a second theme, fills, breaks, echoes. ALGORITHM or the last black key (*ROLL*) rolls another
+  4. **Roll**: the dice roll and the name flies apart, then the whole song plays, with a second theme, fills, breaks, echoes. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
 

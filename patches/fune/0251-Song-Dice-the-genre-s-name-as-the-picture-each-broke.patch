@@ -1,0 +1,609 @@
+From 011a403969ea83f5ce405d22c96df920cb264436 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:49:35 +0100
+Subject: [PATCH 251/251] Song Dice: the genre's name as the picture, each
+ broken its own way, on the beat, under the keys and the dice (instead of the
+ singers); the console and the start compiled as before
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_console.c |   2 +-
+ platforms/fm1hw/fm1_main.c    |   2 +-
+ src/kreisel_dice.c            |   6 +-
+ src/kreisel_dice.h            |   6 +-
+ src/ui/dice_sprites.h         |  23 ---
+ src/ui/draw_dice.c            | 137 +++++++++---------
+ tools/gen_dice_sprites.py     | 264 ----------------------------------
+ 7 files changed, 81 insertions(+), 359 deletions(-)
+ delete mode 100644 src/ui/dice_sprites.h
+ delete mode 100644 tools/gen_dice_sprites.py
+
+diff --git a/platforms/fm1hw/fm1_console.c b/platforms/fm1hw/fm1_console.c
+index 63ab57a..2769feb 100644
+--- a/platforms/fm1hw/fm1_console.c
++++ b/platforms/fm1hw/fm1_console.c
+@@ -591,7 +591,7 @@ static void link_task(void)
+ }
+ static uint32_t con_reboot_at;
+ static uint32_t con_vend_hold;   /* (MuckeFM) `usbaudio`: the USB switch waits till then (the reply on its way first) */   /* (MuckeFM) `reboot`: the ms it restarts at (the main loop; 0 none) */
+-__attribute__((minsize)) static void con_exec(const char *p)
++static void con_exec(const char *p)
+ {
+     int32_t a, b;
+     int put;
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 9d14c9e..58468a8 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1287,7 +1287,7 @@ static void boot_locked_main(void)
+     }
+ }
+ 
+-__attribute__((minsize)) static void app_main(void)
++static void app_main(void)
+ {
+     uint32_t last_draw = 0, last_led = 0;
+ #if KREISEL_FM1_DIAG
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index c4e4fed..f7bae3c 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -859,10 +859,10 @@ static void key_down(KApp *a, int id, uint32_t ms)
+     } else if (id == 26) to_step(a, d->on + 1, ms);
+     else if (id == 25) wipe(a, ms);
+     else {
+-        d->syl++; d->syl_ms = ms;
+-        if (d->on == K_DICE_SING) { const int note = k_key_pitch(a, id); d->syl_note = (uint8_t)note; if (note >= 0 && note < 128) sing(a, id, note, ms); return; }
++        d->syl_ms = ms; d->syl_note = (uint8_t)id;   /* (the picture is hit there) */
++        if (d->on == K_DICE_SING) { const int note = k_key_pitch(a, id); if (note >= 0 && note < 128) sing(a, id, note, ms); return; }
+         i = k_dice_tap_kind(id);   /* TAP: a stick, low, middle or high */
+-        d->key_note[id] = WOOD[i]; d->key_t[id] = 1; d->down |= b(id); d->syl_note = 60;
++        d->key_note[id] = WOOD[i]; d->key_t[id] = 1; d->down |= b(id);
+         hear(a, 1, WOOD[i], 1);
+         if (d->bpm) {   /* over the loop */
+             const uint32_t p = (pos32(a, ms) + 1u) / 2u;
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 6473a8c..394fedb 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -1,7 +1,7 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+ /* (MuckeFM 0.8.25) Song Dice (HOME held + ARP): a whole song out of what is sung to it on the keys. Four steps:
+- *   1 TYPE   a white key 1..8 picks the genre (its singer, its beat at once); the same key again, or SAVE: on
++ *   1 TYPE   a white key 1..9 picks the genre: its name moves to its groove, nothing sounds; the same key again, or SAVE: on
+  *   2 TAP    in silence, up to two bars tapped on any keys with wooden sticks: left low, the middle, right high (the song's kicks, snares, hats).
+  *            A pause: they go round at the tempo they had; tapped over, the new take the old ones' place. The black key before the last: all gone
+  *   3 SING   the sticks going round, a melody whistled over them as often as wanted (it comes back each round, sung over it is replaced); three keys
+@@ -37,7 +37,7 @@ typedef struct {
+     uint8_t key_note[27], key_t[27];   /* what each sounds, on which track */
+     uint8_t go, drop;         /* to be started: 1 the song from entry drop, 2 the loop (sticks, whistle), 3 the song to be written to its slot */
+     uint32_t go_ms, syl_ms;
+-    uint8_t syl, syl_note;    /* what the singer sings now (draw_dice.c) */
++    uint8_t syl_note;         /* the key played last, at syl_ms (draw_dice.c: the picture is hit there) */
+     uint8_t home, pass;       /* HOME went down in here; an action let through to the app */
+     uint8_t from, changed, sure;   /* the old song's slot, not saved; asked once */
+     uint8_t pick, slot;       /* SAVE: no slot free, 1 + the one to go (asked: its key again); 1 + the slot being written */
+@@ -49,7 +49,7 @@ const char *k_dice_way(int g, int w);
+ int k_dice_start(struct KApp *a, uint32_t ms);      /* 1 begun */
+ void k_dice_tick(struct KApp *a, uint32_t ms);
+ /* k_dice_dispatch (kreisel.h, after KAction): an action while it is on, 1 taken */
+-int k_dice_dance(int g, int s);                     /* TYPE, silent: the genre's own groove for the dancer, step s: 1 a kick, 2 a snare; s < 0 its tempo */
++int k_dice_dance(int g, int s);                     /* TYPE, silent: the genre's own groove for its picture, step s: 1 a kick, 2 a snare; s < 0 its tempo */
+ int k_dice_rolling(const struct KApp *a);           /* 1 .. 256 while the dice roll, 0 they lie */
+ int k_dice_tap_kind(int id);                        /* TAP: a key's hit, 0 kick 1 snare 2 hat */
+ int k_dice_led(const struct KApp *a, int id);       /* a key's light, 0..64 */
+diff --git a/src/ui/dice_sprites.h b/src/ui/dice_sprites.h
+deleted file mode 100644
+index 3a82a57..0000000
+--- a/src/ui/dice_sprites.h
++++ /dev/null
+@@ -1,23 +0,0 @@
+-/* made by tools/gen_dice_sprites.py: Song Dice's singers, two bits a pixel (0 nothing, 1 white, 2 the genre's colour, 3 dark), the left one lowest */
+-static const uint32_t DICE_HEAD[9][11] = {
+-    {0x00000000, 0x02AAAA80, 0x0AAAAAA0, 0x0AAAAAA0, 0x0A5555A0, 0x0A5555A0, 0x0AFD7FA0, 0x0A5555A0, 0x0A5555A0, 0x0A1554A0, 0x000FF000},   /* Techno */
+-    {0x000AA000, 0x00AAAA00, 0x02AAAA80, 0x0ABFFEA0, 0x0AD557A0, 0x0A5555A0, 0x0A755DA0, 0x0A5555A0, 0x0A5555A0, 0x0A9556A0, 0x02AAAA80},   /* DnB */
+-    {0x002AA800, 0x02AAAA80, 0x0AA9AAA0, 0x0A9556A0, 0x0A5555A0, 0x0A5555A0, 0x0A755DA0, 0x0A5555A0, 0x0AA55AA0, 0x0AAAAAA0, 0x02AAAA80},   /* Prog */
+-    {0x008AA200, 0x00AAAA00, 0x002AA800, 0x02AAAA80, 0x0AFFFFA0, 0x0A5555A0, 0x28755D28, 0x28555528, 0x22555588, 0x28155428, 0x22055088},   /* Goa */
+-    {0x02AAAA80, 0x0AAAAAA0, 0x0AAAAAA0, 0x0FFFFFF0, 0x00555500, 0x00555500, 0x03755DC0, 0x035555C0, 0x03D557C0, 0x00FFFF00, 0x003FFC00},   /* Dub */
+-    {0x00000000, 0x00AAAA00, 0x02AAAA80, 0x02ABAB80, 0x0AAAAAA0, 0x2AAAAAA8, 0x00555500, 0x00755D00, 0x00555500, 0x00D55700, 0x003FFC00},   /* Jungle */
+-    {0x002AA800, 0x02AAAA80, 0x0AA55AA0, 0x0A5555A0, 0x0A5555A0, 0x0A5555A0, 0x0AF55FA0, 0x0A5555A0, 0x0AA55AA0, 0x0AAAAAA0, 0x022AA880},   /* Ambient */
+-    {0x002AA800, 0x00AAAA00, 0x00FFFF00, 0x2AAAAAA8, 0x00555500, 0x00FD7F00, 0x00FD7F00, 0x007FFD00, 0x00555500, 0x00155400, 0x00055000},   /* Balearic */
+-    {0x002AA800, 0x02AAAA80, 0x0AAAAAA0, 0x0A56AAA0, 0x0A55AAA0, 0x0A55AAA0, 0x0A7DAAA0, 0x0A55AAA0, 0x0A5556A0, 0x0A9556A0, 0x0A0550A0},   /* Trip Hop */
+-};
+-enum { DP_STAND, DP_FIST, DP_BOTH_UP, DP_RUN, DP_SNAKE, DP_LOTUS, DP_EAR, DP_DRINK };
+-static const uint32_t DICE_POSE[8][24] = {
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00AAAA00, 0x02AAAA80, 0x0A2AA8A0, 0x042AA810, 0x052AA850, 0x002AA800, 0x00155400, 0x00155400, 0x00541500, 0x00500500, 0x00500500, 0x00500500, 0x02A00A80},   /* stand */
+-    {0x00000000, 0x00000000, 0x14000000, 0x14000000, 0x28000000, 0x28000000, 0x28000000, 0x28000000, 0x28000000, 0x28000000, 0x2A000000, 0x02AAAA00, 0x00AAAA80, 0x002AA8A0, 0x002AA810, 0x002AA850, 0x002AA800, 0x00155400, 0x00155400, 0x01541500, 0x01400500, 0x00500500, 0x00500500, 0x02A00A80},   /* fist */
+-    {0x00000000, 0x50000005, 0x50000005, 0xA000000A, 0xA000000A, 0xA000000A, 0xA000000A, 0xA000000A, 0xA000000A, 0x28000028, 0x0A0000A0, 0x02AAAA80, 0x00AAAA00, 0x002AA800, 0x002AA800, 0x002AA800, 0x002AA800, 0x00155400, 0x00155400, 0x00541500, 0x00500500, 0x00500500, 0x00500500, 0x02A00A80},   /* both up */
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00AAAA00, 0x02AAAA80, 0x0A2AA8A8, 0x282AA805, 0x502AA801, 0x002AA800, 0x00555400, 0x01541500, 0x05400540, 0x05000150, 0x05000054, 0x2A00000A, 0x0000000A},   /* run */
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000005, 0x0000000A, 0x00000028, 0x00AAAAA0, 0x02AAAA00, 0x0A2AA800, 0x282AA800, 0xA02AA800, 0x502AA800, 0x00155400, 0x00155400, 0x00541540, 0x00500140, 0x00500500, 0x00500500, 0x02A00A80},   /* snake */
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00AAAA00, 0x02AAAA80, 0x0A2AA8A0, 0x282AA828, 0x102AA804, 0x50AAAA05, 0x05555550, 0x15455154, 0xA954156A, 0x00000000, 0x00000000, 0x00000000, 0x00000000},   /* lotus */
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x05000000, 0x05000000, 0x28000000, 0x28000000, 0x0A000000, 0x0A000000, 0x02AAAA00, 0x00AAAA80, 0x002AA8A0, 0x002AA828, 0x002AA814, 0x002AA800, 0x00555500, 0x01541540, 0x05400150, 0x05000050, 0x01400140, 0x00500500, 0x02A00A80},   /* ear */
+-    {0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0xAA000000, 0x28000000, 0x04000000, 0x14AAAA00, 0x0AAAAA80, 0x002AA8A0, 0x002AA810, 0x002AA840, 0x00AAA800, 0x00555000, 0x00555400, 0x00545400, 0x00500500, 0x00500500, 0x00500500, 0x02A00A80},   /* drink */
+-};
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index c366a89..8d2151f 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -1,71 +1,83 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+-/* (MuckeFM 0.8.25) Song Dice's screen (kreisel_dice.h): the singer. Pixels, as the website's lettering. He or she dances as the genre does, on the beat, the mouth opens with the drums
+- * boxed and the voice sung (the syllables beside it, the notes flying off by their height); under them the keys as they lie, with what
++/* (MuckeFM 0.8.25) Song Dice's screen (kreisel_dice.h): the genre's name as the picture, in big pixels, and never quite whole. Each breaks its own way, on
++ * the beat; a key knocks a hole where it lies, the dice blow the name apart and it comes together as the new song. Under it the keys as they lie, with what
+  * each does in this step. All from the app's own state: nothing kept here. Integers only */
+ #include "draw_int.h"
+-#include "dice_sprites.h"
+ #include "kreisel_save.h"
+ #include <stdio.h>
+ #include <string.h>
+ 
+ static const uint32_t HUE[K_DICE_GENRES] = {0xFF2D6F, 0xFF8A00, 0x4FA8FF, 0xC45BFF, 0x35D07F, 0xE8D020, 0x7FD6E8, 0xFFB45A, 0xA88BFF};   /* a genre's colour */
+-static const char *const SAY[K_DICE_GENRES][4] = {{"UMF!", "TS", "KRR", "YEAH"}, {"DUH", "KAH!", "WUB", "HEY"}, {"DUM", "TSK", "OOH", "AAH"}, {"DIGI", "DIDI", "WIII", "OM"},
+-                                      {"DUB", "CHK", "YAH", "WOO"}, {"BOO", "KAH!", "BRAP", "HEY"}, {"MMH", "SSH", "AAH", "OOH"}, {"BAM", "CHIK", "LA", "LALA"}, {"BOOM", "KSH", "OOH", "MMM"}};
+-/* the singer in pixels, as the website's lettering: blocks of PX, a red shadow behind (three to the right, three down) */
+-#define PX 5
+ #define WHITE 0xE8E6E1
+-#define RED 0x8E1C1C
+-/* a singer's colours: the skin, the hair or hat, the shirt, the trousers, the shoes. Worn clothes, not sweets: the one bright thing is on the feet */
+-static const uint32_t DRESS[K_DICE_GENRES][5] = {
+-    {0xE6C7AE, 0x6A6D7C, 0x3C3F4A, 0x50535F, 0xC8FF00}, {0xB57B52, 0x55663F, 0x55663F, 0x434B5A, 0xFF8A00}, {0xE2BC9A, 0x8A6A48, 0x34536F, 0x4A4640, 0xB8B2A6}, {0xD3A077, 0x7A5236, 0x7A3B6E, 0x5F6B3A, 0xC46A2A},
+-    {0x7A4C30, 0xB08D22, 0x566B3A, 0x553A2C, 0x9E2B25}, {0x8A5A3A, 0x5E6B48, 0xA84A28, 0x474C3E, 0xE8E6E1}, {0xD9B79E, 0xC0C6CE, 0x4F6478, 0x46536A, 0x8FA6B8}, {0xB87E54, 0xCBAE72, 0xD8CDB8, 0x5F7480, 0x8A5A3A},
+-    {0xEAD6CC, 0x5B5470, 0x454860, 0x3A3D50, 0xA3201F}};
+-static void sprite(const uint32_t *row, int n, int x, int y, int flip, const uint32_t *wear, int head, int shadow)   /* wear: DRESS's */
+-{
+-    int r, i, j;
+-    for (r = 0; r < n; r++, y += PX) for (i = 0; i < 16; i = j) {   /* a run of one colour at a time */
+-        const unsigned c = row[r] >> 2 * (flip ? 15 - i : i) & 3u;
+-        for (j = i + 1; j < 16 && (row[r] >> 2 * (flip ? 15 - j : j) & 3u) == c; j++) {}
+-        if (c) g_fill(&cv, x + i * PX, y, (j - i) * PX, PX, shadow ? RED : c == 3 ? 0x2A2422u : c == 1 ? wear[!head && r > 16 ? 3 : 0] : head ? wear[1] : r > 16 ? wear[4] : wear[2]);
+-    }
+-}
++#define RED 0x8E1C1C   /* the website's lettering: a red shadow, right and down */
+ static void words(int x, int y, const char *s, uint32_t c) { g_pix5(&cv, x + 2, y + 2, s, RED, 2); g_pix5(&cv, x, y, s, c, 2); }
+ static uint32_t beat_at(const KApp *a)   /* 256 a beat: the song's, in silence the genre's */
+ {
+     return a->playing ? (now - a->play_ms) * (uint32_t)a->bpm / 235u : (now & 0xFFFFFu) * (uint32_t)(a->dice.on == K_DICE_TYPE && a->dice.genre < K_DICE_GENRES ? k_dice_dance(a->dice.genre, -1) : 60) / 235u;
+ }
+-static void singer(const KApp *a, int g, int cx, int fy)   /* fy: the floor */
++extern const char K_PIX5_CHARS[];
++extern const uint8_t K_PIX5[][7];
++static uint32_t mess(uint32_t n) { n = (n + 7u) * 0x9E3779B1u; n = (n ^ n >> 15) * 0x85EBCA6Bu; return n ^ n >> 13; }
++static int wave(int at, int by) { return g_isin((uint32_t)at << 22) * by / 16384; }   /* 1024 a turn, four beats */
++static const uint8_t BLACK_AT[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};
++static int key_x(int id, int wd) { return id < 16 ? 3 + id * wd / 16 + wd / 32 : 3 + (BLACK_AT[id - 16] + 1) * wd / 16; }
++static void title(const KApp *a, int g, uint32_t hue, int roll, int top, int bottom)   /* roll: 1 .. 256 while the dice do */
+ {
+-    static const uint8_t MOVE[K_DICE_GENRES][4] = {   /* a genre's four poses, half a beat each (+ 16: turned round) */
+-        {DP_FIST, DP_STAND, DP_FIST + 16, DP_STAND}, {DP_RUN, DP_STAND, DP_RUN + 16, DP_STAND}, {DP_BOTH_UP, DP_BOTH_UP, DP_FIST + 16, DP_FIST}, {DP_SNAKE, DP_SNAKE, DP_SNAKE + 16, DP_SNAKE + 16},
+-        {DP_EAR, DP_EAR, DP_STAND, DP_STAND}, {DP_BOTH_UP, DP_RUN, DP_BOTH_UP, DP_RUN + 16}, {DP_LOTUS, DP_LOTUS, DP_LOTUS, DP_LOTUS}, {DP_DRINK, DP_STAND, DP_DRINK, DP_STAND + 16}, {DP_STAND, DP_EAR, DP_STAND + 16, DP_EAR}};
++    static const uint8_t GHOSTS[K_DICE_GENRES] = {0, 1, 2, 0, 3, 0, 1, 1, 1};
+     const KDice *d = &a->dice;
+-    const int still = !a->playing, dance = still && d->on == K_DICE_TYPE ? k_dice_dance(g, (int)(beat_at(a) >> 6)) : 0;   /* (nothing to hear yet: the genre's own groove, danced) */
+-    const uint32_t bt = beat_at(a);
+-    const int half = k_dice_rolling(a) ? (int)(now / 90u & 3u) : (int)(bt >> 7 & 3u), kick = dance & 1 ? 100 : k_audio_lane_glow(0, 0) | k_audio_lane_glow(0, 1), snare = dance & 2 ? 100 : k_audio_lane_glow(0, 2) | k_audio_lane_glow(0, 3);
+-    const int sung = d->down != 0 || (a->playing && !(a->rest >> 2 & 1) && a->clock_ms - a->hit_ms[2] < 140u), mv = k_dice_rolling(a) ? half & 1 ? DP_BOTH_UP : DP_FIST : MOVE[g][half];
+-    const int up = g == 6 ? 2 + (int)((bt >> 9 & 3u) == 3 ? 1 : bt >> 9 & 3u) : g == 5 && !(half & 1) ? 1 : 0, nod = kick > 90 ? 1 : 0;   /* floating, jumping; the head down on the kick */
+-    const int x = cx - 8 * PX + (g == 3 || g == 7 ? (half < 2 ? -PX : PX) : 0), y = fy - (24 + up) * PX, hy = y + nod * PX;
+-    const int mouth = d->down ? 3 : sung ? 2 : kick > 90 || snare > 90 ? 2 : 1, talks = mouth > 1;
+-    int i;
+-    for (i = 1; i >= 0; i--) { sprite(DICE_POSE[mv & 15], 24, x + 3 * i, y + 3 * i, mv >> 4, DRESS[g], 0, i); sprite(DICE_HEAD[g], 11, x + 3 * i, hy + 3 * i, 0, DRESS[g], 1, i); }
+-    if ((now / 90u) % 37u == 0 && g != 0 && g < 7) g_fill(&cv, x + 5 * PX, hy + 6 * PX, 6 * PX, PX - 2, DRESS[g][0]);   /* a blink */
+-    g_fill(&cv, x + (talks ? 7 : 6) * PX - (mouth == 3 ? PX / 2 : 0), hy + 8 * PX, (mouth == 1 ? 3 : 2) * PX + (mouth == 3 ? PX : 0), mouth == 1 ? 2 : (mouth - 1) * PX, 0x0B0B0B);
+-    if (talks) words(x + 17 * PX, hy + 4 * PX - (d->down ? (d->syl_note - 60) / 2 : 0), d->down || sung ? SAY[g][2 + ((d->down ? d->syl : (unsigned)a->step) & 1)] : SAY[g][kick > 90 ? 0 : 1], d->down || sung ? WHITE : HUE[g]);
+-    if (a->playing && !(a->rest >> 2 & 1) && a->step >= 0) for (i = 0; i < 6; i++) {   /* the voice's notes flying off, by their height */
+-        const int s = (a->step - i + 16) & 15, p = a->pattern[2] & K_PAT_M;
+-        int k;
+-        if (i <= a->step && a->steps[2][p] >> s & 1) for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[2][k].len && a->roll[2][k].at == (p << 4 | s)) {
+-            const int nx = x - 14 - i * 12, ny = hy + 30 - (a->roll[2][k].note - 66) - i * 3;
+-            const uint32_t c = k_mix(th.bg, HUE[(g + s) & 7], 95 - i * 14);
+-            g_fill(&cv, nx, ny, 6, 4, c); g_fill(&cv, nx + 4, ny - 10, 2, 10, c); g_fill(&cv, nx + 6, ny - 10, 4, 4, c); break; }
+-    }
++    const char *const t = k_dice_genre(g), *const gap = strchr(t, ' ');
++    const int bt = (int)(beat_at(a) & 0xFFFFFu), step = bt >> 6, len = (int)strlen(t), row1 = gap ? (int)(gap - t) : len;
++    const int hits = !a->playing && d->on == K_DICE_TYPE ? k_dice_dance(g, step) : 0, fall = 100 - (bt & 63) * 3 / 2;
++    const int kick = hits & 1 ? fall : k_audio_lane_glow(0, 0) | k_audio_lane_glow(0, 1), snare = hits & 2 ? fall : k_audio_lane_glow(0, 2) | k_audio_lane_glow(0, 3);
++    const int part = d->on == K_DICE_ROLL ? k_dice_part(a) : -1, cw = 234 / (6 * row1) > 11 ? 11 : 234 / (6 * row1), ch = (bottom - top) / (gap ? 17 : 9) > 13 ? 13 : (bottom - top) / (gap ? 17 : 9);
++    const uint32_t age = now - d->syl_ms;
++    const int hit = (d->on == K_DICE_TAP || d->on == K_DICE_SING) && age < 420u ? 256 - (int)age * 256 / 420 : 0, hx = key_x(d->syl_note < 27 ? d->syl_note : 8, cv.w - 6);
++    const int far = roll ? roll < 50 ? roll * 5 : 250 - (roll - 50) * 250 / 206 : part == 3 ? 14 : 0;   /* how far from whole: out with a bang, back slowly; the break leans that way */
++    int p, i, y, x;
++    for (p = GHOSTS[g] + 1; p >= 0; p--)   /* the ghosts, the shadow, the name */
++        for (i = 0; i < len; i++) {
++            const int line = i > row1, at = line ? i - row1 - 1 : i, n = line ? len - row1 - 1 : row1;
++            const uint32_t cut = mess((uint32_t)(step >> 1));
++            char c = t[i];
++            const char *f;
++            int flip = 0;
++            if (g == 5 && cut % 3u == 0 && (int)(cut >> 8) % len == i) { c = t[(cut >> 16) % (unsigned)len]; flip = cut >> 4 & 1; }   /* a chop: another letter in its place, on its head */
++            if (roll && roll < 150 + 90 * i / len) c = (char)('A' + mess((uint32_t)i * 31u + now / 60u) % 26u);                       /* the reels: one after the other they stop */
++            if (c >= 'a' && c <= 'z') c = (char)(c - 32);
++            if (c == ' ' || !(f = strchr(K_PIX5_CHARS, c))) continue;
++            for (y = 0; y < 7; y++) for (x = 0; x < 5; x++) {
++                const uint32_t h = mess((uint32_t)(i * 35 + y * 5 + x)), z = mess(h + now / 70u);
++                const int col = at * 6 + x, near = 64 - (int)(h >> 26 & 15);
++                int px = (cv.w - (6 * n - 1) * cw) / 2 + col * cw, py = top + (bottom - top - ch * (gap ? 16 : 7)) / 2 + (y + (line ? 9 : 0)) * ch, w = cw, v = 100, o;
++                uint32_t to = hue;
++                if (!(K_PIX5[f - K_PIX5_CHARS][flip ? 6 - y : y] >> (4 - x) & 1)) continue;
++                if ((z & 127u) < (part == 3 ? 26u : 2u)) continue;   /* (a pixel drops out) */
++                switch (g) {
++                case 0: o = (int)(mess((uint32_t)(y + step * 9)) & 63u) - 32; px += o * kick / 90; if (kick > 70) to = WHITE; if (snare > 60 && y == (step & 7)) continue; break;   /* sliced, the strobe */
++                case 1: px += (3 - y) * (2 + kick / 14) - 4; py += (i & 1 ? snare : -snare) / 9; if (p == 2) { w += 10 + kick / 3; px -= w; v = 32; } break;                         /* leaning into it, tearing */
++                case 2: py += wave(bt + col * 30, 9); if (p > 1) { px -= 5 * (p - 1); py -= 9 * (p - 1); v = 50 - 14 * p + 14; } break;                                             /* a long wave, its trail */
++                case 3: px += wave(bt * 2 + y * 90 + col * 24, 8); py += wave(bt * 2 + col * 70 + 256, 8); to = k_mix(hue, HUE[(col + y + (bt >> 6)) >> 1 & 7], 55); break;           /* liquid, the colours running */
++                case 4: py += wave(bt / 2 + at * 70, 4); if (p > 1) { o = ((bt + 128) & 511) * (p - 1); px += o / 26; py += o / 60; v = 62 - 14 * p - o / 40; if (v < 5) continue; } break;   /* thrown, its echoes falling behind */
++                case 5: o = (int)(cut >> 20 & 15u) - 8; px += y < 3 ? o : y > 4 ? -o : 0; py -= ((at + (step >> 1)) & 1) * kick / 12; break;                                             /* the break, cut in three */
++                case 6: o = 170 + wave(bt / 2, 240); if (o < 0) o = 0; px += o * ((int)(h & 63u) - 32) / 620; py += o * ((int)(h >> 6 & 63u) - 40) / 620; v = 100 - o / 8; if (p == 2) { px += ((int)(h & 63u) - 32); v = 22; } break;   /* dust, breathing */
++                case 7: to = k_mix(hue, 0xE0457B, y * 14); if (p == 2) { py = top + (bottom - top + ch * 7) / 2 + (6 - y) * ch / 2 + 3; px += wave((int)(now / 3u) + y * 210, 3 + 6 - y); v = 34; } break;   /* the sun going down, in the sea */
++                default: o = (int)(now / 55u % 34u); px += wave(bt / 2 + y * 70, 4) + (y + (line ? 9 : 0) == o ? 18 : 0); if (p == 2) { px -= 6; to = 0x35B0C0; v = 40; } if ((z >> 9 & 63u) < 3u) v = 35; break;   /* an old tape: it wows, the tracking runs through */
++                }
++                if (part == 4) { px += (int)(z >> 12 & 7u) - 3; py += (int)(z >> 16 & 3u) - 1; }   /* the build shakes */
++                if (far) { px += far * ((int)(h >> 3 & 255u) - 128) / 130; py += far * ((int)(h >> 11 & 255u) - 128) / 260; }
++                if (hit && (o = px > hx ? px - hx : hx - px) < near) { o = hit * (near - o) / 64; px += (px > hx ? o : -o) / 9; py -= o * (1 + (int)(h >> 20 & 7u)) / 32; if (o > 110) to = WHITE; }   /* a key: knocked away from it */
++                if (py < top - 4 || py > bottom + 14) continue;
++                if (p == 1) { px += 3; py += 3; to = RED; }
++                if (px < 0) { w += px; px = 0; }
++                if (px + w > cv.w) w = cv.w - px;
++                if (w > 0) g_fill(&cv, px, py, w, p == 2 && g == 7 ? ch / 2 : ch - (g == 8), v < 100 ? k_mix(th.bg, to, v < 0 ? 0 : v) : to);
++            }
++        }
+ }
+ static void word_at(int x, int y, const char *t, uint32_t c, int mid) { g_text(&cv, mid ? x - g_text_w(GF_S, t) / 2 : x, y, GF_S, t, c); }
+ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as the FM-1's are, and in words what they do now */
+ {
+-    static const uint8_t BLACK_AT[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};
+     static const char *const NEW[4] = {"Drums", "Bass", "Voice", "Chords"}, *const TAPS[3] = {"LOW", "MID", "HIGH"}, *const GO[5] = {"", "OK", "OK", "OK", "ROLL"};
+     const KDice *d = &a->dice;
+     const int wd = cv.w - 6, w = wd / 16, x0 = 3, roll = d->on == K_DICE_ROLL, tap = d->on == K_DICE_TAP;
+@@ -87,7 +99,7 @@ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as
+     if (tap) for (i = 0; i < 3; i++) word_at(MID(5 + 10 * i + (i == 2)), y, TAPS[i], HUE[2 * i], 1);
+     else if (roll) { word_at(MID(7), y, "JUMP TO A PART", th.mid, 1); word_at(MID(24), y, "OTHER STYLE", th.mid, 1); }
+     else if (d->on == K_DICE_SING) word_at(cv.w / 2, y, "whistle    3 keys: a chord", th.mid, 1);
+-    else word_at(MID(8), y, "WHO ARE YOU?", th.mid, 1);
++    else word_at(MID(8), y, "PICK YOUR SOUND", th.mid, 1);
+ }
+ static void die(int x, int y, int n, uint32_t c)   /* one of them, in pixels: n its eyes */
+ {
+@@ -96,14 +108,14 @@ static void die(int x, int y, int n, uint32_t c)   /* one of them, in pixels: n
+     g_fill(&cv, x + 3, y + 3, 40, 40, RED); g_fill(&cv, x, y, 40, 40, c);
+     for (i = 0; i < 9; i++) if (EYE[n % 6] >> i & 1) g_fill(&cv, x + 5 + i % 3 * 11, y + 5 + i / 3 * 11, 8, 8, 0x0B0B0B);
+ }
+-static void dice_roll(const KApp *a, int at, int g, int top, int floor_y)   /* at 1 .. 256: thrown in from the left, hopping lower and lower; the way's name spins until they lie */
++static void dice_roll(const KApp *a, int at, int g, int floor_y)   /* at 1 .. 256: thrown in from the left, hopping lower and lower; the way's name spins until they lie */
+ {
+     const KDice *d = &a->dice;
+     const int all = d->said == 5, left = 256 - at, hop = at < 110 ? at * (110 - at) * 5 / 220 : at < 190 ? (at - 110) * (190 - at) / 50 : at < 240 ? (at - 190) * (240 - at) / 60 : 0;
+     const uint32_t spin = at < 240 ? (uint32_t)(at * (512 - at)) >> 12 : 15u;
+     int i;
+     for (i = 0; i <= all; i++) die(6 + 48 * i - left * left / 1100, floor_y - 42 - hop * (3 - i) / 6, (int)(d->seed[all ? 4 : (d->said - 1) & 3] / (i ? 6u : 1u) + spin * (3u + (unsigned)i)), all ? i ? HUE[g] : WHITE : track_hue(d->said - 1));
+-    g_text(&cv, 6, top + 37, GF_S, all ? k_dice_way(g, at < 240 ? (int)(spin & 3u) : d->way) : "", th.text);
++    if (all) word_at(cv.w - 6 - g_text_w(GF_S, k_dice_way(g, (int)(spin & 3u))), floor_y - 13, k_dice_way(g, (int)(spin & 3u)), th.text, 0);
+ }
+ static const char *const NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+ void dice_draw(const KApp *a)
+@@ -129,34 +141,31 @@ void dice_draw(const KApp *a)
+         word_at(W / 2, cv.h - 18, "HOME: none", th.mid, 1);
+         return;
+     }
+-    for (i = 0; i < 16; i++) {   /* the lights behind him: as loud as it is, another shape each 16th, falling with the beat */
++    for (i = 0; i < 16; i++) {   /* the lights behind it: as loud as it is, another shape each 16th, falling with the beat */
+         uint32_t h = ((bt >> 6) + 1u) * 0x9E3779B1u ^ ((uint32_t)i + 3u) * 0x85EBCA6Bu;
+         h = (h ^ h >> 15) * 0x2C1B3C6Du >> 24;
+         const int v = lights ? 8 + (int)h * (300 - (int)(bt & 255u)) / 1100 : 6;
+         int y;
+-        for (y = 0; y < v; y += 6) g_fill(&cv, 4 + i * (W - 8) / 16, floor_y - 5 - y, (W - 8) / 16 - 3, 5, k_mix(th.bg, d->genre < K_DICE_GENRES ? hue : HUE[i / 2], 14 + y / 3));
++        for (y = 0; y < v; y += 6) g_fill(&cv, 4 + i * (W - 8) / 16, floor_y - 5 - y, (W - 8) / 16 - 3, 5, k_mix(th.bg, d->genre < K_DICE_GENRES ? hue : HUE[i / 2], 9 + y / 6));
+     }
+     g_fill(&cv, 0, floor_y + 3, W, 1, k_mix(th.bg, hue, 50));
+     if (d->genre < K_DICE_GENRES) {
+-        singer(a, g, W / 2 + 18, floor_y);
+-        snprintf(s, sizeof s, "%s", k_dice_genre(g));
+-        for (i = 0; s[i]; i++) if (s[i] >= 'a' && s[i] <= 'z') s[i] = (char)(s[i] - 32);
+-        words(6, top + 19, s, hue);
+-        if (rolling) dice_roll(a, rolling, g, top, floor_y);
++        title(a, g, hue, rolling, top + 20, floor_y - 18);
++        if (rolling) dice_roll(a, rolling, g, floor_y);
+         else if (d->on == K_DICE_ROLL) {
+             static const char *const PART[7] = {"Intro", "Main", "Voice", "Break", "Build", "Drop", "Outro"}, *const SAID[5] = {"NEW DRUMS", "NEW BASS", "NEW VOICE", "NEW CHORDS", "ALL NEW"};
+-            const int p = k_dice_part(a);
+-            g_text(&cv, 6, top + 37, GF_S, k_dice_way(g, d->way), th.mid);
+-            if (p >= 0) g_text(&cv, 6, top + 51, GF_S, PART[p], th.text);
+-            if (d->said && now - d->syl_ms < 1700u) words(6, top + 72, SAID[d->said - 1], WHITE);
++            const int p = k_dice_part(a), said = d->said && now - d->syl_ms < 1700u;
++            word_at(6, floor_y - 13, k_dice_way(g, d->way), th.text, 0);
++            if (said) words(W - 6 - g_pix5_w(SAID[d->said - 1], 2), floor_y - 15, SAID[d->said - 1], WHITE);
++            else if (p >= 0) word_at(W - 6 - g_text_w(GF_S, PART[p]), floor_y - 13, PART[p], th.mid, 0);
+         }
+-    } else for (i = 0; i < 3; i++) {   /* nobody yet: his place, waiting */
++    } else for (i = 0; i < 3; i++) {   /* nothing yet: its place, waiting */
+         const int o = (now / 250u) % 3u == (unsigned)i ? -10 : 0;
+         g_fill(&cv, W / 2 - 27 + 20 * i, floor_y - 47 + o, 10, 10, RED); g_fill(&cv, W / 2 - 30 + 20 * i, floor_y - 50 + o, 10, 10, HUE[(now / 400u + (unsigned)i) & 7]);
+     }
+     for (i = 1; i <= 4; i++) g_rrect(&cv, W - 46 + 10 * i, top + 5, 7, 4, 2, i <= d->on ? hue : k_mix(th.bg, th.text, 20));   /* the steps */
+     if (d->on == K_DICE_ROLL) snprintf(s, sizeof s, "%s", rolling ? "..." : d->sure ? "Old song not saved! SAVE: drop it" : (now / 3000u) & 1u ? "SAVE: a free slot   HOME: back" : a->song_name);
+-    else if (d->on == K_DICE_TYPE && d->genre < K_DICE_GENRES) snprintf(s, sizeof s, "Again: it's me!");
++    else if (d->on == K_DICE_TYPE && d->genre < K_DICE_GENRES) snprintf(s, sizeof s, "Again: this one");
+     else snprintf(s, sizeof s, "%s", d->on == K_DICE_TAP && d->bpm ? "That's yours. Tap over it, or OK" : ASK[d->on <= 3 ? d->on : 0]);
+     g_text(&cv, 6, top + 1, GF_S, s, d->sure ? th.rec : th.text);
+     if (d->on == K_DICE_TAP || d->on == K_DICE_SING) {   /* what was tapped, as it came; the two bars going round: what is sung, where they are, the chord */
+@@ -170,7 +179,7 @@ void dice_draw(const KApp *a)
+             if (d->on == K_DICE_SING) for (i = 0; i < d->n_ev; i++) g_fill(&cv, 7 + d->ev[i].at * w / 32, y + 8 - (d->ev[i].note % 24) / 3, d->ev[i].len * w / 32 - 1, 3, hue);
+             if (a->playing) g_fill(&cv, 6 + (int)((now - a->play_ms) * (uint32_t)a->bpm / 15000u & 31u) * w / 32, y - 1, 2, 13, th.text);
+             for (i = 0, s[0] = 0; i < d->nch && d->on == K_DICE_SING; i++) n += (size_t)snprintf(s + n, sizeof s - n, "%s ", NOTE[d->ch[i] % 12]);
+-            g_text(&cv, 6, top + 37, GF_S, s, th.text);
++            g_text(&cv, 6, floor_y - 13, GF_S, s, th.text);
+         }
+     }
+     keys(a, g, ky);
+diff --git a/tools/gen_dice_sprites.py b/tools/gen_dice_sprites.py
+deleted file mode 100644
+index f21469e..0000000
+--- a/tools/gen_dice_sprites.py
++++ /dev/null
+@@ -1,264 +0,0 @@
+-#!/usr/bin/env python3
+-# SPDX-License-Identifier: MPL-2.0
+-# Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
+-"""Song Dice's singers as pixel art -> src/ui/dice_sprites.h (two bits a pixel, a row a uint32).
+-. nothing   # white (skin, trousers)   o the genre's colour   x dark
+-A head (16 x 11) sits on a pose (16 x 24, its first eleven rows only the arms beside it).
+-   python3 tools/gen_dice_sprites.py > src/ui/dice_sprites.h"""
+-HEADS = {
+-"Techno": """
+-................
+-...oooooooooo...
+-..oooooooooooo..
+-..oooooooooooo..
+-..oo########oo..
+-..oo########oo..
+-..ooxxx##xxxoo..
+-..oo########oo..
+-..oo########oo..
+-..oo.######.oo..
+-......xxxx......""",
+-"DnB": """
+-......oooo......
+-....oooooooo....
+-...oooooooooo...
+-..oooxxxxxxooo..
+-..oox######xoo..
+-..oo########oo..
+-..oo#x####x#oo..
+-..oo########oo..
+-..oo########oo..
+-..ooo######ooo..
+-...oooooooooo...""",
+-"Prog": """
+-.....oooooo.....
+-...oooooooooo...
+-..oooooo#ooooo..
+-..ooo######ooo..
+-..oo########oo..
+-..oo########oo..
+-..oo#x####x#oo..
+-..oo########oo..
+-..oooo####oooo..
+-..oooooooooooo..
+-...oooooooooo...""",
+-"Goa": """
+-....o.oooo.o....
+-....oooooooo....
+-.....oooooo.....
+-...oooooooooo...
+-..ooxxxxxxxxoo..
+-..oo########oo..
+-.oo.#x####x#.oo.
+-.oo.########.oo.
+-.o.o########o.o.
+-.oo..######..oo.
+-.o.o..####..o.o.""",
+-"Dub": """
+-...oooooooooo...
+-..oooooooooooo..
+-..oooooooooooo..
+-..xxxxxxxxxxxx..
+-....########....
+-....########....
+-...x#x####x#x...
+-...x########x...
+-...xx######xx...
+-....xxxxxxxx....
+-.....xxxxxx.....""",
+-"Jungle": """
+-................
+-....oooooooo....
+-...oooooooooo...
+-...oxoooxoooo...
+-..oooooooooooo..
+-.oooooooooooooo.
+-....########....
+-....#x####x#....
+-....########....
+-....x######x....
+-.....xxxxxx.....""",
+-"Ambient": """
+-.....oooooo.....
+-...oooooooooo...
+-..oooo####oooo..
+-..oo########oo..
+-..oo########oo..
+-..oo########oo..
+-..ooxx####xxoo..
+-..oo########oo..
+-..oooo####oooo..
+-..oooooooooooo..
+-...o.oooooo.o...""",
+-"Balearic": """
+-.....oooooo.....
+-....oooooooo....
+-....xxxxxxxx....
+-.oooooooooooooo.
+-....########....
+-....xxx##xxx....
+-....xxx##xxx....
+-....#xxxxxx#....
+-....########....
+-.....######.....
+-......####......""",
+-"Trip Hop": """
+-.....oooooo.....
+-...oooooooooo...
+-..oooooooooooo..
+-..ooooooo###oo..
+-..oooooo####oo..
+-..oooooo####oo..
+-..oooooo#xx#oo..
+-..oooooo####oo..
+-..ooo#######oo..
+-..ooo######ooo..
+-..oo..####..oo..""",
+-}
+-N = "................"
+-LEGS = """
+-.....######.....
+-.....######.....
+-....###..###....
+-....##....##....
+-....##....##....
+-....##....##....
+-...ooo....ooo..."""
+-POSES = {
+-"stand": "\n".join([N] * 11) + """
+-....oooooooo....
+-...oooooooooo...
+-..oo.oooooo.oo..
+-..#..oooooo..#..
+-..##.oooooo.##..
+-.....oooooo.....""" + LEGS,
+-"fist": "\n".join([N] * 2) + """
+-.............##.
+-.............##.
+-.............oo.
+-.............oo.
+-.............oo.
+-.............oo.
+-.............oo.
+-.............oo.
+-............ooo.
+-....ooooooooo...
+-...ooooooooo....
+-..oo.oooooo.....
+-..#..oooooo.....
+-..##.oooooo.....
+-.....oooooo.....
+-.....######.....
+-.....######.....
+-....###..####...
+-....##.....##...
+-....##....##....
+-....##....##....
+-...ooo....ooo...""",
+-"both up": N + """
+-##............##
+-##............##
+-oo............oo
+-oo............oo
+-oo............oo
+-oo............oo
+-oo............oo
+-oo............oo
+-.oo..........oo.
+-..oo........oo..
+-...oooooooooo...
+-....oooooooo....
+-.....oooooo.....
+-.....oooooo.....
+-.....oooooo.....
+-.....oooooo.....""" + LEGS,
+-"run": "\n".join([N] * 11) + """
+-....oooooooo....
+-...oooooooooo...
+-.ooo.oooooo.oo..
+-##...oooooo..oo.
+-#....oooooo...##
+-.....oooooo.....
+-.....#######....
+-....###..####...
+-...###.....###..
+-..###.......##..
+-.###........##..
+-oo..........ooo.
+-oo..............""",
+-"snake": "\n".join([N] * 8) + """
+-##..............
+-oo..............
+-.oo.............
+-..oooooooooo....
+-....ooooooooo...
+-.....oooooo.oo..
+-.....oooooo..oo.
+-.....oooooo...oo
+-.....oooooo...##
+-.....######.....
+-.....######.....
+-...####..###....
+-...##.....##....
+-....##....##....
+-....##....##....
+-...ooo....ooo...""",
+-"lotus": "\n".join([N] * 11) + """
+-....oooooooo....
+-...oooooooooo...
+-..oo.oooooo.oo..
+-.oo..oooooo..oo.
+-.#...oooooo...#.
+-##..oooooooo..##
+-..############..
+-.####.####.####.
+-ooo####..####ooo
+-""" + "\n".join([N] * 4),
+-"ear": "\n".join([N] * 5) + """
+-............##..
+-............##..
+-.............oo.
+-.............oo.
+-............oo..
+-............oo..
+-....ooooooooo...
+-...ooooooooo....
+-..oo.oooooo.....
+-.oo..oooooo.....
+-.##..oooooo.....
+-.....oooooo.....
+-....########....
+-...####..####...
+-..###......###..
+-..##........##..
+-...##......##...
+-....##....##....
+-...ooo....ooo...""",
+-"drink": "\n".join([N] * 8) + """
+-............oooo
+-.............oo.
+-.............#..
+-....oooooooo.##.
+-...ooooooooooo..
+-..oo.oooooo.....
+-..#..oooooo.....
+-...#.oooooo.....
+-.....ooooooo....
+-......######....
+-.....#######....
+-.....###.###....
+-....##....##....
+-....##....##....
+-....##....##....
+-...ooo....ooo...""",
+-}
+-def rows(name, art, h):
+-    r = art.strip("\n").split("\n")
+-    assert len(r) == h and all(len(x) == 16 for x in r), (name, len(r), [x for x in r if len(x) != 16])
+-    return "{" + ", ".join("0x%08X" % sum(".#ox".index(c) << 2 * i for i, c in enumerate(x)) for x in r) + "}"
+-print("/* made by tools/gen_dice_sprites.py: Song Dice's singers, two bits a pixel (0 nothing, 1 white, 2 the genre's colour, 3 dark), the left one lowest */")
+-print("static const uint32_t DICE_HEAD[" + str(len(HEADS)) + "][11] = {")
+-for k, v in HEADS.items(): print("    " + rows(k, v, 11) + ",   /* " + k + " */")
+-print("};\nenum { " + ", ".join("DP_" + k.upper().replace(" ", "_") for k in POSES) + " };\nstatic const uint32_t DICE_POSE[8][24] = {")
+-for k, v in POSES.items(): print("    " + rows(k, v, 24) + ",   /* " + k + " */")
+-print("};")
