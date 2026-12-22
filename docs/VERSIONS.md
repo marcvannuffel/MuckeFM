@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.23 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000823`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.24 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000824`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.24** (2026-12-22): a whole song by its keys: on SONG's keys black 5 the step's bars, 6 and 8 its scene, 7 a step added at the end; the
+  knobs there one to the left (K1 bars, K2 track, K3 pattern, K4 scene).
 - **0.8.23** (2026-12-22): SONG by its keys: black 9 and 10 go eight steps back and on, lit and drawn as arrows where there are steps.
 - **0.8.22** (2026-12-22): the last black key's pulse is eased and in finer steps: it fades out and in softly instead of jumping at the dark end.
 - **0.8.21** (2026-12-22): the last black key's pulse goes all the way off and is half as bright.

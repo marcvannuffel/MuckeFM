@@ -220,5 +220,12 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 
 - Firmware Hub: reads fmhub.json itself, nothing to do.
 - GitHub release v0.8.23 (pre-release), with muckefm-fm1.fwsc.
-- Resource hub: comment for 0.8.20 to 0.8.23 not posted yet.
+- Resource hub: no comment posted (see 0.8.24).
+- awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
+
+## 0.8.24 (2026-12-22)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.24 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comment for 0.8.20 to 0.8.24 not posted yet.
 - awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.

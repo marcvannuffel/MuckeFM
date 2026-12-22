@@ -47,7 +47,7 @@ GLO+SAVE own pattern
 SONG: K3 track · K4 its pattern
 SONG: REC+white adds scenes
 SONG end: K3 scene again · K4 + patterns
-SONG: last black key = edit by keys, black 9 / 10 = 8 steps back / on (track still · step breathes · pattern blinks)
+SONG: last black key = edit by keys, black 9 / 10 = 8 steps back / on, 5 = bars, 6 / 8 = scene, 7 = add a step (track still · step breathes · pattern blinks)
 GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
 FX: DUCK = give way to a track
 NO CPU: knob left = that effect MIX 0
