@@ -142,8 +142,20 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
+- **Song Dice** (0.8.25): sing the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP**; the singer on the screen
+  asks, the keys that do something are lit:
+  1. **Your type**: a white key 1–8 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic). His beat starts at once, he dances to it. The same key
+     again (or SAVE): on.
+  2. **Sing two bars** on the keys over the beat; the bar of your first note is the first. The rhythm and the heights count: low notes (more than an
+     octave under the high ones) shape the bass, the others the voice. Wrong notes there are none: they bend to your chord. SAVE without a note: his own idea.
+  3. **A chord**: press its keys together and let go. It sets the key and the first chord as you played it; one key: only the root.
+  4. **Roll**: ALGORITHM (or the last black key) a whole new song from the same idea, with fills, a build, breaks, echoes. K1–K4 (or black 1–4) roll
+     only the drums, bass, voice or chords. PRESETS another way of the genre (each has three). White 1–7 jump to a part (intro, A, voice, break,
+     up, drop, out), white 9–16 play the same idea in another genre.
+  **SAVE keeps it** (it plays on, on SONG, in no slot yet: HOME + SAVE). **HOME: your old song is back**, whole. OCT- a step back. An old song
+  that was not saved: SAVE asks once more. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
-  PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent. HOME + REC takes either back.
+  PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
   that scene, 4 bars, at the song's end, in the order pressed (3 3 4 4 2 3 16). REC again, or another page: done. (REC on SONG
   no longer arms recording there.) A key whose scene is still empty adds a hole: the tracks play on as they were until you fill the
