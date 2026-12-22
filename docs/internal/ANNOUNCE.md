@@ -164,5 +164,5 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 
 - Firmware Hub: reads fmhub.json itself, nothing to do.
 - GitHub release v0.8.15 (pre-release), with muckefm-fm1.fwsc.
-- Resource hub: comment on issues/63 drafted, not posted yet.
+- Resource hub: comment on issues/63 (issuecomment-7931018002).
 - awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
