@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.19 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000819`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.20 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000820`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 15 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 9 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.20** (2026-12-22): the last black key pulses gently wherever it switches the keys to a second view (steps / notes, STEP / ROLL,
+  SONG by its knobs / keys): dimmer in the first, brighter in the second.
 - **0.8.19** (2026-12-22): SONG by its keys: the last black key, then white 9-16 the step, black 1-4 the track (again: off or on), white 1-8
   its pattern; drawn as the keys in the knobs' place, the lights telling the groups apart (still, breathing, blinking). A looping scene
   takes a changed pattern at the next bar. The instruments are unchanged.
