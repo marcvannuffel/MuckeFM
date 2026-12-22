@@ -176,6 +176,8 @@ GLO opens SONG, then BUS 1, then BUS 2.
 scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
 - SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
 - On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop. (0.8.18) K3 adds the last scene again as a new scene, K4 with each track's pattern copied too.
+- (0.8.19) The last black key: SONG by its keys (drawn in the knobs' place). White 9–16 the entry, black 1–4 the track (again: off or on in this
+  scene), white 1–8 its pattern A–H. The same key, REC or another page ends it.
 - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
 - Launching a scene while the chain plays leaves the chain: that scene loops.
 - **Play it, then keep it**: everything you launch after PLAY is remembered with its bars. SONG's tool **Take** makes

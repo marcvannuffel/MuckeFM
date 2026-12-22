@@ -187,3 +187,10 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - GitHub release v0.8.18 (pre-release), with muckefm-fm1.fwsc.
 - Resource hub: comments for 0.8.17 and 0.8.18 not posted yet.
 - awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
+
+## 0.8.19 (2026-12-22)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.19 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: comments for 0.8.17, 0.8.18 and 0.8.19 not posted yet.
+- awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
