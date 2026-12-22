@@ -1,0 +1,143 @@
+From 29eefa78e6fffe7d1d96f3efde825af882150c77 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:06:21 +0100
+Subject: [PATCH 242/242] SONG by its keys: black 9 and 10 go eight steps back
+ and on, lit and drawn as arrows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md      |  2 +-
+ src/kreisel.c       |  7 ++++---
+ src/kreisel.h       |  3 +++
+ src/kreisel_scene.c |  2 +-
+ src/ui/draw_song.c  | 14 ++++++++++----
+ tests/step_test.c   |  9 +++++++++
+ 6 files changed, 28 insertions(+), 9 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index ea3c979..fedb37a 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -177,7 +177,7 @@ scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
+ - SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
+ - On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop. (0.8.18) K3 adds the last scene again as a new scene, K4 with each track's pattern copied too.
+ - (0.8.20) The last black key pulses gently wherever it switches the keys to another view (steps / notes, STEP / ROLL, SONG by its knobs / keys): dimmer in the first view, brighter in the second.
+-- (0.8.19) The last black key: SONG by its keys (drawn in the knobs' place). White 9–16 the entry, black 1–4 the track (again: off or on in this
++- (0.8.19) The last black key: SONG by its keys (drawn in the knobs' place). White 9–16 the entry, (0.8.23) black 9 and 10 eight entries back and on, black 1–4 the track (again: off or on in this
+   scene), white 1–8 its pattern A–H. The same key, REC or another page ends it.
+ - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
+ - Launching a scene while the chain plays leaves the chain: that scene loops.
+diff --git a/src/kreisel.c b/src/kreisel.c
+index b37b6c2..8ff0ca3 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1849,10 +1849,11 @@ static void song_cell(KApp *a,int e,int t,int v) {
+ /* (MuckeFM 0.8.19) SONG by its keys (song_keys, the last black key): white 1..8 the pattern of the track in hand, 9..16 the song's steps (the eight
+  * around the one in hand), black 1..4 the track, again: on or off in this scene (off, then on: the pattern it had) */
+ int k_song_keys_base(const KApp *a) { const int len=k_chain_len(a),e=k_chain_entry(a); return len?(e<len?e:len-1)/8*8:0; }
++int k_song_keys_more(const KApp *a,int id) { const int b=k_song_keys_base(a); return id==K_KEY_BACK?b>0:id==K_KEY_ON&&b+8<k_chain_len(a); }
+ static void song_key(KApp *a,int id) {
+-    const int len=k_chain_len(a),e=k_chain_entry(a),t=a->track;
+-    if(id>=8&&id<16){
+-        const int n=k_song_keys_base(a)+id-8;
++    const int len=k_chain_len(a),e=k_chain_entry(a),t=a->track,more=k_song_keys_more(a,id);
++    if((id>=8&&id<16)||more){   /* (0.8.23: black 9, 10: the step eight before or after, at most the last) */
++        const int n=more?clamp((e<len?e:len-1)+(id==K_KEY_ON?8:-8),0,len-1):k_song_keys_base(a)+id-8;
+         if(n>len)return;
+         song_focus(a,n);
+         if(n<len&&!a->playing){a->chain_pos=n;k_scene_apply(a,a->chain[n].scene);}   /* (stopped: its patterns in hand, as GLO + OCT) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 0263d40..e4d024c 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -15,6 +15,8 @@
+ #error "K_TRACKS is 1..8"
+ #endif
+ #define K_STEPS 16
++#define K_KEY_BACK 24    /* (MuckeFM 0.8.23) SONG by its keys: black 9 and 10, the eight steps before and after */
++#define K_KEY_ON 25
+ #define K_KEY_FLIP 26    /* (MuckeFM) the last black key: on a synth track ROLL / STEP, or the white keys steps / notes */
+ /* HOME's items: the track in hand's four macros, then LEVEL of every track, PAN of every track, the colour of every track */
+ #define K_NOTE_Q 64          /* the live notes' queue (a power of two): a note-off is never dropped from it (63 held: the 27 keys and MIDI) */
+@@ -664,6 +666,7 @@ int k_pat_free(const KApp *app, int t, int q);        /* (0.8.18) pattern q of t
+ void k_pat_fx_drop(KApp *app, int t, int q);
+ void k_pat_wipe(KApp *app, int t, int q);
+ void k_pat_copy(KApp *app, int t, int p, int q);      /* (0.8.18) pattern p whole onto q (notes, lanes, strengths, chances, locks, timing) */
++int k_song_keys_more(const KApp *app, int id);        /* (0.8.23) K_KEY_BACK / K_KEY_ON: there are steps before or after the eight on the keys */
+ int k_song_keys_base(const KApp *app);                /* (0.8.19) SONG's keys: the song's step on white key 9 */
+ int k_pat_used(const KApp *app, int t, int q);        /* (0.8.19) something is in pattern q of track t */
+ int k_song_dup(KApp *app, int pats);                  /* (0.8.18) SONG's end: the last entry's scene again as a new scene (pats: each track's pattern copied too); the scene, or K_OWN_* */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index eba4461..1b1167f 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -205,7 +205,7 @@ int k_glo_key_level(const KApp *a, int id)
+             return n >= len ? 0 : n == e ? 14 + up * 50 / 1000 : a->playing && a->chain_play && n == a->chain_pos ? 40 : 12;
+         }
+         if (id < 16 + K_TRACKS) return id - 16 == a->track ? 64 : e < len && a->scene[a->chain[e].scene][id - 16] < K_PATTERNS ? 20 : 0;   /* (the one in hand resting: no pattern blinks) */
+-        return id == K_KEY_FLIP ? flip_level(a) : 0;
++        return id == K_KEY_FLIP ? flip_level(a) : k_song_keys_more(a, id) ? 32 : 0;   /* (0.8.23: black 9, 10 lit where there are steps to go to) */
+     }
+     if (a->group_held != K_GROUP_GLO && !(a->song_rec && a->page == K_PAGE_SONG && a->group_held < 0)) return id == K_KEY_FLIP ? flip_level(a) : -1;   /* (MuckeFM 0.8.12: SONG's REC entry shows the scenes as GLO does) */
+     if (id < 0) return 0;
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index f945a0e..99a8abe 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -180,7 +180,7 @@ void draw_strip_at(const KApp *a, KRect box)
+ }
+ /* (MuckeFM 0.8.19) SONG edited by its keys: the keys as they lie, in the knobs' place. White 1..8 the patterns of the track in hand (the one it plays
+  * full in its colour, one with something in it tinted, an empty one outlined), 9..16 the song's steps by number (the one in hand white),
+- * black 1..4 the tracks by number (the one in hand framed; resting: outlined), the last black key: back to the knobs */
++ * black 1..4 the tracks by number (the one in hand framed; resting: outlined), 9 and 10 the eight steps before and after, the last black key: back to the knobs */
+ static void draw_song_keys(const KApp *a, KRect r)
+ {
+     const int gap = 10, x0 = r.x + 3, wd = r.w - 6 - gap, bh = 17, by = r.y + 6, ny = by + bh + 3, wy = ny + 14, wh = r.y + r.h - 2 - wy, bw = 12;
+@@ -221,18 +221,24 @@ static void draw_song_keys(const KApp *a, KRect r)
+             if (on) g_rrect(&cv, x, by, bw, bh, 3, track_hue(i));
+             else g_rrect_frame(&cv, x, by, bw, bh, 3, track_hue(i), th.bg);
+             g_text_box(&cv, x, by, bw, bh, GF_S, t, on ? th.ink : track_hue(i), 0);
++        } else if (i == K_KEY_BACK - 16 || i == K_KEY_ON - 16) {   /* (0.8.23) the eight steps before, after: an arrow, faint where there are none */
++            const int more = k_song_keys_more(a, 16 + i), on = i == K_KEY_ON - 16;
++            int c;
++            if (more) g_rrect(&cv, x, by, bw, bh, 3, k_mix(th.bg, th.text, 35));
++            else g_rrect_frame(&cv, x, by, bw, bh, 3, k_mix(th.bg, th.text, 14), th.bg);
++            for (c = 0; c < 4; c++) g_fill(&cv, x + (on ? 7 - c : 4 + c), by + bh / 2 - c, 1, 2 * c + 1, more ? th.text : k_mix(th.bg, th.text, 22));
+         } else if (i == 10) {   /* the last one: out again */
+             g_rrect(&cv, x, by, bw, bh, 3, th.text); g_text_box(&cv, x, by, bw, bh, GF_S, "K", th.bg, 0);
+         } else g_rrect_frame(&cv, x, by, bw, bh, 3, k_mix(th.bg, th.text, 10), th.bg);
+     }
+     {   /* the groups by name; the scene that is set, in the black keys' free middle */
+-        const int xa = KX(6) - 6, xb = KX(14) + 1;
++        const int xa = KX(6) - 6, xb = KX(12) - 9;
+         char w[20];
+         g_fill(&cv, xa, by - 3, xb - xa, bh + 6, th.bg);
+         g_text_box(&cv, xa, by, xb - xa, bh, GF_S, "TRACK", th.mid, -1);
+-        if (s >= 0) { snprintf(w, sizeof w, a->scene[s][a->track] < K_PATTERNS ? "Scene %d" : "Scene %d: off", s + 1); g_text_box(&cv, xa, by, xb - xa - 4, bh, GF_S, w, th.text, 1); }
++        if (s >= 0) { snprintf(w, sizeof w, a->scene[s][a->track] < K_PATTERNS ? "Scene %d" : "Scene %d: off", s + 1); g_text_box(&cv, KX(8), ny, KX(15) + wd / 16 - KX(8), 13, GF_S, w, th.text, 1); }   /* (0.8.23: beside STEP, the arrows in its place) */
+         g_text_box(&cv, KX(0), ny, KX(7) + wd / 16 - KX(0), 13, GF_S, "PATTERN", th.mid, 0);
+-        g_text_box(&cv, KX(8), ny, KX(15) + wd / 16 - KX(8), 13, GF_S, "STEP", th.mid, 0);
++        g_text_box(&cv, KX(8), ny, KX(15) + wd / 16 - KX(8), 13, GF_S, "STEP", th.mid, -1);
+     }
+ #undef KX
+ }
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 02f44ee..8dbec65 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -852,6 +852,15 @@ static void test_song_keys(void)
+     for (i = 0; i < 6; i++) k_dispatch(k, (KAction){K_ACT_FOCUS_NEXT, 0, 0, 0});
+     assert(k_chain_entry(k) == 8 && k_song_keys_base(k) == 8); KEY(9); assert(k_chain_entry(k) == 9);
+     KEY(15); assert(k_chain_entry(k) == 9);   /* (no such step) */
++    /* (0.8.23) black 9 and 10: the eight steps before and after */
++    assert(k_glo_key_level(k, K_KEY_BACK) == 32 && k_glo_key_level(k, K_KEY_ON) == 0);
++    KEY(K_KEY_ON); assert(k_chain_entry(k) == 9);   /* (none after) */
++    KEY(K_KEY_BACK); assert(k_chain_entry(k) == 1 && k_song_keys_base(k) == 0 && k->chain_pos == 1 && k->scene_now == 1);
++    assert(k_glo_key_level(k, K_KEY_BACK) == 0 && k_glo_key_level(k, K_KEY_ON) == 32);
++    KEY(K_KEY_BACK); assert(k_chain_entry(k) == 1);
++    KEY(15); assert(k_chain_entry(k) == 7); KEY(K_KEY_ON); assert(k_chain_entry(k) == 9);   /* (the last, there is no 16) */
++    KEY(K_KEY_BACK); k->playing = 1; k->chain_play = 1; k->chain_pos = 0; KEY(K_KEY_ON); assert(k_chain_entry(k) == 9 && k->chain_pos == 0 && k->chain_play);   /* (the song goes on) */
++    k->playing = 0; k->chain_play = 0;
+     k->playing = 1; k->chain_play = 1; k->chain_pos = 0; KEY(8); assert(k_chain_entry(k) == 8 && k->chain_pos == 0 && k->chain_play);   /* (the song goes on) */
+     k->playing = 0; k->chain_play = 0;
+     KEY(K_KEY_FLIP); assert(!k->song_keys); KEY(K_KEY_FLIP);
