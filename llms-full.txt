@@ -152,7 +152,8 @@ Not tried by us; follow their instructions.
   3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round, played over it is replaced the same way, *CLEAR* wipes it.
      Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
      key: on.
-  4. **Roll**: the dice roll and the name flies apart, then the whole song plays, with a second theme, fills, breaks, echoes. ALGORITHM or the last black key (*ROLL*) rolls another
+  4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
+     bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
 
