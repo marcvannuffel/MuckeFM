@@ -1,0 +1,70 @@
+From 85154177b2fdda1d43855188220caecaa3a499e4 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:13:00 +0100
+Subject: [PATCH 249/249] Song Dice: the tempo tapped holds in every way of its
+ genre
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c |  4 ++--
+ src/kreisel_dice.h |  2 +-
+ tests/dice_test.c  | 14 +++++++++++++-
+ 3 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 13be3ac..5ad86eb 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -452,7 +452,7 @@ void k_dice_make(KApp *a)
+     memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
+     memset(a->pat_next, 0, sizeof a->pat_next); memset(a->chance, 0, sizeof a->chance); memset(a->lane_lv, 0, sizeof a->lane_lv);
+     dice(d->seed[4]);
+-    a->bpm = (KVal)(W->bpm + rn(W->span)); if (d->bpm && d->bpm + 9 > W->bpm && d->bpm < W->bpm + W->span + 9) a->bpm = d->bpm;   /* (the tempo tapped, where the way takes it) */
++    a->bpm = (KVal)(W->bpm + rn(W->span)); if (d->bpm && (d->bpm_g == d->genre || (d->bpm + 9 > W->bpm && d->bpm < W->bpm + W->span + 9))) a->bpm = d->bpm;   /* (the tempo tapped: always in its genre, in another where it fits) */
+     a->swing = (KVal)(W->swing ? W->swing - 4 + (int)rn(9) : 0); a->clock_src = 0;
+     for (t = 0; t < K_TRACKS; t++) { k_track_defaults(a, t); for (p = 0; p < K_PATTERNS; p++) { k_pattern_set(a, t, p); k_roll_fill(a, t, p, 0, 60); } k_pattern_set(a, t, 0); }
+     if (d->nch || !d->n_ev) harmony(d->ch, d->nch);
+@@ -592,7 +592,7 @@ static void taps(KDice *d)
+         }
+         if (off < least) { least = off; best = t; }
+     }
+-    d->bpm = (uint8_t)best;
++    d->bpm = (uint8_t)best; d->bpm_g = d->genre;
+     for (i = 0; i < d->n_tap; i++) { const uint32_t p = ((uint32_t)d->tap[i] * (uint32_t)best * 32u / 1875u + 128u) >> 8; if (p < 32u) d->hit[d->tap_k[i]][p / 16u] |= (uint16_t)b(p & 15u); }
+     if (!(d->hit[0][1] | d->hit[1][1] | d->hit[2][1])) for (i = 0; i < 3; i++) d->hit[i][1] = d->hit[i][0];
+ }
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 78a0f3c..ed4bce3 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -26,7 +26,7 @@ typedef struct {
+     uint8_t ch[6], nch;       /* the chord's notes */
+     uint32_t seed[5];         /* the drums', bass's, voice's, chords' dice; [4] the song's (the harmony, the form, the tempo) */
+     uint16_t tap[K_DICE_EV];  /* TAP: ms since the first; what: 0 kick 1 snare 2 hat */
+-    uint8_t tap_k[K_DICE_EV], n_tap, bpm;   /* bpm: the tempo they had, 0 the dice's */
++    uint8_t tap_k[K_DICE_EV], n_tap, bpm, bpm_g;   /* bpm: the tempo they had, 0 the dice's; the genre they were tapped for */
+     uint16_t hit[3][2];       /* them on the 16ths of two bars */
+     uint32_t tap0, last16;
+     uint8_t take, last_at, pb, pb_len;   /* SING: the round being sung, its last note's place; the note sounding again */
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 2677ad8..7d0b36c 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -125,4 +125,16 @@ static void mode(void)
+     a.dice.changed = 1; act(K_ACT_SAVE, 0, 0); assert(a.dice.on && a.dice.sure); act(K_ACT_SAVE, 0, 0);
+     assert(!a.dice.on && a.page == K_PAGE_SONG && a.playing && a.song_from == 0 && k_chain_len(&a) > 7);   /* kept, playing on, in no slot yet */
+ }
+-int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); puts("dice ok"); return 0; }
++static void tempo(void)   /* the tempo tapped is the song's in every way of its genre */
++{
++    int w, i;
++    for (w = 0; w < 12; w++) {
++        const unsigned bpm = 118u + 3u * (unsigned)w; uint32_t t0;
++        k_init(&a); wait_ms(50); enter(); key(4, 20); a.dice.way = (uint8_t)(w % 3); key(4, 20); t0 = now;
++        for (i = 0; i < 12; i++) { static const uint8_t AT[12] = {0, 2, 4, 7, 8, 10, 12, 16, 18, 20, 23, 28}; const int at = (int)(t0 + AT[i] * 15000u / bpm) - (int)now; wait_ms(at > 0 ? at : 0); key(i % 3 * 5, 20); }
++        key(26, 20); wait_ms(200); assert(a.dice.on == K_DICE_SING && a.bpm + 2 >= (int)bpm && a.bpm <= (int)bpm + 2);
++        key(26, 20); wait_ms(200); assert(a.dice.on == K_DICE_ROLL && a.bpm + 2 >= (int)bpm && a.bpm <= (int)bpm + 2);
++        for (i = 0; i < 4; i++) { act(K_ACT_TYPE_DELTA, 1, 0); wait_ms(150); assert(a.bpm + 2 >= (int)bpm && a.bpm <= (int)bpm + 2); }
++    }
++}
++int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); tempo(); puts("dice ok"); return 0; }
