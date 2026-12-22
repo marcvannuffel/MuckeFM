@@ -5,107 +5,107 @@
  MASTERvolume
  SELECTrows · steps
  PRESETSnext sound
- ALGORITHMinstrument · pattern
+ ALGORITHMinstrument
  OCT−trackOCT+track
- screen
  K1value 1K2value 2K3value 3K4value 4
- FXeffectsSELsoundENVenvelopesLFOLFOEDITmore soundGLOscenes · song
- HOMEmixer · hold: settingsSAVEsongs · presetsARParp · scaleSEQroll · step · trackerPLAYstart · stopRECrecord
- 11 blacknotes · drum lanes · mutes
- 16 whitesteps · notes · scenes
+ FXeffectsSELsoundENVenvelopesLFOmovementEDITmore soundGLOsong
+ HOMEmixerSAVEsongsARParp · scaleSEQstepsPLAYstart · stopRECrecord
+ 1234567891011
+ 12345678910111213141516
+black 1–11 notes, drum lanes, mutes; 11 is the last black key · white 1–16 steps, notes, scenes
 ### Play & recordany page
 PLAY start · stop
-REC+PLAY record notes
+REC + PLAY record notes
 REC on, turn a knob: kept
-SEQ+PLAY tap tempo
-HOME+PLAY continue
+SEQ + PLAY tap tempo
+HOME + PLAY continue
 ### Soundpress SEL
-ALGORITHM instrument · SEL+ALGORITHM the bin
+ALGORITHM instrument · SEL + ALGORITHM the bin
 PRESETS preset
 K1–K4 the 4 values · SELECT next row (the dots)
-HOME+K value to default
+HOME + K value to default
 FX effects · PRESETS its presets
-last black+OCT± octave
+black 11 + OCT± octave
 GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
 FX: DUCK = give way to a track
 NO CPU: knob left = that effect MIX 0
 ### Stepspress SEQ
 white step on · off
-step+K lock a value
-step+later note length
+step + K lock a value
+step + a later step note length
 step long step menu
-SEQ+white N N steps long
+SEQ + white N N steps long
 ALGORITHM pattern A–H
 PRESETS tracker: the column
-SEQ+REC clear · +PRESETS Groove
-SEQ+ALGORITHM speed 1x–1/8
-SEQ+SELECT Duplicate: pattern copy
+SEQ + REC clear · + PRESETS Groove
+SEQ + ALGORITHM speed 1x–1/8
+SEQ + SELECT Duplicate: pattern copy
+### Save & undopress SAVE
+SAVE yes · store
+HOME no · back
+HOME + SAVE quick save
+HOME + REC undo
+HOME long settings
 ### Scenes & songhold GLO
-GLO+white launch scene
-GLO+empty keep as scene
-GLO+black mute · solo
-GLO+OCT± song step
-GLO+PLAY song from here
-GLO+SAVE own pattern
-SONG: K3 track · K4 its pattern · REC+white adds scenes · end: K3 scene again, K4 + patterns
-SONG: last black key = edit by keys → F
-HOME+ARP Song Dice → E
+GLO + white launch scene
+GLO + empty keep as scene
+GLO + black mute · solo
+GLO + OCT± song step
+GLO + PLAY song from here
+GLO + SAVE own pattern
+SONG: K3 track · K4 its pattern · REC + white adds scenes · end: K3 scene again, K4 + patterns
+SONG: black 11 edit by keys → F
+HOME + ARP Song Dice → E
 ### Livein: HOME + GLO · out: HOME
 white scenes
 black 1–4 mute
 black 5–8 pick track
 K1–K4 macros
-FX+white live FX
+FX + white live FX
 REC snapshot · back
-### Save & undopress SAVE
-SAVE yes · store
-HOME no · back
-HOME+SAVE quick save
-HOME+REC undo
-HOME long settings
 ### AYour first song
-New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL+ALGORITHM an instrument each
+New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL + ALGORITHM an instrument each
 Track 1, the drums: SEQ, white keys = the beat
-OCT+ track 2 · SEQ · REC+PLAY, play a bass
-GLO+empty white = scene 1 · change it, keep scene 2
+OCT+ track 2 · SEQ · REC + PLAY, play a bass
+GLO + empty white = scene 1 · change it, keep scene 2
 GLO = SONG: K1 scene, K2 bars, K3/K4 a track's pattern · PLAY · SAVEguide → your first song
 ### BEdit the song
 Listen: SONG page, PLAY · stop where to change
-GLO+OCT± to that step
-Only this step? GLO+SAVE = its own pattern
+GLO + OCT± to that step
+Only this step? GLO + SAVE = its own pattern
 PLAY loops it: change it, REC into it
-GLO+PLAY the song goes on · HOME+SAVEguide → edit a song
+GLO + PLAY the song goes on · HOME + SAVEguide → edit a song
 ### CLive FX
-PLAY · hold FX+white 1–16 = an effect while held
+PLAY · hold FX + white 1–16 = an effect while held
 Tap twice = locked · tap once more = off
-FX+black 1–5 rate · 6–11 which tracks
-FX+K1–K4 depth · rate · colour · mix
-Keep them: GLO+empty white = a scene with themguide → live fx
+FX + black 1–5 rate · black 6–11 which tracks
+FX + K1–K4 depth · rate · colour · mix
+Keep them: GLO + empty white = a scene with themguide → live fx
 ### DA page's tools
 Hold a page key, e.g. SEQ
 Turn SELECT: pick a tool (fill, euclid, random …)
 K1–K4 set it, heard at once
 SAVE do it · HOME cancel
-Changed your mind: HOME+REC undoguide → tools, dice and undo
+Changed your mind: HOME + REC undoguide → tools, dice and undo
 ### ESong Dice: a whole song
-HOME+ARP · white 1–9 the genre, again = on
+HOME + ARP · white 1–9 the genre, again = on
 Tap a beat (left low, right high): it goes round · tap over it to change it
 Whistle a melody on the keys · 3 keys together = a chord
-In 2 and 3: last black = on · the one before = clear · OCT− a step back
-The dice: last black / ALGORITHM another song · PRESETS another way
+In 2 and 3: black 11 = on · black 10 = clear · OCT− a step back
+The dice: black 11 / ALGORITHM another song · PRESETS another way
 black 1–4 only drums · bass · voice · chords anew
-white 1 from the top · 1–7 intro main voice break build drop outro · 8–16 another genre
+white 1 from the top · white 1–7 intro main voice break build drop outro · white 8–16 another genre
 SAVE next free slot (full: white 1–6, twice) · HOME the old song backguide → song dice
 ### FEdit the song by keys
-GLO = SONG · last black: the keys edit (again: the knobs)
-white 9–16 the step · black 9 10 eight steps back · on
+GLO = SONG · black 11: the keys edit (again: the knobs)
+white 9–16 the step · black 9 black 10 eight steps back · on
 black 1–4 the track · again = off or on in this scene
 white 1–8 its pattern A–H
-black 5 bars 1 2 4 8 16 · black 6 8 scene down · up
+black 5 bars 1 2 4 8 16 · black 6 black 8 scene down · up
 black 7 a new step at the end
 Knobs there: K1 bars · K2 track · K3 pattern · K4 scene
 Lights: track still · step breathes · pattern blinksguide → the song by keys
-dark key = hold it · light key = press · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
+Dark key: hold it. Light key: press it. · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · below: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder
@@ -121,7 +121,7 @@ VCO-EG → pitch
 - EDIT: empty: all twenty on SEL (five rows, the map).
 - ENV: not needed: own three EGs, restarted on every hit, whatever the note length.
 - live: CUT · VEG · FM · ADCY
-SEQ+white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
+SEQ + white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
 Every step its own pitch (SEQP) and velocity. Velocity drives height and decay of all three EGs.
 SEQP Aus: fixed pitch, pure drum. 2: only VCO 2 follows the steps.
 RES past ~80 % self-oscillates. NMOD: noise shakes the cutoff.
