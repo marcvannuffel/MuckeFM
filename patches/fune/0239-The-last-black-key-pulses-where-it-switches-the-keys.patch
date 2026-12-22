@@ -1,0 +1,109 @@
+From 9dd6a75187006c3b33b3adffb16267c4e7fd2f22 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:32:18 +0100
+Subject: [PATCH 239/239] The last black key pulses where it switches the keys'
+ view (steps / notes, STEP / ROLL, SONG)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md      |  1 +
+ src/kreisel_scene.c | 13 +++++++++++--
+ tests/step_test.c   | 27 ++++++++++++++++++++++++++-
+ 3 files changed, 38 insertions(+), 3 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index c75f45c..ea3c979 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -176,6 +176,7 @@ GLO opens SONG, then BUS 1, then BUS 2.
+ scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
+ - SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
+ - On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop. (0.8.18) K3 adds the last scene again as a new scene, K4 with each track's pattern copied too.
++- (0.8.20) The last black key pulses gently wherever it switches the keys to another view (steps / notes, STEP / ROLL, SONG by its knobs / keys): dimmer in the first view, brighter in the second.
+ - (0.8.19) The last black key: SONG by its keys (drawn in the knobs' place). White 9–16 the entry, black 1–4 the track (again: off or on in this
+   scene), white 1–8 its pattern A–H. The same key, REC or another page ends it.
+ - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 6b6a412..18c1299 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -180,6 +180,15 @@ int k_chain_take(KApp *a)
+ }
+ 
+ /* ---- GLO held: the keys' lights, the strip ---- */
++/* (MuckeFM 0.8.20) the last black key where it turns the keys to their other view (steps / notes, STEP / ROLL, SONG's knobs / its keys): its light
++ * goes gently up and down, low in the first view, high in the second; -1 where it switches nothing (a drum track but on SONG, the live mode, a sheet) */
++static int flip_level(const KApp *a)
++{
++    const int song = a->page == K_PAGE_SONG, w = (int)(a->clock_ms % 2000u), up = w < 1000 ? w : 2000 - w;
++    if (a->stage || (!song && k_is_drum(a, a->track)) || a->menu_open || a->smenu_open || a->settings_open || a->save_open || a->save_ask || a->name_open || a->tools_open) return -1;
++    if (a->flip_held) return 64;
++    return (song ? a->song_keys : !k_keys_are_steps(a)) ? 36 + up * 28 / 1000 : 12 + up * 16 / 1000;   /* (12: seen with the lights on DIM too) */
++}
+ int k_glo_key_level(const KApp *a, int id)
+ {
+     if (a->group_held == K_GROUP_FX && !a->tools_open && !a->menu_open) return id < 0 ? 0 : k_live_led(a, id, a->clock_ms) ? 64 : 0;   /* FX held: Live FX's (kreisel_live.c) */
+@@ -193,9 +202,9 @@ int k_glo_key_level(const KApp *a, int id)
+             return n >= len ? 0 : n == e ? 14 + up * 50 / 1000 : a->playing && a->chain_play && n == a->chain_pos ? 40 : 12;
+         }
+         if (id < 16 + K_TRACKS) return id - 16 == a->track ? 64 : e < len && a->scene[a->chain[e].scene][id - 16] < K_PATTERNS ? 20 : 0;   /* (the one in hand resting: no pattern blinks) */
+-        return id == K_KEY_FLIP ? 64 : 0;
++        return id == K_KEY_FLIP ? flip_level(a) : 0;
+     }
+-    if (a->group_held != K_GROUP_GLO && !(a->song_rec && a->page == K_PAGE_SONG && a->group_held < 0)) return -1;   /* (MuckeFM 0.8.12: SONG's REC entry shows the scenes as GLO does) */
++    if (a->group_held != K_GROUP_GLO && !(a->song_rec && a->page == K_PAGE_SONG && a->group_held < 0)) return id == K_KEY_FLIP ? flip_level(a) : -1;   /* (MuckeFM 0.8.12: SONG's REC entry shows the scenes as GLO does) */
+     if (id < 0) return 0;
+     if (id < 16) {   /* the white keys: the scenes */
+         if (id >= K_SCENES) return 0;
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 95514c1..f3ba069 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -795,6 +795,30 @@ static void test_song_end_dup(void)
+ 
+ /* (MuckeFM 0.8.19) SONG by its keys: the last black key on its release turns them on (with OCT: the octave, no switch); a step, a track, a pattern;
+  * the track again: off, on with the pattern it had; steps past eight; out with the key, another page or REC; no note is left */
++/* (0.8.20) the last black key's light goes up and down where it switches the keys' view: low in the first, high in the second */
++static void flip_range(KApp *k, int lo, int hi)
++{
++    k->clock_ms = 0; assert(k_glo_key_level(k, K_KEY_FLIP) == lo);
++    k->clock_ms = 500; { const int m = k_glo_key_level(k, K_KEY_FLIP); assert(lo == hi ? m == lo : m > lo && m < hi); }
++    k->clock_ms = 1000; assert(k_glo_key_level(k, K_KEY_FLIP) == hi);
++    k->clock_ms = 0;
++}
++static void test_flip_light(void)
++{
++    static KApp b;
++    KApp *k = &b;
++#define FLIP() do { k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 100, 0}); assert(k_glo_key_level(k, K_KEY_FLIP) == 64); k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 0, 0}); } while (0)
++    k_init(k); k->track = 0; k->sound[1] = K_ENGINE_COUNT - 1; k->set_v[K_SET_KEYS] = 0;
++    k_open_page(k, K_PAGE_STEP); flip_range(k, 12, 28);
++    FLIP(); assert(k->page == K_PAGE_ROLL); flip_range(k, 36, 64);
++    k_open_page(k, K_PAGE_FX); flip_range(k, 12, 28); FLIP(); flip_range(k, 36, 64); FLIP();
++    k_open_page(k, K_PAGE_SONG); flip_range(k, 12, 28); FLIP(); assert(k->song_keys); flip_range(k, 36, 64);
++    k->group_held = K_GROUP_GLO; flip_range(k, 0, 0); k->group_held = -1;   /* (GLO held: the scenes, nothing to switch) */
++    k->track = 1; k_open_page(k, K_PAGE_DRUM); flip_range(k, -1, -1);   /* (a drum track: always its steps) */
++    k_open_page(k, K_PAGE_SONG); flip_range(k, 12, 28);   /* (but SONG has its keys there too) */
++    k->track = 0; k->settings_open = 1; flip_range(k, -1, -1);
++#undef FLIP
++}
+ static void test_song_keys(void)
+ {
+     KApp *k = &b;
+@@ -808,7 +832,7 @@ static void test_song_keys(void)
+     k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 100, 0}); assert(!k->song_keys);
+     k_dispatch(k, (KAction){K_ACT_OCTAVE_DELTA, 1, 1, 0}); k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 0, 0});
+     assert(!k->song_keys && k->octave == o + 1);
+-    KEY(K_KEY_FLIP); assert(k->song_keys && k_glo_key_level(k, K_KEY_FLIP) == 64);
++    KEY(K_KEY_FLIP); assert(k->song_keys);
+     KEY(9); assert(k_chain_entry(k) == 1 && k->chain_pos == 1 && k->scene_now == 1);
+     k->clock_ms = 0; i = k_glo_key_level(k, 9); k->clock_ms = 500; o = k_glo_key_level(k, 9); k->clock_ms = 1000; assert(i < o && o < k_glo_key_level(k, 9) && k_glo_key_level(k, 9) == 64);   /* the step breathes */
+     k->clock_ms = 2000; assert(k_glo_key_level(k, 9) == i && k_glo_key_level(k, 8) == 12);
+@@ -852,6 +876,7 @@ int main(void)
+     test_tools_oct_track();
+     test_song_end_dup();
+     test_song_keys();
++    test_flip_light();
+     test_roll_time();
+     test_timing();
+     test_drum();
