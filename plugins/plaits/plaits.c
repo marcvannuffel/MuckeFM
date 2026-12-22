@@ -63,6 +63,8 @@ static inline int32_t mq(int32_t x, int32_t c, int s)
 }
 /* x c >> 16 for 0 <= c < 65536 (a gain or a smoother's coefficient, Q16): the host's two-product helper */
 static inline int32_t mc(int32_t x, int32_t c) { return mulsh_32(x, (uint32_t)c, 16); }
+/* mq(x, c, 24) for 0 <= c < 65536: the same bits from two products */
+static inline int32_t lvl24(int32_t x, int32_t c) { return (((x >> 16) * c) >> 8) + (int32_t)((((uint32_t)x & 0xFFFFu) * (uint32_t)c) >> 24); }
 static inline int32_t iabs(int32_t x) { return x < 0 ? -x : x; }
 
 /* u / (1 + u), u >= 0 Q24 -> Q24 (table: 1/64 steps below 4, 1/4 steps to 68, then held) */
@@ -181,6 +183,29 @@ static inline int32_t svf_tick(Svf *s, int32_t in, int32_t *lp, int32_t *hp)
         (bp) = gh_ + F##s1; F##s1 = gh_ + (bp);                                                 \
         gb_ = mq((bp), F##g, 28); (lp) = gb_ + F##s2; F##s2 = gb_ + (lp); (hp) = h_;             \
     } while (0)
+/* a filter over a block, in place: its band-pass, low-pass or high-pass out. The render loops run in short passes over the block
+ * (a filter alone, what feeds it, what shapes it) and not all in one: a filter's coefficients fill half of the FM-1's registers,
+ * and a loop with two of them kept most of its values on the stack, loading and storing them every sample. The same sound
+ * bit for bit (tools/check/kiesel_same.sh) */
+#define SVF_PASS(NAME, OUT)                                                                       \
+    static __attribute__((noinline)) void NAME(Svf *m, int32_t *y, uint32_t n)                    \
+    {                                                                                             \
+        int32_t bp, lp, hp;                                                                       \
+        SVF_LOCAL(f, *m);                                                                         \
+        do { SVF_TICK(f, *y, bp, lp, hp); *y++ = OUT; } while (--n);                              \
+        SVF_STORE(f, *m);                                                                         \
+        (void)bp; (void)lp; (void)hp;                                                             \
+    }
+SVF_PASS(svf_bp, bp)
+SVF_PASS(svf_lp, lp)
+SVF_PASS(svf_hp, hp)
+/* the block's peak */
+static inline int32_t peak_of(const int32_t *y, uint32_t n)
+{
+    int32_t pk = 0;
+    do { const int32_t x = iabs(*y++); if (x > pk) pk = x; } while (--n);
+    return pk;
+}
 /* stmlib OnePole (trapezoidal), in its one-product form: v = (x - s) G, G = g / (1 + g); lp = v + s; s = lp + v (the same filter) */
 typedef struct { int32_t G, s; } OnePole;              /* G Q30 */
 static void op_set(OnePole *o, int32_t g) { o->G = mq(g, recip((1 << 28) + g, 28, 30), 28); }
@@ -338,23 +363,39 @@ static int32_t abd_render(Abd *a, int32_t *y, uint32_t n)
         return pk;
     }
     {   /* the ring: the resonator excited by the retrigger pulse's tail, its pitch moved by its own output (every 4th sample) */
-        const int32_t sc = a->scale, rdec = a->rdec, tonef = a->tonef, pre = a->pre, post = a->post, sfm = a->sfm;
-        int32_t retrig = a->retrig, tone_lp = a->tone_lp, cnt = a->cnt;
+        const int32_t sc = a->scale, rdec = a->rdec, sfm = a->sfm;
+        int32_t retrig = a->retrig, cnt = a->cnt;
         SVF_LOCAL(r, a->res);
         lp = a->lp_out;
-        for (i = 0; i < n; i++) {
-            retrig = mc(retrig, rdec);
-            if (sfm && !(cnt++ & 3)) {
-                abd_follow(a, a->f0 + mq(a->f0, mc(F24(0.7) + diode(10 * lp - ONE), sfm), 24));
-                rg = a->res.g; rrg = a->res.rg; rh = a->res.h;
+        for (i = 0; i < n;) {
+            uint32_t e = n;
+            if (sfm) {
+                if (!(cnt & 3)) {
+                    abd_follow(a, a->f0 + mq(a->f0, mc(F24(0.7) + diode(10 * lp - ONE), sfm), 24));
+                    rg = a->res.g; rrg = a->res.rg; rh = a->res.h;
+                }
+                e = i + 4u - ((uint32_t)cnt & 3u);   /* (to the next one) */
+                if (e > n) e = n;
+                cnt += (int32_t)(e - i);
             }
-            SVF_TICK(r, -mx(mc(retrig, F16(0.2)), sc, 14), bp, lp, hp);
-            tone_lp += mc(bp - tone_lp, tonef);
+            for (; i < e; i++) {
+                retrig = mc(retrig, rdec);
+                SVF_TICK(r, -mx(mc(retrig, F16(0.2)), sc, 14), bp, lp, hp);
+                y[i] = bp;
+            }
+        }
+        SVF_STORE(r, a->res);
+        a->retrig = retrig; a->cnt = cnt; a->lp_out = lp;
+    }
+    {   /* the tone low-pass, the overdrive */
+        const int32_t tonef = a->tonef, pre = a->pre, post = a->post;
+        int32_t tone_lp = a->tone_lp;
+        for (i = 0; i < n; i++) {
+            tone_lp += mc(y[i] - tone_lp, tonef);
             y[i] = x = mx(softclip3(mx(tone_lp, pre, 12)), post, 14);
             x = iabs(x); if (x > pk) pk = x;
         }
-        SVF_STORE(r, a->res);
-        a->retrig = retrig; a->tone_lp = tone_lp; a->cnt = cnt; a->lp_out = lp;
+        a->tone_lp = tone_lp;
     }
     return pk;
 }
@@ -386,61 +427,77 @@ static void sbd_start(Sbd *s, int32_t f0, int32_t tone, int32_t decay, int32_t h
 }
 static int32_t sbd_render(Sbd *s, uint32_t *rng, int32_t *y, uint32_t n)
 {
-    uint32_t i, r = *rng, phase = s->phase;
-    int32_t pk = 0, x, lp = 0, hp, bp;
-    int32_t pnoise = s->pnoise, benv = s->benv, benv_lp = s->benv_lp, tone_lp = s->tone_lp;
-    const int32_t dirt = s->dirt, clean = s->clean, bdec = s->bdec, tonef = s->tonef;
-    SVF_LOCAL(c, s->click);
-    for (i = 0; i < n; i++) {
-        int32_t body, tri, sine, gain, mix;
-        uint32_t ph, p24;
-        r = r * 1664525u + 1013904223u;
-        pnoise += mc((int32_t)(r >> 8) - (ONE >> 1) - pnoise, F16(0.002));
-        if (s->fmpw) { s->fmpw--; phase = 0x40000000u; }
-        else if (s->fmon) {   /* the FM sweep: f0 (1 + 3.5 amount fm) */
-            uint32_t inc;
-            s->fm = mq(s->fm, s->fmdec, 30);
-            inc = (uint32_t)mq((int32_t)(s->inc0 >> 1), ONE + mq(s->fm_lp, s->fmamt, 28), 24) << 1;
-            phase += inc > 0x80000000u ? 0x80000000u : inc;
-            s->fm_lp += mc(s->fm - s->fm_lp, F16(0.1));
-        } else phase += s->inc0;
-        if (s->bpw) s->bpw--;
-        else { benv = mq(benv, bdec, 30); if (s->tr) s->tenv = mq(s->tenv, s->tdec, 30); }
-        benv_lp += mc(benv - benv_lp, F16(0.1));
-        /* DistortedSine(phase, phase_noise, dirtiness) */
-        ph = phase + ((uint32_t)mc(pnoise, dirt) << 8);
-        p24 = ph >> 8;
-        tri = (int32_t)(p24 < 0x800000u ? p24 : 0x1000000u - p24);                           /* the half period, Q24 */
-        {   /* 2 t / (1 + |t|), t = 4 q - 1 (a table) */
-            const int32_t j = tri >> 15, f = (tri >> 5) & 1023;
-            sine = (KS_DS_BD[j] << 10) + (KS_DS_BD[j + (j < 256)] - KS_DS_BD[j]) * f;
+    uint32_t i;
+    int32_t pk = 0, x, nz[CTL];
+    const int32_t bpw0 = s->bpw, tr = s->tr;
+    {   /* the phase with its noise; the FM sweep; the transient's own noise (nz) from the same generator */
+        uint32_t r = *rng, phase = s->phase;
+        int32_t pnoise = s->pnoise;
+        const int32_t dirt = s->dirt;
+        for (i = 0; i < n; i++) {
+            r = r * 1664525u + 1013904223u;
+            pnoise += mc((int32_t)(r >> 8) - (ONE >> 1) - pnoise, F16(0.002));
+            if (s->fmpw) { s->fmpw--; phase = 0x40000000u; }
+            else if (s->fmon) {   /* f0 (1 + 3.5 amount fm) */
+                uint32_t inc;
+                s->fm = mq(s->fm, s->fmdec, 30);
+                inc = (uint32_t)mq((int32_t)(s->inc0 >> 1), ONE + mq(s->fm_lp, s->fmamt, 28), 24) << 1;
+                phase += inc > 0x80000000u ? 0x80000000u : inc;
+                s->fm_lp += mc(s->fm - s->fm_lp, F16(0.1));
+            } else phase += s->inc0;
+            y[i] = (int32_t)(phase + ((uint32_t)mc(pnoise, dirt) << 8));
+            if (tr) { r = r * 1664525u + 1013904223u; nz[i] = (int32_t)(r >> 8); }
         }
-        body = sine + mc((sine_i(ph + 0xC0000000u) << 9) - sine, clean);
-        /* TransistorVCA(body, gain): 3 s / (2 + |s|) + 0.3 gain, s = (body - 0.6) gain */
-        gain = benv_lp;
-        x = mx(body - F24(0.6), gain >> 9, 15);
-        mix = -(3 * ssat(x >> 1) + mc(gain, F16(0.3)));
-        if (s->tr) {   /* the click and the noise, under the transient's envelope */
-            const int32_t in = s->bpw ? 0 : ONE, err = in - s->clp;
+        *rng = r; s->phase = phase; s->pnoise = pnoise;
+    }
+    {   /* the body: DistortedSine(phase, dirtiness) into TransistorVCA(body, gain): 3 s / (2 + |s|) + 0.3 gain, s = (body - 0.6) gain */
+        const int32_t clean = s->clean, bdec = s->bdec;
+        int32_t benv = s->benv, benv_lp = s->benv_lp, bpw = bpw0;
+        for (i = 0; i < n; i++) {
+            const uint32_t ph = (uint32_t)y[i], p24 = ph >> 8;
+            const int32_t tri = (int32_t)(p24 < 0x800000u ? p24 : 0x1000000u - p24);           /* the half period, Q24 */
+            const int32_t j = tri >> 15, f = (tri >> 5) & 1023;                                 /* 2 t / (1 + |t|), t = 4 q - 1 (a table) */
+            const int32_t sine = (KS_DS_BD[j] << 10) + (KS_DS_BD[j + (j < 256)] - KS_DS_BD[j]) * f;
+            const int32_t body = sine + mc((sine_i(ph + 0xC0000000u) << 9) - sine, clean);
+            if (bpw) bpw--;
+            else benv = mq(benv, bdec, 30);
+            benv_lp += mc(benv - benv_lp, F16(0.1));
+            x = mx(body - F24(0.6), benv_lp >> 9, 15);
+            y[i] = -(3 * ssat(x >> 1) + mc(benv_lp, F16(0.3)));
+        }
+        s->benv = benv; s->benv_lp = benv_lp; s->bpw = bpw;
+    }
+    if (tr) {   /* the click and the noise, under the transient's envelope */
+        int32_t lp = 0, hp, bp, bpw = bpw0;
+        SVF_LOCAL(c, s->click);
+        for (i = 0; i < n; i++) {
+            int32_t err;
+            if (bpw) bpw--;
+            else s->tenv = mq(s->tenv, s->tdec, 30);
+            err = (bpw ? 0 : ONE) - s->clp;
             s->clp += err > 0 ? err >> 1 : mc(err, F16(0.1));
             s->chp += mc(s->clp - s->chp, F16(0.04));
             SVF_TICK(c, s->clp - s->chp, bp, lp, hp);
-            r = r * 1664525u + 1013904223u;
-            s->nlp += mc((int32_t)(r >> 8) - s->nlp, F16(0.05));
+            s->nlp += mc(nz[i] - s->nlp, F16(0.05));
             s->nhp += mc(s->nlp - s->nhp, F16(0.005));
             s->tenv_lp += mc(s->tenv - s->tenv_lp, F16(0.1));
-            mix -= mc(mx(lp + s->nlp - s->nhp, s->tenv_lp >> 9, 15), s->tlevel);
+            y[i] -= mc(mx(lp + s->nlp - s->nhp, s->tenv_lp >> 9, 15), s->tlevel);
         }
-        tone_lp += mc(mix - tone_lp, tonef);
-        y[i] = tone_lp;
-        x = iabs(tone_lp); if (x > pk) pk = x;
+        SVF_STORE(c, s->click);
+        (void)bp; (void)hp;
     }
-    SVF_STORE(c, s->click);
-    *rng = r; s->phase = phase;
-    s->pnoise = pnoise; s->benv = benv; s->benv_lp = benv_lp; s->tone_lp = tone_lp;
+    {
+        const int32_t tonef = s->tonef;
+        int32_t tone_lp = s->tone_lp;
+        for (i = 0; i < n; i++) {
+            tone_lp += mc(y[i] - tone_lp, tonef);
+            y[i] = tone_lp;
+            x = iabs(tone_lp); if (x > pk) pk = x;
+        }
+        s->tone_lp = tone_lp;
+    }
     if (s->tr && !s->bpw && s->tenv < QUIET_IN && s->tenv_lp < QUIET_IN) s->tr = 0;
     if (s->fmon && !s->fmpw && (mq(s->fm, s->fmamt, 28) >> 4) < 4 && (mq(s->fm_lp, s->fmamt, 28) >> 4) < 4) s->fmon = 0;   /* (the sweep under 2^-22) */
-    (void)bp; (void)hp;
     return pk;
 }
 
@@ -518,24 +575,24 @@ static int32_t asd_render(Asd *s, uint32_t *rng, int32_t *y, uint32_t n)
     for (k = 1; k < s->nmodes; k++) asd_mode(&s->mode[k], ex, s->gain[k], y, n);
     {   /* the shell's soft clip, then the half-wave noise under its envelope through the band-pass */
         const int32_t ne1 = mq(s->ne, s->ndec32, 30), dne = ramp(s->ne, ne1), shg = s->shellg;
-        int32_t ne = s->ne, bp, lp, hp;
-        SVF_LOCAL(f, s->noise);
+        int32_t ne = s->ne;
         if (ne >= QUIET_IN) {
             uint32_t r = *rng;
             for (i = 0; i < n; i++) {
                 int32_t nz;
                 r = r * 1664525u + 1013904223u;
                 nz = (int32_t)(r >> 7) - ONE;
-                SVF_TICK(f, nz > 0 ? mx(nz, ne >> 10, 14) : 0, bp, lp, hp);
+                e0[i] = nz > 0 ? mx(nz, ne >> 10, 14) : 0;
                 ne += dne;
-                y[i] = x = bp + mc(softclip3(y[i]), shg);
-                x = iabs(x); if (x > pk) pk = x;
             }
             *rng = r;
-            SVF_STORE(f, s->noise);
+            svf_bp(&s->noise, e0, n);
+            for (i = 0; i < n; i++) {
+                y[i] = x = e0[i] + mc(softclip3(y[i]), shg);
+                x = iabs(x); if (x > pk) pk = x;
+            }
         } else for (i = 0; i < n; i++) { y[i] = x = mc(softclip3(y[i]), shg); x = iabs(x); if (x > pk) pk = x; }
         s->ne = ne1;
-        (void)lp; (void)hp;
     }
     if (s->att && !s->prem && iabs(s->pulse) < QUIET_IN && iabs(s->pulse_lp) < QUIET_IN) s->att = 0;
     return pk;
@@ -587,7 +644,7 @@ static inline int32_t ssd_ds(int32_t p)          /* DistortedSine: 2 t / (1 + |t
 static int32_t ssd_render(Ssd *s, uint32_t *rng, int32_t *y, uint32_t n)
 {
     uint32_t i, r = *rng;
-    int32_t pk = 0, lp, hp, bp, x;
+    int32_t pk = 0, x, nz[CTL];
     /* the envelopes over the block: the drum's, the snare's (after its hold), the FM's */
     const int32_t d1 = mq(s->damp, s->damp > F24(0.03) ? s->ddec32 : s->ddec16, 30);
     const int32_t s1 = s->hold > 0 ? s->samp : mq(s->samp, s->sdec32, 30);
@@ -599,11 +656,13 @@ static int32_t ssd_render(Ssd *s, uint32_t *rng, int32_t *y, uint32_t n)
     int32_t gd = mx(s->damp, s->dlvl, 16), gs = mx(s->samp + s->fm, s->slvl, 16);
     const int32_t dgd = ramp(gd, gd1), dgs = ramp(gs, gs1);
     int32_t fm = s->fm, p0 = s->p0, p1 = s->p1, ds_ = s->drum_lp.s, hs = s->snare_hp.s;
-    SVF_LOCAL(l, s->snare_lp);
+    for (i = 0; i < n; i++) { r = r * 1664525u + 1013904223u; nz[i] = (int32_t)(r >> 8); }
+    *rng = r;
+    svf_lp(&s->snare_lp, nz, n);
     s->hold = s->hold > (int32_t)n ? s->hold - (int32_t)n : 0;
     for (i = 0; i < n; i++) {
-        int32_t f = f0, drum, sn, rn = 0, v;
-        gd += dgd; gs += dgs; fm += df;
+        int32_t f = f0, drum, rn = 0, v;
+        gd += dgd; fm += df;
         if (fmon) f += mx(f0, mx(fma4, fm >> 9, 15) >> 14, 14);                          /* f0 (1 + 4 fm_amount fm) */
         if (rnoise) {   /* the 909's coupling: the reset noise from the two oscillators' halves */
             rn += p0 > (1 << 27) ? -rnv : rnv;
@@ -621,17 +680,16 @@ static int32_t ssd_render(Ssd *s, uint32_t *rng, int32_t *y, uint32_t n)
         drum = F24(-0.1) + mc(ssd_ds(p0), F16(0.60)) + mc(ssd_ds(p1), F16(0.25));
         drum = mx(drum, gd >> 9, 15);
         v = mq(drum - ds_, dG, 30); drum = v + ds_; ds_ = drum + v;                              /* the drum's low-pass (OnePole) */
-        r = r * 1664525u + 1013904223u;
-        SVF_TICK(l, (int32_t)(r >> 8), bp, lp, hp);
-        v = mq(lp - hs, hG, 30); sn = v + hs; hs = sn + v; sn = lp - sn;                         /* the snare's high-pass */
-        sn = mx(sn + F24(0.1), gs >> 9, 15);
-        y[i] = x = sn + drum;
+        y[i] = drum;
+    }
+    for (i = 0; i < n; i++) {   /* the snare's high-pass, its envelope */
+        const int32_t lp = nz[i], v = mq(lp - hs, hG, 30), h = v + hs;
+        gs += dgs;
+        hs = h + v;
+        y[i] = x = mx(lp - h + F24(0.1), gs >> 9, 15) + y[i];
         x = iabs(x); if (x > pk) pk = x;
     }
-    SVF_STORE(l, s->snare_lp);
-    *rng = r;
     s->damp = d1; s->samp = s1; s->fm = f1; s->p0 = p0; s->p1 = p1; s->drum_lp.s = ds_; s->snare_hp.s = hs;
-    (void)bp; (void)hp;
     return pk;
 }
 
@@ -661,36 +719,36 @@ static void hh_start(Hh *h, int32_t f0, int32_t tone, int32_t decay, int32_t noi
 }
 static int32_t hh_render(Hh *h, uint32_t *rng, int choke, int32_t *y, uint32_t n)
 {
-    uint32_t i, r = *rng, nclk = h->nclk;
-    uint32_t p0 = h->ph[0], p1 = h->ph[1], p2 = h->ph[2], p3 = h->ph[3], p4 = h->ph[4], p5 = h->ph[5];
-    const uint32_t i0 = h->inc[0], i1 = h->inc[1], i2 = h->inc[2], i3 = h->inc[3], i4 = h->inc[4], i5 = h->inc[5], nf = h->nf;
-    int32_t pk = 0, x, s, lp, hp, bp, ns = h->nsample;
-    const int32_t e1 = mq(h->env, choke ? pow32(HH_CHOKE) : h->edec32, 30), de = ramp(h->env, e1), noisy = h->noisy;
-    int32_t env = h->env;
-    SVF_LOCAL(c, h->color);
-    SVF_LOCAL(q, h->hpf);
-    for (i = 0; i < n; i++) {
-        uint32_t c;
-        p0 += i0; p1 += i1; p2 += i2; p3 += i3; p4 += i4; p5 += i5;   /* SquareNoise: the six squares' sum */
-        x = (int32_t)((p0 >> 31) + (p1 >> 31) + (p2 >> 31) + (p3 >> 31) + (p4 >> 31) + (p5 >> 31)) * F24(0.33) - ONE;
-        SVF_TICK(c, x, bp, lp, hp);
-        x = bp;
-        c = nclk + nf;   /* the clocked noise */
-        if (c < nclk) { r = r * 1664525u + 1013904223u; ns = (int32_t)(r >> 8) - (ONE >> 1); }
-        nclk = c;
-        x += mc(ns - x, noisy);
-        env += de;
-        s = x > 0 ? 4 * x : mc(x, F16(0.1));   /* SwingVCA */
-        SVF_TICK(q, mx(ssat(s) + F24(0.1), env >> 9, 15), bp, lp, hp);
-        y[i] = hp;
-        x = iabs(hp); if (x > pk) pk = x;
+    uint32_t i;
+    {   /* SquareNoise: the six squares' sum */
+        uint32_t p0 = h->ph[0], p1 = h->ph[1], p2 = h->ph[2], p3 = h->ph[3], p4 = h->ph[4], p5 = h->ph[5];
+        const uint32_t i0 = h->inc[0], i1 = h->inc[1], i2 = h->inc[2], i3 = h->inc[3], i4 = h->inc[4], i5 = h->inc[5];
+        for (i = 0; i < n; i++) {
+            p0 += i0; p1 += i1; p2 += i2; p3 += i3; p4 += i4; p5 += i5;
+            y[i] = (int32_t)((p0 >> 31) + (p1 >> 31) + (p2 >> 31) + (p3 >> 31) + (p4 >> 31) + (p5 >> 31)) * F24(0.33) - ONE;
+        }
+        h->ph[0] = p0; h->ph[1] = p1; h->ph[2] = p2; h->ph[3] = p3; h->ph[4] = p4; h->ph[5] = p5;
     }
-    SVF_STORE(c, h->color);
-    SVF_STORE(q, h->hpf);
-    h->ph[0] = p0; h->ph[1] = p1; h->ph[2] = p2; h->ph[3] = p3; h->ph[4] = p4; h->ph[5] = p5;
-    *rng = r; h->nclk = nclk; h->nsample = ns; h->env = e1;
-    (void)lp;
-    return pk;
+    svf_bp(&h->color, y, n);
+    {   /* the clocked noise mixed in, the swing VCA */
+        const int32_t e1 = mq(h->env, choke ? pow32(HH_CHOKE) : h->edec32, 30), de = ramp(h->env, e1), noisy = h->noisy;
+        const uint32_t nf = h->nf;
+        uint32_t r = *rng, nclk = h->nclk;
+        int32_t env = h->env, ns = h->nsample;
+        for (i = 0; i < n; i++) {
+            const uint32_t c = nclk + nf;
+            int32_t x = y[i];
+            if (c < nclk) { r = r * 1664525u + 1013904223u; ns = (int32_t)(r >> 8) - (ONE >> 1); }
+            nclk = c;
+            x += mc(ns - x, noisy);
+            env += de;
+            x = x > 0 ? sat(4 * x) : -sat(-mc(x, F16(0.1)));
+            y[i] = mx(x + F24(0.1), env >> 9, 15);
+        }
+        *rng = r; h->nclk = nclk; h->nsample = ns; h->env = e1;
+    }
+    svf_hp(&h->hpf, y, n);
+    return peak_of(y, n);
 }
 
 /* --------------------------------------------------------------------------------------------------- the host --- */
@@ -812,7 +870,16 @@ static void ks_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
     case M_SSD: pk = ssd_render(&s->u.ssd, &s->rng, y, n); break;
     default: pk = hh_render(&s->u.hh, &s->rng, s->choke, y, n); break;
     }
-    for (i = 0; i < n; i++) out[i] += voice_amp(mq(y[i], s->lvl, 24), m, i);   /* 1.0 -> 32768 at LVL 100: Plaits peaks near 1 */
+    {   /* 1.0 -> 32768 at LVL 100: Plaits peaks near 1. The host's ramp stands still while the lane sounds (ks_amp holds it): one
+         * amplitude for the block then, voice_amp's own steps otherwise */
+        const int32_t lvl = s->lvl, amp = m->amp0;
+        if (amp == m->amp1) for (i = 0; i < n; i++) {
+            int32_t x = lvl24(y[i], lvl);
+            x = x > 65535 ? 65535 : x < -65535 ? -65535 : x;
+            out[i] += mulq15(mulq15(x, amp), VOICE_FS);
+        }
+        else for (i = 0; i < n; i++) out[i] += voice_amp(lvl24(y[i], lvl), m, i);
+    }
     s->age += n;
     s->quiet = pk < KS_QUIET ? (uint8_t)(s->quiet < 255 ? s->quiet + 1 : 255) : 0;
     if ((s->quiet >= KS_QUIET_BLOCKS && s->age > 4096) || s->age > KS_LIFE) s->alive = 0;
