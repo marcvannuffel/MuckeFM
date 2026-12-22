@@ -1,0 +1,157 @@
+From 3ed55b5ef003ab6f6b207b43c513b533d74d34cc Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:35:13 +0100
+Subject: [PATCH 233/233] Duplicate kept: the track goes to the copy at once
+ (playing too), its notes' timing copied, undo goes back to the first
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md        |  1 +
+ src/kreisel.c         | 10 ++++++++++
+ src/kreisel.h         |  1 +
+ src/kreisel_seqtool.c |  7 +++++--
+ tests/step_test.c     | 42 ++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 59 insertions(+), 2 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 66ec7ee..d761b85 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -317,6 +317,7 @@ A drum track gets all eight lanes, a synth track what
+ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
+ 
+ The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
++(MuckeFM 0.8.18) Duplicate on a synth track: K1 TO the pattern it goes to; kept with SAVE, the track is on the copy at once.
+ Dynamite's K1 says how much: on a synth track the pattern in hand (One) or every pattern of the track (All); on a drum track
+ the lane in hand or every lane. Undo brings all of it back.
+ **Undo** with HOME held + REC: each press goes one step back (a value turned, a step, a tool, a recording pass, the sound a
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 0d5f4a0..889054f 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2552,6 +2552,16 @@ static void tools_do(KApp *a){   /* SAVE / ACCEPT: the row's tool kept (tried al
+         return;
+     }
+     if(a->tools_try!=a->tools_sel){tools_let_go(a);k_seq_tool(a,t,a->tool_x[t],a->tool_y[t]);}
++    if(t==K_TOOL_DUP&&!k_is_drum(a,a->track)){   /* (MuckeFM 0.8.18) a pattern copied: the track goes to the copy, so what is edited next is
++                                                  * the copy. At once, playing too (the same notes sound; ALGORITHM would wait for the bar and
++                                                  * the edits until then would land in the old one); the song's chain is left, as ALGORITHM does */
++        const int d=clamp(a->tool_x[t],0,K_PAT_M),tr=a->track;
++        if(d!=(a->pattern[tr]&K_PAT_M)){
++            if(a->playing&&!a->count_in)a->chain_play=0;
++            (void)k_pattern_set(a,tr,d);a->pat_next[tr]=0;k_scene_hand(a,tr);
++            k_balloon_show(&a->balloon,K_BALLOON_PATTERN,a->clock_ms);
++        }
++    }
+     tools_close(a,1);
+ }
+ void k_tools_value(KApp *a,int which,int v){   /* (a desktop's slider) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index b11f340..00015be 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -506,6 +506,7 @@ typedef struct KApp {
+     KNote undo_roll[K_ROLL_NOTES];
+     uint16_t undo_lanes[K_LANES];
+     uint8_t undo_lpat;      /* the pattern undo_lanes are of (and undo_chance) */
++    uint8_t undo_dup;       /* (MuckeFM 0.8.18) what was kept is Duplicate of undo_lpat onto pattern undo_dup - 1: undone there, the track goes back (0 none) */
+     uint64_t undo_chance;   /* that pattern's chances (kind 1) */
+     uint64_t undo_chances[K_PATTERNS];   /* every pattern's, when the tool changed them all (undo_all: Dynamite's All on a synth track) */
+     uint8_t undo_all;
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 57fe7bf..6cd7b7c 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -152,7 +152,7 @@ int k_hist_redo(KApp *a)
+     return did;
+ }
+ static void keep(KApp *a, int t) {
+-    a->undo_t = (int8_t)t; a->undo_kind = 1; a->undo_rec = 0;
++    a->undo_t = (int8_t)t; a->undo_kind = 1; a->undo_rec = 0; a->undo_dup = 0;
+     memcpy(a->undo_roll, a->roll[t], sizeof a->undo_roll);
+     memcpy(a->undo_lanes, a->lane_on[t], sizeof a->undo_lanes); a->undo_lpat = (uint8_t)(a->pattern[t] & K_PAT_M);
+     a->undo_chance = a->chance[t][a->undo_lpat];
+@@ -425,6 +425,7 @@ static int put_back(KApp *a, int swap) {
+         if (!a->undo_all) a->chance[t][a->undo_lpat & K_PAT_M] = a->undo_chance;   /* (all four: below) */
+         if (swap) { memcpy(a->undo_roll, r, sizeof r); memcpy(a->undo_lanes, ln, sizeof ln); a->undo_chance = ch; }
+         if (a->undo_all) { int q; for (q = 0; q < K_PATTERNS; q++) { const uint64_t w = a->chance[t][q]; a->chance[t][q] = a->undo_chances[q]; if (swap) a->undo_chances[q] = w; } }
++        if (a->undo_dup && a->pattern[t] == a->undo_dup - 1) { (void)k_pattern_set(a, t, a->undo_lpat); a->pat_next[t] = 0; k_scene_hand(a, t); }   /* (0.8.18: a copy undone: back on the one it was made from) */
+         rebits(a, t);
+     } return 1;
+     case 2: {   /* the scenes and the chain (swapped a byte at a time: no second copy on the stack) */
+@@ -753,12 +754,14 @@ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+         if (drum ? d == l : d == p) return 0;
+         keep(a, t);
+         if (drum) { a->lane_on[t][d] = a->lane_on[t][l]; return 1; }
++        a->undo_dup = (uint8_t)(d + 1);
+         clear_pat(a, t, d);
+         a->chance[t][d] = a->chance[t][p];   /* (the steps' chances with the notes) */
+         for (i = 0; i < K_ROLL_NOTES; i++)
+             if (a->roll[t][i].len && (a->roll[t][i].at >> 4) == p && (a->roll[t][i].at & 15) < K_STEPS) {
+                 const KNote k = a->roll[t][i];
+-                k_roll_add(a, t, d, k.at & 15, k.note, k.len, k.vel);
++                const int sl = k_roll_add(a, t, d, k.at & 15, k.note, k.len, k.vel);
++                if (sl >= 0) a->roll[t][sl].fx = k.fx;   /* (MuckeFM 0.8.18: its timing too, as GLO + SAVE copies it) */
+             }
+         rebits(a, t);
+         return 1;
+diff --git a/tests/step_test.c b/tests/step_test.c
+index b98266a..8f8c841 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -675,6 +675,47 @@ static void test_cpu_view(void)
+     k_fx_set_insert_cost(K_FX_INSERT_COST);
+ }
+ 
++/* (MuckeFM 0.8.18) Duplicate kept with SAVE: the track is on the copy at once (stopped, playing, in the song), the audio too; an edit
++ * changes the copy alone; HOME lets it go and stays; HOME + REC's undo takes the copy out and goes back */
++static void test_dup_goes_to_copy(void)
++{
++    static float buf[2 * 256];
++    KApp *k = &b;
++    int mode, i, row;
++    for (mode = 0; mode < 3; mode++) {
++        k_init(k); k->track = 0; k->sound[0] = 0;
++        memset(k->roll[0], 0, sizeof k->roll[0]);
++        i = k_roll_add(k, 0, 0, 0, 60, 1, 100); assert(i >= 0); k->roll[0][i].fx = 3;
++        k_roll_add(k, 0, 0, 4, 64, 1, 100);
++        k_scene_store(k, 0); k_chain_insert(k, 0, 0, 4);
++        k_open_page(k, K_PAGE_STEP);
++        k_audio_init(&au, RATE); k_audio_sync(&au, k);
++        if (mode) {
++            k->playing = 1; k->chain_play = mode == 2;
++            for (i = 0; i < 8; i++) { k_audio_sync(&au, k); k_audio_render(&au, buf, 256); k_audio_song_follow(&au, k); }
++        }
++        for (row = 0; row < k_tools_count(k) && k_tools_item(k, row) != K_TOOL_DUP; row++) {}
++        assert(row < k_tools_count(k));
++        k->tools_open = 1; k->tools_try = -1; k->tools_sel = (int8_t)row; k->tool_x[K_TOOL_DUP] = 1;
++        k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 0, 2, 100});   /* TO: C, tried; HOME: let go, still on A */
++        assert(k->steps[0][2] == 0x11 && k->pattern[0] == 0);
++        k_dispatch(k, (KAction){K_ACT_BACK, 0, 0, 110});
++        assert(!k->tools_open && !k->steps[0][2] && k->pattern[0] == 0);
++        k->tools_open = 1; k->tools_try = -1; k->tools_sel = (int8_t)row;
++        k_dispatch(k, (KAction){K_ACT_SAVE, 0, 0, 120});
++        assert(!k->tools_open && k->pattern[0] == 2 && k->steps[0][2] == 0x11 && !k->pat_next[0] && !k->chain_play);
++        for (i = 0; i < K_ROLL_NOTES; i++) if (k->roll[0][i].len && k->roll[0][i].at == (2 << 4)) break;
++        assert(i < K_ROLL_NOTES && k->roll[0][i].fx == 3);
++        for (i = 0; i < 4; i++) { k_audio_sync(&au, k); k_audio_render(&au, buf, 256); k_audio_song_follow(&au, k); }
++        assert(k->pattern[0] == 2 && au.play_pat[0] == 2);
++        assert(k_seq_tool(k, K_TOOL_UNDO, 0, 0) && k->pattern[0] == 0 && !k->steps[0][2] && k->steps[0][0] == 0x11);
++        k->tools_open = 1; k->tools_try = -1; k->tools_sel = (int8_t)row;
++        k_dispatch(k, (KAction){K_ACT_SAVE, 0, 0, 140});
++        k_dispatch(k, (KAction){K_ACT_STEP_TOGGLE, 8, 0, 200});
++        assert(k->steps[0][2] == 0x111 && k->steps[0][0] == 0x11);   /* (the copy alone) */
++    }
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -690,6 +731,7 @@ int main(void)
+     test_master_eq();
+     test_duck_src_ends();
+     test_cpu_view();
++    test_dup_goes_to_copy();
+     test_roll_time();
+     test_timing();
+     test_drum();

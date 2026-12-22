@@ -82,6 +82,12 @@ Not tried by us; follow their instructions.
   of the one it played (notes, drum steps, conditions, knob moves), and *Own pattern E* shows which. If other steps play the same scene,
   the step gets its own copy of the scene first. Edit it after that: the other steps keep the old pattern. A track that rests there:
   *Rests here*; all eight patterns of the track in use: *No free pattern*.
+- **Copy a pattern** (a synth track): hold SEQ + SELECT to *Duplicate*, K1 *TO* the pattern it goes to (what is there is replaced), SAVE.
+  Since 0.8.18 the track is on the copy at once, playing too, so what you edit next is the copy and the first one stays; HOME + REC takes
+  the copy out and goes back. The notes with their timing and chances are copied, recorded knob moves are not (GLO + SAVE copies those too).
+  The scenes still play the first pattern: GLO + an empty white key keeps the copy in a scene. On a drum track Duplicate copies the lane in hand.
+- **Copy a scene**: launch it (GLO + its white key), wait until it plays, then GLO + an empty white key. Both scenes play the same patterns:
+  copy a pattern first to change one of them alone.
 - **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
   A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
 - **The top line while a song plays**: after the track's number a tape reel stands for play and stop: it turns while the FM-1 plays and

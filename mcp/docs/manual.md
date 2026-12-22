@@ -317,6 +317,7 @@ A drum track gets all eight lanes, a synth track what
 its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
 
 The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+(MuckeFM 0.8.18) Duplicate on a synth track: K1 TO the pattern it goes to; kept with SAVE, the track is on the copy at once.
 Dynamite's K1 says how much: on a synth track the pattern in hand (One) or every pattern of the track (All); on a drum track
 the lane in hand or every lane. Undo brings all of it back.
 **Undo** with HOME held + REC: each press goes one step back (a value turned, a step, a tool, a recording pass, the sound a
