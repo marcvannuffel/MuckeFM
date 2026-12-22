@@ -29,7 +29,7 @@ Rules that hold everywhere:
   Cancel at the left, [SAVE] OK at the right (OK red where something is lost: erase, clear all). The tools, a name and the
   SAVE page's menu answer the same way. While something asks, SAVE never opens the SAVE page and a HOME press never turns to
   the mixer; SAVE and HOME blink.
-- **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12).
+- **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
 - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
 - **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
   PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
@@ -175,7 +175,7 @@ GLO opens SONG, then BUS 1, then BUS 2.
 **SONG** is the song, a **chain** of scenes: each column an entry, a scene played for so many bars (the ruler says *3x4*:
 scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
 - SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
-- On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop.
+- On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop. (0.8.18) K3 adds the last scene again as a new scene, K4 with each track's pattern copied too.
 - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
 - Launching a scene while the chain plays leaves the chain: that scene loops.
 - **Play it, then keep it**: everything you launch after PLAY is remembered with its bars. SONG's tool **Take** makes
@@ -299,7 +299,7 @@ how deep. Presets Pump, Soft, Gate. (0.8.15) Its picture: a bar, live, how far t
 
 A page button held + SELECT opens that page's tools and picks a row; let go, and the list stays open. On SEQ, holding the button for half a second opens them as well.
 - K1–K4 set the tool's values. You hear the result at once.
-- SAVE does it; HOME lets it go (the list's foot shows both keys). OCT+ / OCT- stay the octave.
+- SAVE does it; HOME lets it go (the list's foot shows both keys). (MuckeFM 0.8.18) OCT+ / OCT- go to the next track.
 
 **Style (MuckeFM)**, the first tool of SEL and EDIT: a new sound at random, but only inside ranges a style has. K1 (AMT)
 how far (100 % a new sound, less a nudge), K2 (STYL) the style (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic): **Techno** (Mutter kicks and metal, Stier rumble, Acid squelch,
@@ -317,7 +317,8 @@ A drum track gets all eight lanes, a synth track what
 its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
 
 The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
-(MuckeFM 0.8.18) Duplicate on a synth track: K1 TO the pattern it goes to; kept with SAVE, the track is on the copy at once.
+(MuckeFM 0.8.18) Duplicate: K1 TO the pattern it goes to (the whole pattern, a drum track's too; there K2 WHAT Lane: the lane alone); kept with SAVE, the track
+is on the copy at once. OCT+ / OCT- in the list: the next track.
 Dynamite's K1 says how much: on a synth track the pattern in hand (One) or every pattern of the track (All); on a drum track
 the lane in hand or every lane. Undo brings all of it back.
 **Undo** with HOME held + REC: each press goes one step back (a value turned, a step, a tool, a recording pass, the sound a

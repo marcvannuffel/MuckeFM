@@ -36,6 +36,7 @@ ALGORITHM pattern A–H
 PRESETS tracker: the column
 SEQ+REC clear · +PRESETS Groove
 SEQ+ALGORITHM speed 1x–1/8
+SEQ+SELECT Duplicate: pattern copy
 ### Scenes & songhold GLO
 GLO+white launch scene
 GLO+empty keep as scene
@@ -45,6 +46,7 @@ GLO+PLAY song from here
 GLO+SAVE own pattern
 SONG: K3 track · K4 its pattern
 SONG: REC+white adds scenes
+SONG end: K3 scene again · K4 + patterns
 GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
 FX: DUCK = give way to a track
 NO CPU: knob left = that effect MIX 0
