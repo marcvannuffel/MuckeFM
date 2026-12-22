@@ -146,12 +146,15 @@ Not tried by us; follow their instructions.
   asks, the keys that do something are lit:
   1. **Your type**: a white key 1–8 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic). His beat starts at once, he dances to it. The same key
      again (or SAVE): on.
-  2. **Sing two bars** on the keys over the beat; the bar of your first note is the first. The rhythm and the heights count: low notes (more than an
-     octave under the high ones) shape the bass, the others the voice. Wrong notes there are none: they bend to your chord. SAVE without a note: his own idea.
-  3. **A chord**: press its keys together and let go. It sets the key and the first chord as you played it; one key: only the root.
-  4. **Roll**: ALGORITHM (or the last black key) a whole new song from the same idea, with fills, a build, breaks, echoes. K1–K4 (or black 1–4) roll
-     only the drums, bass, voice or chords. PRESETS another way of the genre (each has three). White 1–7 jump to a part (intro, A, voice, break,
-     up, drop, out), white 9–16 play the same idea in another genre.
+  2. **Tap a beat**, in silence, in your own tempo: the left white keys are kicks, the middle snares, the right hats. Two bars at most; stop
+     (or press the last black key) and it goes on. Your tempo is taken as far as the genre goes, your hits go into the drums, the other tracks lean on the
+     rhythm. Nothing tapped: the genre's own.
+  3. **Sing along**: your beat goes round, two bars. Play a melody on the keys; it comes back each round, and what you play over it takes its place, as
+     often as you like. Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the
+     bass. The last black key: on.
+  4. **Roll**: ALGORITHM (or the last black key, *ALL*) a whole new song from the same idea, with fills, a build, breaks, echoes. The black keys 1–4 (or
+     K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords; the rest stays. White 1–7 jump to a part (intro, main, voice,
+     break, build, drop, outro), white 9–16 play the same idea in another style. PRESETS another way of the genre (each has three).
   **SAVE keeps it** (it plays on, on SONG, in no slot yet: HOME + SAVE). **HOME: your old song is back**, whole. OCT- a step back. An old song
   that was not saved: SAVE asks once more. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
