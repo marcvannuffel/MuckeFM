@@ -242,4 +242,4 @@ Song Dice (tap, whistle, roll a whole song), synth tracks heard in patterns E-H,
 Song Dice: songs built layer by layer, a second and bigger drop, the white keys 1-7 always go to their part.
 - GitHub release v0.8.26 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8d857c0fbd61124d0f8e03486e510b70cbfdf98f7c81168d410c34989d73308d`.
-- Resource hub: no comment posted (0.8.25 neither).
+- Resource hub: comment for 0.8.25 and 0.8.26 posted 2026-12-23, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-7971248526
