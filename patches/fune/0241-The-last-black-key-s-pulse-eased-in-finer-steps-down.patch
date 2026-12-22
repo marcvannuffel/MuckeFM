@@ -1,0 +1,115 @@
+From 53533e329a5cda5fd12b27a512ad8445ecc35ade Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:50:01 +0100
+Subject: [PATCH 241/241] The last black key's pulse eased, in finer steps,
+ down past the lights' floor: no jump at the dark end
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c | 13 +++++++++++++
+ src/kreisel.h              |  1 +
+ src/kreisel_scene.c        | 11 +++++++----
+ tests/step_test.c          |  7 ++++++-
+ 4 files changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 57fc82e..58468a8 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -995,6 +995,8 @@ static int group_of_page(KPage p)
+ static int16_t led_probe = -1;              /* the console's `ledx`: a place lit, column << 3 | row bit (-1 none) */
+ #define LV_IDLE_MS 20000u
+ #define LV_FLOOR 4u                         /* of 64: below it (~5 %) an LED is off, not a flickering trickle of PWM */
++#define LV_SOFT (3u * 128u)                 /* (MuckeFM 0.8.22) 1.5 /64, x 256: the last black key's pulse goes on down to here, past LV_FLOOR: it moves
++                                             * through the slow levels in ~0.1 s, too short to be seen as a flicker, and does not jump out */
+ #define LV_BREATH_MS 4096u                  /* a breath (a power of 2) */
+ static uint16_t lv_cur[41];                 /* each LED's level, x 256 */
+ /* the power-on wave: the panel lit from the top down, a row at a time, each row up at once and fading out:
+@@ -1083,8 +1085,11 @@ static void leds_update(uint32_t now)
+      * 75 %, a step off dark but the beats' (1, 5, 9, 13) at 25 %; the step playing turns it over (on: dark, off: full) */
+     const int drum = !app.stage && (k_is_drum(&app, app.track) || k_keys_are_steps(&app));   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too; the live mode: the scenes, k_key_lit) */
+     const int focus = k_step_focus(&app), focus_end = k_step_focus_end(&app);
++    const int flip = wave_on ? -1 : k_flip_pulse(&app);
++    uint32_t flip_i = 99u;   /* (its LED) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
++        if (id == K_KEY_FLIP && flip >= 0) flip_i = 14u + i;
+         if (glo >= 0) { aim[14u + i] = (uint8_t)glo; continue; }   /* GLO held: the scenes, the mutes and solos (k_glo_key_level; the keys held too) */
+         if ((notes_down & (1u << i)) && (!arp_on || k_keys_are_steps(&app))) { aim[14u + i] = LV_FULL; continue; }   /* (MuckeFM: the keys being steps, the arp's note is not shown: the keys held are) */   /* (the arp on: the keys follow the note it plays, not the ones held) */
+         if (drum && id < K_STEPS && focus >= 0)   /* (MuckeFM: a step edited, alone: the step and its note's end full, the steps between a quarter, 0.8.11) */
+@@ -1115,6 +1120,14 @@ static void leds_update(uint32_t now)
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
++            if (i == flip_i) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
++                static uint32_t part;
++                uint32_t v = leds ? (uint32_t)flip / 3u : (uint32_t)flip;
++                v = v < LV_SOFT ? 0u : v + part;
++                part = v & 255u;
++                fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)((v >> 8 > LV_FULL ? LV_FULL : v >> 8) | FM1_ANIM_GLOW);
++                continue;
++            }
+             if (lv < LV_FLOOR) lv = 0;   /* (the lowest levels flicker, a lit frame now and then: from ~5 % down they are off) */
+             fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(lv | FM1_ANIM_GLOW); }   /* (the glow under all: the panel found in the dark) */
+     }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index bb47abf..0263d40 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -689,6 +689,7 @@ int k_chain_take(KApp *app);                 /* what has sounded since PLAY beco
+  * (empty off, used a quarter, the one sounding full, the one waiting blinking 300 ms); black keys 16..19 the tracks' mutes (sounding full,
+  * silenced by a solo or a rest a quarter, muted off), 21..24 their solos (lit while soloed; MuckeFM: black keys 6..9) */
+ int k_glo_key_level(const KApp *app, int id);
++int k_flip_pulse(const KApp *app);                     /* (0.8.22) the last black key's pulse, 0..64 x 256; -1 none */
+ /* REC's LED as the undo has it: K11 HOME held with an undo there: blinking (0.3 s on, 0.3 s off:
+  * press REC to undo); K5 dim (16 of 64) while the last recording pass can be undone; -1 none (the panel's own: lit while armed) */
+ int k_undo_ready(const KApp *app);   /* the one undo slot holds something (HOME + REC would undo, or redo) */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 983ab6e..eba4461 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -182,13 +182,16 @@ int k_chain_take(KApp *a)
+ /* ---- GLO held: the keys' lights, the strip ---- */
+ /* (MuckeFM 0.8.20) the last black key where it turns the keys to their other view (steps / notes, STEP / ROLL, SONG's knobs / its keys): its light
+  * goes from off up and down again, dim in the first view, brighter in the second; -1 where it switches nothing (a drum track but on SONG, the live mode, a sheet) */
+-static int flip_level(const KApp *a)
++static int flip_fine(const KApp *a)   /* (x 256) */
+ {
+-    const int song = a->page == K_PAGE_SONG, w = (int)(a->clock_ms % 2000u), up = w < 1000 ? w : 2000 - w;
++    const int song = a->page == K_PAGE_SONG, w = (int)(a->clock_ms % 2000u), x = (w < 1000 ? w : 2000 - w) * 1024 / 1000, up = x * x * (3072 - 2 * x) >> 18;   /* (a smoothstep, 0..4096: slow at both ends) */
+     if (a->stage || (!song && k_is_drum(a, a->track)) || a->menu_open || a->smenu_open || a->settings_open || a->save_open || a->save_ask || a->name_open || a->tools_open) return -1;
+-    if (a->flip_held) return 64;
+-    return (song ? a->song_keys : !k_keys_are_steps(a)) ? up * 32 / 1000 : up * 14 / 1000;   /* (0.8.21: from off to half the light, the first view to less than a quarter; 14: seen with the lights on DIM too) */
++    if (a->flip_held) return 64 * 256;
++    return up * ((song ? a->song_keys : !k_keys_are_steps(a)) ? 32 : 14) / 16;   /* (0.8.21: from off to half the light, the first view to less than a quarter) */
+ }
++static int flip_level(const KApp *a) { const int v = flip_fine(a); return v < 0 ? v : v >> 8; }
++/* (MuckeFM 0.8.22) that pulse in finer steps (x 256) for the FM-1's lights, while it is what the key shows; else -1 */
++int k_flip_pulse(const KApp *a) { const int v = flip_fine(a); return v >= 0 && k_glo_key_level(a, K_KEY_FLIP) == v >> 8 ? v : -1; }
+ int k_glo_key_level(const KApp *a, int id)
+ {
+     if (a->group_held == K_GROUP_FX && !a->tools_open && !a->menu_open) return id < 0 ? 0 : k_live_led(a, id, a->clock_ms) ? 64 : 0;   /* FX held: Live FX's (kreisel_live.c) */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index bbb6cd0..02f44ee 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -807,13 +807,18 @@ static void test_flip_light(void)
+ {
+     static KApp b;
+     KApp *k = &b;
++    int i, v, was;
+ #define FLIP() do { k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 100, 0}); assert(k_glo_key_level(k, K_KEY_FLIP) == 64); k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 0, 0}); } while (0)
+     k_init(k); k->track = 0; k->sound[1] = K_ENGINE_COUNT - 1; k->set_v[K_SET_KEYS] = 0;
+     k_open_page(k, K_PAGE_STEP); flip_range(k, 0, 14);
+     FLIP(); assert(k->page == K_PAGE_ROLL); flip_range(k, 0, 32);
+     k_open_page(k, K_PAGE_FX); flip_range(k, 0, 14); FLIP(); flip_range(k, 0, 32); FLIP();
+     k_open_page(k, K_PAGE_SONG); flip_range(k, 0, 14); FLIP(); assert(k->song_keys); flip_range(k, 0, 32);
+-    k->group_held = K_GROUP_GLO; flip_range(k, 0, 0); k->group_held = -1;   /* (GLO held: the scenes, nothing to switch) */
++    for (was = 0, i = 0; i <= 2000; i += 20) {   /* (0.8.22: no jump from one look at it to the next, the smallest at the dark end) */
++        k->clock_ms = (uint32_t)i; v = k_flip_pulse(k);
++        assert(v >= 0 && v - was <= 256 && was - v <= 256 && (v > 512 || (v - was < 200 && was - v < 200))); was = v;
++    }
++    k->group_held = K_GROUP_GLO; flip_range(k, 0, 0); k->clock_ms = 1000; assert(k_flip_pulse(k) == -1); k->group_held = -1;   /* (GLO held: the scenes, nothing to switch) */
+     k->track = 1; k_open_page(k, K_PAGE_DRUM); flip_range(k, -1, -1);   /* (a drum track: always its steps) */
+     k_open_page(k, K_PAGE_SONG); flip_range(k, 0, 14);   /* (but SONG has its keys there too) */
+     k->track = 0; k->settings_open = 1; flip_range(k, -1, -1);
