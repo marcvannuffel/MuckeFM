@@ -11,8 +11,10 @@ def load(f,base,tag):
         if sec not in(".text",".hot_text",".ram_text") or "d" in fl or int(sz,16)==0: continue
         S.append((int(a,16)+base,int(sz,16),tag+n,"F" in fl))
 load(sys.argv[2],0,"")
-for n,o in(("dfam",0x97000),("mops",0x9a000),("nebel",0x9e000),("plaits",0xa2000),("taurus",0xa8000)):
-    load(f"build/fune-src/build/fm1/plugins/{n}.work/{n}.sym",0x2000000+o-0x4000,n+":")
+base=0x2093000   # the instruments one after another from here, each in whole 4 KB sectors, in the order they are put in (flash.py: by name)
+for n in("dfam","mops","nebel","plaits","taurus"):
+    f=f"build/fune-src/build/fm1/plugins/{n}.work/{n}.sym"; load(f,base,n+":")
+    end=max(s[0]+s[1] for s in S if s[2].startswith(n+":")); base+=(end-base+0xFFF)//0x1000*0x1000
 S.sort(); K=[s[0] for s in S]
 def who(a,line=False):
     i=bisect.bisect_right(K,a)-1
