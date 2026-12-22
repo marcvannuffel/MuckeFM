@@ -166,3 +166,10 @@ Body: the short text above, a screenshot or a video, and one line: "Independent 
 - GitHub release v0.8.15 (pre-release), with muckefm-fm1.fwsc.
 - Resource hub: comment on issues/63 (issuecomment-7931018002).
 - awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
+
+## 0.8.16 (2026-12-22)
+
+- Firmware Hub: reads fmhub.json itself, nothing to do.
+- GitHub release v0.8.16 (pre-release), with muckefm-fm1.fwsc.
+- Resource hub: no comment (nothing new to play with: flash room only).
+- awesome-fm-1: unchanged. r/MVaveFM1, Elektronauts: not posted.
