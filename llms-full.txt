@@ -56,8 +56,8 @@ Not tried by us; follow their instructions.
   off, nothing runs), K2 **SPD** how fast it lets go, K3 **SC** what it listens to: *Self* (the mix itself: held together, louder) or
   a track *T1 .. T4* (the whole mix pumps on that track, the kick's usually), K4 MIX. The picture draws the curve, or the pump over a beat; since 0.8.15 a bar at its right shows live how far the mix is held down.
   Since 0.8.14 SELECT: a second row, an **EQ** before the compressor: K1 LOW, K2 MID, K3 HIGH, K4 FILT (a DJ filter: under 50
-  low-pass, over it high-pass). All at 50: nothing runs.
-- **DUCK** (since 0.8.13), an effect for a track's FX slot: the track gives way while another track sounds. K1 SRC the track it
+  low-pass, over it high-pass). All at 50: nothing runs. Since 0.8.17 the picture of that row draws the EQ's curve.
+- **DUCK** (since 0.8.13; since 0.8.17 it starts as Duck on track 1, and SRC stops at T4), an effect for a track's FX slot: the track gives way while another track sounds. K1 SRC the track it
   listens to, K2 REL how fast it comes back, K3 MODE *Duck* or *Gate* (the track sounds only while the source does: a gate cut by a
   rhythm), K4 how deep. Presets *Pump*, *Soft*, *Gate*. Since 0.8.15 its picture shows live, as a bar, how far the track is held down. On the bass or the pads with SRC on the drums: room for the kick.
 - **The FX page (since 0.8.12)**: SELECT walks a slot after the other: FX 1, its second row if its effect has one (named *REV 2*),
@@ -268,6 +268,11 @@ of all four tracks together take too much of the FM-1's time; take one out. Sinc
 only a little, so a reverb, a filter and a distortion fit in a new song; a second reverb room then shows NO CPU, and turning a
 KANAL band next to those three can show NO CPU for that KANAL (set it back and it returns). Inserts get their place track by track,
 slot by slot.
+
+Since 0.8.17 **NO CPU shows what takes the time**: the picture becomes a bar of the inserts' shared time, each running insert a
+piece in its track's colour, and how much this one would need. The four knobs are then the four dearest inserts (name, track, their
+share as the arc): **turn one left and that insert goes to MIX 0**, its values kept (turn its MIX up again, or HOME + REC, to bring it
+back). An insert at MIX 0 runs nothing and counts nothing, so the one left out comes in.
 
 ## ALGORITHM and PRESETS
 
