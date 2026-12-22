@@ -26,6 +26,9 @@ K1–K4 the 4 values · SELECT next row (the dots)
 HOME+K value to default
 FX effects · PRESETS its presets
 last black+OCT± octave
+GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
+FX: DUCK = give way to a track
+NO CPU: knob left = that effect MIX 0
 ### Stepspress SEQ
 white step on · off
 step+K lock a value
@@ -34,7 +37,6 @@ step long step menu
 SEQ+white N N steps long
 ALGORITHM pattern A–H
 PRESETS tracker: the column
-HOME+ARP Song Dice: type · tap · whistle · ALGORITHM rolls · SAVE
 SEQ+REC clear · +PRESETS Groove
 SEQ+ALGORITHM speed 1x–1/8
 SEQ+SELECT Duplicate: pattern copy
@@ -45,13 +47,9 @@ GLO+black mute · solo
 GLO+OCT± song step
 GLO+PLAY song from here
 GLO+SAVE own pattern
-SONG: K3 track · K4 its pattern
-SONG: REC+white adds scenes
-SONG end: K3 scene again · K4 + patterns
-SONG: last black key = edit by keys, black 9 / 10 = 8 steps back / on, 5 = bars, 6 / 8 = scene, 7 = add a step (track still · step breathes · pattern blinks)
-GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
-FX: DUCK = give way to a track
-NO CPU: knob left = that effect MIX 0
+SONG: K3 track · K4 its pattern · REC+white adds scenes · end: K3 scene again, K4 + patterns
+SONG: last black key = edit by keys → F
+HOME+ARP Song Dice → E
 ### Livein: HOME + GLO · out: HOME
 white scenes
 black 1–4 mute
@@ -89,6 +87,24 @@ Turn SELECT: pick a tool (fill, euclid, random …)
 K1–K4 set it, heard at once
 SAVE do it · HOME cancel
 Changed your mind: HOME+REC undoguide → tools, dice and undo
+### ESong Dice: a whole song
+HOME+ARP · white 1–9 the genre, again = on
+Tap a beat (left low, right high): it goes round · tap over it to change it
+Whistle a melody on the keys · 3 keys together = a chord
+In 2 and 3: last black = on · the one before = clear · OCT− a step back
+The dice: last black / ALGORITHM another song · PRESETS another way
+black 1–4 only drums · bass · voice · chords anew
+white 1 from the top · 1–7 intro main voice break build drop outro · 8–16 another genre
+SAVE next free slot (full: white 1–6, twice) · HOME the old song backguide → song dice
+### FEdit the song by keys
+GLO = SONG · last black: the keys edit (again: the knobs)
+white 9–16 the step · black 9 10 eight steps back · on
+black 1–4 the track · again = off or on in this scene
+white 1–8 its pattern A–H
+black 5 bars 1 2 4 8 16 · black 6 8 scene down · up
+black 7 a new step at the end
+Knobs there: K1 bars · K2 track · K3 pattern · K4 scene
+Lights: track still · step breathes · pattern blinksguide → the song by keys
 dark key = hold it · light key = press · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · page 2: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1

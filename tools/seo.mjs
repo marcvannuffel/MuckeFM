@@ -14,7 +14,7 @@ const VERSION = readFileSync("VERSION", "utf8").trim();
 const PAGES = [
   { file: "index.html", url: "", index: 1,
     title: "MuckeFM – live groovebox firmware for the M-VAVE FM-1",
-    desc: "Free, open-source live firmware for the M-VAVE FM-1 pocket synth: four tracks, five synth and drum engines, scenes, a song chain and a live mode. Flash it from the browser over USB." },
+    desc: "Free, open-source live firmware for the M-VAVE FM-1 pocket synth: four tracks, five synth and drum engines, scenes, a song chain, Song Dice and a live mode. Flash it from the browser over USB." },
   { file: "install/index.html", url: "install/", index: 1,
     title: "Install MuckeFM on the M-VAVE FM-1 – web installer",
     desc: "Flash MuckeFM onto the old or the new M-VAVE FM-1 from Chrome or Edge over USB, then add the five instruments and the demo songs. Nothing to download." },
