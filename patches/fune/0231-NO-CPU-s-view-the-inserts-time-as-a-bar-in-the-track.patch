@@ -1,0 +1,395 @@
+From 87123b08575545656965010920847f5f26cbec90 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:59:03 +0100
+Subject: [PATCH 231/232] NO CPU's view: the inserts' time as a bar in the
+ tracks' colours, the dearest on the knobs, a knob turned left takes one to
+ MIX 0 (charged nothing there); MASTER's EQ row draws its curve; shots of both
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c       | 32 ++++++++++++++++++++++++++++++++
+ src/kreisel.h       |  5 ++++-
+ src/kreisel_frame.c | 22 +++++++++++++++++++++-
+ src/kreisel_fx.c    | 23 +++++++++++++++++++++++
+ src/kreisel_fx.h    |  4 ++++
+ src/ui/draw_fx.c    | 42 +++++++++++++++++++++++++++++++++++++++++-
+ tests/step_test.c   | 28 ++++++++++++++++++++++++++++
+ tools/ui_shots.c    | 34 ++++++++++++++++++++++++++++++++++
+ 8 files changed, 187 insertions(+), 3 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 247071a..0d5f4a0 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2,6 +2,7 @@
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+ #include "kreisel_mul.h"
+ #include "kreisel.h"
++#include "kreisel_fx.h"
+ #include "kreisel_save.h"
+ #include "kreisel_engine.h"
+ #include "kreisel_level.h"
+@@ -863,6 +864,36 @@ int k_fx_type_set(KApp *a, int slot, int type)
+     a->preset_dirty[a->track] = 1;
+     return 1;
+ }
++/* (MuckeFM 0.8.17) NO CPU's view: the row's insert of the track in hand left out for want of time */
++int k_fx_row_nocpu(const KApp *a, int slot)
++{
++    const int ty = slot >= 0 && slot < K_FX_SLOTS ? a->params[a->track][K_PAGE_FX][slot * 4] : 0;
++    return ty && k_fx_slot_nocpu((unsigned)a->track, (unsigned)slot, ty);
++}
++/* ...and its knob k turned left: the k-th dearest insert running to MIX 0 (its values kept: MIX up brings it back; HOME + REC too). An
++ * insert at MIX 0 runs nothing and is charged nothing, so the one left out may come in */
++void k_fx_cpu_off(KApp *a, int k, uint32_t ms)
++{
++    KFxUser u[4];
++    const int n = k_fx_users(u, 4), t0 = a->track;
++    int item;
++    if (k < 0 || k >= n) return;
++    a->track = u[k].track;
++    for (item = 0; item < K_FX_ITEMS; item++) {
++        int s = -1, p = -3;
++        k_fx_item(a, item, &s, &p);
++        if (s == u[k].slot && p == -2) {
++            const int was = a->params[a->track][K_PAGE_FX][s * 4 + 3];
++            a->params[a->track][K_PAGE_FX][s * 4 + 3] = 0;
++            k_hist_value(a, K_PAGE_FX, item, was);
++            break;
++        }
++    }
++    a->preset_dirty[a->track] = 1;
++    a->track = t0;
++    a->cpu_off_t = u[k].track; a->cpu_off_type = u[k].type;
++    k_balloon_show(&a->balloon, K_BALLOON_CPUOFF, ms);
++}
+ int k_fx_preset_step(KApp *a, int slot, int d)   /* (MuckeFM 0.8.12) PRESETS on FX: the row's insert to its next or previous preset, round */
+ {
+     const int t = a->track;
+@@ -3185,6 +3216,7 @@ static void dispatch(KApp *a,KAction e) {
+             break;
+         case K_ACT_TRACK_DELTA:a->track=wrap(a->track+e.a,K_TRACKS);seq_follow(a);roll_aim(a);break;
+         case K_ACT_PARAM_DELTA:
++            if(a->page==K_PAGE_FX&&e.a>=0&&e.a<4){int sl=0;k_fx_item(a,a->win,&sl,0);if(k_fx_row_nocpu(a,sl)){if(e.b<0)k_fx_cpu_off(a,e.a,e.time_ms);break;}}   /* (0.8.17) NO CPU: a knob turned left takes that insert to MIX 0 */
+             if(e.a>=0 && e.a<k_params_visible(a)) {   /* e.a is the knob's place in the window */
+                 int i,p=a->win+e.a;
+                 add_param(a,a->page,p,a->turn_steps?a->turn_steps:e.b);   /* (a device's knob: slow one a detent, fast more) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ab26be7..b11f340 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -125,7 +125,7 @@ typedef enum {
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -288,6 +288,7 @@ typedef struct KApp {
+     uint8_t hit_v[K_TRACKS];
+     uint8_t tone[K_TRACKS];      /* (MuckeFM) the pitch a track sounded last (a step's note, a drum lane's place, a key, the arp's): the live bar's colour */
+     uint8_t trk_lv[K_TRACKS], trk_live;   /* the tracks' meters from the audio (0..100 over 48 dB, falling), once it reports (k_set_track_peaks) */
++    uint8_t cpu_off_t; int16_t cpu_off_type;   /* (MuckeFM 0.8.17) the insert NO CPU's view last took to MIX 0: its track, its effect (said) */
+     uint8_t gr_m, gr_t[K_TRACKS];   /* (MuckeFM 0.8.15) how far MASTER's compressor and each track's DUCK hold it down now, 0 .. 100 % (k_audio_take_peaks) */
+     uint32_t trk_ms;
+     int beat;               /* 0..3 while playing (the beat in the bar, from k_tick), -1 when stopped. */
+@@ -798,6 +799,8 @@ int k_fx_item(const KApp *app, int item, int *slot, int *param); /* page index -
+ /* an insert's effect on the track in hand (0 NONE .. k_effect_count()): every way of picking one (ALGORITHM, < >, a list) goes
+  * through these; a change marks the preset changed. step: d one way or the other, wrap: round the ends (NONE after the last). 1 changed */
+ int k_fx_type_set(KApp *app, int slot, int type);
++int k_fx_row_nocpu(const KApp *app, int slot);   /* (0.8.17) that insert of the track in hand left out for want of time */
++void k_fx_cpu_off(KApp *app, int k, uint32_t ms);   /* (0.8.17) the k-th dearest insert running to MIX 0, said */
+ int k_fx_type_step(KApp *app, int slot, int d, int wrap);
+ int k_page_tabs(const KApp *app, int *at);   /* the turns a page key gives the page in hand (its rows, its group's pages): the tabs beside the preset; 0: none */
+ int k_page_count(const KApp *app, KPage page);   /* the items a page has on this screen (k_param_count, or a pair's both) */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index ac10e57..5508b6e 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -2,6 +2,7 @@
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+ /* (MuckeFM) What the display frame says on every page (kreisel_frame.h): the title, its sub text, the page index, the footer, the status */
+ #include "kreisel_frame.h"
++#include "kreisel_fx.h"
+ #include "kreisel_engine.h"
+ #include "kreisel_plugin.h"
+ #include "kreisel_plugin_ui.h"
+@@ -217,7 +218,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -242,6 +243,7 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     case K_BALLOON_SAVE_OFF: snprintf(buf, n, "Cancelled"); return 1;
+     case K_BALLOON_NO_PRESET: snprintf(buf, n, "No presets"); return 1;
+     case K_BALLOON_KEYS: snprintf(buf, n, "%s", a->set_v[K_SET_KEYS] ? "Keys: notes" : "Keys: steps"); return 1;   /* (HOME + SEQ) */
++    case K_BALLOON_CPUOFF: snprintf(buf, n, "T%d %s off", a->cpu_off_t + 1, fx_name(a->cpu_off_type)); return 1;   /* (0.8.17: NO CPU's view) */
+     case K_BALLOON_SPEED: { static const char *const SP[4] = {"1x", "1/2", "1/4", "1/8"}; snprintf(buf, n, "Speed %s", SP[a->params[a->track][K_PAGE_SCL][5] & 3]); return 1; }   /* (0.8.12: SEQ + ALGORITHM) */
+     case K_BALLOON_FXPRESET: {   /* (MuckeFM 0.8.12) PRESETS on FX or a bus: the preset's name */
+         const char *nm = 0;
+@@ -469,6 +471,24 @@ void k_band(const KApp *a, KBand *b)
+             k_fx_item(a, a->win + c, &slot, &par);
+             if (par == -2 && !a->params[a->track][K_PAGE_FX][slot * 4]) { memset(&b->k[c], 0, sizeof b->k[c]); b->map[b->row][c] = 0; }
+         }
++    if (pg == K_PAGE_FX) {   /* (MuckeFM 0.8.17) the row's insert left out for want of time (NO CPU): the knobs are the dearest inserts running,
++                              * their share of the time as the arc; turned left one goes to MIX 0 (kreisel.c k_fx_cpu_off) */
++        int sl = 0;
++        k_fx_item(a, a->win, &sl, 0);
++        if (k_fx_row_nocpu(a, sl)) {
++            KFxUser u[4];
++            const int n = k_fx_users(u, 4);
++            const uint32_t bud = k_fx_insert_budget();
++            for (c = 0; c < 4; c++) {
++                memset(&b->k[c], 0, sizeof b->k[c]);
++                if (c >= n) continue;
++                snprintf(b->k[c].label, sizeof b->k[c].label, "%.5s", fx_name(u[c].type));
++                snprintf(b->k[c].value, sizeof b->k[c].value, "T%d off", u[c].track + 1);
++                b->k[c].pct = (int16_t)(bud ? (int)(u[c].cost * 100u / bud) : 0);
++                b->k[c].active = 1;
++            }
++        }
++    }
+     band_names(a, pg, b);
+     if ((pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && k_is_drum(a, a->track) && !k_track_missing(a, a->track)) {   /* a drum track: its lanes, the one in hand the keys' */
+         b->lanes = K_LANES;
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index 75f9d37..7190f42 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -141,6 +141,28 @@ int k_fx_slot_nocpu(unsigned t, unsigned s, int type)
+ {
+     return t < FX_TRACKS && s < FX_SLOTS && type && slots[t][s].type == type && !slots[t][s].dsp && slots[t][s].nocpu;
+ }
++/* (MuckeFM 0.8.17) the inserts' shared time for the CPU view: the budget, what this slot would need, and the inserts running, the
++ * dearest first (n of them at most). A track's slot left out for want of time (NO CPU) shows them; a knob turned left takes one out */
++uint32_t k_fx_insert_budget(void) { return insert_cost; }
++uint32_t k_fx_slot_cost(unsigned t, unsigned s) { return t < FX_TRACKS && s < FX_SLOTS ? slots[t][s].cost : 0; }
++int k_fx_users(KFxUser *u, int n)
++{
++    int k = 0, i, j;
++    unsigned t, s;
++    for (t = 0; t < FX_TRACKS; t++)
++        for (s = 0; s < FX_SLOTS; s++) {
++            const FxSlot *x = &slots[t][s];
++            KFxUser c;
++            if (!x->dsp || !x->type || !x->cost) continue;
++            c.track = (uint8_t)t; c.slot = (uint8_t)s; c.type = (int16_t)x->type; c.cost = x->cost;
++            for (i = 0; i < k && u[i].cost >= c.cost; i++) {}
++            if (i >= n) continue;
++            for (j = (k < n ? k : n - 1); j > i; j--) u[j] = u[j - 1];
++            u[i] = c;
++            if (k < n) k++;
++        }
++    return k;
++}
+ void k_fx_forget(void) { fx_owner = 0; used = 0; memset(slots, 0, sizeof(slots)); memset(balance, 0, sizeof(balance)); }
+ void k_fx_bind(const void *owner)
+ {
+@@ -152,6 +174,7 @@ static uint32_t fx_cost(const KApp *app, unsigned t, unsigned s, int type)
+ {
+     const KPlugin *p = k_effect_at(type);
+     if (!p) return 0;
++    if (t < FX_TRACKS && app->params[t][K_PAGE_FX][s * 4u + 3u] <= 0) return 0;   /* (MuckeFM 0.8.17) at MIX 0 it runs nothing: charged nothing (NO CPU's view takes one there) */
+     if (type == (int)K_FX_BUILTINS + 1 && t < FX_TRACKS && p->cost > K_FX_KANAL_REST_COST) {
+         const KVal *v = app->params[t][K_PAGE_FX];
+         if (k_fx_kanal_rests(v[k_fx_store_param((int)s, 0)], v[k_fx_store_param((int)s, 1)], v[k_fx_store_param((int)s, 2)],
+diff --git a/src/kreisel_fx.h b/src/kreisel_fx.h
+index 1f0708c..7659c94 100644
+--- a/src/kreisel_fx.h
++++ b/src/kreisel_fx.h
+@@ -30,6 +30,10 @@ int k_fx_slot_runs(unsigned track, unsigned slot, int type);   /* (MuckeFM) 0: t
+ #endif
+ void k_fx_set_insert_cost(uint32_t us);   /* (tests: another limit; K_FX_INSERT_COST at start) */
+ int k_fx_slot_nocpu(unsigned track, unsigned slot, int type);   /* 1: that insert is left out for the limit above (NO CPU) */
++typedef struct { uint8_t track, slot; int16_t type; uint16_t cost; } KFxUser;   /* (MuckeFM 0.8.17) an insert running and its time (us) */
++uint32_t k_fx_insert_budget(void);                 /* (0.8.17) the inserts' time together (us), 0 no limit */
++uint32_t k_fx_slot_cost(unsigned track, unsigned slot);   /* (0.8.17) the time that slot's effect needs (us) */
++int k_fx_users(KFxUser *u, int n);                  /* (0.8.17) the inserts running, the dearest first: how many in u (n at most) */
+ /* (MuckeFM) KANAL (the channel strip, type K_FX_BUILTINS + 1) at rest: its three bands at 0 dB and its DJ filter off (values
+  * 0 .. 100: FILT LOW MID HIGH). Exactly then it takes its bypass (fx_kanal.c asks this same test), and the limit above charges
+  * it K_FX_KANAL_REST_COST, not its cost: a new song's four KANALs left as they are take little (the FM-1, 0.8.5: they were
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 9681f84..d6e9da3 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -435,6 +435,31 @@ static int fx_picture(KApp *a, KRect r, int slot, int type, uint32_t hue)
+     }
+     return 1;
+ }
++/* (MuckeFM 0.8.17) NO CPU's view, in the insert's picture: the inserts' shared time as a bar, each running insert a piece in its track's
++ * colour (the dearest first), then what this one would need, outlined (red past the end); under it a word on the knobs below */
++static void cpu_view(KApp *a, KRect r, int slot)
++{
++    KFxUser u[8];
++    const int n = k_fx_users(u, 8), fh = g_text_h(GF_S), bx = r.x + 10, bw = r.w - 20, by = r.y + 10 + fh + 6, bh = 14;
++    const uint32_t bud = k_fx_insert_budget(), need = k_fx_slot_cost((unsigned)a->track, (unsigned)slot);
++    uint32_t used = 0;
++    int i, x = bx;
++    char w[40];
++    if (!bud) return;
++    g_text(&cv, bx, r.y + 8, GF_S, "CPU", th.text);
++    g_rrect(&cv, bx, by, bw, bh, 3, k_mix(th.bg, th.text, 12));
++    for (i = 0; i < n; i++) {
++        const int pw = (int)((uint32_t)bw * u[i].cost / bud);
++        if (pw > 1 && x + pw <= bx + bw) g_fill(&cv, x, by, pw - 1, bh, track_hue(u[i].track));
++        x += pw; used += u[i].cost;
++    }
++    {   const int nw = (int)((uint32_t)bw * need / bud), over = used + need > bud, x1 = x + nw > bx + bw + 8 ? bx + bw + 8 : x + nw;
++        g_rrect_frame(&cv, x < bx + bw ? x : bx + bw - 2, by - 2, x1 - (x < bx + bw ? x : bx + bw - 2), bh + 4, 3, over ? th.rec : th.text, th.bg);
++        snprintf(w, sizeof w, "%s needs %u%%, %u%% free", fx_name(a->params[a->track][K_PAGE_FX][slot * 4]), (unsigned)(need * 100u / bud),
++                 (unsigned)(used < bud ? (bud - used) * 100u / bud : 0));
++        g_text(&cv, bx, by + bh + 8, GF_S, w, over ? th.rec : th.mid); }
++    g_text_box(&cv, r.x, r.y + r.h - fh - 6, r.w, fh + 2, GF_S, n ? "A knob turned left: that one to MIX 0" : "Nothing else runs", th.dim, 0);
++}
+ void fx_framed(KApp *a)
+ {
+     KBand b;
+@@ -483,7 +508,8 @@ void fx_framed(KApp *a)
+             drawn = plug_pictures(a, L, frame_inner(r));
+             plug_fx = -1; plug_fx_lit = 0;   /* (as found: an engine's layout drawn later lights by its own) */
+         }
+-        if (!drawn && r.h >= 40) fx_picture(a, r, sel, type, hue);   /* (what it does from its values, its icon small at the foot) */
++        if (k_fx_row_nocpu(a, sel)) cpu_view(a, r, sel);   /* (0.8.17: left out for want of time: what takes it) */
++        else if (!drawn && r.h >= 40) fx_picture(a, r, sel, type, hue);   /* (what it does from its values, its icon small at the foot) */
+     }
+     frame_close(a, &b);
+ }
+@@ -743,6 +769,20 @@ void master_framed(KApp *a)
+     const int gx = r.x + 10, gy = r.y + 8, gw = r.w - 20, gh = r.h - 30, fh = g_text_h(GF_S);
+     int p16[2 * 33], i;
+     char w[24];
++    if (a->win >= 4) {   /* (0.8.17) the second row, the EQ: its curve as KANAL draws its own (three bands, the DJ filter at its side) */
++        const KPlugin *kp = k_effect_at(K_FX_KANAL);
++        FxV f;
++        int k;
++        f.d = kp ? kp->desc : 0; f.n = f.d ? 5 : 0;
++        for (k = 0; k < K_ENGINE_PARAMS; k++) f.v[k] = 50;
++        f.v[0] = m[7]; f.v[1] = m[4]; f.v[2] = m[5]; f.v[3] = m[6]; f.v[4] = 0;   /* (FILT LOW MID HIGH, RES none) */
++        if (f.d) fx_resp(a, (KRect){(int16_t)gx, (int16_t)gy, (int16_t)gw, (int16_t)gh}, &f, K_FXP_EQ, th.accent);
++        g_text(&cv, gx, gy + gh + 4, GF_S, "LOW", th.dim);
++        g_text_box(&cv, gx, gy + gh + 4, gw, fh + 2, GF_S, "MID", th.dim, 0);
++        g_text(&cv, gx + gw - g_text_w(GF_S, "HIGH"), gy + gh + 4, GF_S, "HIGH", th.dim);
++        frame_close(a, &b);
++        return;
++    }
+     g_fill(&cv, gx, gy + gh, gw, 1, k_mix(th.bg, th.text, 18));
+     g_fill(&cv, gx, gy, 1, gh, k_mix(th.bg, th.text, 18));
+     for (i = 0; i <= 32; i++) {
+diff --git a/tests/step_test.c b/tests/step_test.c
+index bb1bc9d..b98266a 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -4,6 +4,7 @@
+  * song format 2 and its size. Playback is checked as events (the frame each hit starts at), not as audio. */
+ #include "kreisel.h"
+ #include "kreisel_audio.h"
++#include "kreisel_fx.h"
+ #include "kreisel_song.h"
+ #include "kreisel_save.h"
+ #include "kreisel_engine.h"
+@@ -648,6 +649,32 @@ static void test_duck_src_ends(void)
+     assert(k->params[2][K_PAGE_FX][k_fx_store_param(1, 0)] == 0 && k->params[2][K_PAGE_FX][k_fx_store_param(1, 2)] == 0 && k->params[2][K_PAGE_FX][7] == 80);
+ }
+ 
++/* (MuckeFM 0.8.17) NO CPU's view: three inserts on a time for two; the third left out, the knobs its dearest; K1 turned left takes the
++ * dearest to MIX 0 (its values kept), and the third comes in */
++static void test_cpu_view(void)
++{
++    KApp *k = &b;
++    const uint32_t cd = k_effect_at(3)->cost, cr = k_effect_at(4)->cost;
++    KFxUser u[4];
++    int n;
++    k_init(k);
++    k->track = 0; k_fx_type_set(k, 0, 3); k->params[0][K_PAGE_FX][3] = 60;   /* DLY */
++    k->track = 1; k_fx_type_set(k, 0, 4); k->params[1][K_PAGE_FX][3] = 60;   /* REV */
++    k->track = 2; k_fx_type_set(k, 0, 3); k->params[2][K_PAGE_FX][3] = 60;   /* DLY, no time left */
++    k_fx_set_insert_cost(cd + cr + 1);
++    k_audio_init(&au, RATE); k_audio_sync(&au, k);
++    k_open_page(k, K_PAGE_FX);
++    assert(k_fx_row_nocpu(k, 0));
++    n = k_fx_users(u, 4);
++    assert(n == 2 && u[0].cost >= u[1].cost);
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 0, -2, 500});
++    assert(k->params[u[0].track][K_PAGE_FX][3] == 0 && k->balloon.kind == K_BALLOON_CPUOFF);
++    k_audio_sync(&au, k);
++    assert(!k_fx_row_nocpu(k, 0));
++    k_dispatch(k, (KAction){K_ACT_PARAM_DELTA, 0, 2, 600});   /* (a knob turned right: nothing; the insert runs now, its own values back) */
++    k_fx_set_insert_cost(K_FX_INSERT_COST);
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -662,6 +689,7 @@ int main(void)
+     test_seq_speed();
+     test_master_eq();
+     test_duck_src_ends();
++    test_cpu_view();
+     test_roll_time();
+     test_timing();
+     test_drum();
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index 49e6e36..e2d98d7 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -3,6 +3,7 @@
+ /* Host tool: renders every page at the FM-1 (240x240) and the Cardputer Zero (320x170) profile into PNG files.
+  *   kreisel_shots [outdir]     (default build/shots; files fm1_home.png, zero_mixer.png ...)
+  * The PNG is written with stored (uncompressed) deflate blocks: no zlib needed. */
++#include "kreisel_fx.h"
+ #include "draw.h"
+ #include "kreisel_engine.h"
+ #include "kreisel_save.h"
+@@ -482,6 +483,38 @@ static int organ_shots(const char *dir)
+     }
+     return 0;
+ }
++/* (MuckeFM 0.8.17) MASTER's EQ row and NO CPU's view, on the FM-1 */
++static int shots_017(const char *dir)
++{
++    const KProfile *p = k_profile_find("fm1");
++    int st;
++    for (st = 0; st < 2; st++) {
++        KApp a; KCursorVisual c = {0}; char path[256]; uint32_t now = 5000;
++        int i;
++        k_init(&a); k_set_shown(&a, p->shown); k_set_layout(&a, k_profile_layout(p));
++        a.battery = 3;
++        if (st == 0) {
++            a.params[0][K_PAGE_MASTER][0] = 60; a.params[0][K_PAGE_MASTER][4] = 70; a.params[0][K_PAGE_MASTER][5] = 40;
++            a.params[0][K_PAGE_MASTER][6] = 62; a.params[0][K_PAGE_MASTER][7] = 60;
++            k_open_page(&a, K_PAGE_MASTER); a.win = 4;
++        } else {
++            a.track = 0; k_fx_type_set(&a, 0, 4); a.params[0][K_PAGE_FX][3] = 60;   /* REV */
++            a.track = 1; k_fx_type_set(&a, 0, 3); a.params[1][K_PAGE_FX][3] = 60;   /* DLY */
++            a.track = 2; k_fx_type_set(&a, 0, 15); a.params[2][K_PAGE_FX][3] = 100;  /* AMP */
++            a.track = 3; k_fx_type_set(&a, 0, 4); a.params[3][K_PAGE_FX][3] = 60;   /* REV: no time left */
++            k_fx_set_insert_cost(k_effect_at(4)->cost + k_effect_at(3)->cost + k_effect_at(15)->cost + 2);
++            k_fx_bind(&a); k_fx_sync(&a);   /* (the inserts placed as the audio would: no audio here) */
++            k_open_page(&a, K_PAGE_FX);
++        }
++        if (!ui_draw_init(p, K_THEME_DARK)) return 1;
++        for (i = 0; i < 30; i++) ui_draw(&a, &c, now + 16u * (unsigned)i);
++        snprintf(path, sizeof path, "%s/fm1_%s.png", dir, st ? "fx_nocpu" : "master_eq");
++        if (!write_png(path, ui_draw_canvas())) return 1;
++        ui_draw_shutdown();
++        k_fx_set_insert_cost(K_FX_INSERT_COST); k_fx_forget();
++    }
++    return 0;
++}
+ int main(int argc, char **argv)
+ {
+     const char *dir = argc > 1 ? argv[1] : "build/shots";
+@@ -490,6 +523,7 @@ int main(int argc, char **argv)
+     int pi, pg, t, i, n = 0, np = 2;
+     if (argc > 2) { PROF[0] = argv[2]; np = 1; }   /* kreisel_shots dir switch: one other profile (not the documented set) */
+     crc_init();
++    if (shots_017(dir)) return 1;   /* (0.8.17: MASTER's EQ, NO CPU's view) */
+     for (pi = 0; pi < np; pi++) {
+         const KProfile *p = k_profile_find(PROF[pi]);
+         for (pg = 0; pg <= K_PAGE_COUNT + K_SHOTS_LAST; pg++) {   /* past the pages: the page menu, the settings, SYNTH with its hint, each engine's SOUND and EDIT */

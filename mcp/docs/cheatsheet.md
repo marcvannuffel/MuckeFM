@@ -47,6 +47,7 @@ SONG: K3 track · K4 its pattern
 SONG: REC+white adds scenes
 GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
 FX: DUCK = give way to a track
+NO CPU: knob left = that effect MIX 0
 ### Livein: HOME + GLO · out: HOME
 white scenes
 black 1–4 mute

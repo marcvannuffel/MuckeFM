@@ -276,6 +276,9 @@ With QNT on (Show too), the FM-1's keys show the scale where they play notes (RO
 
 - (MuckeFM) An insert that finds no room in the effects' store (the FM-1: 80 KB, the buses' ~35 KB in it while sent to) or would
   take the track past its share of time is left out: NO ROOM in red under its name.
+- (MuckeFM 0.8.17) NO CPU (the inserts together past their time): the picture shows that time as a bar, each running insert in its
+  track's colour, and what this one needs; the knobs are the four dearest inserts, a knob turned left takes that one to MIX 0 (kept;
+  at MIX 0 an insert runs and counts nothing). DIST, FUZZ and AMP come out as loud as no effect.
 
 **BUS 1 and BUS 2** (GLO) are shared effects. Each track sends to them from the mixer.
 - BUS 1 is a reverb (MuckeFM: a feedback delay network, dense and wide): SIZE, DCY (0.2 .. 4 s), TONE, RTN.

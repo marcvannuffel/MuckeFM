@@ -1,0 +1,76 @@
+From 1b85b6f98238c87c53aa61deef7ad58d7ecd430f Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:46:10 +0100
+Subject: [PATCH 229/232] A choice in an effect (DUCK's SRC): within its own
+ values, one a detent (it was stored on to 100, shown as T4, and skipped one)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel_param.c | 11 +++++++----
+ tests/step_test.c   | 17 +++++++++++++++++
+ 2 files changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index cfad09d..4f73904 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -261,9 +261,12 @@ int k_param_props(const KApp *a, KParamRef r, KParamProps *p)
+     case SRC_FXTYPE: p->d.max = (int16_t)k_effect_count(); break;
+     default: break;
+     }
+-    p->lo = e->src == SRC_EFFECT ? e->min : p->d.min;   /* (an effect's: 0..100 as it is stored) */
+-    p->hi = e->src == SRC_EFFECT ? e->max : p->d.max;
+-    p->reset = e->src == SRC_EFFECT ? e->def : p->d.def;
++    {   /* (an effect's: 0..100 as it is stored; (MuckeFM 0.8.17) but a choice (DUCK's SRC) its own few values, not past its last) */
++        const int raw = e->src == SRC_EFFECT && p->d.fmt != KF_ENUM;
++        p->lo = raw ? e->min : p->d.min;
++        p->hi = raw ? e->max : p->d.max;
++        p->reset = raw ? e->def : p->d.def;
++    }
+     p->center = derived ? (miss ? K_NO_CENTER : (int16_t)desc_center(&p->d)) : e->center;
+     if (r.view & K_V_PLAIN) { p->d.fmt = KF_PCT; p->center = K_NO_CENTER; }
+     if (r.view & K_V_C50) p->center = 50;
+@@ -315,7 +318,7 @@ void k_ref_turn(KApp *a, KParamRef r, int delta)
+     KVal *v;
+     if (!k_param_props(a, r, &p) || (r.view & K_V_NOTURN) || p.hi <= p.lo) return;
+     if (r.id == K_P_ROLL_TIME) { k_roll_time(a, r.track % K_TRACKS, delta); return; }   /* (the note in hand moves: kreisel.c) */
+-    if (!(p.flags & K_PF_COARSE) && (p.d.fmt == KF_ENUM || p.d.fmt == KF_MNOTE || p.hi - p.lo <= 60)) delta = (delta > 0) - (delta < 0);   /* few values (a note: a semitone): one a detent */
++    if (p.d.fmt == KF_ENUM || (!(p.flags & K_PF_COARSE) && (p.d.fmt == KF_MNOTE || p.hi - p.lo <= 60))) delta = (delta > 0) - (delta < 0);   /* few values (a note: a semitone): one a detent; (0.8.17) a choice always, an effect's too (DUCK's SRC skipped one) */
+     v = k_param_at(a, r);
+     if (p.d.fmt == KF_ONOFF && p.hi - p.lo > 1) *v = delta > 0 ? p.hi : p.lo;   /* (an effect's switch, kept 0..100: on, off at a detent) */
+     else *v = clampi(*v + delta, p.lo, p.hi);
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 9a68a47..bf3d19d 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -630,6 +630,22 @@ static void test_master_eq(void)
+     assert(k_param_count(K_PAGE_MASTER) == 8 && k_page_rowed(K_PAGE_MASTER));
+ }
+ 
++/* (MuckeFM 0.8.17) DUCK's SRC turned far past T4 stops there: one detent back is T3 (it was stored on to 100, shown as T4) */
++static void test_duck_src_ends(void)
++{
++    KApp *k = &b;
++    int i, item = -1, slot, param;
++    k_init(k); k->track = 1;
++    k->params[1][K_PAGE_FX][0] = K_FX_DUCK;
++    k_open_page(k, K_PAGE_FX);
++    for (i = 0; i < K_FX_ITEMS; i++) if (k_fx_item(k, i, &slot, &param) && slot == 0 && param == 0) { item = i; break; }
++    assert(item >= 0);
++    for (i = 0; i < 20; i++) k_ref_turn(k, k_param_ref(k, K_PAGE_FX, item), 2);
++    assert(k->params[1][K_PAGE_FX][k_fx_store_param(0, 0)] == 3);
++    k_ref_turn(k, k_param_ref(k, K_PAGE_FX, item), -2);
++    assert(k->params[1][K_PAGE_FX][k_fx_store_param(0, 0)] == 2);
++}
++
+ int main(void)
+ {
+     test_new_song_keeps_scene_count();
+@@ -643,6 +659,7 @@ int main(void)
+     test_master();
+     test_seq_speed();
+     test_master_eq();
++    test_duck_src_ends();
+     test_roll_time();
+     test_timing();
+     test_drum();

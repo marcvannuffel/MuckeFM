@@ -1,0 +1,73 @@
+From f27f6f3ecb5587a253149edd4bb0d1af62729736 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 01:48:27 +0100
+Subject: [PATCH 230/232] Effects as loud as their dry: DIST, FUZZ and AMP's
+ wet trimmed (they came out 8 .. 11 dB over); DUCK chosen starts as Duck on T1
+ (at 50 it was Gate on T4)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 4 ++++
+ src/kreisel_fx.c  | 6 +++++-
+ tests/step_test.c | 2 ++
+ 3 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index fef59cd..247071a 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -855,6 +855,10 @@ int k_fx_type_set(KApp *a, int slot, int type)
+     {   /* (MuckeFM) a channel strip (KANAL, id `kanl`) is all wet: an EQ mixed with its dry signal would comb */
+         const KPlugin *p = k_effect_at(type);
+         if (p && p->desc && p->desc->uid == K_UID('k', 'a', 'n', 'l')) a->params[a->track][K_PAGE_FX][slot * 4 + 3] = 100;
++        if (type == K_FX_DUCK) {   /* (0.8.17) DUCK: its own start (the values at 50 were Gate on T4: the track all but gone), the drums (T1) its source */
++            KVal *f = a->params[a->track][K_PAGE_FX];
++            f[k_fx_store_param(slot, 0)] = a->track ? 0 : 1; f[k_fx_store_param(slot, 1)] = 40; f[k_fx_store_param(slot, 2)] = 0; f[slot * 4 + 3] = 80;
++        }
+     }
+     a->preset_dirty[a->track] = 1;
+     return 1;
+diff --git a/src/kreisel_fx.c b/src/kreisel_fx.c
+index ccfce9f..75f9d37 100644
+--- a/src/kreisel_fx.c
++++ b/src/kreisel_fx.c
+@@ -108,6 +108,7 @@ typedef struct {
+     int type;
+     int v[2 + K_FX_EXTRA_PER_SLOT];
+     int mix, mix_q15;
++    int trim;        /* (MuckeFM 0.8.17) its wet level evened, Q12 (4096 as it is): DIST, FUZZ and AMP came out 6 .. 11 dB over the dry */
+     uint8_t bpm;     /* the tempo it was given (a built-in's PD_HOST_TEMPO), 0 none yet */
+     const PendelDSP *pd;   /* a built-in's Pendel effect (its idle step, pd_fx_idle), 0 an outside plugin's */
+     uint8_t zout, zknown;  /* its last block's output was silent; its memory is known to be zero (idle took the last block) */
+@@ -268,6 +269,8 @@ void k_fx_sync(const KApp *app)
+             if (node->mix < 0) node->mix = 0;
+             if (node->mix > 100) node->mix = 100;
+             node->mix_q15 = (node->mix * 32768 + 50) / 100; /* control thread only */
++            node->trim = node->type == 1 ? 1022 : node->type == 7 ? 540 : node->type == 15 ? 1670 : 4096;   /* (0.8.17: DIST -12 dB, FUZZ -17.6, AMP -7.8: at their start, a
++                                                                                                    * chord, wet alone, as loud at the output as no effect) */
+             if (!node->dsp) continue;
+             for (unsigned k = 0; k < 2 + K_FX_EXTRA_PER_SLOT && k < node->dsp->num_params; k++) {
+                 int v = app->params[t][K_PAGE_FX][k_fx_store_param((int)s, (int)k)];
+@@ -396,7 +399,8 @@ void k_fx_process_track(unsigned t, int32_t *samples, unsigned frames)
+         if (node->mix < 100) memcpy(dry, samples, sizeof(int32_t) * frames);
+         if (fx_run(node, samples, frames)) continue;   /* (silent in, silent out: the dry is zero too) */
+         for (i = 0; i < frames; i++) {
+-            int32_t wet = samples[i] < -65535 ? -65535 : samples[i] > 65535 ? 65535 : samples[i];
++            const int32_t w0 = node->trim == 4096 ? samples[i] : k_mulsh(samples[i], node->trim, 12);   /* (0.8.17: evened) */
++            int32_t wet = w0 < -65535 ? -65535 : w0 > 65535 ? 65535 : w0;
+             if (node->mix < 100) {
+                 const int32_t delta = wet - dry[i];   /* (|dry| < 2^19 after the headroom shift) */
+                 wet = dry[i] + k_mulsh(delta, node->mix_q15, 15);   /* (64 bits: dry is not clamped; out of line on the FM-1) */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index bf3d19d..bb1bc9d 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -644,6 +644,8 @@ static void test_duck_src_ends(void)
+     assert(k->params[1][K_PAGE_FX][k_fx_store_param(0, 0)] == 3);
+     k_ref_turn(k, k_param_ref(k, K_PAGE_FX, item), -2);
+     assert(k->params[1][K_PAGE_FX][k_fx_store_param(0, 0)] == 2);
++    k_init(k); k->track = 2; k_fx_type_set(k, 1, K_FX_DUCK);   /* (chosen: T1 the source, Duck, not Gate) */
++    assert(k->params[2][K_PAGE_FX][k_fx_store_param(1, 0)] == 0 && k->params[2][K_PAGE_FX][k_fx_store_param(1, 2)] == 0 && k->params[2][K_PAGE_FX][7] == 80);
+ }
+ 
+ int main(void)
