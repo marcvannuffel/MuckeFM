@@ -1,0 +1,57 @@
+From e56c168095c73aea0fb4db2fbb1851b0abace4a4 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 09:33:28 +0100
+Subject: [PATCH 237/237] SONG's keys told apart by their light: the track in
+ hand still, the step breathing, the pattern blinking
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_scene.c | 11 ++++++-----
+ tests/step_test.c   | 10 +++++++---
+ 2 files changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 1118abd..6b6a412 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -186,12 +186,13 @@ int k_glo_key_level(const KApp *a, int id)
+     if (a->song_keys && a->page == K_PAGE_SONG && a->group_held < 0 && !a->tools_open && !a->menu_open) {   /* (MuckeFM 0.8.19) SONG's keys: its editor (kreisel.c song_key) */
+         const int len = k_chain_len(a), e = k_chain_entry(a), c = e < len ? a->scene[a->chain[e].scene][a->track] : K_SCENE_FREE;
+         if (id < 0) return 0;
+-        if (id < 8) return id == c ? 64 : k_pat_used(a, a->track, id) ? 16 : 0;
+-        if (id < 16) { const int n = k_song_keys_base(a) + id - 8; return n >= len ? 0 : n == e ? 64 : a->playing && a->chain_play && n == a->chain_pos ? 40 : 16; }
+-        if (id < 16 + K_TRACKS) {   /* the track in hand bright, blinking while it rests; the others dim, off: they rest */
+-            const int t = id - 16, on = e < len && a->scene[a->chain[e].scene][t] < K_PATTERNS;
+-            return t == a->track ? (on || e >= len || (a->clock_ms / 300u & 1u) ? 64 : 8) : on ? 24 : 0;
++        /* the three groups told apart by how the one in hand is lit: the pattern blinks, the step breathes, the track stands still. The rest stand dim */
++        if (id < 8) { const int u = k_pat_used(a, a->track, id) ? 12 : 0; return id == c ? ((a->clock_ms / 250u) & 1u ? u : 64) : u; }
++        if (id < 16) {
++            const int n = k_song_keys_base(a) + id - 8, w = (int)(a->clock_ms % 2000u), up = w < 1000 ? w : 2000 - w;   /* (up and down in 2 s) */
++            return n >= len ? 0 : n == e ? 14 + up * 50 / 1000 : a->playing && a->chain_play && n == a->chain_pos ? 40 : 12;
+         }
++        if (id < 16 + K_TRACKS) return id - 16 == a->track ? 64 : e < len && a->scene[a->chain[e].scene][id - 16] < K_PATTERNS ? 20 : 0;   /* (the one in hand resting: no pattern blinks) */
+         return id == K_KEY_FLIP ? 64 : 0;
+     }
+     if (a->group_held != K_GROUP_GLO && !(a->song_rec && a->page == K_PAGE_SONG && a->group_held < 0)) return -1;   /* (MuckeFM 0.8.12: SONG's REC entry shows the scenes as GLO does) */
+diff --git a/tests/step_test.c b/tests/step_test.c
+index a6db39d..95514c1 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -809,10 +809,14 @@ static void test_song_keys(void)
+     k_dispatch(k, (KAction){K_ACT_OCTAVE_DELTA, 1, 1, 0}); k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 0, 0});
+     assert(!k->song_keys && k->octave == o + 1);
+     KEY(K_KEY_FLIP); assert(k->song_keys && k_glo_key_level(k, K_KEY_FLIP) == 64);
+-    KEY(9); assert(k_chain_entry(k) == 1 && k->chain_pos == 1 && k->scene_now == 1 && k_glo_key_level(k, 9) == 64);
++    KEY(9); assert(k_chain_entry(k) == 1 && k->chain_pos == 1 && k->scene_now == 1);
++    k->clock_ms = 0; i = k_glo_key_level(k, 9); k->clock_ms = 500; o = k_glo_key_level(k, 9); k->clock_ms = 1000; assert(i < o && o < k_glo_key_level(k, 9) && k_glo_key_level(k, 9) == 64);   /* the step breathes */
++    k->clock_ms = 2000; assert(k_glo_key_level(k, 9) == i && k_glo_key_level(k, 8) == 12);
+     KEY(17); assert(k->track == 1 && k->page == K_PAGE_SONG && k_chain_entry(k) == 1);
+-    KEY(2); assert(k->scene[1][1] == 2 && k->pattern[1] == 2 && k->scene[0][1] == 0 && k_glo_key_level(k, 2) == 64 && !k->keys_down);
+-    KEY(17); assert(k->scene[1][1] == K_SCENE_REST && (k->rest & 2) && k->track == 1);
++    KEY(2); assert(k->scene[1][1] == 2 && k->pattern[1] == 2 && k->scene[0][1] == 0 && !k->keys_down);
++    for (i = 0; i < 4; i++) { k->clock_ms = 250u * (unsigned)i; assert(k_glo_key_level(k, 2) == (i & 1 ? 0 : 64) && k_glo_key_level(k, 17) == 64); }   /* the pattern blinks, the track stands */
++    k->clock_ms = 0;
++    KEY(17); assert(k->scene[1][1] == K_SCENE_REST && (k->rest & 2) && k->track == 1 && k_glo_key_level(k, 17) == 64 && k_glo_key_level(k, 2) == 0);
+     KEY(17); assert(k->scene[1][1] == 2 && !(k->rest & 2));
+     KEY(16); KEY(7); assert(k->track == 0 && k->scene[1][0] == 7 && k->scene[1][1] == 2);   /* (H too) */
+     KEY(10); KEY(1); assert(k->scene[2][0] == 1 && k->scene[2][1] == K_SCENE_REST);   /* (an empty scene: the others rest) */
