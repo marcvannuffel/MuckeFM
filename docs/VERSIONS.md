@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.29 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000829`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.30 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000830`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.30** (2026-12-23): LOWS (SCALE, second row, K3): a track's low end past its effects, the reverb and the delay, off by default; Song Dice sets it
+  on the drums and the bass, its drum effects and the drums' reverb set anew by genre.
 - **0.8.29** (2026-12-23): Song Dice rolls the kind of drums too (Kiesel through effects, drum machine and break kits, Mutter as the kick), bends the
   sounds far from their presets, has an acid line that opens over the song and one to three surprises a song; a played chord sounds as it was gripped;
   the sticks and the whistle reach lower.

@@ -264,3 +264,10 @@ Song Dice: other drums with every roll, bent sounds, an acid sweep, surprises.
 - GitHub release v0.8.29 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `f93f24dea88f98de25f2dea0cf62c5abe0f5163a539650ac113770de0da393ac`.
 - Resource hub: no comment posted (0.8.27 and 0.8.28 neither).
+
+## 0.8.30 (2026-12-23)
+
+LOWS: a clean low end under effects; Song Dice's drum effects set anew.
+- GitHub release v0.8.30 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `a031718541eca1ac72ecec94c684b62f0613e8e152771d85a3b8fd000cf454df`.
+- Resource hub: no comment posted (0.8.27 to 0.8.29 neither).
