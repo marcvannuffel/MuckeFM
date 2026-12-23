@@ -177,6 +177,7 @@ scene 3, four bars). After the last entry comes its end, *Stop* or *Loop*.
 - SELECT picks the entry. K1 sets its scene, K2 its bars (1–16). (0.8.12) K3 picks the track, K4 its pattern in that scene (– a rest, A–H): the scene itself changes, so every entry that plays it follows; an empty scene starts with every track resting. GLO held lights the entry's scene on the white keys.
 - On the end's column, K1 adds an entry (the scene playing) and K2 chooses Stop or Loop. (0.8.18) K3 adds the last scene again as a new scene, K4 with each track's pattern copied too.
 - (0.8.20) The last black key pulses gently wherever it switches the keys to another view (steps / notes, STEP / ROLL, SONG by its knobs / keys): dimmer in the first view, brighter in the second.
+- (0.8.34) While it plays the black keys go with the sound: 1-4 how loud each track is where they are the tracks (here, GLO held, the live mode), 1-8 a drum track's hits, as hard as they are.
 - (0.8.19) The last black key: SONG by its keys (drawn in the knobs' place). White 9–16 the entry, (0.8.23) black 9 and 10 eight entries back and on, (0.8.24) black 5 its bars (1, 2, 4, 8, 16), black 6 and 8 its scene down and up (the knobs one to the left there: K1 bars, K2 track, K3 pattern, K4 scene), black 7 an entry added at the end, black 1–4 the track (again: off or on in this
   scene), white 1–8 its pattern A–H. The same key, REC or another page ends it.
 - PLAY plays the chain from the entry in hand, then stops or starts again from its first entry.
@@ -322,8 +323,8 @@ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others
 **Song Dice (MuckeFM 0.8.25)**, HOME held + ARP: a song out of what is sung on the keys. White 1-9 the genre (the same again: on); a beat
 tapped in silence with sticks, which goes round (its tempo and hits are the song's); a melody whistled over it, three keys and more a chord; played
 over, both are replaced, the black key before the last clears, the last goes on. Then ALGORITHM rolls whole songs: sounds, drums with fills, bass, voice, chords,
-effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords; PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
-SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back.
+effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords, their light how loud each sounds just now (MuckeFM 0.8.34); PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
+Black 8 (or FX) other effects; held with black 1-4 only that track's, with white 1-7 another Live FX for that part (MuckeFM 0.8.34). SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back. SAVE breathes while the song is in no slot, after EDIT (the button: work on it) too, until it is saved; until then HOME + ARP goes back to its dice (MuckeFM 0.8.34).
 
 The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
 (MuckeFM 0.8.18) Duplicate: K1 TO the pattern it goes to (the whole pattern, a drum track's too; there K2 WHAT Lane: the lane alone); kept with SAVE, the track

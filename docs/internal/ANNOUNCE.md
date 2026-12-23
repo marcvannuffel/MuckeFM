@@ -292,3 +292,10 @@ HOME held: the list stays once HOME is let go; HOME again: the settings, any oth
 - GitHub release v0.8.33 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `801584905437af470e5be162e81ef976db1d16d8ca871132ec93752a6d63bd92`.
 - Resource hub: comment for 0.8.33 posted (issuecomment-7995986595).
+
+## 0.8.34 (2026-12-23)
+
+Lights that go with the sound; Song Dice: SAVE and EDIT breathe, EDIT its button, effects for one track or part, back to an unsaved song.
+- GitHub release v0.8.34 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `15329a6cc3b425746cd33efd3b3bd1b39e53055c7991fea2eab2043dbbb70ce8`.
+- Resource hub: no comment posted yet.
