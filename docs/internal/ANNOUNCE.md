@@ -298,4 +298,4 @@ HOME held: the list stays once HOME is let go; HOME again: the settings, any oth
 Lights that go with the sound; Song Dice: SAVE and EDIT breathe, EDIT its button, effects for one track or part, back to an unsaved song.
 - GitHub release v0.8.34 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `15329a6cc3b425746cd33efd3b3bd1b39e53055c7991fea2eab2043dbbb70ce8`.
-- Resource hub: no comment posted yet.
+- Resource hub: comment posted 2026-12-23, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8002693008
