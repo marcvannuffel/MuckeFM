@@ -250,3 +250,10 @@ Song Dice: a free cast, sounds and drums by genre, input that keeps what was pla
 - GitHub release v0.8.27 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `a168d90822cf7b869f30bba94dd755c2f4bb1d8f8868b07851bbb8950b59237c`.
 - Resource hub: no comment posted.
+
+## 0.8.28 (2026-12-23)
+
+Song Dice's whistle sounds whistled with the mouth.
+- GitHub release v0.8.28 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `40a2b619371e67df3cb4d7fd68d9c3dcbff31081152148803804f8acf78722c5`.
+- Resource hub: no comment posted (0.8.27 neither).
