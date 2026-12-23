@@ -147,9 +147,10 @@ Not tried by us; follow their instructions.
   1. **Pick your type**: white 1–9 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, Trip Hop). Nothing plays: the genre's name moves to its
      groove, each breaking in its own way; every key hits it. The same key again, or the last black key (*OK*): on.
   2. **Tap a beat** with wooden sticks, in silence, in your own tempo: left low, the middle, right high (in the song: kicks, snares, hats). Stop, and what
-     you tapped goes round, two bars. One tap over it mends that place, three and more are another run and take the old one's place. The black key before
+     you tapped goes round, two bars. A tap over it takes the place of what stood exactly there, everything else stays; keys pressed together are one moment, so a kick and a hat go in at once. The black key before
      the last (*CLEAR*) wipes it. The last black key: on.
-  3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round, played over it is replaced the same way, *CLEAR* wipes it.
+  3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round; a note played over it replaces only the one it lands on or covers, *CLEAR* wipes it.
+     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line or a drone, as the genre has it; the screen names them over the keys that roll them anew. What you whistled is always played.
      Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
      key: on.
   4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,

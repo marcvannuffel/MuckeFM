@@ -1,0 +1,304 @@
+From b84e4f088541ba1e4f7a1458f0a4ec1dd22c5270 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:28:52 +0100
+Subject: [PATCH 256/256] Song Dice: a free cast (voice, chords, percussion,
+ acid line, drone), each sound turned to its genre, moving (LFO) and with its
+ effects; presets no longer pulled to the middle; levels by role as measured
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 166 ++++++++++++++++++++++++++++++++++++++++-----
+ src/kreisel_dice.h |   3 +-
+ src/ui/draw_dice.c |  10 +--
+ 3 files changed, 157 insertions(+), 22 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 5a30894..b4239bc 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -366,6 +366,35 @@ static void chords(KApp *a, int t, int p, int ch, int most, int pad)
+     }
+ }
+ 
++/* -------------------------------------------------------------------------------------------------------- the other roles --- */
++static void perc(KApp *a, int t, int p, int ch, int most)   /* a second drummer: a figure of its own, turned round from bar to bar, its pitches the chord's */
++{
++    static const uint16_t M[10] = {0x9249, 0x2492, 0x4924, 0x5294, 0xA529, 0x2D2D, 0x6DB6, 0x8888, 0xB6DB, 0x4D26};
++    const unsigned k = (unsigned)a->dice.seed[t] % 10u, by = p & 1 ? (unsigned)a->dice.seed[t] >> 5 & 7u : 0u, w = M[(k + (p > 5 ? 3u : 0u)) % 10u];
++    const unsigned m = ((w << by | w >> (16u - by)) & ALL) & ~(W->flags & F_FREE ? W->k : 0u);
++    static const int8_t UP[4] = {0, 12, 7, 0};
++    int s, n = 0;
++    for (s = 0; s < 16 && n < most; s++) if (m >> s & 1 && k_roll_add(a, t, p, s, snap(48 + (key + 5) % 12 + UP[(unsigned)(s * 5 + (int)k) >> 2 & 3u], &C[ch], 1), 1, s % 4 == 2 ? 118 : 74 + (int)rn(30)) >= 0) n++;
++    if (!n) k_roll_add(a, t, p, 6, snap(60, &C[ch], 1), 1, 100);
++}
++static void acid(KApp *a, int t, int p, int ch, int most)   /* a line in 16ths out of a few notes round the root: some struck, some slid into the next */
++{
++    static const int8_t UP[8] = {0, 0, 12, 0, 3, 10, 0, 15};
++    const Chord *c = &C[ch];
++    const int root = 48 + (c->pc[0] + 5) % 12 - 5;
++    const unsigned m = 1u | some(ALL, 74);
++    int s, n = 0;
++    for (s = 0; s < 16 && n < most; s++) if (m >> s & 1) {
++        const int slide = s < 15 && m >> (s + 1) & 1 && pct(30);
++        if (k_roll_add(a, t, p, s, snap(root + UP[s ? rn(8) : 0], c, s % 4 == 0), 1 + slide, s % 8 == 0 || pct(28) ? 125 : 72 + (int)rn(16)) >= 0) n++;
++    }
++}
++static void drone(KApp *a, int t, int p, int ch)   /* one sound held: what happens is in it, not in the notes */
++{
++    k_roll_add(a, t, p, 0, 48 + (C[ch].pc[0] + 5) % 12 - 5, 16, 92);
++    if (t == 3 && C[ch].n > 2) k_roll_add(a, t, p, 0, 55 + (C[ch].pc[2] + 5) % 12, 16, 78);
++}
++
+ /* ------------------------------------------------------------------------------------------------------------ the drums --- */
+ typedef struct { uint16_t on[K_LANES], soft[K_LANES], hard[K_LANES]; } Beat;
+ #define X(p) (tapped[0] | tapped[1] ? 0 : (p))   /* (a beat was tapped: that is the extra) */
+@@ -433,11 +462,95 @@ static void thin(KApp *a, int t, int p, const Beat *from, int part)   /* the int
+ 
+ /* ------------------------------------------------------------------------------------------------------------- the song --- */
+ static const uint32_t ROLE[4] = {K_UID('k', 'i', 'e', 's'), K_UID('s', 't', 'i', 'r'), K_UID('m', 'o', 'p', 's'), K_UID('n', 'e', 'b', 'l')};
++/* who plays on tracks 3 and 4 beside the drums and the bass: four casts a genre (track 4 << 4 | track 3), the dice pick one. A melody that was sung is
++ * always played: by the voice, or by the acid line's sound */
++enum { VOX, CHD, PRC, ACD, DRN, BAS };
++#define Q(v, c) ((c) << 4 | (v))
++static const uint8_t CAST[K_DICE_GENRES][4] = {
++    {Q(ACD, CHD), Q(VOX, PRC), Q(PRC, DRN), Q(PRC, CHD)}, {Q(VOX, CHD), Q(VOX, DRN), Q(PRC, DRN), Q(VOX, PRC)}, {Q(VOX, CHD), Q(ACD, CHD), Q(VOX, PRC), Q(PRC, CHD)},
++    {Q(ACD, PRC), Q(VOX, PRC), Q(ACD, CHD), Q(ACD, PRC)}, {Q(PRC, CHD), Q(VOX, CHD), Q(PRC, CHD), Q(PRC, DRN)}, {Q(VOX, CHD), Q(PRC, DRN), Q(PRC, CHD), Q(VOX, PRC)},
++    {Q(VOX, DRN), Q(VOX, CHD), Q(PRC, CHD), Q(PRC, DRN)}, {Q(VOX, CHD), Q(ACD, CHD), Q(VOX, PRC), Q(PRC, CHD)}, {Q(VOX, CHD), Q(VOX, DRN), Q(PRC, CHD), Q(VOX, PRC)}};
++#undef Q
++/* what they play it on: Mutter's percussion a genre; the lines and the held sounds */
++static const uint8_t PERC[K_DICE_GENRES][3] = {{5, 15, 13}, {9, 7, 12}, {10, 2, 13}, {14, 7, 5}, {13, 9, 2}, {13, 10, 12}, {13, 5, 10}, {10, 13, 2}, {9, 12, 13}};
++/* a role's sound turned to what its genre makes of it: a value rolled between lo and hi (in the parameter's own units); one the sound does not have
++ * is passed over. The bits of `in`: the genres */
++#define TE 1
++#define DB 2
++#define PG 4
++#define GO 8
++#define DU 16
++#define JU 32
++#define AM 64
++#define BA 128
++#define TH 256
++enum { L_DRV = 0, L_EMPH = 8, L_CAMT = 16, L_FDCY = 24, L_BEAT = 32, L_CUT = 40, L_LSUS = 48, L_CONT = 56, L_FSUS = 64, L_DET2 = 72, L_GLID = 80, L_ATK = 88, L_DCY = 96, L_SUS = 104, L_FENV = 112, L_BRIT = 120, L_REL = 128, L_DRFT = 136, L_ENS = 144, L_RES = 152, L_FM = 160, L_ADCY = 168, L_LV1 = 176 };
++static const char LAB[][5] = {"DRV", "EMPH", "CAMT", "FDCY", "BEAT", "CUT", "LSUS", "CONT", "FSUS", "DET2", "GLID", "ATK", "DCY", "SUS", "FENV", "BRIT", "REL", "DRFT", "ENS", "RES", "FM", "ADCY", "LV1"};
++typedef struct { uint16_t in; uint8_t what; int8_t lo, hi; } Turn;   /* what: the role | its value (LAB) << 3 */
++static const Turn TURN[] = {
++    {TE, BAS | L_DRV, 88, 125}, {TE, BAS | L_EMPH, 42, 82}, {TE, BAS | L_CAMT, 66, 108}, {TE, BAS | L_FDCY, 20, 38},
++    {DB, BAS | L_DRV, 100, 127}, {DB, BAS | L_EMPH, 38, 78}, {DB, BAS | L_BEAT, 16, 38}, {DB, BAS | L_CUT, 38, 56},
++    {GO, BAS | L_DRV, 84, 118}, {GO, BAS | L_EMPH, 40, 74}, {GO, BAS | L_FDCY, 22, 38}, {GO, BAS | L_CAMT, 66, 94}, {GO, BAS | L_CUT, 38, 54},
++    {PG, BAS | L_EMPH, 36, 64}, {PG, BAS | L_FDCY, 26, 44}, {PG, BAS | L_DRV, 55, 90}, {DU | TH, BAS | L_CUT, 38, 48}, {DU | TH, BAS | L_DRV, 44, 72},
++    {DU | TH, BAS | L_EMPH, 0, 22}, {DU | TH, BAS | L_LSUS, 112, 127}, {JU | AM, BAS | L_CUT, 40, 52}, {JU | AM, BAS | L_LSUS, 108, 127}, {JU | AM, BAS | L_DRV, 44, 74},
++    {BA, BAS | L_FDCY, 34, 54}, {BA, BAS | L_EMPH, 28, 58},
++    {TE, VOX | L_CUT, 26, 46}, {TE, VOX | L_EMPH, 78, 108}, {TE, VOX | L_CONT, 68, 106}, {TE, VOX | L_FDCY, 20, 38}, {TE, VOX | L_FSUS, 0, 14},
++    {DB | JU, VOX | L_EMPH, 52, 92}, {DB | JU, VOX | L_DET2, 14, 32}, {DB | JU, VOX | L_GLID, 18, 44}, {GO, VOX | L_CUT, 34, 52}, {GO, VOX | L_EMPH, 80, 106},
++    {GO, VOX | L_CONT, 58, 96}, {GO, VOX | L_GLID, 10, 34}, {PG, VOX | L_EMPH, 44, 78}, {PG | BA, VOX | L_CONT, 40, 80}, {DU | TH, VOX | L_EMPH, 46, 86},
++    {DU | TH, VOX | L_CUT, 28, 46}, {AM | BA | TH, VOX | L_GLID, 24, 56}, {AM, VOX | L_EMPH, 30, 70},
++    {TE | DB | DU, CHD | L_ATK, 0, 3}, {TE | DB, CHD | L_DCY, 40, 62}, {TE | DB, CHD | L_SUS, 0, 24}, {TE | DB, CHD | L_FENV, 40, 63}, {TE | DB, CHD | L_BRIT, 42, 66}, {TE | DB, CHD | L_REL, 24, 48},
++    {DU, CHD | L_DCY, 44, 66}, {DU, CHD | L_SUS, 0, 18}, {DU, CHD | L_FENV, 36, 60}, {DU, CHD | L_BRIT, 36, 56}, {DU, CHD | L_REL, 46, 74},
++    {AM | BA | TH | JU, CHD | L_DRFT, 50, 104}, {AM | BA | TH | JU, CHD | L_ENS, 90, 127}, {PG | GO, CHD | L_FENV, 20, 50},
++    {ALL, ACD | L_CUT, 14, 32}, {ALL, ACD | L_EMPH, 102, 120}, {ALL, ACD | L_CONT, 78, 118}, {ALL, ACD | L_FDCY, 22, 42}, {ALL, ACD | L_FSUS, 0, 6}, {ALL, ACD | L_GLID, 16, 38},
++    {TE | DB | GO | JU, PRC | L_RES, 58, 104}, {TE | GO, PRC | L_FM, 30, 100}, {TE | DB | PG | GO | JU, PRC | L_ADCY, 42, 62}, {DU | AM | TH, PRC | L_ADCY, 54, 80}, {ALL, PRC | L_LV1, 104, 127},
++    {ALL, DRN | L_EMPH, 46, 86}, {TE | DB | JU | TH, DRN | L_CUT, 24, 40}, {ALL, DRN | L_DRFT, 40, 90},
++};
++/* and what moves in it: the LFO's speed (13 steps double it; 13 a turn in ten seconds, 91 a semiquaver at 174), how far on the filter, on the pitch;
++ * its two effects a genre (a byte: FX 1 << 4 | FX 2) */
++static const uint8_t MOVE[6][3] = {[VOX] = {12, 15, 0}, [CHD] = {9, 20, 0}, [PRC] = {17, 18, 0}, [ACD] = {6, 24, 0}, [DRN] = {3, 34, 0}, [BAS] = {10, 7, 0}};
++static const uint8_t WORN[6][K_DICE_GENRES] = {
++    [VOX] = {I(DIST, CRSH), I(DIST, PHAS), I(PHAS, 0), I(DIST, PHAS), I(TREM, 0), I(CRSH, 0), I(TREM, 0), I(PHAS, 0), I(CRSH, TREM)},
++    [CHD] = {I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(TREM, 0), I(PHAS, 0), I(TREM, 0), I(TREM, CRSH)},
++    [PRC] = {I(DIST, CRSH), I(CRSH, 0), I(PHAS, 0), I(PHAS, 0), I(TREM, 0), I(CRSH, 0), I(PHAS, 0), I(TREM, 0), I(CRSH, 0)},
++    [ACD] = {I(DIST, 0), I(DIST, 0), I(DIST, PHAS), I(DIST, PHAS), I(DIST, 0), I(DIST, 0), I(PHAS, 0), I(DIST, PHAS), I(DIST, 0)},
++    [DRN] = {I(DIST, PHAS), I(DIST, PHAS), I(PHAS, 0), I(PHAS, 0), I(CRSH, PHAS), I(CRSH, PHAS), I(PHAS, 0), I(PHAS, 0), I(CRSH, TREM)},
++    [BAS] = {I(DIST, 0), I(DIST, 0), 0, I(DIST, 0), 0, 0, 0, 0, 0}};
++static int role(const KDice *d, int t) { return t == 1 ? BAS : t == 2 ? d->cast & 15 : d->cast >> 4; }
++const char *k_dice_role(const KApp *a, int t)
++{
++    static const char *const N[6] = {"Voice", "Chords", "Perc", "Acid", "Drone", "Bass"};
++    return t ? N[role(&a->dice, t) % 6] : "Drums";
++}
++static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre's turn, its movement, its effects */
++{
++    static const uint8_t SET[12][3] = {[DIST] = {62, 52, 58}, [CHOR] = {30, 40, 55}, [CRSH] = {46, 40, 44}, [PHAS] = {15, 58, 58}, [TREM] = {58, 65, 100}};
++    const int e = a->sound[t];
++    KVal *v = a->params[t][K_PAGE_FX], *l = a->params[t][K_PAGE_LFO];
++    unsigned i, k;
++    for (i = 0; i < sizeof TURN / sizeof TURN[0]; i++) {
++        const Turn *u = &TURN[i];
++        int at;
++        if ((u->what & 7) != ro || !(u->in >> g & 1) || (at = label_at(e, LAB[u->what >> 3])) < 0) continue;
++        a->params[t][K_PAGE_SOUND][4 + at] = k_param_clamp(&k_engine_at(e)->edit[at], u->lo + (int)rn((unsigned)(u->hi - u->lo + 1)));
++    }
++    if (ro == PRC && b(a->factory[t] & 31) & (b(4) | b(5) | b(10) | b(11) | b(12)) && (k = (unsigned)label_at(e, "CUT")) < 32u) a->params[t][K_PAGE_SOUND][4 + k] = (KVal)(44 + rn(20));   /* (the high-passed ones: some body) */
++    l[0] = (KVal)(MOVE[ro][0] + rn(7)); l[1] = (KVal)(ro == PRC && pct(35) ? 4 : rn(2)); l[5] = (KVal)(MOVE[ro][1] + rn(9));
++    if (ro == BAS && (b(g) & (DB | JU)) && pct(45)) { l[0] = (KVal)(78 + 13 * rn(2)); l[5] = 20; }                        /* (the growl: eighths, sixteenths) */
++    if (ro == CHD && (b(g) & (AM | BA | TH | JU))) { l[0] = (KVal)(38 + rn(12)); l[1] = 0; l[4] = 1; l[5] = 5; }          /* (a worn tape) */
++    a->track = (uint8_t)t;
++    for (k = 0; k < 2; k++) {
++        const int fx = k ? WORN[ro][g] & 15 : WORN[ro][g] >> 4;
++        if (!fx) continue;
++        k_fx_type_set(a, (int)k, fx);
++        for (i = 0; i < 3; i++) v[4 * k + 1 + i] = SET[fx][i];
++    }
++}
+ static void sound(KApp *a, int t, int genre, int preset)
+ {
+     uint32_t uid = ROLE[t];
+     int e, n, iv, was = 0;
+-    if (t == 2 && preset >= 32) { uid = K_UID('m', 'u', 't', 'r'); preset -= 32; }
++    if (preset >= 64) { uid = ROLE[2]; preset -= 64; }   /* (Mops on any track) */
++    else if (preset >= 32) { uid = K_UID('m', 'u', 't', 'r'); preset -= 32; }
+     if ((e = k_engine_find(uid)) < 0) { uid = ROLE[t]; preset &= 15; e = k_engine_find(uid); }
+     if (e < 0) { e = k_engine_find(t ? K_UID('K', 'A', 'N', 'L') : K_UID('D', 'R', 'U', 'M')); uid = 0; }   /* (ours not installed: Fune's own) */
+     a->missing[t].uid = 0;
+@@ -447,10 +560,10 @@ static void sound(KApp *a, int t, int genre, int preset)
+     if (!uid) return;
+     if ((iv = label_at(e, "INTV")) >= 0) was = a->params[t][K_PAGE_SOUND][4 + iv];
+     a->tool_rng = R;
+-    k_seq_tool(a, K_TOOL_SN_TECHNO, t ? 8 + (int)rn(22) : 8, genre < 8 ? genre : 4);   /* (the preset moved a little inside the style's ranges) */
++    k_seq_tool(a, K_TOOL_SN_TECHNO, t ? 2 + (int)rn(7) : 8, genre < 8 ? genre : 4);   /* (the preset moved a very little: further, and every sound ends in the middle) */
+     if (uid == ROLE[1]) {   /* the bass heard: its filter open enough for its own ground tone, driven a little, full level (its presets are for a hand on CUT) */
+-        static const struct { const char l[5]; uint8_t v; } MINI[5] = {{"CUT", 46}, {"DRV", 60}, {"LVL", 127}, {"FSUS", 25}, {"LDCY", 58}};
+-        for (n = 0; n < 5; n++) { const int k = label_at(e, MINI[n].l); KVal *v = &a->params[t][K_PAGE_SOUND][4 + k]; if (k >= 0 && *v < MINI[n].v) *v = (KVal)(MINI[n].v + (n < 2 ? rn(12) : 0)); }
++        static const struct { const char l[5]; uint8_t v; } MINI[5] = {{"CUT", 30}, {"DRV", 40}, {"LVL", 127}, {"FSUS", 10}, {"LDCY", 44}};
++        for (n = 0; n < 5; n++) { const int k = label_at(e, MINI[n].l); KVal *v = &a->params[t][K_PAGE_SOUND][4 + k]; if (k >= 0 && *v < MINI[n].v) *v = (KVal)(MINI[n].v + (n < 2 ? rn(8) : 0)); }
+     }
+     if (iv >= 0) a->params[t][K_PAGE_SOUND][4 + iv] = (KVal)was;       /* (never another interval: the harmony is ours) */
+ }
+@@ -545,7 +658,7 @@ void k_dice_make(KApp *a)
+     KDice *d = &a->dice;
+     const int t0 = a->track;
+     const uint8_t mute = a->hist_mute;
+-    int t, p, i, op, turn, other;
++    int t, p, i, op, turn, other, sing;
+     const Way *V;
+     Beat q, r;
+     W = &WAY[d->genre % K_DICE_GENRES][d->way % K_DICE_WAYS];
+@@ -561,6 +674,10 @@ void k_dice_make(KApp *a)
+     V = &WAY[d->genre % K_DICE_GENRES][(d->way + 1 + rn(K_DICE_WAYS - 1)) % K_DICE_WAYS];   /* a sister: the second half may take her bass, her break */
+     for (t = 0; t < K_TRACKS; t++) a->params[t][K_PAGE_SCL][0] = key;
+ #define PICK(x) (x)[rn(3)]
++    {   const int g = d->genre % K_DICE_GENRES;
++        d->cast = CAST[g][rn(4)];
++        if (d->n_ev && (d->cast & 15) == PRC) d->cast = (uint8_t)((d->cast & 0xF0) | VOX);   /* (what was sung is heard) */
++        if (d->cast >> 4 == PRC && (d->cast & 15) == PRC) d->cast = (uint8_t)(DRN << 4 | PRC); }
+     dice(d->seed[0]); a->track = 0;
+     sound(a, 0, d->genre, W->kit);
+     beat(&q, 0); r = q; tap_in(&q, d, 0); put(a, 0, 0, &q);
+@@ -571,24 +688,31 @@ void k_dice_make(KApp *a)
+     tap_in(&r, d, 0); put(a, 0, 4, &r); fill(a, 0, 5, &r);
+     for (p = 0; p < 5; p++) if (p < 2 || p == 4) { now_and_then(a, p, RS, K_COND_50); now_and_then(a, p, W->flags & F_CALM ? RS : LT, K_COND_25); }
+     dice(d->seed[1]); a->track = 1;
+-    sound(a, 1, d->genre, PICK(W->bs)); octave(a, 1);
++    sound(a, 1, d->genre, PICK(W->bs)); dress(a, 1, BAS, d->genre); octave(a, 1);
+     for (p = 0; p < 4; p++) bass(a, 1, p, p & 1, p, 12, W);
+     k_roll_add(a, 1, 4, 0, bass_note(C[0].pc[0]), 16, 84);                          /* the break: held */
+     for (i = 0; i < 8; i++) if (!(W->flags & F_CALM) || i % 4 == 0) k_roll_add(a, 1, 5, 2 * i, snap(bass_note(C[0].pc[0]) + (i > 3 && W->bpol ? 12 : 0), &C[0], 1), 1, 78 + 5 * i);   /* the build */
+     if ((other = room(a, 1) >= 20)) for (p = 6; p < 8; p++) bass(a, 1, p, p & 1, p - 4, 10, V);
+     dice(d->seed[2]); a->track = 2;
+-    sound(a, 2, d->genre, PICK(W->ld));
+-    {   const int mid = 65 + (int)rn(3) * 5, second = pct(35) ? op : 1 + (int)rn(7);
++    {   static const uint8_t LINE[3] = {8, 14, 9};   /* (Mops: the acid lines, the goa lead) */
++        const int ro = role(d, 2); sing = ro == VOX || (ro == ACD && d->n_ev);
++        sound(a, 2, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == ACD ? PICK(LINE) : PICK(W->ld)); dress(a, 2, ro, d->genre);
++        if (ro == PRC) { for (p = 0; p < 8; p++) perc(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10); if (pct(50)) a->params[2][K_PAGE_SCL][4] = 11; }   /* (twelve steps against the sixteen) */
++        else if (!sing) for (p = 0; p < 8; p++) acid(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10);
++    }
++    if (sing) {   const int mid = 65 + (int)rn(3) * 5, second = pct(35) ? op : 1 + (int)rn(7);
+         voice(a, 2, 0, 0, 0, 0, 9, mid); voice(a, 2, 1, 1, 1, pct(25) ? 5 : 0, 9, mid);
+         voice(a, 2, 2, 0, 2, second, 9, mid); voice(a, 2, 3, 1, 3, pct(60) ? second : 0, 9, mid);
+         voice(a, 2, 4, 0, 0, 6, 6, mid); voice(a, 2, 5, 1, 1, 6, 5, mid + 12);
+         voice(a, 2, 6, 2, 2, 0, 8, mid + (pct(40) ? 7 : 0)); voice(a, 2, 7, 3, 3, 0, 8, mid); }   /* the second theme */
+     dice(d->seed[3]); a->track = 3;
+-    sound(a, 3, d->genre, PICK(W->pd));
+-    for (p = 0; p < 4; p++) chords(a, 3, p, p, 12, 0);
+-    chords(a, 3, 4, 0, 5, 1); chords(a, 3, 5, 1, 5, 1);
+-    shade(a, 3);
+-    if (W->flags & F_WOB) { for (p = 0; p < 4; p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
++    {   const int ro = role(d, 3), dark = b(d->genre) & (TE | DB | DU | JU);
++        sound(a, 3, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == DRN && dark ? 64 + 13 : PICK(W->pd)); dress(a, 3, ro, d->genre);
++        if (ro == CHD) { for (p = 0; p < 4; p++) chords(a, 3, p, p, 12, 0); chords(a, 3, 4, 0, 5, 1); chords(a, 3, 5, 1, 5, 1); shade(a, 3); }
++        else for (p = 0; p < 6; p++) { if (ro == PRC) perc(a, 3, p, p < 4 ? p : p - 4, p < 4 ? 9 : 4); else drone(a, 3, p, p < 4 ? p : p - 4); }
++        if (ro == PRC && pct(50)) a->params[3][K_PAGE_SCL][4] = 11; }
++    if (role(d, 2) == ACD) for (p = 0; p < 4; p++) wobble(a, 2, p);
++    else if (W->flags & F_WOB) { for (p = 0; p < 4; p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
+     dice(d->seed[4] + 1);
+     {   /* the scenes: who is there when, the dice's too */
+         const int calm = W->flags & F_CALM, first = (int)rn(3), brk = (int)rn(3), early = pct(40);
+@@ -611,10 +735,18 @@ void k_dice_make(KApp *a)
+     }
+     /* the balance as measured (tools/demo/dice_audition.c): the drums 0 .. 4 dB over the bass, the voice and the chords some 8 under; short sounds up */
+     mix(a, 0, W->kit == 7 ? 78 : W->bpm < 90 ? 90 : 85, 50, W->verb / 8, W->flags & F_ECHO ? 14 : 0); mix(a, 1, b(a->factory[1] & 31) & (b(2) | b(8) | b(10) | b(12) | b(13) | b(17)) ? 92 : 78, 50, 0, 0);
+-    mix(a, 2, b(a->factory[2] & 31) & (b(2) | b(3) | b(5) | b(7) | b(8) | b(10) | b(15) | b(16)) ? 94 : 82, 44 + (int)rn(13), W->verb * 2 / 3, W->dly * 2 / 3);
+-    if (W->qlen == 1) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
+-    mix(a, 3, b(a->factory[3] & 31) & (b(6) | b(8) | b(12) | b(13) | b(14) | b(15)) ? 98 : 86, 50, W->verb, W->dly);
+-    for (i = 0; i < 2; i++) insert(a, W->ins[i]);
++    for (t = 2; t < 4; t++) {   /* the other two, by their roles and sounds */
++        /* as measured (tools/demo/dice_audition.c, DICE_LEVELS; a step is some 0.6 dB): the voice and the acid 3 dB under the drums, the chords, the
++         * drone and the percussion 5 under. By preset: Mutter's, Mops's, Nebel's */
++        static const uint8_t LV[3][20] = {{70, 70, 86, 80, 90, 93, 80, 86, 60, 84, 93, 90, 90, 82, 90, 88, 70, 70, 70, 70},
++            {90, 91, 97, 89, 90, 97, 79, 98, 85, 76, 100, 91, 89, 90, 88, 98, 98, 90, 90, 90}, {95, 96, 98, 91, 100, 95, 100, 89, 100, 92, 100, 94, 98, 100, 100, 100, 84, 95, 95, 95}};
++        const int ro = role(d, t), f = (a->factory[t] & 31) % 20, side = t == 2 ? 44 + (int)rn(13) : 50;
++        const uint32_t uid = k_engine_uid(a->sound[t]);
++        const int lv = ro == ACD || (ro == VOX && f == 8) ? f == 9 ? 68 : 72 : ro == DRN && uid == ROLE[2] ? 78 : LV[uid == ROLE[2] ? 1 : uid == ROLE[3] ? 2 : 0][f];
++        mix(a, t, lv, ro == PRC ? 34 + 32 * (t & 1) : side, ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == CHD ? W->dly : W->dly * 2 / 3);
++    }
++    if (W->qlen == 1 && role(d, 3) == CHD) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
++    for (i = 0; i < 2; i++) if (W->ins[i] >> 4 < 2 && !a->params[W->ins[i] >> 4][K_PAGE_FX][0]) insert(a, W->ins[i]);   /* (the drums' and the bass's own) */
+     a->params[0][K_PAGE_BUS1][0] = (KVal)(30 + W->verb / 2); a->params[0][K_PAGE_BUS1][1] = (KVal)(25 + W->verb * 2 / 3); a->params[0][K_PAGE_BUS1][2] = 50;
+     a->params[0][K_PAGE_BUS2][0] = W->dtime; a->params[0][K_PAGE_BUS2][1] = W->dfb; a->params[0][K_PAGE_BUS2][2] = (KVal)(W->flags & F_ECHO ? 35 : 50);
+     if (W->flags & F_PUMP) { KVal *m = a->params[0][K_PAGE_MASTER]; m[0] = 32; m[1] = 45; m[2] = 1; m[3] = 70; }
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 5b85128..45ba09d 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -22,7 +22,7 @@ enum { K_DICE_OFF, K_DICE_TYPE, K_DICE_TAP, K_DICE_SING, K_DICE_ROLL };
+ typedef struct {
+     uint8_t on;               /* K_DICE_* */
+     uint8_t genre, way;
+-    uint8_t n_ev, n_ev0;
++    uint8_t n_ev, n_ev0, cast;   /* cast: who plays on tracks 3 and 4 (k_dice_role) */
+     struct { uint8_t at, note, len, open, fresh; } ev[K_DICE_EV], ev0[K_DICE_EV];   /* ev0: as they were before the keys that are down now (a chord is no melody). at 0..31 (two bars), open: its key is down, fresh: just sung, not in the loop yet */
+     uint8_t ch[6], nch;       /* the chord's notes */
+     uint32_t seed[5];         /* the drums', bass's, voice's, chords' dice; [4] the song's (the harmony, the form, the tempo) */
+@@ -46,6 +46,7 @@ typedef struct {
+ struct KApp;
+ const char *k_dice_genre(int g);
+ const char *k_dice_way(int g, int w);
++const char *k_dice_role(const struct KApp *a, int t);   /* what track t is in the song made last: Drums, Bass, Voice, Chords, Perc, Acid, Drone */
+ int k_dice_start(struct KApp *a, uint32_t ms);      /* 1 begun */
+ void k_dice_tick(struct KApp *a, uint32_t ms);
+ /* k_dice_dispatch (kreisel.h, after KAction): an action while it is on, 1 taken */
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index d8d7275..c0021eb 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -78,13 +78,13 @@ static void title(const KApp *a, int g, uint32_t hue, int roll, int top, int bot
+ static void word_at(int x, int y, const char *t, uint32_t c, int mid) { g_text(&cv, mid ? x - g_text_w(GF_S, t) / 2 : x, y, GF_S, t, c); }
+ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as the FM-1's are, and in words what they do now */
+ {
+-    static const char *const NEW[4] = {"Drums", "Bass", "Voice", "Chords"}, *const TAPS[3] = {"LOW", "MID", "HIGH"}, *const GO[5] = {"", "OK", "OK", "OK", "ROLL"};
++    static const char *const TAPS[3] = {"LOW", "MID", "HIGH"}, *const GO[5] = {"", "OK", "OK", "OK", "ROLL"};
+     const KDice *d = &a->dice;
+     const int wd = cv.w - 6, w = wd / 16, x0 = 3, roll = d->on == K_DICE_ROLL, tap = d->on == K_DICE_TAP;
+     int i, x = 6;
+     if (roll) for (i = 0, x = 5; i < 4; i++) {   /* over the first four black keys: each its number and what it rolls anew */
+         char n[3] = {(char)('1' + i), 0, 0};
+-        x = g_text(&cv, x, y - 14, GF_S, n, track_hue(i)) + 2; x = g_text(&cv, x, y - 14, GF_S, NEW[i], d->said == i + 1 && now - d->syl_ms < 900u ? th.text : th.mid) + 6;
++        x = g_text(&cv, x, y - 14, GF_S, n, track_hue(i)) + 2; x = g_text(&cv, x, y - 14, GF_S, k_dice_role(a, i), d->said == i + 1 && now - d->syl_ms < 900u ? th.text : th.mid) + 6;
+     }
+     if (k_dice_led(a, 26)) word_at(cv.w - 16, y - 14, GO[d->on], th.text, 1);
+     if (!roll && k_dice_led(a, 25)) word_at(x0 + 13 * wd / 16 - 4, y - 14, "CLEAR", th.rec, 1);
+@@ -153,10 +153,12 @@ void dice_draw(const KApp *a)
+         title(a, g, hue, rolling, top + 20, floor_y - 18);
+         if (rolling) dice_roll(a, rolling, g, floor_y);
+         else if (d->on == K_DICE_ROLL) {
+-            static const char *const PART[7] = {"Intro", "Main", "Voice", "Break", "Build", "Drop", "Outro"}, *const SAID[5] = {"NEW DRUMS", "NEW BASS", "NEW VOICE", "NEW CHORDS", "ALL NEW"};
++            static const char *const PART[7] = {"Intro", "Main", "Voice", "Break", "Build", "Drop", "Outro"};
++            char said_s[12] = "ALL NEW";
+             const int p = k_dice_part(a), said = d->said && now - d->syl_ms < 1700u;
+             word_at(6, floor_y - 13, k_dice_way(g, d->way), th.text, 0);
+-            if (said) words(W - 6 - g_pix5_w(SAID[d->said - 1], 2), floor_y - 15, SAID[d->said - 1], WHITE);
++            if (said && d->said < 5) { const char *q = k_dice_role(a, d->said - 1); memcpy(said_s, "NEW ", 4); for (i = 0; q[i] && i < 7; i++) said_s[4 + i] = (char)(q[i] & ~32); said_s[4 + i] = 0; }
++            if (said) words(W - 6 - g_pix5_w(said_s, 2), floor_y - 15, said_s, WHITE);
+             else if (p >= 0) word_at(W - 6 - g_text_w(GF_S, PART[p]), floor_y - 13, PART[p], th.mid, 0);
+         }
+     } else for (i = 0; i < 3; i++) {   /* nothing yet: its place, waiting */

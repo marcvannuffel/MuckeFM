@@ -44,6 +44,12 @@ int main(int argc, char **argv)
         k_dice_make(&g);
         { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; }
           if (getenv("KRS_OUT")) { FILE *o; snprintf(p, sizeof p, "%s/%d%d.krs", argv[1], ge, w); if ((o = fopen(p, "wb"))) { fwrite(f, 1, n, o); fclose(o); } } }   /* (for tools/profile) */
+        if (getenv("DICE_LEVELS")) {   /* only the tracks, a line each: role, engine, sound, its level on the mixer, RMS, peak */
+            for (t = 0; t < 4; t++) {
+                b = play(6, t, &fr); for (i = 0, pk = 0; i < 2 * fr; i++) if (fabsf(b[i]) > pk) pk = fabsf(b[i]);
+                printf("%s|%d|%d|%d|%.1f|%.1f|%d\n", k_dice_role(&g, t), (int)k_engine_uid(g.sound[t]), g.factory[t] & 31, g.params[t][K_PAGE_MIXER][0], rms(b, fr), 20 * log10(pk + 1e-9), ge); free(b); }
+            continue;
+        }
         if (bars > 40) g.chain_pos = 0;
         b = play(bars, -1, &fr);
         all = rms(b, fr);
@@ -53,8 +59,8 @@ int main(int argc, char **argv)
         for (i = 0; p[i]; i++) if (p[i] == ' ') p[i] = '-';
         wav(p, b, fr); free(b);
         for (t = 0; t < 4; t++) { b = play(8, t, &fr); tr[t] = rms(b, fr); free(b); }
-        printf("%-9s %-9s %3d bpm all %5.1f pk %5.1f low %3.0f%% | drums %5.1f bass %5.1f %-10s voice %5.1f %-10s chords %5.1f %s\n", k_dice_genre(ge), k_dice_way(ge, w), g.bpm, all, 20 * log10(pk + 1e-9),
-               100 * lo / (tot + 1e-9), tr[0], tr[1], g.preset_name[1], tr[2], g.preset_name[2], tr[3], g.preset_name[3]);
+        printf("%-9s %-9s %3d bpm all %5.1f pk %5.1f low %3.0f%% | drums %5.1f bass %5.1f %-10s %-6s %5.1f %-10s %-6s %5.1f %s\n", k_dice_genre(ge), k_dice_way(ge, w), g.bpm, all, 20 * log10(pk + 1e-9),
+               100 * lo / (tot + 1e-9), tr[0], tr[1], g.preset_name[1], k_dice_role(&g, 2), tr[2], g.preset_name[2], k_dice_role(&g, 3), tr[3], g.preset_name[3]);
     }
     return 0;
 }

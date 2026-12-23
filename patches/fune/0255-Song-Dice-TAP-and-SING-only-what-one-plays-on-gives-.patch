@@ -1,0 +1,284 @@
+From 632a806b819b1976cda8ff57affb5a62255ae3bc Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:20:14 +0100
+Subject: [PATCH 255/256] Song Dice, TAP and SING: only what one plays on gives
+ way, never what lies ahead; keys together are one moment; a chord leaves the
+ melody as it was; 64 taps, 32 notes; the melody drawn over the sticks, not on
+ them
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 43 +++++++++++++++-------------------------
+ src/kreisel_dice.h | 16 +++++++--------
+ src/ui/draw_dice.c | 20 ++++++++++++++++---
+ tests/dice_test.c  | 49 ++++++++++++++++++++++++++++++++++++++++++++--
+ 4 files changed, 88 insertions(+), 40 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 702bef2..5a30894 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -750,7 +750,7 @@ static void taps(KDice *d)
+     for (i = 0; i < d->n_tap; i++) { const uint32_t p = ((uint32_t)d->tap[i] * (uint32_t)best * 32u / 1875u + 128u) >> 8; if (p < 32u) d->hit[d->tap_k[i]][p / 16u] |= (uint16_t)b(p & 15u); }
+     if (!(d->hit[0][1] | d->hit[1][1] | d->hit[2][1])) for (i = 0; i < 3; i++) d->hit[i][1] = d->hit[i][0];
+ }
+-static void loop_go(KApp *a, uint32_t ms) { KDice *d = &a->dice; loop_put(a); d->last16 = 0; d->over = 0; if (!a->playing) { d->go = 2; d->go_ms = ms; d->wait = 60; } }
++static void loop_go(KApp *a, uint32_t ms) { KDice *d = &a->dice; loop_put(a); d->last16 = 0; if (!a->playing) { d->go = 2; d->go_ms = ms; d->wait = 60; } }
+ static void tapped_out(KApp *a, uint32_t ms) { KDice *d = &a->dice; taps(d); if (d->bpm) { a->bpm = d->bpm; loop_go(a, ms); } }   /* the pause: what was tapped goes round */
+ static void wipe(KApp *a, uint32_t ms)   /* once more from nothing */
+ {
+@@ -758,7 +758,7 @@ static void wipe(KApp *a, uint32_t ms)   /* once more from nothing */
+     keys_up(a);
+     if (d->on == K_DICE_TAP) { stop(a, ms); d->go = 0; d->n_tap = 0; d->bpm = 0; memset(d->hit, 0, sizeof d->hit); memset(d->new_hit, 0, sizeof d->new_hit); }
+     else d->n_ev = d->nch = 0;
+-    d->over = 0; loop_put(a);
++    loop_put(a);
+ }
+ static void to_step(KApp *a, int step, uint32_t ms)
+ {
+@@ -766,7 +766,7 @@ static void to_step(KApp *a, int step, uint32_t ms)
+     const int was = d->on;
+     keys_up(a);
+     if (was == K_DICE_TAP && !d->bpm) taps(d);
+-    d->on = (uint8_t)step; d->sure = 0; d->said = 0; d->go = 0; d->over = 0;
++    d->on = (uint8_t)step; d->sure = 0; d->said = 0; d->go = 0;
+     memset(d->new_hit, 0, sizeof d->new_hit);
+     if (step == K_DICE_ROLL) { reseed(a, -1); d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS); d->said = 5; d->syl_ms = ms; again(a, 1300, ms); return; }
+     if (step == K_DICE_TYPE || was == K_DICE_TYPE || was == K_DICE_ROLL) stop(a, ms);
+@@ -829,39 +829,28 @@ int k_dice_part_at(const KApp *a, int at)   /* a, b: the way in, after a drop th
+ int k_dice_part(const KApp *a) { return a->playing && a->chain_play ? k_dice_part_at(a, a->chain_pos < K_CHAIN ? a->chain_pos : 0) : -1; }
+ static void genre(KApp *a, int g, uint32_t ms) { a->dice.genre = (uint8_t)g; a->dice.way = (uint8_t)((a->clock_ms >> 3) % K_DICE_WAYS); if (a->dice.on == K_DICE_ROLL) { a->dice.said = 5; a->dice.syl_ms = ms; again(a, 900, ms); } }
+ static void ev_drop(KDice *d, int i) { d->n_ev--; memmove(&d->ev[i], &d->ev[i + 1], (size_t)(d->n_ev - i) * sizeof d->ev[0]); }
+-static void over(KApp *a, uint32_t p)   /* played over the loop at the 16th p: what stood there and ahead goes, as long as the playing lasts */
+-{
+-    KDice *d = &a->dice;
+-    int i, k, n;
+-    for (n = 0; n < 3; n++) {
+-        const uint32_t at = (p + (uint32_t)n) & 31u;
+-        if (d->on == K_DICE_TAP) { if (!(d->new_hit[at >> 4] & b(at & 15))) for (k = 0; k < 3; k++) d->hit[k][at >> 4] &= (uint16_t)~b(at & 15); }
+-        else for (i = d->n_ev - 1; i >= 0; i--) if (d->ev[i].at == at && !d->ev[i].fresh) ev_drop(d, i);
+-    }
+-}
+ static void sing(KApp *a, int id, int note, uint32_t ms)   /* a key over the loop */
+ {
+     KDice *d = &a->dice;
+     int i, n = 0;
++    if (!d->down) { d->n_ev0 = d->n_ev; memcpy(d->ev0, d->ev, sizeof d->ev); }
+     d->down |= b(id); d->key_note[id] = (uint8_t)note; d->key_t[id] = 2;
+     for (i = 0; i < 27; i++) n += d->down >> i & 1;
+     if (n < 3 || !a->playing) hear(a, 2, note, 1);
+     if (n >= 3) {   /* three keys and more: the chord, on its own sound; no melody */
+         int k;
+-        d->nch = 0;
++        d->nch = 0; d->n_ev = d->n_ev0; memcpy(d->ev, d->ev0, sizeof d->ev);   /* (its first keys passed for notes: what they took is back) */
+         for (k = 0; k < 27; k++) if (d->down >> k & 1) {
+             const int v = d->key_note[k];
+             if (d->key_t[k] == 2) { hear(a, 2, v, 0); hear(a, 3, v, 1); d->key_t[k] = 3; }
+-            for (i = d->n_ev - 1; i >= 0; i--) if (d->ev[i].open == k + 1) ev_drop(d, i);
+             if (d->nch < 6) { for (i = d->nch++; i > 0 && d->ch[i - 1] > v; i--) d->ch[i] = d->ch[i - 1]; d->ch[i] = (uint8_t)v; }
+         }
+-    } else if (a->playing) {
+-        const uint32_t p = (pos32(a, ms) + 1u) / 2u;
+-        for (i = d->n_ev - 1; i >= 0; i--) if (d->ev[i].at == (p & 31u)) ev_drop(d, i);
+-        over(a, p); d->over += d->over < 3; d->hit16 = p;
+-        if (d->n_ev == K_DICE_EV) ev_drop(d, 0);
++        loop_put(a);
++    } else if (a->playing) {   /* the note takes the place of the one on its 16th, and ends the one that reaches into it */
++        const uint32_t p = (pos32(a, ms) + 1u) / 2u & 31u;
++        for (i = d->n_ev - 1; i >= 0; i--) if (d->ev[i].at == p) ev_drop(d, i); else if (d->ev[i].at < p && d->ev[i].at + d->ev[i].len > p) d->ev[i].len = (uint8_t)(p - d->ev[i].at);
+         i = d->n_ev++;
+-        d->ev[i].at = p & 31u; d->ev[i].note = (uint8_t)note; d->ev[i].len = 1; d->ev[i].open = (uint8_t)(id + 1); d->ev[i].fresh = 1;
++        d->ev[i].at = (uint8_t)p; d->ev[i].note = (uint8_t)note; d->ev[i].len = 1; d->ev[i].open = (uint8_t)(id + 1); d->ev[i].fresh = 1;
+         loop_put(a);
+     }
+ }
+@@ -888,23 +877,24 @@ static void key_down(KApp *a, int id, uint32_t ms)
+     } else if (id == 26) to_step(a, d->on + 1, ms);
+     else if (id == 25) wipe(a, ms);
+     else {
++        const int one = ms - d->syl_ms < 45u;   /* (with the key before it: one moment) */
+         d->syl_ms = ms; d->syl_note = (uint8_t)id;   /* (the picture is hit there) */
+         if (d->on == K_DICE_SING) { const int note = k_key_pitch(a, id); if (note >= 0 && note < 128) sing(a, id, note, ms); return; }
+         i = k_dice_tap_kind(id);   /* TAP: a stick, low, middle or high */
+         d->key_note[id] = WOOD[i]; d->key_t[id] = 1; d->down |= b(id);
+         hear(a, 1, WOOD[i], 1);
+         if (d->bpm) {   /* over the loop */
+-            const uint32_t p = (pos32(a, ms) + 1u) / 2u;
++            const uint32_t p = one ? d->hit16 : (pos32(a, ms) + 1u) / 2u;
+             const int m = b(p & 15u), h = p >> 4 & 1;
+             if (!a->playing) return;
+-            over(a, p); d->over += d->over < 3; d->hit16 = p;
++            d->hit16 = p;
+             if (!(d->new_hit[h] & m)) for (n = 0; n < 3; n++) d->hit[n][h] &= (uint16_t)~m;
+             d->hit[i][h] |= (uint16_t)m; d->new_hit[h] |= (uint16_t)m;
+             loop_put(a);
+             return;
+         }
+         if (!d->n_tap) d->tap0 = ms;
+-        if (d->n_tap < K_DICE_EV && ms - d->tap0 < 16000u) { d->tap[d->n_tap] = (uint16_t)(ms - d->tap0); d->tap_k[d->n_tap++] = (uint8_t)i; }
++        if (d->n_tap < K_DICE_TAPS && ms - d->tap0 < 16000u) { d->tap[d->n_tap] = one && d->n_tap ? d->tap[d->n_tap - 1] : (uint16_t)(ms - d->tap0); d->tap_k[d->n_tap++] = (uint8_t)i; }
+     }
+ }
+ static void key_up(KApp *a, int id, uint32_t ms)
+@@ -976,9 +966,8 @@ void k_dice_tick(KApp *a, uint32_t ms)
+         int put = 0;
+         if (p == d->last16) return;
+         d->last16 = p;
+-        if (d->over && d->down) d->hit16 = p;
+-        if (d->over && (int32_t)(p - d->hit16) > (d->over < 3 ? 3 : 8)) d->over = 0;   /* (one or two notes: a mend, only what is beside them goes; three: another run, till half a bar is empty) */
+-        if (d->over) { over(a, p); put = 1; }
++        for (i = 0; i < d->n_ev && !d->ev[i].open; i++) {}
++        if (i < d->n_ev) for (i = d->n_ev - 1; i >= 0; i--) if (d->ev[i].at == (p & 31u) && !d->ev[i].open && !d->ev[i].fresh) { ev_drop(d, i); put = 1; }   /* (a note held covers it) */
+         for (i = 0; i < 32; i++) if (d->new_hit[i >> 4] & b(i & 15) && ((p - (uint32_t)i) & 31u) - 2u < 28u) { d->new_hit[i >> 4] &= (uint16_t)~b(i & 15); put = 1; }
+         for (i = 0; i < d->n_ev; i++) if (d->ev[i].fresh && !d->ev[i].open && ((p - d->ev[i].at) & 31u) - 2u < 28u) { d->ev[i].fresh = 0; put = 1; }
+         if (put) loop_put(a);
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index a2b4dee..5b85128 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -3,8 +3,8 @@
+ /* (MuckeFM 0.8.25) Song Dice (HOME held + ARP): a whole song out of what is sung to it on the keys. Four steps:
+  *   1 TYPE   a white key 1..9 picks the genre: its name moves to its groove, nothing sounds; the same key again, or SAVE: on
+  *   2 TAP    in silence, up to two bars tapped on any keys with wooden sticks: left low, the middle, right high (the song's kicks, snares, hats).
+- *            A pause: they go round at the tempo they had; tapped over, the new take the old ones' place. The black key before the last: all gone
+- *   3 SING   the sticks going round, a melody whistled over them as often as wanted (it comes back each round, sung over it is replaced); three keys
++ *            A pause: they go round at the tempo they had; tapped over, a hit takes the place of what stood on its 16th, no more; keys together are one moment. The black key before the last: all gone
++ *   3 SING   the sticks going round, a melody whistled over them as often as wanted (it comes back each round; a note takes the place of those it covers, never of one that comes after it); three keys
+  *            and more together the chord (none: the key is the melody's). The black key before the last: all gone. The last black key: on
+  *   4 ROLL   ALGORITHM (or the last black key) another song; K1..K4 (black 1..4) only its drums, bass, voice or chords; PRESETS
+  *            another way of the genre; white 1..7 jump to a part; white 9..16 the same song in another genre
+@@ -14,23 +14,23 @@
+ #define KREISEL_DICE_H
+ #include <stddef.h>
+ #include <stdint.h>
+-#define K_DICE_EV 24          /* the notes sung, at most */
++#define K_DICE_EV 32          /* the notes sung, at most: one a 16th */
++#define K_DICE_TAPS 64        /* the taps of the first take */
+ #define K_DICE_GENRES 9
+ #define K_DICE_WAYS 4         /* a genre's */
+ enum { K_DICE_OFF, K_DICE_TYPE, K_DICE_TAP, K_DICE_SING, K_DICE_ROLL };
+ typedef struct {
+     uint8_t on;               /* K_DICE_* */
+     uint8_t genre, way;
+-    uint8_t n_ev;
+-    struct { uint8_t at, note, len, open, fresh; } ev[K_DICE_EV];   /* at 0..31 (two bars), open: its key is down, fresh: just sung, not in the loop yet */
++    uint8_t n_ev, n_ev0;
++    struct { uint8_t at, note, len, open, fresh; } ev[K_DICE_EV], ev0[K_DICE_EV];   /* ev0: as they were before the keys that are down now (a chord is no melody). at 0..31 (two bars), open: its key is down, fresh: just sung, not in the loop yet */
+     uint8_t ch[6], nch;       /* the chord's notes */
+     uint32_t seed[5];         /* the drums', bass's, voice's, chords' dice; [4] the song's (the harmony, the form, the tempo) */
+-    uint16_t tap[K_DICE_EV];  /* TAP: ms since the first; what: 0 kick 1 snare 2 hat */
+-    uint8_t tap_k[K_DICE_EV], n_tap, bpm, bpm_g;   /* bpm: the tempo they had, 0 the dice's; the genre they were tapped for */
++    uint16_t tap[K_DICE_TAPS];  /* TAP: ms since the first; what: 0 kick 1 snare 2 hat */
++    uint8_t tap_k[K_DICE_TAPS], n_tap, bpm, bpm_g;   /* bpm: the tempo they had, 0 the dice's; the genre they were tapped for */
+     uint16_t hit[3][2];       /* them on the 16ths of two bars */
+     uint16_t new_hit[2];      /* those just tapped, not in the loop yet */
+     uint32_t tap0, last16, hit16;   /* the 16th the loop is at; the one last played on */
+-    uint8_t over;             /* being played over: what stood ahead goes */
+     uint16_t wait;            /* ms the dice roll before the song starts */
+     uint8_t said;             /* ROLL: what was made anew (1 drums 2 bass 3 voice 4 chords 5 all) */
+     uint32_t down;            /* the keys down (bit id) */
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 8d2151f..d8d7275 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -171,12 +171,26 @@ void dice_draw(const KApp *a)
+     if (d->on == K_DICE_TAP || d->on == K_DICE_SING) {   /* what was tapped, as it came; the two bars going round: what is sung, where they are, the chord */
+         const int w = W - 80, y = floor_y + 5, loop = d->on == K_DICE_SING || d->bpm;
+         g_fill(&cv, 6, y, w, 11, k_mix(th.bg, th.text, 8));
+-        if (!loop) for (i = 0; i < d->n_tap; i++) g_fill(&cv, 7 + d->tap[i] / 32 % (w - 4), y + 7 - 3 * d->tap_k[i], 4, 3, HUE[2 * d->tap_k[i]]);
++        if (!loop) {   /* (the time since the first one fills the field: later ones move the others together, none lies on another) */
++            const uint32_t all = d->n_tap && d->tap[d->n_tap - 1] > 4000u ? d->tap[d->n_tap - 1] : 4000u;
++            for (i = 0; i < d->n_tap; i++) g_fill(&cv, 7 + (int)(d->tap[i] * (uint32_t)(w - 5) / all), y + 7 - 3 * d->tap_k[i], 3, 3, HUE[2 * d->tap_k[i]]);
++        }
+         else {
+             size_t n = 0;
+             for (i = 1; i < 8; i++) g_fill(&cv, 6 + i * w / 8, y, 1, 11, k_mix(th.bg, th.text, i % 4 ? 16 : 40));
+-            for (i = 0; i < 96; i++) if (d->hit[i >> 5][i >> 4 & 1] >> (i & 15) & 1) g_fill(&cv, 7 + (i & 31) * w / 32, y + 8 - 3 * (i >> 5), 3, 3, d->on == K_DICE_TAP ? HUE[2 * (i >> 5)] : k_mix(th.bg, th.text, 35));
+-            if (d->on == K_DICE_SING) for (i = 0; i < d->n_ev; i++) g_fill(&cv, 7 + d->ev[i].at * w / 32, y + 8 - (d->ev[i].note % 24) / 3, d->ev[i].len * w / 32 - 1, 3, hue);
++            if (d->on == K_DICE_TAP) { for (i = 0; i < 96; i++) if (d->hit[i >> 5][i >> 4 & 1] >> (i & 15) & 1) g_fill(&cv, 7 + (i & 31) * w / 32, y + 8 - 3 * (i >> 5), 3, 3, HUE[2 * (i >> 5)]); }
++            else {   /* the sticks a line at the bottom, over it the melody between its lowest and its highest note, each up to the next one */
++                int lo = 127, hi = 0, j;
++                for (i = 0; i < 32; i++) if ((d->hit[0][i >> 4] | d->hit[1][i >> 4] | d->hit[2][i >> 4]) >> (i & 15) & 1) g_fill(&cv, 7 + i * w / 32, y + 9, 3, 2, k_mix(th.bg, th.text, 45));
++                for (i = 0; i < d->n_ev; i++) { if (d->ev[i].note < lo) lo = d->ev[i].note; if (d->ev[i].note > hi) hi = d->ev[i].note; }
++                if (hi - lo < 7) hi = lo + 7;
++                for (i = 0; i < d->n_ev; i++) {
++                    int to = d->ev[i].at + d->ev[i].len;
++                    if (to > 32) to = 32;
++                    for (j = 0; j < d->n_ev; j++) if (d->ev[j].at > d->ev[i].at && d->ev[j].at < to) to = d->ev[j].at;
++                    g_fill(&cv, 7 + d->ev[i].at * w / 32, y + 6 - (d->ev[i].note - lo) * 6 / (hi - lo), to * w / 32 - d->ev[i].at * w / 32 - 1, 2, hue);
++                }
++            }
+             if (a->playing) g_fill(&cv, 6 + (int)((now - a->play_ms) * (uint32_t)a->bpm / 15000u & 31u) * w / 32, y - 1, 2, 13, th.text);
+             for (i = 0, s[0] = 0; i < d->nch && d->on == K_DICE_SING; i++) n += (size_t)snprintf(s + n, sizeof s - n, "%s ", NOTE[d->ch[i] % 12]);
+             g_text(&cv, 6, floor_y - 13, GF_S, s, th.text);
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index f3a1eef..7c0f5b6 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -115,7 +115,7 @@ static void mode(void)
+     assert(a.bpm >= 171 && a.bpm <= 175 && a.dice.hit[0][0] == 0x0101 && a.dice.hit[1][0] == 0x1010 && a.dice.hit[2][0] == 0x40 && a.dice.hit[0][1] == 0x0401 && a.dice.hit[1][1] == 0x1010);
+     assert(looped(1) == 9 && !looped(2) && !looped(3) && a.chain_play && k_chain_len(&a) == 2 && a.scene[0][0] == K_SCENE_REST); wait_ms(5000); assert(looped(1) == 9 && a.dice.on == K_DICE_TAP && a.chain_play);   /* only the sticks, all of them, once a round */
+     to(10); key(12, 20); wait_ms(1500); assert(a.dice.hit[2][0] == 0x40 + 0x400 || a.dice.hit[2][0] == 0x40 + 0x800);   /* one more: in its place */
+-    assert(!(a.dice.hit[1][0] & 0x1000) && a.dice.hit[0][0] == 0x0101 && a.dice.hit[1][1] == 0x1010);          /* what came right after it is gone, the rest stands */
++    assert(a.dice.hit[1][0] == 0x1010 && a.dice.hit[0][0] == 0x0101 && a.dice.hit[1][1] == 0x1010);            /* all the others stand, the one right after it too */
+     assert(looped(1) == sticks());
+     key(25, 30); assert(!a.playing && !sticks() && !a.dice.bpm); wait_ms(3000); assert(!a.playing && a.dice.on == K_DICE_TAP);   /* all gone: silence again */
+     tap(A2, K2, 2, 173, 0); wait_ms(1700); assert(a.playing && sticks() == 4); key(25, 30);
+@@ -145,6 +145,51 @@ static void mode(void)
+     assert(!a.dice.on && !a.playing && a.song_from == 4 && a.bpm == 97 && !strcmp(a.song_name, "OLD"));
+     m = k_song_save(&a, buf2, sizeof buf2); assert(m == n && !memcmp(buf, buf2, n));
+ }
++/* played over the loop: only what stands where one plays gives way, never what lies ahead; keys together are one moment */
++static void down(const int *id, int n, int gap) { int i; for (i = 0; i < n; i++) { act(K_ACT_KEY, id[i], 100 << 8 | 1); wait_ms(gap); } }
++static void up(const int *id, int n) { int i; for (i = 0; i < n; i++) act(K_ACT_KEY, id[i], 0); }
++static unsigned starts(void) { unsigned m = 0; int i; for (i = 0; i < a.dice.n_ev; i++) m |= 1u << a.dice.ev[i].at; return m; }
++static void apart(void) { int i, j; for (i = 0; i < a.dice.n_ev; i++) for (j = 0; j < a.dice.n_ev; j++) if (a.dice.ev[j].at > a.dice.ev[i].at) assert(a.dice.ev[i].at + a.dice.ev[i].len <= a.dice.ev[j].at); }
++static void over_loop(void)
++{
++    static const uint8_t AT[9] = {0, 4, 6, 8, 12, 16, 20, 26, 28}, KY[9] = {0, 7, 12, 1, 7, 0, 7, 3, 8};
++    static const int PAIR[2] = {0, 12}, TRI[3] = {7, 9, 11}, FOUR[4] = {5, 7, 9, 11};
++    uint16_t was[6];
++    unsigned m;
++    int i, k, n;
++    k_init(&a); wait_ms(100); enter(); key(1, 30); key(1, 30);
++    tap(AT, KY, 9, 173, 0); wait_ms(1700); assert(a.playing && sticks() == 9);
++    memcpy(was, a.dice.hit, sizeof was);
++    to(9); down(PAIR, 2, 10); wait_ms(20); up(PAIR, 2);          /* a kick and a hat at once, two times: four keys, two moments */
++    to(13); down(PAIR, 2, 10); wait_ms(20); up(PAIR, 2); wait_ms(4000);
++    for (i = 0; i < 6; i++) assert((a.dice.hit[i >> 1][i & 1] & was[i]) == was[i]);   /* nothing of what was there is gone */
++    assert(sticks() == 13);
++    for (i = 0, m = 0; i < 32; i++) if ((a.dice.hit[0][i >> 4] >> (i & 15) & 1) && (a.dice.hit[2][i >> 4] >> (i & 15) & 1)) m++;
++    assert(m == 2);                                              /* and each pair on one 16th */
++    to(3); k = sticks(); key(7, 20); wait_ms(1500); assert(sticks() >= k && sticks() <= k + 1);   /* beside one that is there: both stand */
++    for (k = 0; k < 14; k++) { to(2 * k); key(12, 15); } wait_ms(3000);
++    assert(bits(a.dice.hit[2][0]) >= 6 && bits(a.dice.hit[2][1]) >= 4);      /* many, one after another: each stays */
++    /* SING */
++    key(26, 30); wait_ms(300); assert(a.dice.on == K_DICE_SING && a.playing && !a.dice.n_ev);
++    for (i = 0; i < 8; i++) { to(4 * i); key(2 + i, 60); }
++    wait_ms(3500); n = a.dice.n_ev; m = starts(); assert(n == 8); apart();
++    for (k = 0; k < 6; k++) {                                    /* chords over it, quick and slow to grip: the melody stands */
++        to(3 + 5 * k); down(k & 1 ? FOUR : TRI, k & 1 ? 4 : 3, 5 + 9 * k); wait_ms(300); up(k & 1 ? FOUR : TRI, k & 1 ? 4 : 3); wait_ms(200);
++        assert(a.dice.nch == (k & 1 ? 4 : 3) && a.dice.n_ev == n && starts() == m); apart();
++    }
++    to(6); key(12, 40); wait_ms(3500); assert(a.dice.n_ev >= n && (starts() & m) == m); apart(); m = starts(); n = a.dice.n_ev;   /* one more: no other gone */
++    to(9); down(TRI, 1, 10); wait_ms(12 * 15000 / a.bpm); up(TRI, 1); wait_ms(3500);   /* held for three beats: what it covers goes, what comes after it stays */
++    assert(starts() >> 25 == m >> 25 && a.dice.n_ev < n && a.dice.n_ev >= n - 4); apart();
++    key(25, 30); assert(!a.dice.n_ev && !a.dice.nch);
++    for (k = 0; k < 2; k++) for (i = 0; i < 16; i++) { to(2 * i + k); key(i, 15); }   /* a note on every 16th, in two rounds: all there, the first ones too */
++    wait_ms(3500); assert(a.dice.n_ev >= 28 && (starts() & 3)); apart();
++    act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
++    /* two bars tapped with both hands: more than 24 keys, none lost; pairs that fall apart by a few ms one 16th */
++    enter(); key(0, 30); key(0, 30);
++    for (i = 0; i < 16; i++) { const int w = i * 2 * 15000 / 145; if (!i) k = (int)now; if (k + w > (int)now) wait_ms(k + w - (int)now); down(PAIR, 2, 20); up(PAIR, 2); }
++    wait_ms(1700); assert(a.playing && sticks() == 32 && a.dice.hit[0][0] == a.dice.hit[2][0] && a.dice.hit[0][1] == a.dice.hit[2][1]);
++    act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
++}
+ static void roll_one(int g) { wait_ms(100); enter(); key(g, 20); wait_ms(100); act(K_ACT_SAVE, 0, 0); act(K_ACT_SAVE, 0, 0); assert(a.dice.on == K_DICE_SING); act(K_ACT_SAVE, 0, 0); wait_ms(1500); assert(a.dice.on == K_DICE_ROLL && a.chain_play); }
+ static void slots(void)   /* SAVE: the next free one after the old song's, in hand from then on; none free: asked */
+ {
+@@ -178,4 +223,4 @@ static void tempo(void)   /* the tempo tapped is the song's in every way of its
+         for (i = 0; i < 4; i++) { act(K_ACT_TYPE_DELTA, 1, 0); wait_ms(1500); assert(a.bpm + 2 >= (int)bpm && a.bpm <= (int)bpm + 2); }
+     }
+ }
+-int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); tempo(); slots(); puts("dice ok"); return 0; }
++int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); over_loop(); tempo(); slots(); puts("dice ok"); return 0; }
