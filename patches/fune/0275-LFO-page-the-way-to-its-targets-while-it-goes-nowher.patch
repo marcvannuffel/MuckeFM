@@ -1,0 +1,231 @@
+From f668ec0484f3b4f2e05cf7451c412f186d5e3a55 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:03:20 +0100
+Subject: [PATCH 275/276] LFO page: the way to its targets while it goes
+ nowhere, the targets in words by instrument, no knob for what it does not
+ read
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_frame.c   | 14 +++++++++++++-
+ src/kreisel_frame.h   |  2 +-
+ src/kreisel_label.c   |  8 ++++++++
+ src/kreisel_label.h   |  1 +
+ src/ui/draw_cards.c   |  6 +-----
+ src/ui/draw_engines.c |  4 +---
+ src/ui/draw_frame.c   |  6 ++++++
+ src/ui/draw_fx.c      | 16 ++++++++++++----
+ src/ui/draw_int.h     |  2 ++
+ tests/frame_test.c    |  2 +-
+ 10 files changed, 46 insertions(+), 15 deletions(-)
+
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 3dfea93..e54a03a 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -271,6 +271,17 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+ /* a value's unit after a space (128 BPM, 2.6 kHz, 0.0 dB), but for a percent and a fraction (31%, 16/16) */
+ static const char *unit_gap(const char *u) { return u[0] && u[0] != '%' && u[0] != '/' ? " " : ""; }
+ static int clamp100(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
++/* (0.8.35) where the LFO goes, in words: by what the instrument does with it (0: as its label says) */
++static const char *lfo_word(const KApp *a, int i)
++{
++    static const char *const W[4] = {"PITCH", "FILTER", "SHAPE", "LEVEL"};
++    const uint32_t uid = k_engine_uid(a->sound[a->track]);
++    if (i < 4 || i > 7 || drum_track(a) || k_lfo_own(a)) return 0;
++    if (uid == K_UID('k', 'i', 'e', 's') && (i == 5 || i == 6)) return i == 5 ? "TONE" : "DECAY";
++    if (i == 6 && uid == K_UID('n', 'e', 'b', 'l')) return "WIDTH";
++    if (i == 6 && uid == K_UID('m', 'u', 't', 'r')) return "FM";
++    return W[i - 4];
++}
+ /* item i of the page as a knob of the band: what the cards say (ui_item_name, ui_item_value), 0 when it is nothing K1..K4 turn */
+ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, int *pct)
+ {
+@@ -279,7 +290,7 @@ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, in
+     const char *label, *unit;
+     char v[16];
+     int x;
+-    if (i < 0 || i >= items || k_page_unused(a, pg)) return 0;
++    if (i < 0 || i >= items || k_page_unused(a, pg) || k_mod_unread(a, pg, i)) return 0;   /* (0.8.35: what the instrument does not read: no knob) */
+     r = k_param_ref(a, pg, i);
+     if (r.view & (K_V_DEAD | K_V_NOSHOW | K_V_NOTURN)) return 0;
+     label = ui_item_name(a, pg, i);
+@@ -290,6 +301,7 @@ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, in
+     if (!k) return 1;
+     if (pr.d.fmt == KF_ONOFF) { snprintf(v, sizeof v, "%s", k_switch_name(&pr.d, x)); unit = ""; }   /* (an engine's 0/1 as its skins say it: On, Off, its names) */
+     else ui_ref_value(a, r, x, v, sizeof v, &unit);
++    if (pg == K_PAGE_LFO && lfo_word(a, i)) label = lfo_word(a, i);
+     snprintf(k->label, sizeof k->label, "%s", label);
+     {   char vu[24];   /* (a list's name alone, as SYNTH's cards; cut at the band's nine) */
+         snprintf(vu, sizeof vu, "%s%s%s", v, unit_gap(pr.d.fmt == KF_ENUM ? "" : unit), pr.d.fmt == KF_ENUM ? "" : unit);
+diff --git a/src/kreisel_frame.h b/src/kreisel_frame.h
+index b53bf47..c919c9e 100644
+--- a/src/kreisel_frame.h
++++ b/src/kreisel_frame.h
+@@ -31,7 +31,7 @@ int k_status_text(const KApp *a, int balloon_kind, char *buf, size_t n);   /* th
+ /* every page's rows fit (SELECT's rows are never clamped): the most items of an engine's page, the inserts (K_MAX_PARAMS), HOME's. (The wide
+  * screens' SYNTH of everything, K_SYNTH_ALL_MOD, has no band) */
+ _Static_assert(K_ENGINE_PARAMS <= 4 * K_BAND_ROWS && K_MAX_PARAMS <= 4 * K_BAND_ROWS && K_HOME_ITEMS <= 4 * K_BAND_ROWS, "a page has more rows than the band");
+-typedef struct KBandKnob { char label[6]; char value[10]; int16_t pct; uint8_t bip, active, locked; } KBandKnob;   /* (locked: a held step's own value, not its track's) */
++typedef struct KBandKnob { char label[8]; char value[10]; int16_t pct; uint8_t bip, active, locked; } KBandKnob;   /* (locked: a held step's own value, not its track's) */
+ typedef struct KBand {
+     KBandKnob k[4];
+     uint8_t rows, row;          /* rows of four on this page, the one on K1..K4 */
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 6fb846b..2884aea 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -19,6 +19,14 @@ int drum_track(const KApp *a)   /* the track in hand plays Kreisel's DRUM (its E
+ {
+     return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track);
+ }
++int k_mod_unread(const KApp *a, KPage pg, int i)
++{
++    const unsigned nm = k_track_missing(a, a->track) ? 0u : k_engine_at(a->sound[a->track])->nomod;   /* (missing: the sine reads all) */
++    pg = k_item_page(a, pg, &i);
++    if (!nm || (pg != K_PAGE_ENV1 && pg != K_PAGE_LFO) || (pg == K_PAGE_ENV1 && phase_env_track(a))) return 0;   /* (PHASE's ENV items: its envelopes) */
++    if (pg == K_PAGE_LFO && (nm & K_LFO_OWN)) return 0;   /* (its own targets: none of the host's FLT and SHP) */
++    return (i == 4 && (nm & K_NOMOD_PITCH)) || (i == 5 && (nm & K_NOMOD_FILTER)) || (i == 6 && (nm & K_NOMOD_SHAPE));
++}
+ /* 2^(x24 / 2^24) * 2^q, rounded (the caller keeps it under 2^32): the fraction's power from its series to the 9th term, in Q30 (within
+  * about 1e-8), the whole part a shift */
+ uint32_t g_exp2(int32_t x24, int q)
+diff --git a/src/kreisel_label.h b/src/kreisel_label.h
+index 4e48160..b6c373a 100644
+--- a/src/kreisel_label.h
++++ b/src/kreisel_label.h
+@@ -21,6 +21,7 @@ const char *fx_name(int type);                  /* an insert's effect's name ("N
+ const char *fx_label(int type, int param);      /* its parameter's label ("-") */
+ int fx_type(const KApp *a, int i);              /* the effect of the insert item i (of the FX page) belongs to */
+ int phase_env_track(const KApp *a);             /* the track in hand plays PHASE (three envelopes on the ENV page) */
++int k_mod_unread(const KApp *a, KPage page, int i);   /* the item is where the LFO or ENV 1 would go and the track's engine does not read it (KEngine.nomod) */
+ int drum_track(const KApp *a);                  /* the track in hand plays Kreisel's DRUM (its ENV is its lane's, its LFO reaches a lane) */
+ extern const char *const PALETTE_NAME[K_PALETTE];
+ uint32_t g_exp2(int32_t x24, int q);            /* 2^(x24 / 2^24) * 2^q, rounded (the integers' powf and expf) */
+diff --git a/src/ui/draw_cards.c b/src/ui/draw_cards.c
+index 081c3aa..b87edd0 100644
+--- a/src/ui/draw_cards.c
++++ b/src/ui/draw_cards.c
+@@ -87,11 +87,7 @@ static int card_dim;   /* the card is of a row that is not the one the knobs hol
+  * the LFO's Pitch, Filter and Shape): it still turns, and is shown dim */
+ int mod_unused(const KApp *a, KPage pg, int i)
+ {
+-    const unsigned nm = k_track_missing(a, a->track) ? 0u : k_engine_at(a->sound[a->track])->nomod;   /* (missing: the sine reads all) */
+-    pg = k_item_page(a, pg, &i);
+-    if (!nm || (pg != K_PAGE_ENV1 && pg != K_PAGE_LFO) || (pg == K_PAGE_ENV1 && phase_env_ui(a))) return 0;   /* (PHASE's ENV items: its envelopes) */
+-    if (pg == K_PAGE_LFO && (nm & K_LFO_OWN)) return 0;   /* (its own targets: none of the host's FLT and SHP) */
+-    return (i == 4 && (nm & K_NOMOD_PITCH)) || (i == 5 && (nm & K_NOMOD_FILTER)) || (i == 6 && (nm & K_NOMOD_SHAPE));
++    return k_mod_unread(a, pg, i);
+ }
+ /* a card's value as where it stands in its range, 0..100 */
+ static int card_pct(const KApp *a, int i, int v)
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 2a88aef..92d8bd7 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -450,11 +450,9 @@ int lfo_view(KApp *a)
+          * PHS, the new pass behind it, the one before ahead of it fading from its oldest end; its height the deepest of the depths
+          * in use (at depth 0 full height) */
+         const int ww = r.w - (drum_track(a) ? 80 : 16), x0 = r.x + 8, yc = r.y + r.h / 2 + 7, ah = r.h / 2 - 14;
+-        int depth = 0, k, v[161], p16[2 * 161], h;
++        int depth = lfo_depth(a), k, v[161], p16[2 * 161], h;
+         uint8_t lv[161];
+         (void)q; (void)wv;
+-        for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+-        if (depth > 64) depth = 64;
+         h = lfo_sweep(a, v, lv);
+         for (k = 0; k <= 160; k++) {
+             p16[2 * k] = x0 * 16 + k * ww * 16 / 160;
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index de11a1a..94e199c 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -511,6 +511,12 @@ static void foot_preset(const KApp *a, int y, int xr)
+         for (k = 0; k < 4; k++) for (yy = -1; yy <= th_; yy++) g_hline_a(&cv, e - 4 + k, y + yy, 1, th.bg, fade[k]);
+     }
+ }   /* (the names' and dots' right: the pictures' own right edge (frame_inner's 8 px in the room left of the column), 13 px clear of the icons) */
++void frame_foot_line(const KApp *a, int y, const char *s, uint32_t col)
++{
++    const int x = pic.x + pic.w - 8 - g_text_w(GF_S, s);
++    frame_halo_text(x, y, s, col);
++    foot_preset(a, y, x - 10);
++}
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+ {
+     const uint32_t hue = track_hue(a->track);
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index d6e9da3..cf3645e 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -517,12 +517,21 @@ void fx_framed(KApp *a)
+ /* the LFO: its wave over the cycles RATE gives, shifted by PHS, faded in over FADE (as Felucca 2.0's LFO page draws it) */
+ void pic_lfo(KApp *a) { lfo_graph(a, pic.x + 4, pic.y + 6, pic.w - 8, pic.h - 12, k_mix(th.theme, 0xFFFFFF, 30), k_mix(th.bg, th.line, 70), 0xFFFFFF); }
+ /* (MuckeFM) LFO on the display frame: its rows the band's (the wave, where it goes), the wave as it acts in the track's colour */
++int lfo_depth(const KApp *a)
++{
++    const KVal *P = a->params[a->track][K_PAGE_LFO];
++    int depth = 0, k;
++    for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
++    return depth > 63 ? 64 : depth;
++}
+ void lfo_framed(KApp *a)
+ {
+     KBand b;
+     const KRect r = frame_open(a, &b), g = frame_inner(frame_chain_on() ? (KRect){r.x, r.y, r.w, (int16_t)(r.h - g_text_h(GF_S) - 2)} : r);   /* (chain: its names' gutter at the foot) */
+     if (g.w >= 20 && g.h >= 16) lfo_graph(a, g.x, g.y, g.w, g.h, track_hue(a->track), k_mix(th.bg, th.line, 70), 0xFFFFFF);
+     frame_chain_end(a, r.y + r.h - g_text_h(GF_S) - 1, 0, 0);   /* (chain) its column at the right, where it goes named at the foot */
++    if (!lfo_depth(a) && !k_page_unused(a, K_PAGE_LFO))   /* (0.8.35: it goes nowhere: the way there) */
++        frame_foot_line(a, r.y + r.h - g_text_h(GF_S) - 1, a->win / 4 ? "no target yet: turn a knob" : "no target yet: SELECT", th.text);
+     frame_close(a, &b);
+ }
+ /* (MuckeFM, 2026-12-20) the LFO as a scope draws it: a head runs over the screen as the LFO runs, its cycles by RATE (1 .. 8 a
+@@ -626,13 +635,12 @@ void lfo_beam16(const int *p16, int h, uint32_t col, uint32_t tip, void (*line)(
+ /* the wave in gx, gy, gw, gh as a scope draws it (lfo_sweep): its line col, the head a dot */
+ void lfo_graph(KApp *a, int gx, int gy, int gw, int gh, uint32_t col, uint32_t faint, uint32_t dot)
+ {
+-    const KVal *P = a->params[a->track][K_PAGE_LFO];
+     /* (MuckeFM) its height the deepest of the depths in use (PIT FLT SHP AMP, an engine's own); at depth 0 full height (no words: the Dest row says it) */
+-    int depth = 0, k, i, v[LS_N + 1], p16[2 * (LS_N + 1)];
++    const int depth = lfo_depth(a);
++    int i, v[LS_N + 1], p16[2 * (LS_N + 1)];
+     uint8_t lv[LS_N + 1];
+-    for (k = 4; k < 16; k++) if (k != 8) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+     {
+-        const int scale = depth > 63 ? 64 : depth ? depth : 64, h = lfo_sweep(a, v, lv);
++        const int scale = depth ? depth : 64, h = lfo_sweep(a, v, lv);
+         g_fill(&cv, gx, gy + gh / 2, gw, 1, th.line);
+         for (i = 0; i <= LS_N; i++) {
+             p16[2 * i] = gx * 16 + i * (gw - 1) * 16 / LS_N;
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 99c4fdc..bc1a563 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -231,6 +231,7 @@ int card_wanted(const KApp *a, int i);
+ int hot_param(const KApp *a, int i);
+ const char *card_label(const char *s, char *out, size_t n);
+ int mod_unused(const KApp *a, KPage pg, int i);
++int lfo_depth(const KApp *a);   /* the deepest of the LFO's depths in use, 0..64; 0: it goes nowhere */
+ void cards(KApp *a);
+ int cards_step(const KApp *a);
+ /* draw_seq.c */
+@@ -374,6 +375,7 @@ KRect draw_rows(const KApp *a, const KBand *b, KRect pic);   /* a drum's lanes,
+ int frame_chain_on(void);   /* (chain) the page drawn shows its chain (frame_open decides, once a frame) */
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind);   /* (chain) its icons, and the lit names at label_y (-1 none; wave: the oscillators' words, 0: read here) */
+ void frame_chain_own(const char *s, uint32_t col);   /* (chain) the page's own line (ENV's "Amp, Filter") at the picture's foot, right, before the dots, in place of the names */
++void frame_foot_line(const KApp *a, int y, const char *s, uint32_t col);   /* (0.8.35) a line at the picture's foot, right, the preset before it (a page with no chain) */
+ void frame_halo_text(int x, int y, const char *s, uint32_t col);   /* a word in a 1 px halo of the ground */
+ void draw_toast(const char *s, KRect band);   /* (MuckeFM) a status over the band's foot, where no footer carries it */
+ void frame_hint(const KFrame *f, char *out, size_t n);   /* (MuckeFM) the page's key hint for its toast: the foot's parts not the common pair; "" none */
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 7d5edc5..e09410e 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -246,7 +246,7 @@ static void band_bipolar(void)
+     act(K_ACT_FOCUS_NEXT, 0, 0);
+     k_param_set(&A, K_PAGE_LFO, 4, 0);
+     k_band(&A, &B);
+-    assert(B.row == 1 && !strcmp(B.k[0].label, "PIT"));
++    assert(B.row == 1 && !strcmp(B.k[0].label, "PITCH"));
+     for (c = 0; c < 4; c++) assert(B.k[c].bip == 1);
+     assert(B.k[0].pct == 50);
+     fresh(); k_open_page(&A, K_PAGE_MIXER); k_param_set(&A, K_PAGE_MIXER, 1, 50); k_band(&A, &B);   /* (a pan: - 0 +) */

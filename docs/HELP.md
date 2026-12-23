@@ -362,8 +362,20 @@ The LFO page draws the LFO as a scope does (since 0.8.9): a bright beam runs ove
 from PHASE) as the LFO runs, drawing what it really does – faded in over FADE where a note began it – as tall as the deepest of
 PITCH FILTER SHAPE AMP. Ahead of the beam the pass before stays, fading from its oldest end (since 0.8.11 by its age, so it fades away before the beam comes round, and the beam fades out at the right edge and in again at the left): turn RATE or WAVE and the new wave
 is drawn over the old one to compare. The LFO runs with no note too; a note begins it again at PHASE (the beam jumps back).
-At depth 0 (all four at 0 %) it is drawn full height, in the track's colour. The depths are on the LFO page's second row (SELECT
-to **Dest**: PIT FLT SHP AMP). The oscilloscope on an instrument's page (SEL)
+At depth 0 it is drawn full height, in the track's colour.
+
+**An LFO goes nowhere until you send it somewhere** (since 0.8.35 the page says so: *no target yet*). SELECT walks its rows:
+
+- **Wave**: RATE WAVE PHS FADE.
+- **Dest**: how far it moves the pitch, the filter, the shape and the level, + or −, all at once if you like. The knobs say what the
+  instrument does with it: PITCH FILTER SHAPE LEVEL; Kiesel TONE and DECAY, Nebel WIDTH, Mutter FM. What an instrument does not read has
+  no knob.
+- **Free** (0.8.35): one more target. **TO** picks it: *Pan*, *Reverb* or *Delay* (the track's send), or any value of the instrument by
+  its name (*EMPH*, *DRV* …; no lists and switches; on Kiesel, whose values are its lanes', the first three). **AMT** is how far, + or −:
+  at 100 % half the value's range either way from where its knob stands. A value an instrument reads as a note begins (GLID) moves from
+  note to note. Fune's Organ and Drum have none, Formant has targets of its own.
+
+The oscilloscope on an instrument's page (SEL)
 shows about 12 ms of the track; settings > Display > **Scope**: Normal
 (~12 ms), Long (~23 ms), Short (~6 ms, as before). A quiet sound is drawn larger, up to 4 times (it was 16: everything filled the box).
 
@@ -509,13 +521,13 @@ From the bin, ALGORITHM alone brings you back to ours. Each track keeps its own 
 | | ENV 1 page | LFO: PIT | FLT | SHP | AMP | ENV 2 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Mutter | none: its own three envelopes (pitch EG1/EG2 VDCY, filter VEG FDCY, VCA ATK ADCY) | the VCOs SEQP reaches | cutoff | FM amount | level | the level only (LVL) |
-| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – (dim) | level | the level only (LVL) |
-| Kiesel | none: each lane's own decay | – (dim: the lanes keep their tune) | each hit's TONE | each hit's DECAY | level | the level only (LVL) |
-| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – (dim) | level | LVL, and pitch and cutoff as far as ENV 1's PIT FLT say |
+| Stier | none: its own two contours (FATK FDCY FSUS, LATK LDCY LSUS) | pitch | cutoff | – | level | the level only (LVL) |
+| Kiesel | none: each lane's own decay | – (the lanes keep their tune) | each hit's TONE | each hit's DECAY | level | the level only (LVL) |
+| Mops | the loudness contour (A D S; R = the DECAY switch) | pitch | cutoff | – | level | LVL, and pitch and cutoff as far as ENV 1's PIT FLT say |
 | Nebel | the filter contour | pitch | cutoff | pulse width | level | LVL, and pitch, cutoff, pulse width as far as ENV 1's PIT FLT SHP say |
 
-A destination an instrument does not read is drawn dim: it still turns, and changes nothing. Neither the LFO nor the envelopes
-reach the effects (inserts, buses): only the instrument's own pitch, filter, shape and level.
+A destination an instrument does not read has no knob (since 0.8.35; before it looked like the others and changed nothing). Neither the
+LFO nor the envelopes reach the effects themselves (inserts, buses); the LFO's *Free* target moves how much of the track is sent to them.
 
 On all five the LFO runs free across the notes: a sequence of short notes or drum hits gets a new LFO value on every step, so a
 filter sweep moves across the whole pattern (Fune's own engines restart it at PHS when a note comes after silence). Where an
