@@ -1,0 +1,223 @@
+From 8759e515dd9fab73058f388d31bfe69066d418e8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:34:48 +0100
+Subject: [PATCH 257/257] Song Dice: drums of their own a genre (the clubs'
+ kick is Kiesel's hard one), chords gripped as the genre stabs them, the voice
+ opening over the song and standing behind kick and bass; icons: four steps in
+ a byte (3.7 KB flash)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 64 ++++++++++++++++++++++++++++++++++------------
+ src/ui/gfx.c       |  7 ++---
+ tools/gen_icons.py |  4 +--
+ 3 files changed, 53 insertions(+), 22 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index b4239bc..b3bdd34 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -338,8 +338,11 @@ static void bass(KApp *a, int t, int p, int bar, int ch, int most, const Way *V)
+ }
+ static int voicing(const Chord *c, int nv, uint8_t *out)   /* close to where the chord before stood: every chord in one octave, the ninth on top */
+ {
+-    static const uint8_t PICK[5] = {1, 3, 0, 4, 2};   /* the third and the seventh first: the bass has the root */
++    static const uint8_t PICKS[3][5] = {{1, 3, 0, 4, 2}, {0, 1, 2, 3, 4}, {0, 2, 1, 3, 4}};   /* the third and the seventh first, the bass has the root; a triad; the bare fifth */
++    static const uint8_t HAND[K_DICE_GENRES] = {0x13, 0x13, 0x04, 0x22, 0x13, 0x04, 0x05, 0x05, 0x04};   /* a genre's: which << 4 | how many at most (a hand full of sevenths is a piano) */
++    const uint8_t hand = HAND[(W - &WAY[0][0]) / K_DICE_WAYS], *const PICK = PICKS[hand >> 4];
+     int i, n = 0;
++    if (nv > (hand & 15)) nv = hand & 15;
+     for (i = 0; i < 5 && n < nv; i++) {
+         int note;
+         if (PICK[i] >= c->n) continue;
+@@ -352,7 +355,7 @@ static int voicing(const Chord *c, int nv, uint8_t *out)   /* close to where the
+ static void chords(KApp *a, int t, int p, int ch, int most, int pad)
+ {
+     uint8_t v[5];
+-    const int nv = voicing(&C[ch], W->qn, v);
++    const int nv = voicing(&C[ch], W->qn, v);   /* (the notes it has) */
+     const unsigned m = pad ? 1u : W->q | some(W->qo, 40);
+     int s, i, n = 0, k = 0;
+     for (s = 0; s < 16; s++) {
+@@ -421,13 +424,14 @@ static void tap_in(Beat *q, const KDice *d, int bar)   /* the hits as they were
+     q->on[kick] |= d->hit[0][bar]; q->on[snare] |= d->hit[1][bar]; q->on[CH] |= (uint16_t)(d->hit[2][bar] & ~q->on[OH]);
+     if (kick == LT) q->soft[LT] &= (uint16_t)~d->hit[0][bar];
+ }
++static uint8_t kick2;   /* the kick is Kiesel's second one, the hard one (the first then has the ghosts) */
+ static void put(KApp *a, int t, int p, const Beat *q)
+ {
+     uint16_t *L = k_lanes_mut(a, t, p);
+     int i;
+     k_pat_fx_drop(a, t, p);
+     unsigned any = 0;
+-    for (i = 0; i < K_LANES; i++) { L[i] = q->on[i]; any |= L[i]; a->lane_lv[t][p][i][0] = q->on[i] & q->soft[i] & (uint16_t)~q->hard[i]; a->lane_lv[t][p][i][1] = q->on[i] & q->hard[i]; }
++    for (i = 0; i < K_LANES; i++) { const int l = i < 2 ? i ^ kick2 : i; L[l] = q->on[i]; any |= L[l]; a->lane_lv[t][p][l][0] = q->on[i] & q->soft[i] & (uint16_t)~q->hard[i]; a->lane_lv[t][p][l][1] = q->on[i] & q->hard[i]; }
+     if (!any) L[CH] = b(4) | b(12);   /* (ambient: hardly a beat, never none) */
+     a->chance[t][p] = 0;
+ }
+@@ -515,6 +519,31 @@ static const uint8_t WORN[6][K_DICE_GENRES] = {
+     [ACD] = {I(DIST, 0), I(DIST, 0), I(DIST, PHAS), I(DIST, PHAS), I(DIST, 0), I(DIST, 0), I(PHAS, 0), I(DIST, PHAS), I(DIST, 0)},
+     [DRN] = {I(DIST, PHAS), I(DIST, PHAS), I(PHAS, 0), I(PHAS, 0), I(CRSH, PHAS), I(CRSH, PHAS), I(PHAS, 0), I(PHAS, 0), I(CRSH, TREM)},
+     [BAS] = {I(DIST, 0), I(DIST, 0), 0, I(DIST, 0), 0, 0, 0, 0, 0}};
++/* the drums: a genre's eight lanes (BD B2 SD S2 CH OH LT RS: TONE DCAY CHAR TUNE LVL), each rolled a little round these */
++static const int8_t KIT[K_DICE_GENRES][K_LANES][5] = {
++    {{40, 60, 40, -5, 80}, {78, 80, 112, -1, 127}, {62, 56, 100, 0, 94}, {72, 50, 112, 2, 88}, {60, 20, 88, 0, 56}, {58, 52, 94, 0, 64}, {54, 62, 84, -3, 86}, {72, 26, 100, 0, 62}},
++    {{50, 40, 60, 3, 84}, {78, 48, 106, 4, 127}, {68, 54, 98, 2, 124}, {52, 30, 110, 3, 60}, {66, 14, 86, 2, 54}, {62, 40, 86, 1, 52}, {50, 56, 70, 2, 84}, {70, 22, 84, 3, 62}},
++    {{45, 60, 45, 0, 84}, {64, 76, 92, 0, 126}, {55, 48, 80, 1, 84}, {60, 50, 96, 1, 86}, {60, 24, 70, 1, 54}, {58, 56, 78, 0, 60}, {50, 64, 60, 0, 80}, {64, 30, 70, 2, 60}},
++    {{50, 40, 60, 0, 70}, {76, 64, 106, 0, 127}, {60, 48, 104, 2, 92}, {60, 40, 112, 4, 84}, {70, 12, 84, 3, 50}, {68, 36, 84, 2, 66}, {54, 50, 70, 4, 80}, {72, 22, 84, 4, 58}},
++    {{36, 86, 30, -3, 122}, {45, 90, 40, -2, 110}, {40, 60, 70, -2, 92}, {45, 55, 70, -3, 84}, {42, 22, 50, -1, 52}, {40, 66, 56, -2, 56}, {36, 80, 30, -4, 96}, {56, 40, 50, 0, 92}},
++    {{55, 44, 70, 2, 84}, {72, 50, 98, 3, 124}, {80, 60, 112, 5, 120}, {60, 40, 110, 4, 74}, {82, 22, 90, 3, 60}, {76, 50, 90, 3, 58}, {55, 60, 70, 3, 84}, {74, 30, 90, 5, 72}},
++    {{28, 92, 10, -2, 108}, {40, 90, 20, -4, 96}, {35, 70, 50, -3, 74}, {40, 70, 60, -3, 74}, {40, 30, 50, 0, 66}, {35, 90, 60, -2, 100}, {30, 95, 30, -5, 122}, {35, 85, 30, -2, 114}},
++    {{46, 64, 42, 0, 114}, {50, 66, 50, 0, 104}, {52, 50, 70, 1, 92}, {55, 52, 80, 0, 88}, {55, 22, 64, 1, 58}, {60, 50, 66, 1, 62}, {50, 62, 50, 3, 90}, {64, 40, 50, 2, 82}},
++    {{44, 68, 66, -2, 124}, {52, 70, 70, -2, 112}, {48, 62, 106, -3, 118}, {44, 50, 100, -4, 82}, {50, 20, 90, -2, 58}, {46, 56, 90, -3, 56}, {40, 70, 60, -4, 90}, {56, 34, 80, -2, 78}}};
++static const uint8_t GRIT[K_DICE_GENRES][3] = {{58, 56, 46}, {36, 62, 28}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {44, 58, 34}, {0, 0, 0}, {0, 0, 0}, {48, 46, 40}};   /* the drums driven: DIST's DRIV TONE and how much */
++static void kit(KApp *a, int g)
++{
++    static const uint8_t BY[5] = {9, 9, 11, 3, 5};
++    KVal *v = a->params[0][K_PAGE_FX];
++    int l, k;
++    a->plug_lane_uid[0] = ROLE[0];
++    for (l = 0; l < K_LANES; l++) {
++        for (k = 0; k < K_LANE_VALS && k < k_engine_at(a->sound[0])->nparams; k++) a->plug_lane[0][l][k] = a->params[0][K_PAGE_SOUND][4 + k];
++        for (k = 0; k < 5; k++) { const int x = KIT[g][l][k] + (int)rn(BY[k]) - BY[k] / 2; a->plug_lane[0][l][k] = (KVal)(x > 127 ? 127 : x); }
++    }
++    a->track = 0;
++    if (GRIT[g][0]) { k_fx_type_set(a, 0, g > 4 ? CRSH : DIST); for (k = 0; k < 3; k++) v[1 + k] = GRIT[g][k]; }
++}
+ static int role(const KDice *d, int t) { return t == 1 ? BAS : t == 2 ? d->cast & 15 : d->cast >> 4; }
+ const char *k_dice_role(const KApp *a, int t)
+ {
+@@ -584,6 +613,14 @@ static void shade(KApp *a, int t)   /* the chords open up: held down at first, o
+     if (k >= 0) for (p = 0; p < 6; p++) for (s = 0; s < 16; s++) if (a->steps[t][p] >> s & 1 && a->n_locks < 90)
+         k_lock_set(a, t, p << 4 | s, 0, k, k_param_clamp(&k_engine_at(e)->edit[k], a->params[t][K_PAGE_SOUND][4 + k] + BY[p]));
+ }
++static void unfold(KApp *a, int t)   /* the voice's filter: shut at first, wide in the second drop */
++{
++    static const int8_t BY[8] = {-9, -6, 0, 5, -14, -9, 11, 15};
++    const int e = a->sound[t], k = label_at(e, "CUT");
++    int p, s;
++    if (k >= 0) for (p = 0; p < 8; p++) for (s = 0; s < 16; s++) if (BY[p] && a->steps[t][p] >> s & 1 && a->n_locks < 88)
++        k_lock_set(a, t, p << 4 | s, 0, k, k_param_clamp(&k_engine_at(e)->edit[k], a->params[t][K_PAGE_SOUND][4 + k] + BY[p]));
++}
+ static void now_and_then(KApp *a, int p, int lane, int cond)   /* a hit where the bar is empty, by chance (the passes would start anew each time two scenes take turns) */
+ {
+     uint16_t *L = k_lanes_mut(a, 0, p);
+@@ -604,16 +641,6 @@ static void riser(KApp *a, int s, int fx, int depth, int rate, int target)
+ {
+     a->scene_fx[s].mask |= (uint16_t)b(fx); a->scene_fx[s].depth[fx] = (uint8_t)depth; a->scene_fx[s].rate = (int8_t)rate; a->scene_fx[s].target = (int8_t)target;
+ }
+-static void insert(KApp *a, int in)   /* FX 1 of a track: moving, or worn */
+-{
+-    static const uint8_t SET[12][3] = {[DIST] = {45, 50, 45}, [CHOR] = {30, 40, 55}, [WAH] = {55, 55, 60}, [CRSH] = {40, 35, 40}, [PHAS] = {15, 55, 55}, [TREM] = {58, 65, 100}};
+-    KVal *v = a->params[in >> 4][K_PAGE_FX];
+-    int i;
+-    if (!in) return;
+-    a->track = (uint8_t)(in >> 4);
+-    k_fx_type_set(a, 0, in & 15);
+-    for (i = 0; i < 3; i++) v[1 + i] = SET[in & 15][i];
+-}
+ static void form(KApp *a)
+ {
+     const char *f;
+@@ -680,6 +707,8 @@ void k_dice_make(KApp *a)
+         if (d->cast >> 4 == PRC && (d->cast & 15) == PRC) d->cast = (uint8_t)(DRN << 4 | PRC); }
+     dice(d->seed[0]); a->track = 0;
+     sound(a, 0, d->genre, W->kit);
++    kick2 = k_engine_uid(a->sound[0]) == ROLE[0] && b(d->genre) & (TE | DB | PG | GO | JU);
++    if (k_engine_uid(a->sound[0]) == ROLE[0]) kit(a, d->genre);
+     beat(&q, 0); r = q; tap_in(&q, d, 0); put(a, 0, 0, &q);
+     r.on[RS] = (uint16_t)(W->r | some(W->ro, 50)); r.on[CH] ^= (uint16_t)some(W->ho & ~q.on[OH], 25); r.on[BD] = (uint16_t)(W->k | some(W->ko, X(60))); tap_in(&r, d, 1); put(a, 0, 1, &r);
+     fill(a, 0, 2, &q); thin(a, 0, 3, &q, 0); thin(a, 0, 6, &q, 2); thin(a, 0, 7, &q, 3);
+@@ -711,6 +740,7 @@ void k_dice_make(KApp *a)
+         if (ro == CHD) { for (p = 0; p < 4; p++) chords(a, 3, p, p, 12, 0); chords(a, 3, 4, 0, 5, 1); chords(a, 3, 5, 1, 5, 1); shade(a, 3); }
+         else for (p = 0; p < 6; p++) { if (ro == PRC) perc(a, 3, p, p < 4 ? p : p - 4, p < 4 ? 9 : 4); else drone(a, 3, p, p < 4 ? p : p - 4); }
+         if (ro == PRC && pct(50)) a->params[3][K_PAGE_SCL][4] = 11; }
++    if (role(d, 2) == VOX && !(W->flags & F_WOB)) unfold(a, 2);
+     if (role(d, 2) == ACD) for (p = 0; p < 4; p++) wobble(a, 2, p);
+     else if (W->flags & F_WOB) { for (p = 0; p < 4; p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
+     dice(d->seed[4] + 1);
+@@ -734,7 +764,7 @@ void k_dice_make(KApp *a)
+         if (!calm) { riser(a, 9, LFX_HIGH, 65, LFX_R4, LFX_T_ALL); riser(a, 10, LFX_HIGH, 80, LFX_R8, LFX_T_ALL); riser(a, 10, LFX_ROLL, 100, rn(2) ? LFX_R8 : LFX_R16, LFX_T_ALL); }
+     }
+     /* the balance as measured (tools/demo/dice_audition.c): the drums 0 .. 4 dB over the bass, the voice and the chords some 8 under; short sounds up */
+-    mix(a, 0, W->kit == 7 ? 78 : W->bpm < 90 ? 90 : 85, 50, W->verb / 8, W->flags & F_ECHO ? 14 : 0); mix(a, 1, b(a->factory[1] & 31) & (b(2) | b(8) | b(10) | b(12) | b(13) | b(17)) ? 92 : 78, 50, 0, 0);
++    mix(a, 0, W->kit == 7 ? 78 : W->bpm < 90 ? 90 : 85, 50, W->verb / 8, W->flags & F_ECHO ? 14 : 0); mix(a, 1, (b(a->factory[1] & 31) & (b(2) | b(8) | b(10) | b(12) | b(13) | b(17)) ? 92 : 78) + (b(d->genre) & (DB | GO | JU) ? 5 : 0), 50, 0, 0);
+     for (t = 2; t < 4; t++) {   /* the other two, by their roles and sounds */
+         /* as measured (tools/demo/dice_audition.c, DICE_LEVELS; a step is some 0.6 dB): the voice and the acid 3 dB under the drums, the chords, the
+          * drone and the percussion 5 under. By preset: Mutter's, Mops's, Nebel's */
+@@ -743,10 +773,10 @@ void k_dice_make(KApp *a)
+         const int ro = role(d, t), f = (a->factory[t] & 31) % 20, side = t == 2 ? 44 + (int)rn(13) : 50;
+         const uint32_t uid = k_engine_uid(a->sound[t]);
+         const int lv = ro == ACD || (ro == VOX && f == 8) ? f == 9 ? 68 : 72 : ro == DRN && uid == ROLE[2] ? 78 : LV[uid == ROLE[2] ? 1 : uid == ROLE[3] ? 2 : 0][f];
+-        mix(a, t, lv, ro == PRC ? 34 + 32 * (t & 1) : side, ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == CHD ? W->dly : W->dly * 2 / 3);
++        const int back = b(d->genre) & (TE | DB | PG | GO | JU) ? ro == VOX ? 10 : ro == ACD ? 6 : ro == CHD ? 4 : 2 : ro == VOX ? 5 : 0;   /* (the kick and the bass carry it: measured on our own songs) */
++        mix(a, t, lv - back, ro == PRC ? 34 + 32 * (t & 1) : side, ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == CHD ? W->dly : W->dly * 2 / 3);
+     }
+     if (W->qlen == 1 && role(d, 3) == CHD) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
+-    for (i = 0; i < 2; i++) if (W->ins[i] >> 4 < 2 && !a->params[W->ins[i] >> 4][K_PAGE_FX][0]) insert(a, W->ins[i]);   /* (the drums' and the bass's own) */
+     a->params[0][K_PAGE_BUS1][0] = (KVal)(30 + W->verb / 2); a->params[0][K_PAGE_BUS1][1] = (KVal)(25 + W->verb * 2 / 3); a->params[0][K_PAGE_BUS1][2] = 50;
+     a->params[0][K_PAGE_BUS2][0] = W->dtime; a->params[0][K_PAGE_BUS2][1] = W->dfb; a->params[0][K_PAGE_BUS2][2] = (KVal)(W->flags & F_ECHO ? 35 : 50);
+     if (W->flags & F_PUMP) { KVal *m = a->params[0][K_PAGE_MASTER]; m[0] = 32; m[1] = 45; m[2] = 1; m[3] = 70; }
+@@ -778,7 +808,7 @@ void k_dice_groove(KApp *a, int t, int p, int genre, int part)
+     (void)genre;
+     dice(gseed);
+     harmony(&root, 1); motif(&none);
+-    dice(gseed + 7u * (uint32_t)t + 1u);
++    dice(gseed + 7u * (uint32_t)t + 1u); kick2 = 0;
+     if (k_is_drum(a, t)) {
+         Beat q;
+         beat(&q, 0);
+diff --git a/src/ui/gfx.c b/src/ui/gfx.c
+index bdda81b..ace63b2 100644
+--- a/src/ui/gfx.c
++++ b/src/ui/gfx.c
+@@ -618,15 +618,16 @@ static int vprep_i(int32_t pen16, const vface_t *f, const vglyph_t *g, int num,
+ {
+     int32_t minx = INT32_MAX, maxx = INT32_MIN, miny = INT32_MAX, maxy = INT32_MIN, ox, oy;
+     int i, w, h, bx, by, pi;
+-    const uint8_t *op = f->ops + g->op;
+     vpts_t rd;
+     int32_t ux, uy, ux2, uy2;
+     const int32_t fx = pen16 & 0xFFFF;   /* (the pen's fraction of a pixel) */
+     #define VSC(u) ((int32_t)rdiv64(k_smul((int32_t)(u) * num, 65536), den))   /* units to 1/65536 px: u num / den */
++    #define OP_AT(i) (f->dpts ? f->ops[(g->op + (i)) >> 2] >> 2 * ((g->op + (i)) & 3) & 3 : f->ops[g->op + (i)])   /* (an icon's: four in a byte) */
+     if (!g->nop) return 0;
+     vpts_at(&rd, f, g);
+     for (i = 0, pi = 0; i < g->nop; i++) {
+-        int n = op[i] == 0 || op[i] == 1 ? 1 : op[i] == 2 ? 2 : 0, k;
++        const int o = OP_AT(i), n = o < 2 ? 1 : o == 2 ? 2 : 0;
++        int k;
+         for (k = 0; k < n; k++, pi++) {
+             int32_t px, py;
+             vpts_next(&rd, &ux, &uy);
+@@ -652,7 +653,7 @@ static int vprep_i(int32_t pen16, const vface_t *f, const vglyph_t *g, int num,
+         vpts_at(&rd, f, g);
+         for (i = 0; i < g->nop; i++) {
+             int32_t x1, y1;
+-            switch (op[i]) {
++            switch (OP_AT(i)) {
+             case 0:
+                 if (cx != sx || cy != sy) vedge(w, h, cx, cy, sx, sy);
+                 vpts_next(&rd, &ux, &uy);
+diff --git a/tools/gen_icons.py b/tools/gen_icons.py
+index 23ed7f8..2f66ae3 100644
+--- a/tools/gen_icons.py
++++ b/tools/gen_icons.py
+@@ -12,7 +12,7 @@ its own colour (g_icon2 in gfx.c).
+ Outlines are filled shapes (Fukiai stores expanded paths, not strokes). Curves become quadratics, in 1/4 units of the
+ 500 x 500 viewBox (2000 per em), y up: the same tables as the text faces, so gfx.c fills them the same way.
+ 
+-  VI_OPS / VI_DPTS  one byte per path step (0 move, 1 line, 2 quad, 3 close) / the x, y pairs packed: each coordinate the
++  VI_OPS / VI_DPTS  two bits per path step, four in a byte, the first lowest (0 move, 1 line, 2 quad, 3 close) / the x, y pairs packed: each coordinate the
+                     difference from the last point's (0 at a layer's first), one byte -127 .. 127, else 0x80 and the
+                     int16 (low, high): 25.7 KB instead of 41 KB (2026-11-21); a vglyph_t's pt is its first byte there
+   VI_BG_G / VI_FG_G vglyph_t per icon (index: the GI_* enum), nop 0 for a layer an icon does not have
+@@ -143,7 +143,7 @@ def main():
+                 px, py = p[i], p[i + 1]
+     n = len(TABLE)
+     lines = ["/* generated by tools/gen_icons.py from assets/icons (Fukiai, MIT): do not edit */",
+-             "static const uint8_t VI_OPS[] = {" + ",".join(map(str, ops)) + "};",
++             "static const uint8_t VI_OPS[] = {" + ",".join(str(sum(o << 2 * k for k, o in enumerate(ops[i:i + 4]))) for i in range(0, len(ops), 4)) + "};",
+              "static const uint8_t VI_DPTS[] = {" + ",".join(map(str, dpts)) + "};"]
+     for tag, layer in (("BG", bg), ("FG", fg)):
+         lines.append("static const vglyph_t VI_%s_G[%d] = {" % (tag, n))
