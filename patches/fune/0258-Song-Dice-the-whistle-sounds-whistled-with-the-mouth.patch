@@ -1,0 +1,70 @@
+From 581f17046b38a7a4969252331450442c1d6904f0 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:44:09 +0100
+Subject: [PATCH 258/258] Song Dice: the whistle sounds whistled with the
+ mouth, in SING and in the songs that take it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 25 +++++++++++++++++++++----
+ 1 file changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index b3bdd34..f5fddf3 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -574,6 +574,21 @@ static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre
+         for (i = 0; i < 3; i++) v[4 * k + 1 + i] = SET[fx][i];
+     }
+ }
++/* Mops's Whistle whistled with the mouth: nearly a sine (its second harmonic 31 dB down), the breath a noise the filter rings out of on the very
++ * note, the notes slid into one another with a little air between them, the vibrato coming only as a note is held. (Measured: build it anew and
++ * listen when a value moves; the filter must follow the key, so nothing else may turn CUT) */
++static void mouth(KApp *a, int t)
++{
++    static const struct { char l[5]; uint8_t v; } AIR[7] = {{"WAV1", 1}, {"MOD", 0}, {"CONT", 0}, {"EMPH", 82}, {"NOIS", 22}, {"CUT", 60}, {"GLID", 44}};
++    static const uint8_t ENV[4] = {16, 32, 112, 50};
++    KVal *l = a->params[t][K_PAGE_LFO];
++    int i;
++    for (i = 0; i < 7; i++) { const int k = label_at(a->sound[t], AIR[i].l); if (k >= 0) a->params[t][K_PAGE_SOUND][4 + k] = (KVal)AIR[i].v; }
++    for (i = 0; i < 4; i++) a->params[t][K_PAGE_ENV1][i] = ENV[i];
++    l[0] = 89; l[1] = 0; l[3] = 44; l[4] = 2; l[5] = 0;
++    a->params[t][K_PAGE_FX][0] = a->params[t][K_PAGE_FX][4] = 0;
++}
++static int whistles(const KApp *a, int t) { return k_engine_uid(a->sound[t]) == ROLE[2] && (a->factory[t] & 31) == 7; }
+ static void sound(KApp *a, int t, int genre, int preset)
+ {
+     uint32_t uid = ROLE[t];
+@@ -725,7 +740,7 @@ void k_dice_make(KApp *a)
+     dice(d->seed[2]); a->track = 2;
+     {   static const uint8_t LINE[3] = {8, 14, 9};   /* (Mops: the acid lines, the goa lead) */
+         const int ro = role(d, 2); sing = ro == VOX || (ro == ACD && d->n_ev);
+-        sound(a, 2, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == ACD ? PICK(LINE) : PICK(W->ld)); dress(a, 2, ro, d->genre);
++        sound(a, 2, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == ACD ? PICK(LINE) : PICK(W->ld)); dress(a, 2, ro, d->genre); if (whistles(a, 2)) mouth(a, 2);
+         if (ro == PRC) { for (p = 0; p < 8; p++) perc(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10); if (pct(50)) a->params[2][K_PAGE_SCL][4] = 11; }   /* (twelve steps against the sixteen) */
+         else if (!sing) for (p = 0; p < 8; p++) acid(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10);
+     }
+@@ -740,9 +755,10 @@ void k_dice_make(KApp *a)
+         if (ro == CHD) { for (p = 0; p < 4; p++) chords(a, 3, p, p, 12, 0); chords(a, 3, 4, 0, 5, 1); chords(a, 3, 5, 1, 5, 1); shade(a, 3); }
+         else for (p = 0; p < 6; p++) { if (ro == PRC) perc(a, 3, p, p < 4 ? p : p - 4, p < 4 ? 9 : 4); else drone(a, 3, p, p < 4 ? p : p - 4); }
+         if (ro == PRC && pct(50)) a->params[3][K_PAGE_SCL][4] = 11; }
+-    if (role(d, 2) == VOX && !(W->flags & F_WOB)) unfold(a, 2);
++    if (whistles(a, 2)) {}
++    else if (role(d, 2) == VOX && !(W->flags & F_WOB)) unfold(a, 2);
+     if (role(d, 2) == ACD) for (p = 0; p < 4; p++) wobble(a, 2, p);
+-    else if (W->flags & F_WOB) { for (p = 0; p < 4; p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
++    else if (W->flags & F_WOB) { for (p = 0; p < 4 && !whistles(a, 2); p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
+     dice(d->seed[4] + 1);
+     {   /* the scenes: who is there when, the dice's too */
+         const int calm = W->flags & F_CALM, first = (int)rn(3), brk = (int)rn(3), early = pct(40);
+@@ -882,8 +898,9 @@ static void loop_make(KApp *a)   /* two bars, a scene each, round and round; bar
+     int i;
+     blank(a);
+     plain(a, 1, K_UID('m', 'u', 't', 'r'), 9); plain(a, 2, ROLE[2], 7); plain(a, 3, ROLE[3], 5);
++    if (whistles(a, 2)) mouth(a, 2);
+     if ((i = label_at(a->sound[1], "ADCY")) >= 0) a->params[1][K_PAGE_SOUND][4 + i] = 50;   /* (a stick rings a little) */
+-    mix(a, 1, 112, 50, 14, 0); mix(a, 2, 104, 50, 22, 12); mix(a, 3, 74, 50, 25, 0);
++    mix(a, 1, 94, 50, 14, 0); mix(a, 2, 100, 50, 24, 10); mix(a, 3, 72, 50, 25, 0);
+     a->swing = 0; a->clock_src = 0; a->track = (uint8_t)t0;
+     memset(a->chain, 0, sizeof a->chain);
+     for (i = 0; i < 2; i++) { scene(a, i, -1, i, i, i); a->chain[i].scene = (uint8_t)i; a->chain[i].bars = 1; }
