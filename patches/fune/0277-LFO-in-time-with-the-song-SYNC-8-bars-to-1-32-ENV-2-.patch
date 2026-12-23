@@ -1,0 +1,359 @@
+From f0a8b7dfa1fab646b08b0d2e645a742cb5226f35 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:23:53 +0100
+Subject: [PATCH 277/278] LFO in time with the song (SYNC: 8 bars to 1/32), ENV
+ 2 says what it still needs, its AMT from -100 to +100 %
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c         |  5 +++--
+ src/kreisel.h         |  1 +
+ src/kreisel_audio.c   | 26 +++++++++++++++++++++-----
+ src/kreisel_engine.h  |  1 +
+ src/kreisel_frame.c   |  6 +++---
+ src/kreisel_label.c   |  6 +++++-
+ src/kreisel_param.c   |  5 +++--
+ src/ui/draw_engines.c |  9 +++++++++
+ src/ui/draw_fx.c      |  2 +-
+ tests/core_test.c     |  6 +++---
+ tests/frame_test.c    |  2 +-
+ tests/lfo_free_test.c | 19 ++++++++++++++++++-
+ 12 files changed, 69 insertions(+), 19 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 638f753..8a0d1a4 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -590,6 +590,7 @@ int k_lfo_own(const KApp *a)
+     return !k_track_missing(a, t) && a->sound[t] >= 0 && a->sound[t] < K_ENGINE_COUNT && (k_engine_at(a->sound[t])->nomod & K_LFO_OWN);
+ }
+ int k_lfo_free(const KApp *a) { return !k_lfo_own(a) && k_engine_uid(a->sound[a->track]) != K_UID('D', 'R', 'U', 'M') && !k_page_unused(a, K_PAGE_LFO); }
++int k_lfo_sync_at(int rate) { return (clamp(rate, 0, 127) * 12) >> 7; }
+ int k_lfo_to_ok(const KApp *a, int v)
+ {
+     const KEngine *e = k_engine_at(a->sound[a->track]);
+@@ -598,7 +599,7 @@ int k_lfo_to_ok(const KApp *a, int v)
+ }
+ int k_lfo_slot(const KApp *a, int i)
+ {
+-    if (i >= 8 && k_lfo_free(a)) return i == 8 ? K_LFO_TO : K_LFO_AMT;
++    if (i >= 8 && k_lfo_free(a)) return i == 8 ? K_LFO_TO : i == 9 ? K_LFO_AMT : K_LFO_SYNC;
+     return i >= 4 && k_lfo_own(a) ? K_LFO_OWN_SLOT + (i - 4 < K_LFO_OWN_N ? i - 4 : K_LFO_OWN_N - 1) : i;
+ }
+ int k_track_audible(const KApp *a, int t) { return a->solo ? (a->solo >> t) & 1 : !((a->mute >> t) & 1); }
+@@ -1054,7 +1055,7 @@ int k_page_count(const KApp *a, KPage page)
+     if (page == K_PAGE_FX) return 8 + 4 * (fx_extra_rows(a, 0) + fx_extra_rows(a, 1));
+     if (phase_envelopes(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) return 12;   /* DCO | DCW | DCA, A D S R each */
+     return env_pair(a, page) ? 16 : drum_kit(a) && page == K_PAGE_ENV1 ? 4 :
+-           drum_kit(a) && page == K_PAGE_LFO ? 9 : page == K_PAGE_LFO && k_lfo_own(a) ? 4 + K_LFO_OWN_N : page == K_PAGE_LFO && k_lfo_free(a) ? 10 : k_param_count(page);   /* (an engine's own LFO targets: the four, then its seven) */
++           drum_kit(a) && page == K_PAGE_LFO ? 9 : page == K_PAGE_LFO && k_lfo_own(a) ? 4 + K_LFO_OWN_N : page == K_PAGE_LFO && k_lfo_free(a) ? 11 : k_param_count(page);   /* (an engine's own LFO targets: the four, then its seven) */
+ }
+ KPage k_item_page(const KApp *a, KPage page, int *i) { if (env_pair(a, page) && *i >= 8) { *i -= 8; return K_PAGE_ENV2; } return page; }
+ /* the Switch's SOUND (K_LAY_SYNTH_ALL): its items past the engine's are ENV 1's eight, ENV 2's five, the LFO's eight, as those pages
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 4c1aebb..dc8c906 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -1075,6 +1075,7 @@ int k_menu_tracker(const KApp *app, int i);   /* 1: cell i of the list of all pa
+ int k_page_hidden(const KApp *app, KPage page);   /* the track's engine has no such page (K_NO_AMP_PAGE: ENV 1): the page key and the menus skip it */
+ int k_lfo_slot(const KApp *app, int item);       /* where the LFO page's item is kept (its params slot, and its descriptor in k_page_desc): the item itself, unless it is an engine's own target */
+ int k_lfo_free(const KApp *app);                 /* (0.8.35) the track in hand's LFO has a free target (the LFO page's items 8, 9) */
++int k_lfo_sync_at(int rate);                    /* a synced RATE (0..127): which of its twelve lengths */
+ int k_lfo_to_ok(const KApp *app, int v);         /* v is something it can move on this engine: no list, no switch, no lane's value */
+ int k_lfo_own(const KApp *app);                  /* the track's engine has its own LFO targets (K_LFO_OWN): the LFO page's items 4 .. 10 are its */
+ int k_page_folded(const KApp *app, KPage page);   /* folded into another on this screen (a big one: EDIT, ENV, LFO into SOUND) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 67e6984..f442b09 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -62,6 +62,8 @@ typedef struct track {
+     uint8_t tail_eng, tail_left; /* a post stage ringing out after the track left its engine: that engine, blocks left (engine_tail) */
+     int16_t tail_p[K_ENGINE_PARAMS];   /* (its values as the track left it: its post reads them) */
+     int32_t glide_last;          /* Kreisel's ANALOG: the pitch its last voice reached (1/16 st << 8), where a glide starts; 0 none */
++    uint32_t lfo_inc;            /* (0.8.35) SYNC: its step a block (0: RATE's own), and its cycle in twelfths of a 16th */
++    uint16_t lfo_len;
+     int32_t lfo_amp;             /* the LFO as AMP takes it: a saw's, square's or S&H's step eased over a few blocks (Q15) */
+ } track_t;
+ static track_t trk[NPART];
+@@ -615,6 +617,12 @@ __attribute__((minsize)) void k_audio_sync(KAudio *a, const KApp *p)
+             a->lx[t].amt = (int8_t)bound(p->params[t][K_PAGE_LFO][K_LFO_AMT], -64, 63);
+             a->lx[t].to = (int8_t)(ok ? to : 0);
+             if(!a->lx[t].to) a->lx[t].v = 0;
++            {   /* SYNC: RATE's length, and the LFO's step a block at this tempo */
++                static const uint16_t L[12] = {1536, 768, 384, 192, 96, 48, 36, 32, 24, 16, 12, 6};
++                const uint32_t len = en && !nomod && !(en->nomod & K_LFO_OWN) && p->params[t][K_PAGE_LFO][K_LFO_SYNC] == 1 ? L[k_lfo_sync_at(p->params[t][K_PAGE_LFO][0])] : 0;
++                trk[t].lfo_len = (uint16_t)len;
++                trk[t].lfo_inc = len ? (uint32_t)(((uint64_t)(CTL * 12u * (uint32_t)bound(p->bpm, 40, 240)) << 32) / (a->rate * 15u * len)) : 0;
++            }
+         }
+         if(!is_drum(sound)) {
+             a->eng_req[t] = (uint8_t)sound;
+@@ -1039,7 +1047,7 @@ static int tone_on_lane(KAudio *a, int t, int note, int vel, int lane)
+          * note, held keys or not: a sequence's notes come before the last one's off, and never faded */
+         uint32_t i, held = 0;
+         for(i = 0; i < NVOICE; i++) held |= tr->v[i].gate;
+-        if(!held && !(tr->engine != K_SOUND_FALLBACK && (k_engine_at(tr->engine)->nomod & K_LFO_FREE))) tr->lfo_ph = (uint32_t)tr->p[P_LPHASE] << 25;   /* (K_LFO_FREE: on) */
++        if(!held && !(tr->lfo_inc && a->playing) && !(tr->engine != K_SOUND_FALLBACK && (k_engine_at(tr->engine)->nomod & K_LFO_FREE))) tr->lfo_ph = (uint32_t)tr->p[P_LPHASE] << 25;   /* (K_LFO_FREE: on) */
+         tr->lfo_fade = 0;
+     }
+     v = voice_alloc(tr, (uint32_t)note);
+@@ -1210,17 +1218,21 @@ static int32_t lfo_wave(const track_t *t, uint32_t ph)
+     default: return osc_sine(ph);
+     }
+ }
+-static void lfo_tick(track_t *t)
++static void lfo_to(track_t *t, uint32_t ph)
+ {
+-    uint32_t old = t->lfo_ph;
+-    t->lfo_ph += LFO_INC[t->p[P_LRATE] & 127];
+-    if(t->lfo_ph < old) {                               /* a cycle ends: the next S&H value */
++    const uint32_t old = t->lfo_ph;
++    t->lfo_ph = ph;
++    if(ph < old && ph - old < 1u << 31) {                               /* a cycle ends: the next S&H value */
+         t->lfo_cyc++;
+         uint32_t s = t->lfo_rnd ? t->lfo_rnd : 0x9E3779B9u;
+         s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+         t->lfo_rnd = s;
+     }
+     t->lfo_val = lfo_wave(t, t->lfo_ph);
++}
++static void lfo_tick(track_t *t)
++{
++    lfo_to(t, t->lfo_ph + (t->lfo_inc ? t->lfo_inc : LFO_INC[t->p[P_LRATE] & 127]));
+     if(t->lfo_fade < 32767) {
+         int32_t step = (int32_t)(ENV_LIN[t->p[P_LFADE] & 127] >> 9);
+         t->lfo_fade = t->p[P_LFADE] ? clamp(t->lfo_fade + (step ? step : 1), 0, 32767) : 32767;
+@@ -2158,6 +2170,10 @@ static void fire_step(KAudio *a, int gstep)
+ {
+     const int step = gstep;   /* (MuckeFM) the bar's 16th; each track plays its own step below (a->tick) */
+     const uint32_t tick = a->tick++;
++    if(!(step & 1)) for(int s = 0; s < K_TRACKS; ++s) if(trk[s].lfo_len) {   /* (0.8.35) SYNC: on the song's place (an even 16th: no swing moves it) */
++        const uint32_t len = trk[s].lfo_len;
++        lfo_to(&trk[s], ((a->bar_n + (step ? 7u : 8u)) * 16u + (uint32_t)step) * 12u % len * (0xFFFFFFFFu / len + 1u) + ((uint32_t)trk[s].p[P_LPHASE] << 25));
++    }
+     if(a->mo_on) mo_steps(a, 0);
+     int t;
+     const int64_t frames = duration_q16(a, step);
+diff --git a/src/kreisel_engine.h b/src/kreisel_engine.h
+index 251b52a..da6774c 100644
+--- a/src/kreisel_engine.h
++++ b/src/kreisel_engine.h
+@@ -75,6 +75,7 @@ typedef struct {
+  * sends to the reverb and the delay, 4 + k the engine's value k), and how far (-64 .. 63) */
+ #define K_LFO_TO 9
+ #define K_LFO_AMT 10
++#define K_LFO_SYNC 11             /* 1: RATE is a length of the song (k_lfo_sync_12: twelfths of a 16th), in step with it */
+ #define K_LFO_TO_ENG 4
+ #define K_LFO_OWN_SLOT 9          /* the LFO page's storage slot of the first of them (the plain ones, 0 .. 8, stay as they are) */
+ 
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index f66366f..8ed855b 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -271,7 +271,7 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+ /* a value's unit after a space (128 BPM, 2.6 kHz, 0.0 dB), but for a percent and a fraction (31%, 16/16) */
+ static const char *unit_gap(const char *u) { return u[0] && u[0] != '%' && u[0] != '/' ? " " : ""; }
+ static int clamp100(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
+-/* (0.8.35) where the LFO goes, in words: by what the instrument does with it (0: as its label says) */
++/* (0.8.35) where the LFO or ENV 1 goes, in words: by what the instrument does with it (0: as its label says) */
+ static const char *lfo_word(const KApp *a, int i)
+ {
+     static const char *const W[4] = {"PITCH", "FILTER", "SHAPE", "LEVEL"};
+@@ -301,7 +301,7 @@ static int band_item(const KApp *a, KPage pg, int i, int items, KBandKnob *k, in
+     if (!k) return 1;
+     if (pr.d.fmt == KF_ONOFF) { snprintf(v, sizeof v, "%s", k_switch_name(&pr.d, x)); unit = ""; }   /* (an engine's 0/1 as its skins say it: On, Off, its names) */
+     else ui_ref_value(a, r, x, v, sizeof v, &unit);
+-    if (pg == K_PAGE_LFO && lfo_word(a, i)) label = lfo_word(a, i);
++    if ((pg == K_PAGE_LFO || (pg == K_PAGE_ENV1 && !phase_env_track(a))) && lfo_word(a, i)) label = lfo_word(a, i);
+     snprintf(k->label, sizeof k->label, "%s", label);
+     {   char vu[24];   /* (a list's name alone, as SYNTH's cards; cut at the band's nine) */
+         snprintf(vu, sizeof vu, "%s%s%s", v, unit_gap(pr.d.fmt == KF_ENUM ? "" : unit), pr.d.fmt == KF_ENUM ? "" : unit);
+@@ -342,7 +342,7 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         static const char *const N[3][4] = {{"Env", "Dest", "Dest 2", "Dest 3"}, {"Env", "Level", "", ""}, {"Wave", "Dest", "Dest 2", "Dest 3"}};
+         const int w = pg == K_PAGE_ENV1 ? 0 : pg == K_PAGE_ENV2 ? 1 : 2;
+         for (r = 0; r < b->rows && r < 4; r++)
+-            snprintf(b->row_name[r], sizeof b->row_name[r], "%s", w == 2 && r == 2 && k_lfo_free(a) ? "Free" : N[w][r]);
++            snprintf(b->row_name[r], sizeof b->row_name[r], "%s", w == 2 && r == 2 && k_lfo_free(a) ? "More" : N[w][r]);
+         return;
+     }
+     if ((pg != K_PAGE_SOUND && pg != K_PAGE_EDIT) || k_track_missing(a, t)) return;
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 97b1d10..87be582 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -105,7 +105,7 @@ const char *ui_item_name(const KApp *a, KPage page, int i)
+         return i >= 0 && i < 12 ? N[i & 3] : "";
+     }
+     if (a && drum_track(a) && page == K_PAGE_LFO && i >= 4 && i < 8) { static const char *const N[4] = {"PIT", "TONE", "DCAY", "LVL"}; return N[i & 3]; }
+-    if (a && page == K_PAGE_LFO && i >= 8 && k_lfo_free(a)) return i == 8 ? "TO" : i == 9 ? "AMT" : "";
++    if (a && page == K_PAGE_LFO && i >= 8 && k_lfo_free(a)) return i == 8 ? "TO" : i == 9 ? "AMT" : i == 10 ? "SYNC" : "";
+     if (a && page == K_PAGE_LFO) i = k_lfo_slot(a, i);   /* (an engine's own targets: the Formant's) */
+     if (page == K_PAGE_SCL && (i < 0 || i >= k_param_count(page))) return "";   /* (MuckeFM: its second row is LEN and SPD, the rest blank) */
+     if (k_page_desc(page)) return (page == K_PAGE_CLOCK || page == K_PAGE_SONG) && (i < 0 || i >= 3) ? "" : k_page_desc(page)[i].label;   /* LFO, ARP, SCL, CLOCK: the descriptor's
+@@ -207,6 +207,10 @@ int ui_ref_value(const KApp *a, KParamRef r, int v, char *b, size_t n, const cha
+ {
+     KParamProps p;
+     if (!k_param_props(a, r, &p) || (r.view & K_V_NOSHOW)) { b[0] = 0; *unit = ""; return 0; }   /* (no plugin, past the engine's, an empty row) */
++    if (r.id == K_P_LFO && a->params[a->track][K_PAGE_LFO][K_LFO_SYNC] && k_lfo_free(a)) {   /* (0.8.35: RATE in time with the song) */
++        static const char *const N[12] = {"8 bars", "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8D", "1/4T", "1/8", "1/8T", "1/16", "1/32"};
++        snprintf(b, n, "%s", N[k_lfo_sync_at(v)]); *unit = ""; return 0;
++    }
+     if (r.id == K_P_LFO + K_LFO_TO && k_lfo_free(a)) {   /* (0.8.35: what the LFO's free target is) */
+         static const char *const N[K_LFO_TO_ENG] = {"Off", "Pan", "Reverb", "Delay"};
+         snprintf(b, n, "%s", v < 0 || !k_lfo_to_ok(a, v) ? "-" : v < K_LFO_TO_ENG ? N[v] : k_engine_at(a->sound[a->track])->edit[v - K_LFO_TO_ENG].label);
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 01b71d7..f8f8da5 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -43,7 +43,7 @@ static const Entry T[K_P_COUNT] = {
+     [K_P_ENV2 + 0] = OWN(AT_TRACK, K_PAGE_ENV2, 0, KF_PCT, PR, 0, 100, 0, NC),    /* DLY, HOLD none; CRV straight; AMT none */
+     [K_P_ENV2 + 1] = OWN(AT_TRACK, K_PAGE_ENV2, 1, KF_PCT, PR, 0, 100, 0, NC),
+     [K_P_ENV2 + 2] = OWN(AT_TRACK, K_PAGE_ENV2, 2, KF_PCT, PR, 0, 100, 50, NC),
+-    [K_P_ENV2 + 3] = OWN(AT_TRACK, K_PAGE_ENV2, 3, KF_PCT, PR, 0, 100, 50, NC),
++    [K_P_ENV2 + 3] = OWN(AT_TRACK, K_PAGE_ENV2, 3, KF_LINK_FENV, PR, 0, 100, 50, 50),   /* (0.8.35: -100 .. +100 %, 50 none, as it acts) */
+     ADSR(K_P_PH_DCO, AT_TRACK, K_PAGE_ENV2, 4),
+     ADSR(K_P_PH_DCA, AT_TRACK, K_PAGE_ENV2, 0),
+     [K_P_DEST + 0] = OWN(AT_TRACK, K_PAGE_ENV_DEST, 0, KF_LINK_FENV, PR, 0, 100, 50, 50),   /* -100 .. +100 %, 50 none */
+@@ -154,7 +154,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_ENV2 && i < 4) return ID(K_P_ENV2 + i);
+     if (page == K_PAGE_LFO && i >= 4 && (en->nomod & K_LFO_OWN) && !k_track_missing(a, t))   /* the engine's own targets: items 4 .. 10, kept at 9 .. 15 */
+         return ID(K_P_LFO + K_LFO_OWN_SLOT + (i - 4 < K_LFO_OWN_N ? i - 4 : K_LFO_OWN_N - 1));
+-    if (page == K_PAGE_LFO && i >= 8 && k_lfo_free(a)) return ID(K_P_LFO + (i == 8 ? K_LFO_TO : K_LFO_AMT));
++    if (page == K_PAGE_LFO && i >= 8 && k_lfo_free(a)) return ID(K_P_LFO + (i == 8 ? K_LFO_TO : i == 9 ? K_LFO_AMT : K_LFO_SYNC));
+     if (page == K_PAGE_LFO && i < 9) return ID(K_P_LFO + i);
+     if (page == K_PAGE_ARP && i < 4) return ID(K_P_ARP + i);
+     if (page == K_PAGE_ARP && i == 4) return ID(K_P_ARP_HOLD);
+@@ -244,6 +244,7 @@ int k_param_props(const KApp *a, KParamRef r, KParamProps *p)
+     case SRC_DESC:
+         p->d = k_page_desc((KPage)e->page)[e->idx]; derived = 1;
+         if (r.id == K_P_LFO + K_LFO_TO && k_lfo_free(a)) { p->d.fmt = KF_INT; p->d.min = 0; p->d.max = (int16_t)(K_LFO_TO_ENG - 1 + k_engine_at(a->sound[a->track])->nparams); }
++        if (r.id == K_P_LFO + K_LFO_SYNC && k_lfo_free(a)) { p->d.fmt = KF_ONOFF; p->d.min = 0; p->d.max = 1; }
+         break;
+     case SRC_ENGINE: {
+         const KEngine *en = k_engine_at(a->sound[a->track]);
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index 92d8bd7..d9d21d9 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -708,6 +708,13 @@ static int env_real(KApp *a, KRect g, const KEnvText *et, int ytop, uint32_t hue
+     if (a->playing || run) plug_scope_on = 1;   /* (a note sounds or may come: drawn again soon) */
+     return 1;
+ }
++/* (0.8.35) ENV 2 while it does nothing, what is missing: how far (AMT), or where (its LVL, or ENV 1's targets); 0: it acts */
++static const char *env2_idle(const KApp *a, int row)
++{
++    const KVal *D = a->params[a->track][K_PAGE_ENV_DEST];
++    if (a->params[a->track][K_PAGE_ENV2][3] == 50) return row ? "no effect yet: AMT is 0" : "no effect yet: turn AMT";
++    return D[0] != 50 || D[1] != 50 || D[2] != 50 || D[3] != 50 ? 0 : row ? "no target yet: turn LVL" : "no target yet: SELECT";
++}
+ void env_framed(KApp *a, int second)
+ {
+     KBand b;
+@@ -733,11 +740,13 @@ void env_framed(KApp *a, int second)
+                 }
+             }
+         }
++        if (second && frame_chain_on() && env2_idle(a, b.row)) frame_chain_own(env2_idle(a, b.row), th.text);
+         frame_chain_end(a, ly, 0, 0);   /* (chain) its column at the right */
+         frame_close(a, &b);
+         return;
+     }
+     k_env_text(a, second, b.row, &et);   /* (PHASE: the row in hand's envelope, DCO DCW DCA) */
++    if (second && !phase && env2_idle(a, b.row)) snprintf(et.dest, sizeof et.dest, "%s", env2_idle(a, b.row));
+     if (et.dest[0] || frame_chain_on()) {   /* where it goes, at the foot, right (the Dest row in hand: in the track's colour), the rows' dots after it */
+         char d[48];
+         const uint32_t dc = !second && b.row == 1 ? hue : th.mid;
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 1c213ce..4b25d94 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -522,7 +522,7 @@ int lfo_depth(const KApp *a)
+     const KVal *P = a->params[a->track][K_PAGE_LFO];
+     int depth = 0, k;
+     const int own = k_lfo_own(a);
+-    for (k = 4; k < 16; k++) if (k != 8 && (own || k != K_LFO_TO) && (own || k != K_LFO_AMT || P[K_LFO_TO])) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
++    for (k = 4; k < 16; k++) if (own ? k != 8 : k < 8 || (k == K_LFO_AMT && P[K_LFO_TO])) { const int d = P[k] < 0 ? -P[k] : P[k]; if (d > depth) depth = d; }
+     return depth > 63 ? 64 : depth;
+ }
+ void lfo_framed(KApp *a)
+diff --git a/tests/core_test.c b/tests/core_test.c
+index b583721..50d79de 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -669,7 +669,7 @@ int main(void){
+         assert(k_param(&d, K_PAGE_SOUND, 6) == &d.lane_p[0][1][K_LANE_ENV + 3] && k_param(&d, K_PAGE_SOUND, 7) == &d.lane_p[0][1][K_LANE_ENV]);   /* CLIK, ATK */
+         assert(k_param(&d, K_PAGE_SOUND, 3) == &d.lane_p[0][1][1] && k_param(&d, K_PAGE_SOUND, 9) == &d.lane_p[0][1][K_LANE_ENV + 2]);   /* TUNE, PTIM */
+         assert(k_page_unused(&d, K_PAGE_ENV1) && k_page_unused(&d, K_PAGE_LFO));
+-        d.sound[0] = 0; assert(k_page_count(&d, K_PAGE_LFO) == 10 && k_page_count(&d, K_PAGE_ENV1) == 8);   /* a synth: as before */
++        d.sound[0] = 0; assert(k_page_count(&d, K_PAGE_LFO) == 11 && k_page_count(&d, K_PAGE_ENV1) == 8);   /* a synth: as before */
+         {   /* LFO PIT, bipolar: an FM-1 detent is 2, and from an odd value the next lands on 0, not past it */
+             KApp l; k_init(&l); l.set_v[K_SET_KEYS] = 1; k_open_page(&l, K_PAGE_LFO); l.params[0][K_PAGE_LFO][4] = 3;
+             act(&l, K_ACT_FOCUS_NEXT, 0, 0, 0); assert(l.win == 4);   /* the second row: PIT FLT SHP AMP */
+@@ -685,7 +685,7 @@ int main(void){
+         assert(fm >= 0 && (k_engine_at(fm)->nomod & K_NO_AMP_PAGE) && (k_engine_at(fm)->nomod & K_LFO_OWN));
+         for (i = 0; i < k_engine_count(); i++) assert(i == fm || !(k_engine_at(i)->nomod & (K_NO_AMP_PAGE | K_LFO_OWN)));   /* (no other engine) */
+         {   KApp o; k_init(&o); o.set_v[K_SET_KEYS] = 1; o.track = 0; k_set_shown(&o, 4);   /* ANALOG: ENV has two pages, the key turns ENV 1 to ENV 2 */
+-            assert(!k_page_hidden(&o, K_PAGE_ENV1) && !k_lfo_own(&o) && k_page_count(&o, K_PAGE_LFO) == 10);
++            assert(!k_page_hidden(&o, K_PAGE_ENV1) && !k_lfo_own(&o) && k_page_count(&o, K_PAGE_LFO) == 11);
+             o.menu_group = K_GROUP_ENV; assert(k_menu_count(&o) == 2 && k_menu_page(&o, 0) == K_PAGE_ENV1 && k_menu_page(&o, 1) == K_PAGE_ENV2);
+             o.menu_group = K_GROUP_ALL; n = k_menu_count(&o); assert(n == 17);   /* (MASTER: 0.8.12) */
+             k_open_page(&o, K_PAGE_ENV1); assert(k_page_tabs(&o, &at) == 2 && at == 0);
+@@ -708,7 +708,7 @@ int main(void){
+         act(&f, K_ACT_FOCUS_NEXT, 0, 0, 5); act(&f, K_ACT_FOCUS_NEXT, 0, 0, 6); act(&f, K_ACT_FOCUS_NEXT, 0, 0, 7); act(&f, K_ACT_FOCUS_NEXT, 0, 0, 8);
+         assert(f.win == 8);   /* the third row: Tone Pitch Level */
+         act(&f, K_ACT_PARAM_DELTA, 0, 4, 9); assert(f.params[0][K_PAGE_LFO][K_LFO_OWN_SLOT + 4] > 0 && f.params[0][K_PAGE_LFO][4] == 0);   /* K1 here: Tone's depth; the host's PIT is not touched */
+-        k_track_engine(&f, 0, 0); assert(k_page_count(&f, K_PAGE_LFO) == 10 && !k_lfo_own(&f) && !k_page_hidden(&f, K_PAGE_ENV1));   /* back on ANALOG: as it was */
++        k_track_engine(&f, 0, 0); assert(k_page_count(&f, K_PAGE_LFO) == 11 && !k_lfo_own(&f) && !k_page_hidden(&f, K_PAGE_ENV1));   /* back on ANALOG: as it was */
+         f.page = K_PAGE_LFO; assert(k_param(&f, K_PAGE_LFO, 5) == &f.params[0][K_PAGE_LFO][5]);
+         k_track_engine(&f, 0, fm); k_open_page(&f, K_PAGE_ENV2); k_track_engine(&f, 0, 0); k_open_page(&f, K_PAGE_ENV1);
+         k_track_engine(&f, 0, fm); k_set_shown(&f, 4); assert(f.page == K_PAGE_ENV2);   /* the engine changed under ENV 1: the next layout moves on to ENV 2 */
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index e09410e..44c61a7 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -176,7 +176,7 @@ static void band_env(void)
+     assert(B.k[2].value[0] && strchr(B.k[2].value, '%'));   /* (SUS: a percentage) */
+     assert(B.rows == 2 && B.row == 0);   /* (ATK DEC SUS REL, then where ENV 1 goes: PIT FLT SHP) */
+     act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
+-    assert(B.row == 1 && !strcmp(B.k[0].label, "PIT") && !strcmp(B.k[2].label, "SHP") && B.k[2].active && !B.k[3].active && !B.k[3].label[0]);
++    assert(B.row == 1 && !strcmp(B.k[0].label, "PITCH") && !strcmp(B.k[2].label, "SHAPE") && B.k[2].active && !B.k[3].active && !B.k[3].label[0]);
+     on(k_engine_find(K_UID('K', 'P', 'H', 'S')), K_PAGE_ENV1);   /* PHASE: DCO DCW DCA, a row each (items past ENV 1's eight) */
+     act(K_ACT_FOCUS_NEXT, 0, 0); act(K_ACT_FOCUS_NEXT, 0, 0); k_band(&A, &B);
+     assert(B.rows == 3 && B.row == 2 && !strcmp(B.row_name[0], "DCO") && !strcmp(B.row_name[2], "DCA"));
+diff --git a/tests/lfo_free_test.c b/tests/lfo_free_test.c
+index a9685c4..63c0f07 100644
+--- a/tests/lfo_free_test.c
++++ b/tests/lfo_free_test.c
+@@ -62,7 +62,7 @@ int main(int argc, char **argv)
+         const KEngine *en = k_engine_at(e);
+         k_init(&a); k_track_engine(&a, 0, e); a.track = 0;
+         if (!k_lfo_free(&a)) continue;
+-        assert(k_page_count(&a, K_PAGE_LFO) == 10);
++        assert(k_page_count(&a, K_PAGE_LFO) == 11);
+         play(e, 0, 0, 30, 0, ref); play(e, 0, 0, 30, 0, out); same = !memcmp(ref, out, sizeof ref);   /* (an instrument whose oscillators drift never plays twice alike) */
+         play(e, 0, 63, 30, 0, out); assert(!same || !memcmp(ref, out, sizeof ref));   /* (no target) */
+         play(e, 1, 0, 30, 0, out); assert(!same || !memcmp(ref, out, sizeof ref));   /* (no depth) */
+@@ -86,6 +86,23 @@ int main(int argc, char **argv)
+     len = k_song_save(&a, buf, sizeof buf); assert(len);
+     k_init(&b); assert(k_song_load(&b, buf, len) == K_SONG_OK);
+     assert(b.params[0][K_PAGE_LFO][K_LFO_TO] == 1 && b.params[0][K_PAGE_LFO][K_LFO_AMT] == -40);
++    {   /* SYNC: after n bars the LFO has made n bars' cycles and stands at PHS, at any tempo, swung or not */
++        static const int RATE[4] = {30, 42, 60, 90}, CYC10[4] = {5, 10, 40, 80};   /* 2 bars, 1 bar, 1/4, 1/8: cycles a bar x 10 */
++        int r, b;
++        for (r = 0; r < 4; r++) for (b = 0; b < 3; b++) {
++            const int bpm = b == 0 ? 120 : b == 1 ? 97 : 174;
++            int32_t f; uint32_t c, ph, k;
++            float o[2 * 64];
++            k_init(&a); k_track_engine(&a, 0, 0); a.bpm = bpm; a.swing = b * 20;
++            a.params[0][K_PAGE_LFO][0] = (KVal)RATE[r]; a.params[0][K_PAGE_LFO][K_LFO_SYNC] = 1;
++            memset(&au, 0, sizeof au); k_audio_init(&au, 44100); a.playing = 1; k_audio_sync(&au, &a);
++            c = k_audio_lfo_cycles(0);
++            for (k = 0; k < 44100u * 240u * 4u / (uint32_t)bpm + 200u; k += 32) { k_audio_render(&au, o, 32); if (k % 320 == 0) k_audio_sync(&au, &a); }   /* (four bars and a hair) */
++            ph = k_audio_lfo_phase(0, &f); c = k_audio_lfo_cycles(0) - c;
++            if (argc > 1) printf("sync rate %d bpm %d: %u cycles, phase %.3f\n", RATE[r], bpm, c, ph / 4294967296.);
++            assert(c == (uint32_t)(CYC10[r] * 4 / 10)); assert(ph < 1u << 29);
++        }
++    }
+     puts("lfo free target: ok");
+     return 0;
+ }

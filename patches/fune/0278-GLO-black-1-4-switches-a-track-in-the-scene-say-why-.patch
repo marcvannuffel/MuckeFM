@@ -1,0 +1,542 @@
+From e44bd2eba322a17a4cebaac7ed3694bb3145393b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:36:24 +0100
+Subject: [PATCH 278/278] GLO + black 1-4 switches a track in the scene; say
+ why something is not heard
+
+GLO held and a black key turns the track off or on in the scene that sounds, at once and
+kept with the song; the live mode's mutes leave the song alone. While it plays, ROLL, STEP
+and DRUM say why the track in hand is silent. A value that is not heard as things stand
+says what it needs. No arpeggiator page on a drum track. 30 icons the FM-1 cannot draw are
+left out of its image (5 KB).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt           |  3 +++
+ docs/MANUAL.md           |  6 ++---
+ platforms/fm1hw/build.sh |  4 ++-
+ src/kreisel.c            | 32 ++++++++++++++++++----
+ src/kreisel.h            |  8 ++++--
+ src/kreisel_audio.c      | 14 ++++++++--
+ src/kreisel_frame.c      | 25 +++++++++++++++--
+ src/kreisel_label.c      |  3 ++-
+ src/kreisel_param.c      | 29 ++++++++++++++++++++
+ src/kreisel_scene.c      |  3 ++-
+ src/ui/draw_livefx.c     |  2 +-
+ tests/hint_test.c        | 58 ++++++++++++++++++++++++++++++++++++++++
+ tests/io_test.c          |  2 +-
+ tests/link_test.c        |  4 +--
+ tests/param_test.c       |  4 ++-
+ tools/gen_icons.py       | 10 +++++--
+ 16 files changed, 183 insertions(+), 24 deletions(-)
+ create mode 100644 tests/hint_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6add07a..7d3bef9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -286,6 +286,9 @@ add_test(NAME kreisel_dice_test COMMAND kreisel_dice_test)
+ add_executable(kreisel_lfo_free_test tests/lfo_free_test.c)   # the LFO on the pan, the sends, an engine value
+ target_link_libraries(kreisel_lfo_free_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_lfo_free_test COMMAND kreisel_lfo_free_test)
++add_executable(kreisel_hint_test tests/hint_test.c)   # what it says when something is not heard; GLO + a black key switches the track in the scene
++target_link_libraries(kreisel_hint_test PRIVATE kreisel_core m)
++add_test(NAME kreisel_hint_test COMMAND kreisel_hint_test)
+ add_executable(kreisel_drum_lane_test tests/drum_lane_test.c)   # an outside drum's values for each lane (a drum built on the SDK in it)
+ target_include_directories(kreisel_drum_lane_test PRIVATE sdk)
+ target_link_libraries(kreisel_drum_lane_test PRIVATE kreisel_core)
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 03c3960..313e428 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -73,7 +73,7 @@ The top line of the screen shows:
+ - **HOME** opens the mixer: one row per track, with its level, pan and the sends to BUS 1 and BUS 2.
+ - **HOME again** shows the track's four macros, its most-used values. A third press goes back to the mixer.
+ - **Change track**: HOME held + SELECT. On HOME and the mixer, SELECT alone does it.
+-- **Mute and solo**: GLO held + a black key: 1–4 mute tracks 1–4, (MuckeFM) 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
++- **Mute and solo**: GLO held + a black key: 1–4 (MuckeFM 0.8.35) switch tracks 1–4 off and on in the scene sounding (the song's; with no scene: a mute; the live mode's mutes leave the song alone), 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
+ - **A drum lane's mute**: on a drum track, SEQ held + the lane's black key (again: back). The lane is dimmed and its steps
+   are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
+ - **Scenes**: GLO held + a white key (see *Scenes and the song*).
+@@ -167,7 +167,7 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
+ - A track that **rests** in a scene is silent while the scene plays; its mute is not touched. Changing that track's pattern
+   with ALGORITHM brings it back.
+ - While GLO is held the key lights show the scenes (off: empty, dim: used, bright: playing, blinking: waiting for the bar)
+-  and the mutes and solos on the black keys. Hold GLO a moment and a strip rises at the bottom of the screen with the same
++  and which tracks sound, and the solos, on the black keys. Hold GLO a moment and a strip rises at the bottom of the screen with the same
+   picture, laid out as the keys.
+ 
+ GLO opens SONG, then BUS 1, then BUS 2.
+@@ -225,7 +225,7 @@ mixer's fader), until you let go for a moment. PRESETS over a sound you changed
+ the second turn lets the changes go, but HOME held + REC brings them back once.
+ 
+ The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.35) The LFO moves nothing until it is
+-sent somewhere: SELECT to Dest (pitch, filter, shape, level) or Free (TO: the pan, a send, a value of the engine; AMT: how far). (MuckeFM 0.8.5) On the FM-1
++sent somewhere: SELECT to Dest (pitch, filter, shape, level) or More (TO: the pan, a send, a value of the engine; AMT: how far; SYNC: RATE in the song's time). (MuckeFM 0.8.5) On the FM-1
+ they are rows of four, a dot each at the lit stage's name (bottom right); SELECT walks the rows, the knob band shows the row in hand.
+ 
+ - **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (a status names it: *Mops · MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (*· Fune* / *· Plugin*); with none of MuckeFM's installed, SEL and HOME show *No instruments* and a QR code to the installer, and ALGORITHM alone does nothing, round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index ca65d3c..51dfe28 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -69,7 +69,7 @@ cc() { run pi32v2/bin/clang -target pi32v2 "$@"; }
+ # 1. generated UI data (fonts, icons): the same generators as the CMake build
+ "$PY" tools/gen_aa_font.py "$OUT/gen/ui_fonts.h" --preset inter-tight >/dev/null
+ "$PY" tools/gen_vec_font.py "$OUT/gen/ui_vfonts.h" >/dev/null
+-"$PY" tools/gen_icons.py "$OUT/gen/ui_icons.h" >/dev/null
++"$PY" tools/gen_icons.py "$OUT/gen/ui_icons.h" --fm1 >/dev/null
+ "$PY" third_party/pendel-dsp/gen_tables.py "$OUT/gen/pd_tables.h" --fs 44100 >/dev/null
+ 
+ # 2. the update loader (the BSP's, unchanged): RAM image -> ota.bin
+@@ -130,6 +130,8 @@ run common/bin/objcopy -O binary -j .data "$OUT/kreisel.elf" "$OUT/data.bin"
+ run common/bin/objcopy -O binary -j .ram_text "$OUT/kreisel.elf" "$OUT/rt.bin"
+ run common/bin/objcopy -O binary -j .hot_text "$OUT/kreisel.elf" "$OUT/hot.bin"
+ run common/bin/objdump -t "$OUT/kreisel.elf" > "$OUT/kreisel.sym"
++# (MuckeFM 0.8.35) the parameters' icons are left out (gen_icons.py --fm1): what would draw them must not be in the image
++if grep -qwE "label_icon|ui_param_icon|ui_item_icon" "$OUT/kreisel.sym"; then echo "build.sh: an icon left out of the image (gen_icons.py --fm1) could be drawn"; exit 1; fi
+ # code that runs from RAM while the flash is busy must not call into XIP
+ # (MuckeFM) the CPU1 test image: the second core's loop calls its job through a register (call rN), from the flash on purpose
+ # (fm1_cpu1.h: only with no flash write outstanding); any other call is still refused
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 8a0d1a4..326afc1 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -580,6 +580,7 @@ int k_page_unused(const KApp *a, KPage page)
+ int k_page_hidden(const KApp *a, KPage page)
+ {
+     const int t = a->track;
++    if (page == K_PAGE_ARP) return k_is_drum(a, t);   /* (0.8.35: nothing to arpeggiate: ARP opens SCL) */
+     if (a->lay & (K_LAY_ENV_PAIR | K_LAY_SYNTH_ALL)) return 0;   /* (a wide screen has ENV 1 and ENV 2 on one page, the Switch all in SOUND: nothing to skip; the page shows the amp's four still) */
+     return page == K_PAGE_ENV1 && !k_track_missing(a, t) && a->sound[t] >= 0 && a->sound[t] < k_engine_count() && (k_engine_at(a->sound[t])->nomod & K_NO_AMP_PAGE);   /* (MuckeFM: a plugin's
+                                                 * too, one with envelopes of its own: Mutter, Stier, Kiesel) */
+@@ -604,6 +605,23 @@ int k_lfo_slot(const KApp *a, int i)
+ }
+ int k_track_audible(const KApp *a, int t) { return a->solo ? (a->solo >> t) & 1 : !((a->mute >> t) & 1); }
+ void k_mute_toggle(KApp *a, int t) { if ((unsigned)t < K_TRACKS) a->mute ^= (uint8_t)(1u << t); }
++void k_track_toggle(KApp *a, int t, uint32_t ms)
++{
++    const int s = a->scene_now;
++    if ((unsigned)t >= K_TRACKS) return;
++    if (a->stage || (a->mute >> t & 1) || s < 0 || !k_scene_used(a, s)) k_mute_toggle(a, t);
++    else {
++        const int c = a->scene[s][t];
++        a->pat_next[t] = 0;
++        if (c < K_PATTERNS) { a->song_off_pat[t] = (uint8_t)c; a->song_off_sc[t] = (uint8_t)(s + 1); a->scene[s][t] = K_SCENE_REST; a->rest |= (uint8_t)(1u << t); }
++        else {
++            const int p = a->song_off_sc[t] == s + 1 ? a->song_off_pat[t] : a->pattern[t] & K_PAT_M;
++            a->scene[s][t] = (uint8_t)p; k_pattern_set(a, t, p); a->rest &= (uint8_t)~(1u << t);
++        }
++    }
++    a->said_track = (uint8_t)t;
++    k_balloon_show(&a->balloon, K_BALLOON_TRACK, ms);
++}
+ void k_solo_toggle(KApp *a, int t) { if ((unsigned)t < K_TRACKS) a->solo ^= (uint8_t)(1u << t); }
+ int k_key_pitch(const KApp *a, int id) { return clamp(53 + key_chroma(clamp(id, 0, 26)) + 12 * a->octave, 0, 127); }
+ int k_key_playing(const KApp *a, int i) {
+@@ -1124,7 +1142,7 @@ static void song_focus(KApp *a, int e) {
+ }
+ static void layout(KApp *a) {
+     int i, n, vis;
+-    if (k_page_hidden(a, a->page)) a->page = K_PAGE_ENV2;   /* (the engine was changed while on a page it does without) */
++    if (k_page_hidden(a, a->page)) a->page = a->page == K_PAGE_ARP ? K_PAGE_SCL : K_PAGE_ENV2;   /* (the engine was changed while on a page it does without) */
+     vis = k_params_visible(a);
+     a->win = clamp(a->win, 0, k_page_rowed(a->page) && vis > 0 ? (k_page_count(a, a->page) - 1) / vis * vis : k_page_count(a, a->page) - vis);   /* (a rowed page: the last row may be short) */
+     a->focus_count = 0;
+@@ -1211,7 +1229,7 @@ void k_open_page(KApp *a,KPage p) {
+     if (k_page_folded(a,p)) p=K_PAGE_SOUND;   /* (folded into SOUND on this screen) */
+     if (p!=K_PAGE_SONG) a->song_keys=0;   /* (0.8.19: its keys too) */
+     if (p!=K_PAGE_SONG) a->song_rec=0;   /* (MuckeFM 0.8.12) the scenes' entry ends off SONG */
+-    if (k_page_hidden(a,p)) p=K_PAGE_ENV2;   /* (the engine has no ENV 1) */
++    if (k_page_hidden(a,p)) p=p==K_PAGE_ARP?K_PAGE_SCL:K_PAGE_ENV2;   /* (the engine has no ENV 1) */
+     a->tools_open=0;a->tools_try=-1;a->tools_stage=0;   /* (another page: the tools' list closes, what was tried kept) */
+     if (a->page==K_PAGE_SOUND||a->page==K_PAGE_EDIT) {a->lock_page=a->page;a->lock_win=(int8_t)a->win;}   /* (the row a held step's cards show: the
+                                                  * last of SOUND's and EDIT's seen; the mixer's after a knob turned there, below) */
+@@ -1228,7 +1246,7 @@ void k_open_page(KApp *a,KPage p) {
+     if (p!=a->page) {a->tip.kind=0;k_tip_show(a,p,a->clock_ms);}   /* (MuckeFM: the page's next tip; Tips Off: none) */
+     if (p!=a->page && p==K_PAGE_SOUND && !a->set_v[K_SET_HELP]) k_balloon_show(&a->balloon,K_BALLOON_HINT,a->clock_ms);   /* (SYNTH: how to move its rows; HELP OFF: none) */
+     else if (p!=a->page && K_PAGE_BALLOON) k_balloon_show(&a->balloon,K_BALLOON_PAGE,a->clock_ms);   /* a new page names itself for a moment */
+-    a->page=p;a->focused=0;a->win=env2_half?8:0;a->touched=0;a->menu_open=0;a->menu_is_hold=0;a->menu_changed=0;roll_aim(a);layout(a);
++    a->page=p;a->focused=0;a->win=env2_half?8:p==K_PAGE_SCL&&k_is_drum(a,a->track)?4:0;a->touched=0;a->menu_open=0;a->menu_is_hold=0;a->menu_changed=0;roll_aim(a);layout(a);
+     if (p==K_PAGE_SONG && k_chain_len(a)) song_focus(a,clamp(a->chain_pos,0,k_chain_len(a)-1));   /* (MuckeFM) SONG opens on the entry in hand (GLO + OCT walked to, or played last) */
+ }
+ /* the settings: a row each, its value turned or pressed */
+@@ -1808,7 +1826,11 @@ static void add_param(KApp *a,KPage page,int i,int delta) {
+     c=param_center(a,page,i);
+     if(c!=K_NO_CENTER&&((old<c&&*p>c)||(old>c&&*p<c)))*p=c;   /* across the centre: it stops there */
+     if(*k_param(a,page,i)!=old && preset_part(a,page,i))a->preset_dirty[a->track]=1;
+-    if(*k_param(a,page,i)!=old)ghost_mark(a,page0,i0,old0);
++    if(*k_param(a,page,i)!=old){
++        const KParamRef r=k_param_ref(a,page,i);
++        ghost_mark(a,page0,i0,old0);
++        if(k_param_needs(a,r)){a->said_ref=r;k_balloon_show(&a->balloon,K_BALLOON_NEEDS,a->clock_ms);}   /* (0.8.35: not heard as it stands: what it needs) */
++    }
+     k_hist_value(a,page0,i0,old0);   /* (D7: the history; one entry a turn) */
+ }
+ static void add_param_raw(KApp *a,KPage page,int i,int delta);
+@@ -3209,7 +3231,7 @@ static void dispatch(KApp *a,KAction e) {
+         if(!e.b && k_live_key(a,e.a,0,0,e.time_ms))return;   /* (the release of a key that went down as an effect) */
+         if(e.b && a->group_held==K_GROUP_GLO && e.a>=0 && e.a<25){
+             if(e.a<16)k_scene_launch(a,e.a,e.time_ms);
+-            else if(e.a<20)k_mute_toggle(a,e.a-16);else if(e.a>20)k_solo_toggle(a,e.a-21);   /* (MuckeFM: the solos on black keys 6..9, the mutes' layout an octave up; key 5 nothing) */
++            else if(e.a<20)k_track_toggle(a,e.a-16,e.time_ms);else if(e.a>20)k_solo_toggle(a,e.a-21);   /* (MuckeFM: the solos on black keys 6..9, the mutes' layout an octave up; key 5 nothing) */
+             a->group_combo=1;return;
+         }
+         if(e.b && a->group_held==K_GROUP_PATTERN && k_is_drum(a,a->track) && e.a>=K_STEPS && e.a-K_STEPS<K_LANES && !a->menu_open){
+diff --git a/src/kreisel.h b/src/kreisel.h
+index dc8c906..ba9d917 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -130,10 +130,11 @@ typedef enum {
+  * preset, the page). It dissolves in, holds while it is refreshed, and dissolves out. All the timing is here, on one clock the caller
+  * gives; the UI only asks how visible it is and what it is. The same kind again while it still shows only holds on (turning a knob
+  * does not make it blink or move). */
++typedef struct { uint8_t id, track, page, idx, view; } KParamRef;   /* a value: its place in the table of values (K_P_*), whose, where it was asked for (kreisel_param.c) */
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -355,6 +356,8 @@ typedef struct KApp {
+     uint8_t hold_used;                   /* a knob turned or a step copied while it was held: its release does not switch it */
+     uint8_t hold_lane;                   /* the lane in hand as it was taken (a drum track) */
+     uint32_t hold_copied;                /* the keys pressed as copy targets while it was held: their releases do nothing */
++    uint8_t said_track;     /* (0.8.35) whose switch K_BALLOON_TRACK says */
++    KParamRef said_ref;     /* the value K_BALLOON_NEEDS says something of */
+     uint8_t song_keys, song_off_pat[K_TRACKS], song_off_sc[K_TRACKS];   /* (MuckeFM 0.8.19) SONG edited by its keys; the pattern a track switched off there had, in which scene + 1 */
+     uint8_t song_rec;                    /* (MuckeFM 0.8.12) SONG, REC on: each white key adds an entry of its scene at the chain's end */
+     uint8_t fx_preset[K_TRACKS][K_FX_SLOTS];   /* (MuckeFM 0.8.12) an insert's preset PRESETS put in last (1 ..; 0 none): where the next turn goes on */
+@@ -911,6 +914,8 @@ int k_play_lock(const KApp *app, KPage pg, int i, int *v);   /* (MuckeFM) the ba
+ #define K_PLAY_HAND_MS 1300u   /* (MuckeFM) a hand's turn: the knob shows the hand's value this long, the lock under it after (and its playback glow not then) */
+ int k_step_on(const KApp *app, int track, int step);   /* the track sounds on that step (a note, or any lane) */
+ int k_track_audible(const KApp *app, int track);   /* not muted, and (if any track is soloed) soloed */
++void k_track_toggle(KApp *app, int track, uint32_t ms);   /* (0.8.35) GLO + black 1..4 off the live mode: the track on or off in the scene sounding (the song's: kept); no scene, or the track muted: its mute */
++const char *k_param_needs(const KApp *app, KParamRef r);   /* (0.8.35) what must be up for this value to be heard and is not ("LV2"), else 0 */
+ void k_mute_toggle(KApp *app, int track);          /* M (the mixer's, GLO + a black key): every way of muting goes through it */
+ void k_solo_toggle(KApp *app, int track);          /* S, the same */
+ void k_init_released(KApp *app);   /* k_init, the notes still sounding let go (their note-offs queued again after the reset) */
+@@ -1034,7 +1039,6 @@ typedef enum {
+     K_P_COUNT
+ } KParamId;
+ /* an item looked up: the value's id, the track it is of, where (a slot of K_P_RAW, an engine's k), and how the item shows it */
+-typedef struct { uint8_t id, track, page, idx, view; } KParamRef;
+ #define K_V_DEAD 1u     /* nothing there (an insert's empty row): not set, reset, turned or shown */
+ #define K_V_NOTURN 2u   /* not turned (SOUND past its half, where EDIT has the rest) */
+ #define K_V_NOSHOW 4u   /* its value not shown (the same) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index f442b09..db78b82 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -438,7 +438,13 @@ static void lfx_merge(KAudio *a, int step)
+         }
+     }
+ }
+-__attribute__((minsize)) void k_audio_sync(KAudio *a, const KApp *p)
++__attribute__((minsize)) /* (0.8.35) what the main loop calls to hand over the app's values, no sample worked out in it: as small as it goes on the FM-1's compiler */
++#if defined(__clang__)
++#define K_SMALL __attribute__((minsize))
++#else
++#define K_SMALL
++#endif
++K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+ {
+     int t, s, i, lane, held;
+     int want = p->playing != 0;
+@@ -718,7 +724,11 @@ __attribute__((minsize)) void k_audio_sync(KAudio *a, const KApp *p)
+             a->chain_pos = bound(p->chain_pos, 0, K_CHAIN - 1);
+             a->chain_join = a->chain[a->chain_pos].bars != 0;
+         }
+-        if(a->chain_on) { memcpy(a->chain, p->chain, sizeof a->chain); memcpy(a->scenes, p->scene, sizeof a->scenes); }   /* (edited while it plays:
++        if(a->chain_on) { memcpy(a->chain, p->chain, sizeof a->chain); memcpy(a->scenes, p->scene, sizeof a->scenes);
++            if((unsigned)a->scene_on < K_SCENES) for(t = 0; t < K_TRACKS; ++t) {   /* (0.8.35) a track switched on or off in the scene sounding: at once */
++                const uint8_t c = a->scenes[a->scene_on][t];
++                if(c != K_SCENE_FREE && (c >= K_PATTERNS) != (a->play_pat[t] >= K_PATTERNS)) a->play_pat[t] = c;
++            } }   /* (edited while it plays:
+                                                  * heard from the next entry) */
+         a->chain_loop = p->chain_loop;
+         if(want && !a->playing) a->bar_n = 0;
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 8ed855b..6a2ada7 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -211,6 +211,13 @@ static void frame_status(const KApp *a, KFrame *f)
+         default: break;
+         }
+     }
++    if (!st[0] && a->playing && !a->stage && !a->menu_open && !a->save_open && !a->settings_open && !a->tools_open && a->group_held < 0 &&
++        (a->page == K_PAGE_STEP || a->page == K_PAGE_DRUM || a->page == K_PAGE_ROLL)) {   /* (0.8.35) it plays, but not the track these steps are of: why, and how to bring it back */
++        const int t = a->track;
++        if (a->mute >> t & 1) snprintf(st, sizeof st, "Muted: GLO + black %d", t + 1);
++        else if (a->rest >> t & 1) { if (a->scene_now >= 0) snprintf(st, sizeof st, "Off in scene %d: GLO + black %d", a->scene_now + 1, t + 1); else snprintf(st, sizeof st, "Rests: ALGORITHM, a pattern"); }
++        else if (!k_track_audible(a, t)) snprintf(st, sizeof st, "Another track plays solo");
++    }
+     f->status = st[0] ? st : 0;
+ }
+ int k_status_in_footer(int kind)
+@@ -218,7 +225,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -229,7 +236,21 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+     switch (kind) {
+     case K_BALLOON_SAVED: snprintf(buf, n, "Saved"); return 1;
+     case K_BALLOON_OCTAVE: snprintf(buf, n, "Oct %+d", a->octave); return 1;
+-    case K_BALLOON_PATTERN: snprintf(buf, n, "Pattern %c", 'A' + (a->pattern[a->track] & K_PAT_M)); return 1;
++    case K_BALLOON_PATTERN: snprintf(buf, n, a->scene_now < 0 && k_chain_len(a) ? "Pattern %c (in no scene)" : "Pattern %c", 'A' + (a->pattern[a->track] & K_PAT_M)); return 1;
++    case K_BALLOON_TRACK: {   /* (0.8.35) GLO + black 1..4 */
++        const int t = a->said_track, s = a->scene_now, off = a->rest >> t & 1;
++        if (a->mute >> t & 1) snprintf(buf, n, "Track %d muted", t + 1);
++        else if (s < 0) snprintf(buf, n, "Track %d on", t + 1);
++        else snprintf(buf, n, "Track %d %s in scene %d", t + 1, off ? "off" : "on", s + 1);
++        return 1;
++    }
++    case K_BALLOON_NEEDS: {   /* (0.8.35) a value turned that is not heard as things stand */
++        KParamProps p;
++        const char *w = k_param_needs(a, a->said_ref);
++        if (!w || !k_param_props(a, a->said_ref, &p)) return 0;
++        snprintf(buf, n, "%s needs %s", a->said_ref.id == K_P_LFO + 6 || a->said_ref.id == K_P_DEST + 2 ? "WIDTH" : p.d.label, w);
++        return 1;
++    }
+     case K_BALLOON_UNDO: snprintf(buf, n, "Undo"); return 1;
+     case K_BALLOON_TEMPO: snprintf(buf, n, "Tempo %d", a->bpm); return 1;
+ #if K_WITH_CONNECT
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 87be582..62014d4 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -21,7 +21,8 @@ int drum_track(const KApp *a)   /* the track in hand plays Kreisel's DRUM (its E
+ }
+ int k_mod_unread(const KApp *a, KPage pg, int i)
+ {
+-    const unsigned nm = k_track_missing(a, a->track) ? 0u : k_engine_at(a->sound[a->track])->nomod;   /* (missing: the sine reads all) */
++    const unsigned nm = k_track_missing(a, a->track) ? 0u : k_engine_at(a->sound[a->track])->nomod;
++    if (pg == K_PAGE_SCL && i < 4 && k_is_drum(a, a->track)) return 1;   /* (0.8.35: a drum's lanes have no scale) */   /* (missing: the sine reads all) */
+     pg = k_item_page(a, pg, &i);
+     if (!nm || (pg != K_PAGE_ENV1 && pg != K_PAGE_LFO) || (pg == K_PAGE_ENV1 && phase_env_track(a))) return 0;   /* (PHASE's ENV items: its envelopes) */
+     if (pg == K_PAGE_LFO && (nm & K_LFO_OWN)) return 0;   /* (its own targets: none of the host's FLT and SHP) */
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index f8f8da5..8e339c8 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -180,6 +180,35 @@ static void lane_claim(KApp *a, int t, const KEngine *e, int m)
+     for (l = 0; l < K_LANES; l++) for (k = 0; k < m; k++) a->plug_lane[t][l][k] = a->params[t][K_PAGE_SOUND][4 + k];
+     a->plug_lane_uid[t] = e->uid;
+ }
++/* (0.8.35) a value that is not heard while another stands where it does: by the engine and the labels; the other must be at least lo, at most hi */
++const char *k_param_needs(const KApp *a, KParamRef r)
++{
++    static const struct { uint32_t uid; const char *l, *by; int8_t lo, hi; const char *say; } N[] = {
++        {K_UID('n','e','b','l'), "PWM", "WAV2", 1, 1, "WAV2 Puls"}, {K_UID('n','e','b','l'), "SHP", "WAV2", 1, 1, "WAV2 Puls"},
++        {K_UID('m','o','p','s'), "MOD", "OCT3", 0, 0, "OCT3 Lo"}, {K_UID('m','o','p','s'), "LV3", "OCT3", 1, 127, "OCT3 8'"},
++        {K_UID('m','o','p','s'), "WAV3 DET3", "LV3", 1, 127, "LV3"}, {K_UID('m','o','p','s'), "OCT2 WAV2 DET2", "LV2", 1, 127, "LV2"},
++        {K_UID('m','u','t','r'), "FRQ2 EG2 FM SYNC", "LV2", 1, 127, "LV2"}};
++    const KEngine *e = k_engine_at(a->sound[a->track]);
++    const char *l;
++    KParamProps p;
++    unsigned i;
++    int k;
++    if (r.id > K_P_MASTER && r.id < K_P_MASTER + 4) return a->params[0][K_PAGE_MASTER][0] ? 0 : "DRIV";
++    if (k_track_missing(a, a->track)) return 0;
++    if (r.id == K_P_LFO + 2) return (e->nomod & K_LFO_FREE) && !a->params[a->track][K_PAGE_LFO][K_LFO_SYNC] ? "SYNC" : 0;
++    if ((r.id < K_P_ENG || r.id >= K_P_ENG + K_ENGINE_PARAMS) && r.id != K_P_LFO + 6 && r.id != K_P_DEST + 2) return 0;
++    if (!k_param_props(a, r, &p)) return 0;
++    l = r.id == K_P_DEST + 2 ? "SHP" : p.d.label;
++    if (e->uid == K_UID('m','o','p','s') && (!strcmp(l, "WAV3") || !strcmp(l, "DET3")))   /* (OSC 3 in Lo: the modulation, not heard itself) */
++        for (k = 0; k < e->nparams; k++) if (!strcmp(e->edit[k].label, "OCT3") && !a->params[a->track][K_PAGE_SOUND][4 + k])
++            { while (k-- > 0) if (!strcmp(e->edit[k].label, "MOD")) return a->params[a->track][K_PAGE_SOUND][4 + k] ? 0 : "MOD"; return 0; }
++    for (i = 0; i < sizeof N / sizeof N[0]; i++) if (N[i].uid == e->uid && l[0] && strstr(N[i].l, l))
++        for (k = 0; k < e->nparams; k++) if (!strcmp(e->edit[k].label, N[i].by)) {
++            const int v = a->params[a->track][K_PAGE_SOUND][4 + k];
++            return v < N[i].lo || v > N[i].hi ? N[i].say : 0;
++        }
++    return 0;
++}
+ int k_lane_val(const KApp *a, int t, int lane, int k)
+ {
+     const int m = k_track_missing(a, t) ? 0 : k_plugin_lane_params(a->sound[t]);
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 5e0eea8..2c91809 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -346,7 +346,8 @@ int k_pill_pats(const KApp *a, char *f, char *t, int *waits)
+     f[0] = t[0] = 0; *waits = 0;
+     if ((unsigned)tr >= K_TRACKS) return 0;
+     if (!a->playing && a->scene_now < 0) return 0;
+-    cur = (a->rest >> tr & 1) ? '-' : (char)('A' + (a->pattern[tr] & K_PAT_M));
++    cur = (a->rest >> tr & 1) || !k_track_audible(a, tr) ? '-' :   /* (0.8.35: muted or soloed away too: it is not heard) */
++          (char)('A' + (a->pattern[tr] & K_PAT_M));
+     if (a->scene_now >= 0 && a->scene_now < K_SCENES) snprintf(f, 6, "%d%c", a->scene_now + 1, cur); else { f[0] = cur; f[1] = 0; }
+     if (a->playing && a->pat_next[tr]) { t[0] = (char)('A' + ((a->pat_next[tr] - 1) & K_PAT_M)); t[1] = 0; *waits = 1; return 1; }
+     nx = k_scene_upcoming(a, &w);
+diff --git a/src/ui/draw_livefx.c b/src/ui/draw_livefx.c
+index e57937f..bc893b8 100644
+--- a/src/ui/draw_livefx.c
++++ b/src/ui/draw_livefx.c
+@@ -14,7 +14,7 @@
+ static const char *const RATE[LFX_RATES] = {"1/4", "1/8", "1/16", "1/32", "3"};
+ static const uint8_t RATE_BARS[LFX_RATES] = {8, 4, 2, 1, 3};   /* a rate's span in bars of the waveform (32 bars a bar of 4/4: 1/8 is 4) */
+ #define NAME_OF(k) k_live_name(k)
+-static int uses_rate(int k) { return k == LFX_SWEEP || k == LFX_REPEAT || k == LFX_ROLL || k == LFX_GATE || k == LFX_ECHO || k == LFX_DUCK; }
++static int uses_rate(int k) { return k == LFX_SWEEP || k == LFX_REPEAT || k == LFX_THROW || k == LFX_GATE || k == LFX_ECHO || k == LFX_DUCK; }
+ static int is_held(const KLiveView *v, int k) { return v->held[0] == k || v->held[1] == k; }
+ static int depth_of(const KLiveView *v, int k) { return v->held[0] == k ? v->depth[0] : v->held[1] == k ? v->depth[1] : 0; }
+ 
+diff --git a/tests/hint_test.c b/tests/hint_test.c
+new file mode 100644
+index 0000000..a430039
+--- /dev/null
++++ b/tests/hint_test.c
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* What the FM-1 says when something is not heard (0.8.35): GLO + a black key switches the track in the scene sounding, live mutes leave the
++ * song alone, the sequencer says why its track is silent, a value says what it needs; and the switch is heard at once, in the song too */
++#undef NDEBUG
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include "kreisel_engine.h"
++#include "kreisel_frame.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++static KApp a;
++static KAudio au;
++static void act(KActionType t, int x, int y) { a.clock_ms += 10; k_dispatch(&a, (KAction){t, x, y, a.clock_ms}); }
++static void glo(int black) { act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); act(K_ACT_KEY, 15 + black, 1); act(K_ACT_KEY, 15 + black, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0); }
++static const char *says(void) { static KFrame f; k_frame(&a, &f); return f.status ? f.status : ""; }
++static void quiet(void) { a.clock_ms += 60000; k_tick(&a, a.clock_ms); }
++static double loud(int blocks) { float o[2 * 441]; double e = 0; int i, k; for (k = 0; k < blocks; k++) { k_audio_sync(&au, &a); k_audio_render(&au, o, 441); for (i = 0; i < 882; i++) e += o[i] * (double)o[i]; k_audio_song_follow(&au, &a); } return e; }
++int main(void)
++{
++    int i;
++    k_init(&a); a.set_v[K_SET_KEYS] = 1; k_set_shown(&a, 4);
++    for (i = 0; i < 4; i++) k_track_engine(&a, i, 0);
++    a.track = 0; for (i = 0; i < 16; i += 2) { a.roll[0][i / 2] = (KNote){(uint8_t)i, 1, 60, 110, 0}; a.steps[0][0] |= (uint16_t)(1u << i); }
++    /* no scene: a mute, as before */
++    a.scene_now = -1; glo(1); assert(a.mute == 1 && !strcmp(says(), "Track 1 muted")); glo(1); assert(!a.mute && !strcmp(says(), "Track 1 on"));
++    /* in a scene: the song's own */
++    assert(k_scene_store(&a, 2)); a.scene_now = 2;
++    a.chain[0].scene = 2; a.chain[0].bars = 4;
++    glo(1); assert(!a.mute && a.scene[2][0] == K_SCENE_REST && !strcmp(says(), "Track 1 off in scene 3"));
++    glo(1); assert(a.scene[2][0] == 0 && !(a.rest & 1) && a.scene_now == 2 && !strcmp(says(), "Track 1 on in scene 3"));
++    /* the live mode: the song untouched; back in the normal mode the key lifts the mute first */
++    k_stage(&a, 1); act(K_ACT_KEY, 16, 1); act(K_ACT_KEY, 16, 0); assert(a.mute == 1 && a.scene[2][0] == 0); k_stage(&a, 0);
++    glo(1); assert(!a.mute && a.scene[2][0] == 0);
++    /* the sequencer says why, while it plays */
++    k_open_page(&a, K_PAGE_STEP); quiet(); assert(!says()[0]);
++    glo(1); quiet(); assert(!says()[0]); a.playing = 1; assert(!strcmp(says(), "Off in scene 3: GLO + black 1"));
++    a.track = 1; assert(!says()[0]); a.track = 0; a.playing = 0; glo(1); a.mute = 1; a.playing = 1; quiet(); assert(!strcmp(says(), "Muted: GLO + black 1")); a.mute = 0;
++    a.solo = 2; assert(!strcmp(says(), "Another track plays solo")); a.solo = 0; a.playing = 0;
++    /* heard at once, a scene looping and the song playing */
++    for (i = 0; i < 2; i++) {
++        k_audio_init(&au, 44100); k_open_page(&a, i ? K_PAGE_SONG : K_PAGE_STEP); quiet(); act(K_ACT_PLAY, 0, 0); assert(a.playing && a.chain_play == i);
++        assert(loud(60) > 1.);
++        glo(1); assert(a.scene[2][0] == K_SCENE_REST); loud(40); assert(loud(30) < .01);
++        glo(1); loud(20); assert(loud(40) > 1.);
++        act(K_ACT_PLAY, 0, 0);
++    }
++    /* what a value needs */
++    k_open_page(&a, K_PAGE_MASTER); act(K_ACT_PARAM_DELTA, 1, 2); assert(!strcmp(says(), "SPD needs DRIV"));
++    a.params[0][K_PAGE_MASTER][0] = 40; quiet(); act(K_ACT_PARAM_DELTA, 1, 2); assert(!says()[0]);
++    /* a drum track: no arpeggiator, the scale's page on its length */
++    k_track_engine(&a, 0, k_engine_find(K_UID('D', 'R', 'U', 'M'))); a.track = 0; assert(k_is_drum(&a, 0));
++    k_open_page(&a, K_PAGE_ARP); assert(a.page == K_PAGE_SCL && a.win == 4);
++    puts("hints: ok");
++    return 0;
++}
+diff --git a/tests/io_test.c b/tests/io_test.c
+index e8f9f82..693d3ed 100644
+--- a/tests/io_test.c
++++ b/tests/io_test.c
+@@ -78,7 +78,7 @@ int main(void)
+             assert(k_io_key(&z, '3', 1, 0, 210) && z.group_held == K_GROUP_GLO);
+             assert(k_io_glo_key(&z, 'e', 1, 0, 220) && z.scene_now == 2 && z.pattern[0] == 2);   /* scene 3, stopped: at once */
+             assert(k_io_glo_key(&z, 'e', 0, 0, 230) && k_io_glo_key(&z, 'e', 1, 1, 231) && z.scene_now == 2);   /* (its release, a repeat: nothing) */
+-            assert(k_io_glo_key(&z, 'z', 1, 0, 240) && z.mute == 1 && k_io_glo_key(&z, 'n', 1, 0, 250) && z.solo == 2);
++            assert(k_io_glo_key(&z, 'z', 1, 0, 240) && !z.mute && z.scene[2][0] == K_SCENE_REST && k_io_glo_key(&z, 'n', 1, 0, 250) && z.solo == 2);
+             assert(k_io_glo_key(&z, 'k', 1, 0, 260) && k_scene_used(&z, 15));   /* scene 16, empty: what sounds kept */
+             assert(!k_io_glo_key(&z, 'o', 1, 0, 270));
+             assert(k_io_key(&z, '3', 0, 0, 280) && z.group_held < 0 && z.page == K_PAGE_STEP);
+diff --git a/tests/link_test.c b/tests/link_test.c
+index aebe225..3557a2a 100644
+--- a/tests/link_test.c
++++ b/tests/link_test.c
+@@ -177,10 +177,10 @@ int main(void)
+         n = k_track_seq_save(&A, syn, sq, sizeof sq);
+         assert(n > 10 && n < sizeof sq);
+         assert(k_link_crc(&A) != k_link_crc(&B));
+-        k_open_page(&B, K_PAGE_ARP); B.playing = 1; B.track = 2;
++        k_open_page(&B, K_PAGE_SCL); B.playing = 1; B.track = 2;
+         assert(k_track_seq_load(&B, syn, sq, n) == K_SONG_OK);
+         if (k_link_crc(&A) != k_link_crc(&B)) { fprintf(stderr, "link_test: a track's data: the songs differ\n"); assert(0); }
+-        assert(B.playing == 1 && B.page == K_PAGE_ARP && B.track == 2);
++        assert(B.playing == 1 && B.page == K_PAGE_SCL && B.track == 2);
+         sq[n / 2] ^= 0x10; assert(k_track_seq_load(&B, syn, sq, n) != K_SONG_OK); sq[n / 2] ^= 0x10;   /* a damaged one is refused whole */
+         if (drum >= 0) {   /* a drum track: lanes and strengths */
+             A.track = drum;
+diff --git a/tests/param_test.c b/tests/param_test.c
+index 7946ae9..3d1cfbc 100644
+--- a/tests/param_test.c
++++ b/tests/param_test.c
+@@ -233,7 +233,9 @@ int main(void)
+         k_dispatch(&a, (KAction){K_ACT_KEY, 0, 1, 1200});   /* an empty one: what sounds kept there */
+         assert(k_scene_used(&a, 0) && a.scene[0][0] == 1 && a.scene_now == 0);
+         k_dispatch(&a, (KAction){K_ACT_KEY, 16, 1, 1210});   /* black keys as before: mute, solo */
+-        assert(a.mute == 1 && k_glo_key_level(&a, 16) == 0 && k_glo_key_level(&a, 17) == 64);
++        assert(!a.mute && a.scene[0][0] == K_SCENE_REST && (a.rest & 1) && a.scene_now == 0 && k_glo_key_level(&a, 17) == 64);   /* (0.8.35: off in the scene sounding) */
++        k_dispatch(&a, (KAction){K_ACT_KEY, 16, 1, 1212}); assert(a.scene[0][0] == 1 && a.pattern[0] == 1 && !(a.rest & 1) && a.scene_now == 0);   /* on again: the pattern it had */
++        k_dispatch(&a, (KAction){K_ACT_KEY, 16, 1, 1214});
+         if (K_TRACKS == 4) assert(k_glo_key_level(&a, 19) == 16);   /* (resting: a quarter) */
+         k_dispatch(&a, (KAction){K_ACT_KEY, 22, 1, 1220}); assert(a.solo == 2 && k_glo_key_level(&a, 22) == 64 && k_glo_key_level(&a, 21) == 0 && k_glo_key_level(&a, 20) == 0);
+         assert(k_glo_key_level(&a, 18) == 16);   /* (silenced by the solo: a quarter) */
+diff --git a/tools/gen_icons.py b/tools/gen_icons.py
+index 87acbee..3e111c3 100644
+--- a/tools/gen_icons.py
++++ b/tools/gen_icons.py
+@@ -3,7 +3,7 @@
+ # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+ """Bake Fukiai icons (assets/icons/*.svg, MIT) into C tables for the UI, as Fukiai's Multicolor draws them.
+ 
+-  gen_icons.py OUT.h
++  gen_icons.py OUT.h [--fm1]
+ 
+ An icon is up to two layers: the `background` (a face) and the `primary` (the line work). Fukiai's Multicolor shows
+ those two and hides the `secondary`; so do we. An SVG with no layers is all primary. The caller gives each layer
+@@ -33,6 +33,10 @@ SCALE = 4        # 500 units -> 2000
+ # the GI_* enum of gfx.h, in order, with the Fukiai file each takes
+ # in the enum, drawn nowhere: no outline (their flash)
+ UNUSED = {"GI_ENG_NOISE", "GI_P_PAN", "GI_PAGE_LFO", "GI_PAGE_CLOCK"}
++# --fm1 (MuckeFM 0.8.35): the icons of the parameters' cards, which the FM-1's frame does not draw: named only by label_icon, ui_param_icon and
++# ui_item_icon (draw_labels.c), none of them in its image (platforms/fm1hw/build.sh stops the build should one come back). 5 KB
++UNUSED_FM1 = {"GI_" + n for n in ("P_ENV P_ATTACK P_DECAY P_SUSTAIN P_RELEASE P_TONE P_DRIVE P_WAVE P_TIME P_HOLD P_CURVE P_AMOUNT P_SHAPE P_SIZE P_FEEDBACK "
++                                  "P_RETURN P_FADE P_OCTAVE P_GATE P_QUANT P_TEMPO P_SWING P_MIX P_DETUNE P_SUB P_RESO P_KEYTRACK P_LEN P_VEL MENU").split()}
+ TABLE = [
+     ("GI_PLAY", "play_fill"), ("GI_STOP", "stop_fill"),   # solid, one colour
+     ("GI_PAGE_PATTERN", "grid_3x3"), ("GI_PAGE_SONG", "note_eighth"), ("GI_PAGE_SOUND", "wave_sine"),
+@@ -114,6 +118,8 @@ def bake(paths):
+ 
+ def main():
+     out = Path(sys.argv[1])
++    unused = UNUSED | UNUSED_FM1 if "--fm1" in sys.argv[2:] else UNUSED
++    assert unused <= {c for c, _ in TABLE}
+     ops, pts, bg, fg = [], [], [], []
+     dpts, starts = [], {}
+     for const, name in TABLE:
+@@ -129,7 +135,7 @@ def main():
+         else:
+             front = layer_paths(root, None)
+         for layer, paths in ((bg, back), (fg, front)):
+-            o, p = bake(paths) if const not in UNUSED else ([], [])
++            o, p = bake(paths) if const not in unused else ([], [])
+             same = (tuple(o), tuple(p))
+             if same in starts:   # (drawn once, however many names it has)
+                 layer.append(starts[same])
