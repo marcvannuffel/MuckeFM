@@ -1,0 +1,108 @@
+From 1c82869ff03502c38c0a4da1a0565d2517cef6d1 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 11:57:16 +0100
+Subject: [PATCH 264/264] HOME held: its help as a list over the page, in words
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md     |  4 +--
+ src/ui/draw_song.c | 67 +++++++++++++++++-----------------------------
+ 2 files changed, 26 insertions(+), 45 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index af2e15b..010f7be 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -31,8 +31,8 @@ Rules that hold everywhere:
+   the mixer; SAVE and HOME blink.
+ - **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
+ - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
+-- **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
+-  PLAY on from where it stopped, ARP Song Dice, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
++- **HOME held** a moment raises a list of what HOME + another control does, in words (ARP Song Dice, SELECT the track, K1–K4 the default,
++  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
+   while something asks, HOME only cancels it.
+ - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+ 
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index da10f49..2b0b3ca 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -265,53 +265,34 @@ static void draw_tools_strip(const KApp *a, KRect box)
+     if (cw > 24) cw = 24;
+     for (i = 0; i < n; i++) g_icon(&cv, x + i * cw + (cw - 16) / 2, cy - 8, 16, tool_icon(tl[i]), th.mid);
+ }
+-/* HOME's strip: HOME held a moment, alone: what HOME + a control does, as
+- * the control's cap and a picture, three rows. SELECT the track (the tracks' colours, the one in hand bright), K1-4 the default,
+- * PLAY on from where it stopped, ARP Song Dice, REC undo, PRESETS the octave, HOME held on: the settings, a ring counting down to them. No words but Song Dice's name */
++/* HOME's help (0.8.32: a list over the whole page, in words): HOME held a moment, alone: a line each, the control's cap and what HOME +
++ * it does; the last, HOME held on: the settings, a ring counting down to them */
+ void draw_wait_ring(int cx, int cy, int r, int left, int beats, uint32_t arc, uint32_t dim);   /* (draw_header.c) */
+-static int home_strip_h(void) { return 3 * 16 + 4 * 5; }
+-static int home_pic_w(int k) { return k == 6 ? 16 + 4 + 13 : k == 2 ? 19 : k == 3 ? 16 + 4 + g_text_w(GF_S, "Song Dice") : 16; }
+-static void home_pic(const KApp *a, int k, int x, int y)
+-{
+-    switch (k) {
+-    case 0: {   /* the track: the tracks' colours, the one in hand bright */
+-        const int bw = 16 / K_TRACKS > 1 ? 16 / K_TRACKS : 2;
+-        int t;
+-        for (t = 0; t < K_TRACKS; t++) g_fill(&cv, x + t * bw, y + 2, bw - 1, 12, t == a->track ? track_hue(t) : k_mix(track_hue(t), th.surf, 45));
+-        break; }
+-    case 1: g_icon(&cv, x, y, 16, GI_T_INIT, th.mid); break;
+-    case 2: g_fill(&cv, x, y + 2, 2, 12, th.mid); g_icon(&cv, x + 3, y, 16, GI_PLAY, th.mid); break;   /* on from where it stopped */
+-    case 3:   /* a die, its five */
+-        g_rrect(&cv, x + 1, y + 1, 14, 14, 3, th.text);
+-        for (int i = 0; i < 5; i++) g_fill(&cv, x + 3 + (i == 4 ? 4 : i % 2 * 8), y + 3 + (i == 4 ? 4 : i / 2 * 8), 2, 2, th.ink);
+-        g_text(&cv, x + 20, y + (16 - g_text_h(GF_S)) / 2, GF_S, "Song Dice", th.text); break;   /* (0.8.32) */
+-    case 4: g_icon(&cv, x, y, 16, GI_T_UNDO, th.mid); break;
+-    case 5: g_icon(&cv, x, y, 16, GI_P_OCTAVE, th.mid); break;
+-    default: {   /* the settings, the ring the time left to them */
+-        const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
+-        const int left = dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold);
+-        g_icon(&cv, x, y, 16, GI_CONFIG, th.text);
+-        draw_wait_ring(x + 16 + 4 + 6, y + 8, 6, left, 0, th.text, k_mix(th.surf, th.text, 22));
+-        break; }
+-    }
+-}
++#define HOME_ROWS 7
++static int home_pitch(void) { const int p = (cv.h - LINE_Y - 26) / HOME_ROWS; return p > 32 ? 32 : p; }
++static int home_strip_h(void) { return 22 + HOME_ROWS * home_pitch(); }
+ static void draw_home_strip(const KApp *a, KRect box)
+ {
+-    static const char *const CAP[7] = {"SELECT", "K1-4", "PLAY", "ARP", "REC", "PRESETS", "HOME"};
+-    static const uint8_t ROW[4] = {0, 3, 5, 7};
+-    int r, k;
++    static const char *const CAP[HOME_ROWS] = {"ARP", "SELECT", "PLAY", "REC", "K1-K4", "PRESETS", "HOME"},
++        *const DOES[HOME_ROWS] = {"Song Dice", "change track", "continue", "undo", "reset a value", "octave", "hold: settings"};
++    const int p = home_pitch(), ch = p > 23 ? 20 : 16, f = p > 23 ? GF_M : GF_S;
++    int k, w = 0;
++    for (k = 0; k < HOME_ROWS; k++) if (g_text_w(f, CAP[k]) > w) w = g_text_w(f, CAP[k]);
++    w += 14;
+     g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
+-    for (r = 0; r < 3; r++) {
+-        const int y = box.y + 5 + r * 21, avail = box.w - 8;
+-        int sum = 0, narrow = 0, gap, x;
+-        for (k = ROW[r]; k < ROW[r + 1]; k++) sum += keycap_w(CAP[k]) + 3 + home_pic_w(k);
+-        if (sum > avail - 8) { narrow = 1; sum = 0; for (k = ROW[r]; k < ROW[r + 1]; k++) sum += keycap_w(CAP[k]) - 6 + 3 + home_pic_w(k); }
+-        gap = (avail - sum) / (ROW[r + 1] - ROW[r] + 1);
+-        x = box.x + 4 + gap;
+-        for (k = ROW[r]; k < ROW[r + 1]; k++) {
+-            x += (narrow ? keycap_n(x, y, CAP[k], 1) : keycap(x, y, CAP[k], 1)) + 3;
+-            home_pic(a, k, x, y);
+-            x += home_pic_w(k) + gap;
++    g_text(&cv, box.x + 10, box.y + 5, GF_S, "HOME +", th.mid);
++    for (k = 0; k < HOME_ROWS; k++) {
++        const int y = box.y + 20 + k * p, x = box.x + 8, tx = x + w + 12, ty = y + (ch - g_text_h(f)) / 2;
++        g_rrect(&cv, x, y, w, ch, ch / 2, th.accent);
++        g_text_box(&cv, x, y, w, ch, f, CAP[k], th.ink, 0);
++        g_text(&cv, tx, ty, f, DOES[k], th.text);
++        if (k == 1) {   /* the tracks' colours, the one in hand bright */
++            int t;
++            for (t = 0; t < K_TRACKS; t++) g_fill(&cv, box.x + box.w - 12 - 6 * (K_TRACKS - t), y + (ch - 12) / 2, 5, 12, t == a->track ? track_hue(t) : k_mix(track_hue(t), th.surf, 45));
++        }
++        else if (k == HOME_ROWS - 1) {
++            const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
++            draw_wait_ring(box.x + box.w - 20, y + ch / 2, 6, dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold), 0, th.text, k_mix(th.surf, th.text, 22));
+         }
+     }
+ }
