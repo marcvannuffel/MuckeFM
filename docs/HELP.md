@@ -172,7 +172,7 @@ Not tried by us; follow their instructions.
 
   **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
   1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes
-  a step back. Without MuckeFM's instruments it uses Fune's engines.
+  a step back. **The lights** (0.8.34): SAVE and black 6 breathe while the song is in no slot; after *EDIT* SAVE goes on breathing until it is saved. A question makes SAVE and HOME blink. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of

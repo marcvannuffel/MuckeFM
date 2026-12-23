@@ -1,0 +1,198 @@
+From 4e36e5fb8f7744ea1fb6bf2c7ad5cb2d05cd7efd Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:02:18 +0100
+Subject: [PATCH 268/268] Song Dice: SAVE and EDIT breathe while the song is in
+ no slot, SAVE on after EDIT until it is saved; a question blinks SAVE and
+ HOME
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md             |  2 +-
+ platforms/fm1hw/fm1_main.c |  8 +++++---
+ src/kreisel.c              |  1 +
+ src/kreisel.h              |  1 +
+ src/kreisel_dice.c         |  8 ++++----
+ src/kreisel_dice.h         |  1 +
+ src/kreisel_save.c         |  2 +-
+ src/kreisel_scene.c        | 11 +++++++++++
+ tests/dice_test.c          |  6 ++++++
+ 9 files changed, 31 insertions(+), 9 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 26262a4..ce2a734 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -323,7 +323,7 @@ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others
+ tapped in silence with sticks, which goes round (its tempo and hits are the song's); a melody whistled over it, three keys and more a chord; played
+ over, both are replaced, the black key before the last clears, the last goes on. Then ALGORITHM rolls whole songs: sounds, drums with fills, bass, voice, chords,
+ effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords; PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
+-SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back.
++SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back. SAVE breathes while the song is in no slot, after black 6 (EDIT) too, until it is saved (MuckeFM 0.8.34).
+ 
+ The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+ (MuckeFM 0.8.18) Duplicate: K1 TO the pattern it goes to (the whole pattern, a drum track's too; there K2 WHAT Lane: the lane alone); kept with SAVE, the track
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 48d31c4..cac5888 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1087,6 +1087,7 @@ static void leds_update(uint32_t now)
+     const int focus = k_step_focus(&app), focus_end = k_step_focus_end(&app);
+     const int flip = wave_on ? -1 : k_flip_pulse(&app);
+     const int home = wave_on || k_asks(&app) || (btn_down & (1u << MB_HOME)) ? -1 : k_home_pulse(&app);   /* (0.8.32) */
++    const int save = wave_on || k_asks(&app) || (btn_down & (1u << MB_SAVE)) ? -1 : k_save_pulse(&app);   /* (0.8.34) */
+     uint32_t flip_i = 99u;   /* (its LED) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+@@ -1121,9 +1122,10 @@ static void leds_update(uint32_t now)
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
+-            if (i == flip_i || (i == MB_HOME && home >= 0)) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
+-                static uint32_t parts[2];
+-                uint32_t *const part = &parts[i == flip_i], p = (uint32_t)(i == flip_i ? flip : home);
++            const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : -1;
++            if (soft >= 0) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
++                static uint32_t parts[3];
++                uint32_t *const part = &parts[i == flip_i ? 0 : i == MB_HOME ? 1 : 2], p = (uint32_t)soft;
+                 uint32_t v = leds ? p / 3u : p;
+                 v = v < LV_SOFT ? 0u : v + *part;
+                 *part = v & 255u;
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 678023e..a1434a6 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1461,6 +1461,7 @@ static void song_clear(KApp *a) {
+ #endif   /* (a setting changed before: still to keep) */
+     k_set_battery(a,battery,charging);k_set_shown(a,shown);a->master=master;a->octave=octave;
+     memset(a->steps,0,sizeof a->steps);memset(a->lane_on,0,sizeof a->lane_on);memset(a->lane_pat,0,sizeof a->lane_pat);   /* (no first pattern either: all clear) */
++    a->dice.loose = 0;
+     song_blank(a);   /* (MuckeFM 0.8.12: every track Empty; before, one of ours each at random, a preset with its notes) */
+     k_balloon_show(&a->balloon,K_BALLOON_ERASED,clock_ms);
+ }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index dc312b4..0c67249 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -705,6 +705,7 @@ int k_chain_take(KApp *app);                 /* what has sounded since PLAY beco
+ int k_dice_dispatch(KApp *app, KAction e);   /* (0.8.25) an action while Song Dice is on: 1 taken */
+ void k_track_defaults(KApp *app, int t);   /* (0.8.25) a track's pages at their start (k_init's) */
+ int k_glo_key_level(const KApp *app, int id);
++int k_save_pulse(const KApp *app);                     /* (0.8.34) SAVE's: a diced song in no slot yet */
+ int k_home_pulse(const KApp *app);                     /* (0.8.32) HOME's, the same way */
+ int k_flip_pulse(const KApp *app);                     /* (0.8.22) the last black key's pulse, 0..64 x 256; -1 none */
+ /* REC's LED as the undo has it: K11 HOME held with an undo there: blinking (0.3 s on, 0.3 s off:
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index e6aa8c4..ebd99f4 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -1174,7 +1174,7 @@ int k_dice_start(KApp *a, uint32_t ms)
+     if (!n) return 0;
+     stop(a, ms);
+     if (a->stage) k_stage(a, 0);
+-    memset(d, 0, sizeof *d);
++    {   const uint8_t loose = d->loose; memset(d, 0, sizeof *d); d->loose = loose; }   /* (the song before may be one: HOME brings it back) */
+     a->snap_on = 0; a->home_held = a->home_fired = 0;
+     d->old_n = (uint16_t)n; d->from = a->song_from; d->changed = a->song_changed;
+     k_open_page(a, K_PAGE_HOME);
+@@ -1291,7 +1291,7 @@ static void key_down(KApp *a, int id, uint32_t ms)
+         else if (id == 20) { if (d->had) back(a, ms); }
+         else if (id == 21) {   /* EDIT: the song in hand, in no slot yet, playing on */
+             if (d->changed && !d->sure) { d->sure = 1; return; }
+-            keys_up(a); d->on = 0; a->song_from = 0; a->song_changed = 1; k_open_page(a, K_PAGE_SONG);
++            keys_up(a); d->on = 0; d->loose = 1; a->song_from = 0; a->song_changed = 1; k_open_page(a, K_PAGE_SONG);
+         }
+         else if (id == 22) {   /* other effects, the song plays on */
+             mark(d);
+@@ -1382,7 +1382,7 @@ void k_dice_tick(KApp *a, uint32_t ms)
+ {
+     KDice *d = &a->dice;
+     int i;
+-    if (!d->on) return;
++    if (!d->on) { if (a->song_from) d->loose = 0; return; }   /* (in a slot, or another song) */
+     if (d->go == 1 && d->wait > 100 && ms - d->go_ms < d->wait) {   /* the dice on the table, slower and slower */
+         const uint32_t k = g_clack(ms - d->go_ms, d->wait);
+         if (k != d->last16) { d->last16 = k; hear(a, 0, RS, 1); hear(a, 0, RS, 0); }
+@@ -1429,7 +1429,7 @@ int k_dice_led(const KApp *a, int id)
+     if (id == 26) return d->on == K_DICE_TYPE ? d->genre < K_DICE_GENRES ? wave : 0 : wave + 12;   /* on, or all anew */
+     if (id == 25 && (d->on == K_DICE_TAP || d->on == K_DICE_SING)) return d->n_tap | d->n_ev | d->nch ? 26 : 0;   /* all gone */
+     if (d->on == K_DICE_TYPE) return id < K_DICE_GENRES ? id == d->genre ? 64 : wave : 0;
+-    if (d->on == K_DICE_ROLL) return id < 7 ? id == k_dice_part(a) ? 64 : 14 : id >= 7 && id < 16 ? id - 7 == d->genre ? 64 : 6 : id >= 16 && id < 20 ? 26 : id == 20 ? d->had ? 26 : 0 : id == 21 || id == 22 ? 26 : 0;
++    if (d->on == K_DICE_ROLL) return id < 7 ? id == k_dice_part(a) ? 64 : 14 : id >= 7 && id < 16 ? id - 7 == d->genre ? 64 : 6 : id >= 16 && id < 20 ? 26 : id == 20 ? d->had ? 26 : 0 : id == 21 ? 10 + k_save_pulse(a) * 54 / 16384 : id == 22 ? 26 : 0;   /* (EDIT breathes with SAVE) */
+     if (d->down >> id & 1) return 64;
+     if (d->on == K_DICE_TAP) return k_dice_tap_kind(id) == 1 ? 24 : 8;   /* three fields */
+     return a->playing && a->step >= 0 && a->step % 4 == 0 ? 12 : 4;
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 71bb7d3..da6d22a 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -46,6 +46,7 @@ typedef struct {
+     uint8_t home, pass;       /* HOME went down in here; an action let through to the app */
+     uint8_t from, changed, sure;   /* the old song's slot, not saved; asked once */
+     uint8_t pick, slot;       /* SAVE: no slot free, 1 + the one to go (asked: its key again); 1 + the slot being written */
++    uint8_t loose;            /* (0.8.34) EDIT took the song: in no slot until SAVE put it in one (its light says so) */
+     uint16_t old_n;           /* its bytes (kept in KApp.snap_params) */
+ } KDice;
+ struct KApp;
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index ec34d61..1c0c3b5 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -291,7 +291,7 @@ int k_save_open_file(KApp *a, const uint8_t *b, size_t n)
+     if (!a || !b) return K_SONG_ERR_ARG;
+     if (n < 4 || b[3] != 'P') {   /* (a song, or its refusal) */
+         if ((rc = k_song_load(a, b, n)) != K_SONG_OK) return rc;
+-        a->song_from = 0;   /* (no slot's: SAVE asks where) */
++        a->song_from = 0; a->dice.loose = 0;   /* (no slot's: SAVE asks where) */
+         return K_SONG_OK;
+     }
+     if ((rc = k_preset_check(b, n)) != K_SONG_OK) return rc;
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 8c5e849..503d1dc 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -193,9 +193,20 @@ static int breath(const KApp *a)   /* a smoothstep up and down in two seconds, 0
+ int k_home_pulse(const KApp *a)
+ {
+     const int up = breath(a);
++    if (a->dice.on && (a->dice.sure || a->dice.pick)) return k_save_pulse(a);   /* (0.8.34: Song Dice asks: both blink) */
+     if (up < 0 || a->home_held || a->dice.on) return -1;
+     return K_IS_HOME(a->page) || a->page == K_PAGE_MIXER ? 22 * 256 + up * 42 / 16 : up * 14 / 16;
+ }
++/* (0.8.34) SAVE's, x 256: a song of Song Dice's that is in no slot yet breathes, from off to full (rolled, and after its EDIT until it is saved);
++ * what it asks blinks, as a yes or no does; -1: its light as it was */
++int k_save_pulse(const KApp *a)
++{
++    const KDice *d = &a->dice;
++    const int up = breath(a);
++    if (up < 0 || (d->on ? d->on != K_DICE_ROLL || d->go == 3 || k_dice_rolling(a) : !d->loose || a->song_from)) return -1;
++    if (d->on && (d->sure || d->pick)) return (a->clock_ms / 300u) & 1u ? 0 : 64 * 256;
++    return up * 4;
++}
+ static int flip_fine(const KApp *a)   /* (x 256) */
+ {
+     const int song = a->page == K_PAGE_SONG, up = breath(a);
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index b45be85..c235cbf 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -213,6 +213,7 @@ static void slots(void)   /* SAVE: the next free one after the old song's, in ha
+     act(K_ACT_SAVE, 0, 0); key(1, 20); assert(a.dice.pick == 2 && k_glo_key_level(&a, 1) == 64); key(1, 20); wait_ms(200);
+     assert(!a.dice.on && a.song_from == 2 && a.playing && !memcmp(was, disk[4], sizeof was) && !strcmp(k_save_name(K_STORE_SONG, 1), a.song_name));
+     roll_one(0); a.dice.changed = 1; act(K_ACT_SAVE, 0, 0); assert(a.dice.sure && !a.dice.pick);   /* the old one was not saved: asked first */
++    {   int k, on = 0, off = 0; for (k = 0; k < 12; k++) { wait_ms(100); assert(k_save_pulse(&a) == k_home_pulse(&a)); if (k_save_pulse(&a)) on++; else off++; } assert(on > 3 && off > 3); }   /* (0.8.34: SAVE and HOME blink) */
+ }
+ static void tempo(void)   /* the tempo tapped is the song's in every way of its genre */
+ {
+@@ -272,7 +273,12 @@ static void longer(void)   /* (0.8.31) the melody over 2, 4, 8 bars, stretched;
+         key(26, 30); wait_ms(1500); h = notes_of(); w = whole();
+         for (k = 0; k < 8; k++) { const uint32_t t0 = a.play_ms; key(22, 30); wait_ms(100); assert(a.playing && a.play_ms == t0 && notes_of() == h && whole() != w); fx = whole(); if (k < 7) w = fx; }
+         key(20, 30); wait_ms(300); assert(notes_of() == h && whole() == w && whole() != fx); key(20, 30); wait_ms(300); assert(whole() == fx); }
++    {   int k, lo = 99999, hi = -1, el = 99, eh = 0; a.dice.sure = 0;   /* (0.8.34) SAVE and EDIT breathe */
++        for (k = 0; k < 42; k++) { const int v = k_save_pulse(&a), e = k_dice_led(&a, 21); wait_ms(50); if (v < lo) lo = v; if (v > hi) hi = v; if (e < el) el = e; if (e > eh) eh = e; }
++        assert(lo >= 0 && lo < 1024 && hi > 60 * 256 && hi <= 64 * 256 && el >= 10 && el < 16 && eh > 58 && eh <= 64); }
+     a.dice.changed = 1; key(21, 30); assert(a.dice.on && a.dice.sure); key(21, 30); assert(!a.dice.on && a.playing && a.song_from == 0 && a.song_changed && a.page == K_PAGE_SONG);
++    wait_ms(100); assert(k_save_pulse(&a) >= 0);   /* in no slot yet: SAVE goes on breathing, on every page, until it is in one */
++    a.song_from = 3; assert(k_save_pulse(&a) < 0); wait_ms(100); a.song_from = 0; assert(k_save_pulse(&a) < 0); a.dice.loose = 1; assert(k_save_pulse(&a) >= 0);
+     k_open_page(&a, K_PAGE_FX); wait_ms(500); assert(a.playing && a.chain_play);   /* and on with it */
+ }
+ int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); over_loop(); tempo(); longer(); slots(); puts("dice ok"); return 0; }
