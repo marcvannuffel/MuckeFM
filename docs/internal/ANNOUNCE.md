@@ -277,4 +277,4 @@ LOWS: a clean low end under effects; Song Dice's drum effects set anew.
 Song Dice: own timing, longer melodies, BACK, EDIT, FX; other effects in any song; single hits into the reverb; locks in E-H fixed.
 - GitHub release v0.8.31 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `a89eea6d744398f295a37860e0e193583811a952338fa0c7252c82432ae97c02`.
-- Resource hub: no comment posted (0.8.27 to 0.8.30 neither).
+- Resource hub: comment for 0.8.27 to 0.8.31 posted (issuecomment-7985375766).
