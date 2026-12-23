@@ -128,7 +128,7 @@ Not tried by us; follow their instructions.
   scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
   With the LEDs set to DIM the scale's faint light stays on (before 0.8.11 it went out).
-- **HOME held** (0.8.32): a list of what HOME + a key or knob does, keys drawn square, knobs round; at its foot FX + a white key, the punch-in FX (Live FX). Held on, the settings open. HOME's light
+- **HOME held** (0.8.32): a list of what HOME + a key or knob does, keys drawn square, knobs round; at its foot FX + a white key, the punch-in FX (Live FX). Let go of HOME and the list stays, to read it in peace (0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else. HOME's light
   breathes softly to say that it can be held, and until you have seen the list a short note says it at the start and on HOME.
 - **OCT+ / OCT-** (since 0.8.12): the next or previous **track**, round. **The octave**: hold the last black key (the one that
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
@@ -222,7 +222,7 @@ Not tried by us; follow their instructions.
 - **The tracker** (SEQ, its third page; a drum track: the second): all four tracks as a table, a row per step. SELECT moves the row,
   **PRESETS picks the column** (the track; since 0.8.5, before it was K1), K1–K4 are what the band says: BPM, SWG, LEN, PROB.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
-- **Settings**: hold HOME (2 s, see *Hold*); its strip of combinations shows first.
+- **Settings**: hold HOME until its list shows, let go, press HOME again (0.8.33; before: HOME held 2 s).
 
 ## The screen: one frame on every page (0.8.5)
 
@@ -263,7 +263,7 @@ Lime is only for play and Live FX; everything else is drawn in the track's colou
 
 ## Tips on the screen
 
-**Off out of the box** (also after the update). To have them: settings (hold HOME) → Display → **Tips: On**. Then:
+**Off out of the box** (also after the update). To have them: settings (hold HOME, then HOME again) → Display → **Tips: On**. Then:
 
 - each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + ALGORITHM* Fune's engines; STEP:
   *step + other step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
@@ -366,13 +366,12 @@ shows about 12 ms of the track; settings > Display > **Scope**: Normal
 
 ## Settings: Hold
 
-How long a hold takes: *Normal* (HOME 2 s to the settings, SEQ 0.8 s to its tools), *Long* (3 s, 1.2 s), *Short* (1.2 s, 0.5 s).
-HOME held and let go before the settings open does nothing: the page stays.
+How long a hold takes, SEQ to its tools and a step to its menu: *Normal* 0.8 s, *Long* 1.2 s, *Short* 0.5 s.
 
 ## Finding and opening the Companion
 
 The FM-1 shows the Companion's QR code for two seconds after the boot logo: scan it with an Android phone; on a computer open
-the address under it in Chrome or Edge. Any key or knob skips it. **To switch it off** (a faster start): settings (hold HOME) →
+the address under it in Chrome or Edge. Any key or knob skips it. **To switch it off** (a faster start): settings (hold HOME, then HOME again) →
 Display → **Boot QR: Off**. **To see it again at any time**: Display → **Companion**; a key closes it.
 
 **Connecting**: the first time tap Connect and pick MuckeFM (the browser asks once). From then on the open Companion connects by
@@ -397,7 +396,7 @@ then on: add the Companion to the home screen (Chrome menu → Add to home scree
 | Computer (Chrome, Edge) | **Standard** | *Allow audio*, then the FM-1 under *Audio input* | the FM-1 as a USB sound card, any program can record it too |
 | iPhone, iPad | **Standard** | the FM-1 under *Audio input* | as the system hands it over |
 
-Set *USB audio* on the FM-1 (hold HOME → System → USB audio) or in the Companion's tab 3 (*Switch to Companion* / *Back to
+Set *USB audio* on the FM-1 (hold HOME, HOME again → System → USB audio) or in the Companion's tab 3 (*Switch to Companion* / *Back to
 Standard*). A switch makes the FM-1 drop off USB for a second; the Companion connects again by itself (if not: Connect, tab 1).
 
 ### A take
@@ -549,7 +548,7 @@ The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock w
 own knobs reach the tempo and the swing, not the clock source). Control change on
 the FM-1: CC 100 opens page N, CC 102 plays and stops; the other CCs onto the values (below).
 
-**The channels** (settings: hold HOME, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):
+**The channels** (settings: hold HOME, HOME again, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):
 - **Notes in**: *In hand* (every channel plays the track in hand, as before) or *By channel*: each track hears its own channel, so a
   computer can play all four tracks at once, and two tracks on one channel play together. Pitch bend follows the same way. Played
   in by channel, a note is recorded only on the track in hand.
