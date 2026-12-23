@@ -1,0 +1,569 @@
+From 7f7b0a8d8083772cf20fad792ef0b25282e9848b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 02:08:11 +0100
+Subject: [PATCH 259/259] Song Dice: drums of many kinds (Kiesel through
+ effects, Fune's machine and break kits, Mutter's kick), sounds bent far from
+ their presets, an acid line that opens over the song, jokers, a played chord
+ as it was gripped; sticks and whistle lower; four icons nobody draws left out
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 261 ++++++++++++++++++++++++++++++++-------------
+ tests/dice_test.c  |   2 +-
+ tools/gen_icons.py |   4 +-
+ 3 files changed, 190 insertions(+), 77 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index f5fddf3..85daacb 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -9,6 +9,7 @@
+  *   three; ambient: few notes, lengths that do not meet; balearic: major sevenths, octaves, a lazy swing.
+  * Harmony: a note on a strong step or a long one is the chord's; another is the scale's and never a semitone beside a chord's note. */
+ #include "kreisel.h"
++#include "kreisel_plugin.h"
+ #include "kreisel_dice.h"
+ #include "kreisel_live.h"
+ #include "kreisel_save.h"
+@@ -59,10 +60,10 @@ typedef struct {
+     uint16_t q, qo; uint8_t qlen, qn;                        /* the chords' steps, length, voices */
+     uint8_t dly, dtime, dfb, verb;                           /* the chords' sends, the delay */
+     uint8_t bs[3], ld[3], pd[3];                             /* the sounds: Stier's, Mops's (32 on: Mutter's), Nebel's presets */
+-    uint8_t kit, ins[2], fx, rf[4];                          /* Kiesel's; two inserts (track << 4 | effect); a Live FX in the fill | the break << 4; its riffs */
++    uint8_t fx, rf[4];                          /* a Live FX in the fill | the break << 4; its riffs */
+ } Way;
+ #define I(t, e) ((t) << 4 | (e))
+-enum { DIST = 1, CHOR = 2, WAH = 8, CRSH = 9, PHAS = 10, TREM = 11 };   /* K_PAGE_FX's effects by their number */
++enum { DIST = 1, CHOR = 2, DELY = 3, FUZZ = 7, WAH = 8, CRSH = 9, PHAS = 10, TREM = 11 };   /* K_PAGE_FX's effects by their number */
+ /* riffs: a bar in 16ths, a digit the scale's step over the key (a, b .. under it), - held, . nothing. Shapes, not anybody's tunes: one note and a turn,
+  * three against four, a line falling to the root, a question left open, an octave answered */
+ static const char *const RIFF[18] = {
+@@ -71,77 +72,77 @@ static const char *const RIFF[18] = {
+     "......4-3-2-0---", "6-------4-------", "0.0..2.0.0..3.2.", "4.44..4.3.33..2.", "0-------..2-4-6-", "9-7-6-4-6-4-3-2-"};
+ static const Way WAY[K_DICE_GENRES][K_DICE_WAYS] = {
+     {{"Berlin", 142, 7, 10, PHR, 0x23, CLUB | COLD, F_PAR | F_PED | F_FREE | F_PUMP, FOUR, b(3) | b(11), 0, 0, 0, BACK, b(15), EV8, ODD, OFF8, 0, b(3) | b(10), b(1) | b(6) | b(13) | b(15),
+-      0x6666, b(3) | b(11), 1, 0, b(3) | b(6), b(11) | b(14), 1, 3, 40, 40, 45, 25, {5, 12, 2}, {15, 37, 10}, {14, 6, 12}, 1, {I(0, DIST), I(2, PHAS)}, LFX_ROLL | LFX_GATE << 4, {0, 9, 14, 11}},
++      0x6666, b(3) | b(11), 1, 0, b(3) | b(6), b(11) | b(14), 1, 3, 40, 40, 45, 25, {5, 12, 2}, {15, 37, 10}, {14, 6, 12}, LFX_ROLL | LFX_GATE << 4, {0, 9, 14, 11}},
+      {"Acid", 130, 9, 12, MIN, 0x23, CLUB, F_PED | F_WOB, FOUR, b(14), 0, 0, 0, b(12), b(4), OFF8, ODD, b(10), b(2) | b(14), 0, b(7) | b(9) | b(15),
+-      b(2) | b(6) | b(10) | b(14), b(3) | b(11), 1, 1, b(4), b(12) | b(7), 1, 3, 40, 50, 45, 20, {10, 9, 12}, {14, 8, 14}, {6, 14, 13}, 1, {I(2, DIST), 0}, LFX_ROLL, {1, 0, 11, 9}},
++      b(2) | b(6) | b(10) | b(14), b(3) | b(11), 1, 1, b(4), b(12) | b(7), 1, 3, 40, 50, 45, 20, {10, 9, 12}, {14, 8, 14}, {6, 14, 13}, LFX_ROLL, {1, 0, 11, 9}},
+      {"Detroit", 124, 9, 22, DOR, 0x16, CLUB, F_PAR, FOUR, b(7), 0, 0, 0, BACK, 0, EV8, ODD, OFF8, 0, b(3), b(6) | b(9) | b(14),
+-      b(0) | b(3) | b(7) | b(10), b(6) | b(14) | b(15), 2, 2, b(0) | b(3) | b(6), b(10) | b(13), 2, 4, 35, 50, 40, 40, {11, 2, 9}, {15, 1, 5}, {15, 14, 12}, 1, {I(3, PHAS), 0}, 0 | LFX_SWEEP << 4, {2, 13, 10, 6}},
++      b(0) | b(3) | b(7) | b(10), b(6) | b(14) | b(15), 2, 2, b(0) | b(3) | b(6), b(10) | b(13), 2, 4, 35, 50, 40, 40, {11, 2, 9}, {15, 1, 5}, {15, 14, 12}, 0 | LFX_SWEEP << 4, {2, 13, 10, 6}},
+      {"Broken", 130, 11, 18, DOR, 0x96, CLUB | COLD, F_PAR, b(0) | b(6) | b(10), b(3) | b(13), 0, 0, b(2) | b(7) | b(9) | b(15), b(4) | b(12), b(15), ODD, EV8, b(14), b(6), b(11), b(3) | b(5) | b(13),
+-      b(0) | b(6) | b(10), b(13) | b(3), 3, 2, b(0), b(10), 10, 5, 45, 59, 45, 65, {14, 6, 4}, {13, 12, 5}, {10, 5, 16}, 6, {I(0, CRSH), I(3, PHAS)}, LFX_HALF, {13, 16, 2, 5}}},
++      b(0) | b(6) | b(10), b(13) | b(3), 3, 2, b(0), b(10), 10, 5, 45, 59, 45, 65, {14, 6, 4}, {13, 12, 5}, {10, 5, 16}, LFX_HALF, {13, 16, 2, 5}}},
+     {{"Two-Step", 172, 5, 0, MIN, 0x27, 0x09, F_WOB, b(0) | b(10), b(7) | b(2), BACK, 0, b(7) | b(9) | b(15) | b(3), 0, 0, EV8, ODD, 0, b(14) | b(6), 0, b(6) | b(11),
+-      b(0) | b(10), b(6) | b(14), 6, 2, b(0), 0, 14, 4, 25, 50, 40, 50, {7, 15, 18}, {11, 1, 6}, {9, 0, 4}, 2, {I(1, DIST), 0}, LFX_HALF, {6, 5, 2, 12}},
++      b(0) | b(10), b(6) | b(14), 6, 2, b(0), 0, 14, 4, 25, 50, 40, 50, {7, 15, 18}, {11, 1, 6}, {9, 0, 4}, LFX_HALF, {6, 5, 2, 12}},
+      {"Liquid", 172, 5, 14, DOR, 0x9C, 0x09, 0, b(0) | b(10), b(2) | b(11), BACK, 0, b(7) | b(9) | b(15), 0, 0, EV8, ODD, b(14), b(6), b(3), b(6) | b(11) | b(13),
+-      b(0) | b(6) | b(10), b(3) | b(13), 3, 2, b(0) | b(6), b(11), 4, 5, 40, 50, 45, 60, {14, 6, 7}, {5, 12, 1}, {15, 5, 10}, 2, {I(3, PHAS), 0}, 0 | LFX_SWEEP << 4, {5, 10, 17, 13}},
++      b(0) | b(6) | b(10), b(3) | b(13), 3, 2, b(0) | b(6), b(11), 4, 5, 40, 50, 45, 60, {14, 6, 7}, {5, 12, 1}, {15, 5, 10}, 0 | LFX_SWEEP << 4, {5, 10, 17, 13}},
+      {"Jump-Up", 174, 3, 0, PHR, 0x21, 0x09, F_WOB | F_PED, b(0) | b(10), b(3), BACK, 0, b(7) | b(9), 0, 0, EV8, ODD, 0, b(14), 0, b(13),
+-      b(0) | b(3) | b(6) | b(8), b(10) | b(12) | b(14) | b(15), 2, 3, b(3), b(11), 1, 3, 20, 40, 30, 25, {18, 7, 16}, {6, 11, 16}, {6, 14, 12}, 2, {I(1, DIST), I(2, CRSH)}, LFX_HALF | LFX_GATE << 4, {9, 0, 14, 1}},
++      b(0) | b(3) | b(6) | b(8), b(10) | b(12) | b(14) | b(15), 2, 3, b(3), b(11), 1, 3, 20, 40, 30, 25, {18, 7, 16}, {6, 11, 16}, {6, 14, 12}, LFX_HALF | LFX_GATE << 4, {9, 0, 14, 1}},
+      {"Stadium", 173, 4, 0, MIN, 0x88, 0x09 | TWO, F_PUMP, b(0) | b(10), b(2), BACK, 0, b(7) | b(15), BACK, 0, EV8, ODD, OFF8, 0, 0, b(3) | b(11),
+-      b(0) | b(3) | b(6) | b(8) | b(11) | b(14), b(13), 2, 1, b(0) | b(3) | b(6) | b(10), b(13), 2, 4, 30, 50, 40, 45, {7, 15, 18}, {17, 1, 11}, {12, 9, 1}, 2, {I(1, DIST), I(2, CHOR)}, LFX_ROLL | LFX_GATE << 4, {5, 6, 15, 10}}},
++      b(0) | b(3) | b(6) | b(8) | b(11) | b(14), b(13), 2, 1, b(0) | b(3) | b(6) | b(10), b(13), 2, 4, 30, 50, 40, 45, {7, 15, 18}, {17, 1, 11}, {12, 9, 1}, LFX_ROLL | LFX_GATE << 4, {5, 6, 15, 10}}},
+     {{"Rolling", 122, 5, 6, MIN, 0x0E, CLUB, F_FREE | F_PUMP | F_PED, FOUR, 0, 0, 0, 0, BACK, 0, ODD, 0, OFF8, 0, 0, b(3) | b(7) | b(15),
+-      OFF8 | b(3) | b(11), b(7) | b(15), 1, 0, OFF8, b(1) | b(9), 2, 3, 40, 50, 45, 45, {11, 13, 2}, {5, 15, 17}, {14, 9, 15}, 3, {I(3, PHAS), 0}, 0 | LFX_SWEEP << 4, {15, 11, 0, 4}},
++      OFF8 | b(3) | b(11), b(7) | b(15), 1, 0, OFF8, b(1) | b(9), 2, 3, 40, 50, 45, 45, {11, 13, 2}, {5, 15, 17}, {14, 9, 15}, 0 | LFX_SWEEP << 4, {15, 11, 0, 4}},
+      {"Melodic", 123, 6, 8, MIN, 0x8E, CLUB, F_ARP | F_FREE | F_PUMP, FOUR, 0, 0, 0, 0, BACK, 0, 0, ODD, OFF8, 0, 0, b(6) | b(14),
+-      OFF8, b(7) | b(15), 2, 1, EV8 | b(3) | b(11), b(7) | b(15), 1, 4, 55, 50, 55, 55, {13, 17, 11}, {17, 1, 5}, {2, 6, 1}, 3, {I(2, CHOR), 0}, LFX_GATE, {10, 5, 2, 17}},
++      OFF8, b(7) | b(15), 2, 1, EV8 | b(3) | b(11), b(7) | b(15), 1, 4, 55, 50, 55, 55, {13, 17, 11}, {17, 1, 5}, {2, 6, 1}, LFX_GATE, {10, 5, 2, 17}},
+      {"Deep", 118, 6, 24, DOR, 0x16, CLUB, F_PAR | F_PED, FOUR, 0, 0, 0, 0, BACK, 0, EV8, ODD, OFF8, 0, b(3), b(9) | b(14) | b(6),
+-      b(0) | b(3) | b(10), b(6) | b(14), 2, 1, b(3) | b(6), b(11) | b(15), 2, 4, 50, 50, 50, 50, {11, 2, 6}, {12, 5, 10}, {15, 8, 10}, 3, {I(3, TREM), 0}, 0 | LFX_SWEEP << 4, {3, 12, 14, 13}},
++      b(0) | b(3) | b(10), b(6) | b(14), 2, 1, b(3) | b(6), b(11) | b(15), 2, 4, 50, 50, 50, 50, {11, 2, 6}, {12, 5, 10}, {15, 8, 10}, 0 | LFX_SWEEP << 4, {3, 12, 14, 13}},
+      {"Epic", 125, 7, 0, MIN, 0x88, CLUB, F_FREE | F_PUMP, FOUR, 0, 0, 0, 0, BACK, 0, ODD, 0, OFF8, 0, 0, b(3) | b(6) | b(11),
+-      OFF8 | b(7), b(3) | b(15), 1, 1, b(0) | b(3) | b(6) | b(8) | b(11), b(14), 1, 3, 45, 50, 50, 60, {13, 11, 17}, {5, 17, 15}, {12, 1, 9}, 3, {I(2, CHOR), 0}, LFX_ROLL | LFX_GATE << 4, {15, 6, 5, 17}}},
++      OFF8 | b(7), b(3) | b(15), 1, 1, b(0) | b(3) | b(6) | b(8) | b(11), b(14), 1, 3, 45, 50, 50, 60, {13, 11, 17}, {5, 17, 15}, {12, 1, 9}, LFX_ROLL | LFX_GATE << 4, {15, 6, 5, 17}}},
+     {{"Gallop", 142, 7, 0, PHD, 0x23, CLUB, F_FREE | F_PED | F_WOB, FOUR, 0, 0, 0, 0, b(12), b(4), ALL, 0, OFF8, 0, 0, b(3) | b(11) | b(6),
+-      0xEEEE, 0, 1, 0, b(0) | b(8), 0, 7, 3, 35, 50, 45, 35, {8, 9, 13}, {9, 14, 8}, {9, 12, 0}, 4, {I(2, PHAS), 0}, LFX_ROLL | LFX_SWEEP << 4, {1, 4, 11, 0}},
++      0xEEEE, 0, 1, 0, b(0) | b(8), 0, 7, 3, 35, 50, 45, 35, {8, 9, 13}, {9, 14, 8}, {9, 12, 0}, LFX_ROLL | LFX_SWEEP << 4, {1, 4, 11, 0}},
+      {"Full On", 144, 5, 0, PHR, 0x21, CLUB, F_FREE | F_PED | F_WOB, FOUR, 0, 0, 0, 0, BACK, 0, OFF8, ODD, OFF8, 0, 0, b(7) | b(10) | b(15),
+-      0xCCCC, ODD & ~b(1), 1, 1, b(3) | b(6), b(11) | b(14), 1, 3, 45, 40, 50, 25, {8, 10, 13}, {14, 9, 38}, {12, 6, 9}, 4, {I(2, DIST), 0}, LFX_GATE | LFX_GATE << 4, {4, 11, 1, 15}},
++      0xCCCC, ODD & ~b(1), 1, 1, b(3) | b(6), b(11) | b(14), 1, 3, 45, 40, 50, 25, {8, 10, 13}, {14, 9, 38}, {12, 6, 9}, LFX_GATE | LFX_GATE << 4, {4, 11, 1, 15}},
+      {"Sunrise", 138, 6, 0, MIN, 0x0E, CLUB, F_FREE | F_ARP, FOUR, 0, 0, 0, 0, BACK, 0, ODD, EV8, OFF8, 0, 0, b(3) | b(11),
+-      0xEEEE, 0, 1, 1, EV8 | b(3) | b(7), b(11) | b(15), 1, 4, 50, 50, 50, 45, {13, 8, 10}, {9, 17, 1}, {1, 9, 5}, 4, {I(2, CHOR), 0}, 0 | LFX_GATE << 4, {17, 4, 5, 10}},
++      0xEEEE, 0, 1, 1, EV8 | b(3) | b(7), b(11) | b(15), 1, 4, 50, 50, 50, 45, {13, 8, 10}, {9, 17, 1}, {1, 9, 5}, 0 | LFX_GATE << 4, {17, 4, 5, 10}},
+      {"Hypno", 135, 6, 0, PHR, 0x21, CLUB, F_FREE | F_PED | F_WOB, FOUR, 0, 0, 0, 0, b(12), b(4), ODD, EV8, OFF8, 0, b(7), b(3) | b(10) | b(13),
+-      0xCCCC, b(5) | b(13), 1, 0, b(3) | b(11), b(6) | b(14), 1, 3, 55, 50, 58, 35, {13, 8, 12}, {5, 14, 9}, {14, 8, 6}, 4, {I(2, PHAS), 0}, LFX_THROW | LFX_SWEEP << 4, {0, 11, 1, 12}}},
++      0xCCCC, b(5) | b(13), 1, 0, b(3) | b(11), b(6) | b(14), 1, 3, 55, 50, 58, 35, {13, 8, 12}, {5, 14, 9}, {14, 8, 6}, LFX_THROW | LFX_SWEEP << 4, {0, 11, 1, 12}}},
+     {{"Dubtechno", 116, 9, 6, MIN, 0x13, DUB_, F_PAR | F_PED | F_ECHO | F_CALM, FOUR, 0, 0, 0, 0, 0, b(12), ODD & ~b(1), EV8, b(10), b(2), b(3) | b(11), b(14) | b(6),
+-      b(3) | b(6) | b(11), b(14) | b(8), 2, 0, b(3), b(6) | b(11) | b(14), 1, 4, 80, 50, 70, 60, {6, 5, 0}, {10, 13, 5}, {8, 15, 4}, 5, {I(3, PHAS), 0}, LFX_THROW, {13, 3, 12, 8}},
++      b(3) | b(6) | b(11), b(14) | b(8), 2, 0, b(3), b(6) | b(11) | b(14), 1, 4, 80, 50, 70, 60, {6, 5, 0}, {10, 13, 5}, {8, 15, 4}, LFX_THROW, {13, 3, 12, 8}},
+      {"Steppers", 136, 9, 16, MIN, 0x11, DUB_, F_ECHO | F_CALM, FOUR, 0, 0, 0, 0, 0, 0, OFF8, ODD, b(14), b(6), b(8), b(3) | b(11) | b(13) | b(15),
+-      b(3) | b(6) | b(8) | b(11), b(14) | b(12), 2, 2, BACK, b(6) | b(14), 1, 3, 65, 50, 65, 45, {6, 0, 1}, {10, 7, 3}, {8, 6, 14}, 5, {I(2, TREM), 0}, LFX_THROW, {3, 12, 7, 8}},
++      b(3) | b(6) | b(8) | b(11), b(14) | b(12), 2, 2, BACK, b(6) | b(14), 1, 3, 65, 50, 65, 45, {6, 0, 1}, {10, 7, 3}, {8, 6, 14}, LFX_THROW, {3, 12, 7, 8}},
+      {"One Drop", 142, 11, 26, DOR, 0x13, DUB_, F_ECHO | F_CALM, b(8), b(14), 0, 0, 0, 0, 0, BACK, OFF8 | ODD, b(14), 0, b(8), b(3) | b(6) | b(11) | b(13),
+-      b(2) | b(4) | b(6) | b(11), b(14) | b(9), 2, 2, BACK, b(14), 1, 3, 60, 59, 65, 45, {6, 1, 2}, {7, 10, 12}, {6, 8, 15}, 5, {I(3, TREM), 0}, LFX_THROW, {7, 3, 12, 8}},
++      b(2) | b(4) | b(6) | b(11), b(14) | b(9), 2, 2, BACK, b(14), 1, 3, 60, 59, 65, 45, {6, 1, 2}, {7, 10, 12}, {6, 8, 15}, LFX_THROW, {7, 3, 12, 8}},
+      {"Rockers", 74, 11, 22, DOR, 0x13, DUB_ | LOOP, F_ECHO | F_CALM, b(0) | b(8), b(6) | b(10), BACK, 0, b(7) | b(15), 0, 0, EV8, ODD, b(14), b(6), 0, b(3) | b(11) | b(13),
+-      b(0) | b(3) | b(6) | b(10), b(7) | b(13), 2, 2, OFF8, b(15), 1, 3, 65, 50, 66, 50, {6, 1, 0}, {7, 3, 12}, {8, 6, 15}, 5, {I(0, CRSH), I(3, PHAS)}, LFX_THROW | LFX_STOP << 4, {3, 7, 12, 8}}},
++      b(0) | b(3) | b(6) | b(10), b(7) | b(13), 2, 2, OFF8, b(15), 1, 3, 65, 50, 66, 50, {6, 1, 0}, {7, 3, 12}, {8, 6, 15}, LFX_THROW | LFX_STOP << 4, {3, 7, 12, 8}}},
+     {{"Amen", 162, 7, 0, MIN, 0x27, 0x09, 0, b(0) | b(2) | b(10), b(11) | b(7), BACK, 0, b(7) | b(9) | b(15), 0, 0, EV8, ODD, b(14), b(6), 0, b(13) | b(6),
+-      b(0) | b(8), b(6) | b(11), 6, 2, b(0), b(10), 12, 4, 35, 50, 45, 60, {14, 6, 7}, {16, 11, 1}, {12, 5, 9}, 6, {I(0, CRSH), 0}, LFX_HALF, {2, 13, 6, 12}},
++      b(0) | b(8), b(6) | b(11), 6, 2, b(0), b(10), 12, 4, 35, 50, 45, 60, {14, 6, 7}, {16, 11, 1}, {12, 5, 9}, LFX_HALF, {2, 13, 6, 12}},
+      {"Ragga", 160, 7, 8, MIN, 0x11, 0x09, F_ECHO, b(0) | b(6) | b(10), b(2) | b(11), BACK, b(15), b(7) | b(9) | b(1), 0, 0, EV8, ODD, 0, b(14), b(3), b(11) | b(14),
+-      b(3) | b(6) | b(10), b(0) | b(13), 3, 2, b(6) | b(14), b(3), 1, 3, 60, 50, 60, 40, {6, 14, 1}, {10, 16, 7}, {8, 6, 14}, 6, {I(1, DIST), 0}, LFX_HALF | LFX_STOP << 4, {14, 9, 3, 7}},
++      b(3) | b(6) | b(10), b(0) | b(13), 3, 2, b(6) | b(14), b(3), 1, 3, 60, 50, 60, 40, {6, 14, 1}, {10, 16, 7}, {8, 6, 14}, LFX_HALF | LFX_STOP << 4, {14, 9, 3, 7}},
+      {"Atmos", 164, 5, 10, DOR, 0x9C, 0x09, F_PAR, b(0) | b(10), b(2) | b(11), BACK, 0, b(7) | b(9) | b(15) | b(6), 0, 0, EV8, ODD, b(14), 0, 0, b(3) | b(13),
+-      b(0) | b(10), b(6), 5, 0, b(0), 0, 16, 5, 45, 59, 45, 75, {14, 4, 6}, {12, 2, 7}, {10, 5, 7}, 6, {I(3, PHAS), 0}, LFX_HALF, {13, 2, 16, 8}},
++      b(0) | b(10), b(6), 5, 0, b(0), 0, 16, 5, 45, 59, 45, 75, {14, 4, 6}, {12, 2, 7}, {10, 5, 7}, LFX_HALF, {13, 2, 16, 8}},
+      {"Rave", 144, 11, 4, MIN, 0x8A, 0x09 | COLD, 0, b(0) | b(2) | b(10), b(6) | b(11), BACK, 0, b(7) | b(9) | b(15), b(12), 0, EV8, ODD, b(14), b(6), 0, b(3) | b(13),
+-      b(0) | b(3) | b(6) | b(8) | b(11), b(14), 2, 1, b(0) | b(3) | b(6), b(10) | b(12), 1, 4, 30, 40, 35, 35, {15, 18, 7}, {16, 11, 9}, {12, 14, 6}, 6, {I(1, DIST), I(0, CRSH)}, LFX_STOP | LFX_GATE << 4, {9, 15, 1, 14}}},
++      b(0) | b(3) | b(6) | b(8) | b(11), b(14), 2, 1, b(0) | b(3) | b(6), b(10) | b(12), 1, 4, 30, 40, 35, 35, {15, 18, 7}, {16, 11, 9}, {12, 14, 6}, LFX_STOP | LFX_GATE << 4, {9, 15, 1, 14}}},
+     {{"Drone", 72, 15, 0, LYD, 0x11, 0xC0, F_PED | F_CALM, 0, b(0), 0, 0, 0, 0, 0, 0, b(6) | b(14), 0, b(12), 0, b(7) | b(11),
+-      b(0), 0, 16, 0, b(0), 0, 16, 5, 55, 59, 65, 90, {0, 4, 6}, {13, 2, 7}, {16, 10, 7}, 7, {I(3, PHAS), 0}, 0, {13, 16, 8, 16}},
++      b(0), 0, 16, 0, b(0), 0, 16, 5, 55, 59, 65, 90, {0, 4, 6}, {13, 2, 7}, {16, 10, 7}, 0, {13, 16, 8, 16}},
+      {"Pulse", 84, 17, 0, DOR, 0x9C, 0xC0, F_ARP | F_CALM, b(0), b(8) | b(10), 0, 0, 0, 0, 0, 0, OFF8 | ODD, 0, 0, 0, b(6) | b(12),
+-      b(0) | b(8), 0, 7, 0, b(0) | b(3) | b(6) | b(8) | b(11), b(14) | b(5), 2, 5, 65, 50, 65, 80, {6, 3, 0}, {7, 12, 2}, {2, 7, 15}, 7, {I(3, TREM), 0}, 0 | LFX_GATE << 4, {4, 5, 16, 13}},
++      b(0) | b(8), 0, 7, 0, b(0) | b(3) | b(6) | b(8) | b(11), b(14) | b(5), 2, 5, 65, 50, 65, 80, {6, 3, 0}, {7, 12, 2}, {2, 7, 15}, 0 | LFX_GATE << 4, {4, 5, 16, 13}},
+      {"Drift", 76, 13, 18, LYD, 0x91, 0xC0, F_CALM, b(0), b(10), b(8), 0, 0, 0, 0, 0, EV8, 0, b(14), 0, b(5) | b(11) | b(14),
+-      b(0) | b(10), 0, 8, 2, b(0) | b(10), 0, 7, 5, 45, 59, 55, 80, {6, 1, 0}, {12, 7, 5}, {5, 16, 11}, 7, {I(2, TREM), 0}, 0, {16, 8, 13, 10}},
++      b(0) | b(10), 0, 8, 2, b(0) | b(10), 0, 7, 5, 45, 59, 55, 80, {6, 1, 0}, {12, 7, 5}, {5, 16, 11}, 0, {16, 8, 13, 10}},
+      {"Lunar", 80, 13, 16, MAJ, 0xD0, 0xC0 | LOOP, F_CALM, b(0) | b(10), b(7), BACK, 0, 0, 0, 0, EV8, ODD, 0, b(14), 0, b(3) | b(13),
+-      b(0) | b(3) | b(6) | b(10), b(12) | b(14), 3, 2, b(0), b(8), 8, 5, 40, 50, 45, 65, {2, 11, 1}, {7, 12, 2}, {1, 11, 0}, 8, {I(2, TREM), I(3, PHAS)}, 0 | LFX_SWEEP << 4, {10, 8, 5, 16}}},
++      b(0) | b(3) | b(6) | b(10), b(12) | b(14), 3, 2, b(0), b(8), 8, 5, 40, 50, 45, 65, {2, 11, 1}, {7, 12, 2}, {1, 11, 0}, 0 | LFX_SWEEP << 4, {10, 8, 5, 16}}},
+     {{"Sunset", 102, 9, 20, MAJ, 0x90, 0xC0, F_CALM, b(0) | b(8), b(10) | b(3), 0, 0, 0, 0, BACK, EV8, ODD, b(10), b(14), b(4) | b(12), b(7) | b(15),
+-      b(0) | b(3) | b(8), b(6) | b(11) | b(14), 3, 2, b(0) | b(10), b(6), 5, 5, 45, 50, 45, 65, {2, 11, 3}, {12, 7, 1}, {11, 5, 15}, 8, {I(2, TREM), 0}, 0, {10, 8, 5, 7}},
++      b(0) | b(3) | b(8), b(6) | b(11) | b(14), 3, 2, b(0) | b(10), b(6), 5, 5, 45, 50, 45, 65, {2, 11, 3}, {12, 7, 1}, {11, 5, 15}, 0, {10, 8, 5, 7}},
+      {"Disco", 112, 7, 10, DOR, 0x96, 0x47, F_PUMP, FOUR, 0, 0, 0, 0, BACK, 0, OFF8, ALL, OFF8, 0, 0, b(3) | b(11) | b(14),
+-      EV8, b(3) | b(7) | b(15), 1, 1, b(3) | b(6), b(10) | b(14), 2, 5, 35, 40, 40, 40, {16, 11, 3}, {5, 3, 12}, {11, 12, 1}, 8, {I(3, PHAS), 0}, 0 | LFX_SWEEP << 4, {14, 5, 15, 17}},
++      EV8, b(3) | b(7) | b(15), 1, 1, b(3) | b(6), b(10) | b(14), 2, 5, 35, 40, 40, 40, {16, 11, 3}, {5, 3, 12}, {11, 12, 1}, 0 | LFX_SWEEP << 4, {14, 5, 15, 17}},
+      {"Slow-Mo", 94, 9, 30, MIX, 0x92, 0xC0, F_CALM, b(0) | b(8), b(6) | b(11), BACK, 0, b(7) | b(15), 0, 0, EV8, ODD, b(14), 0, 0, b(3) | b(13),
+-      b(0) | b(3) | b(10), b(7) | b(14), 2, 2, b(0) | b(6), b(10), 4, 4, 45, 50, 50, 55, {17, 2, 11}, {3, 12, 10}, {11, 0, 5}, 8, {I(3, TREM), 0}, 0, {7, 14, 8, 12}},
++      b(0) | b(3) | b(10), b(7) | b(14), 2, 2, b(0) | b(6), b(10), 4, 4, 45, 50, 50, 55, {17, 2, 11}, {3, 12, 10}, {11, 0, 5}, 0, {7, 14, 8, 12}},
+      {"Filter", 120, 8, 12, DOR, 0xD0, CLUB | COLD, F_PUMP, FOUR, 0, 0, 0, 0, BACK, 0, EV8, ODD, OFF8, 0, 0, b(3) | b(11) | b(15),
+-      b(0) | b(3) | b(6) | b(8) | b(11), b(14) | b(15), 2, 1, b(0) | b(3) | b(6) | b(10), b(13), 2, 5, 25, 40, 35, 35, {11, 2, 16}, {5, 15, 1}, {11, 15, 14}, 8, {I(3, PHAS), I(2, CRSH)}, LFX_GATE | LFX_SWEEP << 4, {14, 5, 15, 1}}},
++      b(0) | b(3) | b(6) | b(8) | b(11), b(14) | b(15), 2, 1, b(0) | b(3) | b(6) | b(10), b(13), 2, 5, 25, 40, 35, 35, {11, 2, 16}, {5, 15, 1}, {11, 15, 14}, LFX_GATE | LFX_SWEEP << 4, {14, 5, 15, 1}}},
+     {{"Noir", 70, 13, 28, MIN, 0x86, LOOP | 0x40, F_CALM, b(0) | b(7) | b(10), b(2), BACK, 0, b(9) | b(15), 0, 0, EV8, ODD, 0, b(14), 0, b(11) | b(3),
+-      b(0) | b(7) | b(10), b(13) | b(3), 3, 0, b(0), b(10), 8, 4, 35, 50, 45, 45, {6, 1, 14}, {7, 2, 12}, {15, 4, 1}, 6, {I(0, CRSH), I(3, TREM)}, LFX_THROW | LFX_STOP << 4, {8, 7, 10, 13}},
++      b(0) | b(7) | b(10), b(13) | b(3), 3, 0, b(0), b(10), 8, 4, 35, 50, 45, 45, {6, 1, 14}, {7, 2, 12}, {15, 4, 1}, LFX_THROW | LFX_STOP << 4, {8, 7, 10, 13}},
+      {"Smoke", 84, 11, 24, DOR, 0x50, LOOP | 0x40, F_CALM, b(0) | b(3) | b(10), b(7) | b(13), BACK, 0, b(7) | b(15), 0, 0, EV8, ODD, b(14), 0, 0, b(6) | b(11),
+-      b(0) | b(3) | b(6) | b(11), b(10) | b(14), 2, 2, b(2) | b(6), b(11) | b(14), 2, 5, 35, 50, 45, 45, {2, 11, 1}, {12, 2, 3}, {11, 15, 0}, 8, {I(3, WAH), I(2, TREM)}, 0 | LFX_STOP << 4, {7, 14, 10, 12}},
++      b(0) | b(3) | b(6) | b(11), b(10) | b(14), 2, 2, b(2) | b(6), b(11) | b(14), 2, 5, 35, 50, 45, 45, {2, 11, 1}, {12, 2, 3}, {11, 15, 0}, 0 | LFX_STOP << 4, {7, 14, 10, 12}},
+      {"Heavy", 76, 13, 12, PHR, 0x23, LOOP | 0x20, F_PED | F_ECHO | F_CALM, b(0) | b(6) | b(10), b(13), BACK, 0, b(9), 0, 0, ODD, EV8, b(14), 0, b(3), b(7) | b(11),
+-      b(0) | b(3) | b(6) | b(10), b(13) | b(8), 2, 3, b(0), b(6), 10, 4, 50, 59, 55, 55, {7, 6, 18}, {13, 10, 2}, {13, 4, 3}, 5, {I(1, DIST), I(0, CRSH)}, LFX_THROW, {3, 0, 13, 8}},
++      b(0) | b(3) | b(6) | b(10), b(13) | b(8), 2, 3, b(0), b(6), 10, 4, 50, 59, 55, 55, {7, 6, 18}, {13, 10, 2}, {13, 4, 3}, LFX_THROW, {3, 0, 13, 8}},
+      {"Cinema", 86, 13, 8, MIN, 0x88, LOOP | 0x01, 0, b(0) | b(8) | b(10), b(3), BACK, 0, b(7) | b(15), 0, 0, EV8, ODD, b(14), b(6), 0, b(3) | b(11),
+-      b(0) | b(6) | b(8), b(11) | b(14), 3, 1, b(0) | b(8), 0, 8, 4, 40, 50, 50, 70, {14, 6, 15}, {1, 2, 12}, {1, 3, 12}, 6, {I(3, TREM), I(2, CHOR)}, LFX_STOP, {5, 16, 6, 17}}},
++      b(0) | b(6) | b(8), b(11) | b(14), 3, 1, b(0) | b(8), 0, 8, 4, 40, 50, 50, 70, {14, 6, 15}, {1, 2, 12}, {1, 3, 12}, LFX_STOP, {5, 16, 6, 17}}},
+ };
+ static const char *const GENRE[K_DICE_GENRES] = {"Techno", "DnB", "Prog", "Goa", "Dub", "Jungle", "Ambient", "Balearic", "Trip Hop"};
+ const char *k_dice_genre(int g) { return GENRE[g % K_DICE_GENRES]; }
+@@ -336,13 +337,15 @@ static void bass(KApp *a, int t, int p, int bar, int ch, int most, const Way *V)
+         if (k_roll_add(a, t, p, s, note, len, n == 0 || s % 8 == 2 ? 114 : 90 + (int)rn(12)) >= 0) n++;
+     }
+ }
++static uint8_t gripped;   /* the chord was played, not rolled */
+ static int voicing(const Chord *c, int nv, uint8_t *out)   /* close to where the chord before stood: every chord in one octave, the ninth on top */
+ {
+     static const uint8_t PICKS[3][5] = {{1, 3, 0, 4, 2}, {0, 1, 2, 3, 4}, {0, 2, 1, 3, 4}};   /* the third and the seventh first, the bass has the root; a triad; the bare fifth */
+     static const uint8_t HAND[K_DICE_GENRES] = {0x13, 0x13, 0x04, 0x22, 0x13, 0x04, 0x05, 0x05, 0x04};   /* a genre's: which << 4 | how many at most (a hand full of sevenths is a piano) */
+     const uint8_t hand = HAND[(W - &WAY[0][0]) / K_DICE_WAYS], *const PICK = PICKS[hand >> 4];
+     int i, n = 0;
+-    if (nv > (hand & 15)) nv = hand & 15;
++    if (gripped) nv = 5;   /* (played by hand: as it was) */
++    else if (nv > (hand & 15)) nv = hand & 15;
+     for (i = 0; i < 5 && n < nv; i++) {
+         int note;
+         if (PICK[i] >= c->n) continue;
+@@ -424,18 +427,20 @@ static void tap_in(Beat *q, const KDice *d, int bar)   /* the hits as they were
+     q->on[kick] |= d->hit[0][bar]; q->on[snare] |= d->hit[1][bar]; q->on[CH] |= (uint16_t)(d->hit[2][bar] & ~q->on[OH]);
+     if (kick == LT) q->soft[LT] &= (uint16_t)~d->hit[0][bar];
+ }
+-static uint8_t kick2;   /* the kick is Kiesel's second one, the hard one (the first then has the ghosts) */
++/* the lane each of ours (BD B2 SD S2 CH OH LT RS) has on the drums in hand: Kiesel's as they are; its second kick, the hard one, for the first (that then
++ * has the ghosts); Fune's drum machine (BD SD CH OH CP LT HT RS) */
++static const uint8_t LANES[3][K_LANES] = {{0, 1, 2, 3, 4, 5, 6, 7}, {1, 0, 2, 3, 4, 5, 6, 7}, {0, 6, 1, 4, 2, 3, 5, 7}}, *LN = LANES[0];
+ static void put(KApp *a, int t, int p, const Beat *q)
+ {
+     uint16_t *L = k_lanes_mut(a, t, p);
+     int i;
+     k_pat_fx_drop(a, t, p);
+     unsigned any = 0;
+-    for (i = 0; i < K_LANES; i++) { const int l = i < 2 ? i ^ kick2 : i; L[l] = q->on[i]; any |= L[l]; a->lane_lv[t][p][l][0] = q->on[i] & q->soft[i] & (uint16_t)~q->hard[i]; a->lane_lv[t][p][l][1] = q->on[i] & q->hard[i]; }
+-    if (!any) L[CH] = b(4) | b(12);   /* (ambient: hardly a beat, never none) */
++    for (i = 0; i < K_LANES; i++) { const int l = LN[i]; L[l] = q->on[i]; any |= L[l]; a->lane_lv[t][p][l][0] = q->on[i] & q->soft[i] & (uint16_t)~q->hard[i]; a->lane_lv[t][p][l][1] = q->on[i] & q->hard[i]; }
++    if (!any) L[LN[CH]] = b(4) | b(12);   /* (ambient: hardly a beat, never none) */
+     a->chance[t][p] = 0;
+ }
+-static void twice(KApp *a, int t, int p, int lane, int s, int n) { if (k_lanes(a, t, p)[lane] >> s & 1) k_step_fx_set(a, t, p << 4 | s, lane, K_FX_MAKE(0, n)); }
++static void twice(KApp *a, int t, int p, int lane, int s, int n) { lane = LN[lane]; if (k_lanes(a, t, p)[lane] >> s & 1) k_step_fx_set(a, t, p << 4 | s, lane, K_FX_MAKE(0, n)); }
+ static void fill(KApp *a, int t, int p, const Beat *from)   /* the last bar of eight */
+ {
+     Beat q = *from;
+@@ -468,7 +473,7 @@ static void thin(KApp *a, int t, int p, const Beat *from, int part)   /* the int
+ static const uint32_t ROLE[4] = {K_UID('k', 'i', 'e', 's'), K_UID('s', 't', 'i', 'r'), K_UID('m', 'o', 'p', 's'), K_UID('n', 'e', 'b', 'l')};
+ /* who plays on tracks 3 and 4 beside the drums and the bass: four casts a genre (track 4 << 4 | track 3), the dice pick one. A melody that was sung is
+  * always played: by the voice, or by the acid line's sound */
+-enum { VOX, CHD, PRC, ACD, DRN, BAS };
++enum { VOX, CHD, PRC, ACD, DRN, BAS, KCK };   /* (KCK: the kick, Mutter's, on track 4; Kiesel has the rest) */
+ #define Q(v, c) ((c) << 4 | (v))
+ static const uint8_t CAST[K_DICE_GENRES][4] = {
+     {Q(ACD, CHD), Q(VOX, PRC), Q(PRC, DRN), Q(PRC, CHD)}, {Q(VOX, CHD), Q(VOX, DRN), Q(PRC, DRN), Q(VOX, PRC)}, {Q(VOX, CHD), Q(ACD, CHD), Q(VOX, PRC), Q(PRC, CHD)},
+@@ -497,22 +502,23 @@ static const Turn TURN[] = {
+     {GO, BAS | L_DRV, 84, 118}, {GO, BAS | L_EMPH, 40, 74}, {GO, BAS | L_FDCY, 22, 38}, {GO, BAS | L_CAMT, 66, 94}, {GO, BAS | L_CUT, 38, 54},
+     {PG, BAS | L_EMPH, 36, 64}, {PG, BAS | L_FDCY, 26, 44}, {PG, BAS | L_DRV, 55, 90}, {DU | TH, BAS | L_CUT, 38, 48}, {DU | TH, BAS | L_DRV, 44, 72},
+     {DU | TH, BAS | L_EMPH, 0, 22}, {DU | TH, BAS | L_LSUS, 112, 127}, {JU | AM, BAS | L_CUT, 40, 52}, {JU | AM, BAS | L_LSUS, 108, 127}, {JU | AM, BAS | L_DRV, 44, 74},
+-    {BA, BAS | L_FDCY, 34, 54}, {BA, BAS | L_EMPH, 28, 58},
+-    {TE, VOX | L_CUT, 26, 46}, {TE, VOX | L_EMPH, 78, 108}, {TE, VOX | L_CONT, 68, 106}, {TE, VOX | L_FDCY, 20, 38}, {TE, VOX | L_FSUS, 0, 14},
++    
++    {TE, VOX | L_CUT, 34, 52}, {TE, VOX | L_EMPH, 78, 108}, {TE, VOX | L_CONT, 68, 106}, {TE, VOX | L_FDCY, 20, 38}, {TE, VOX | L_FSUS, 0, 14},
+     {DB | JU, VOX | L_EMPH, 52, 92}, {DB | JU, VOX | L_DET2, 14, 32}, {DB | JU, VOX | L_GLID, 18, 44}, {GO, VOX | L_CUT, 34, 52}, {GO, VOX | L_EMPH, 80, 106},
+     {GO, VOX | L_CONT, 58, 96}, {GO, VOX | L_GLID, 10, 34}, {PG, VOX | L_EMPH, 44, 78}, {PG | BA, VOX | L_CONT, 40, 80}, {DU | TH, VOX | L_EMPH, 46, 86},
+-    {DU | TH, VOX | L_CUT, 28, 46}, {AM | BA | TH, VOX | L_GLID, 24, 56}, {AM, VOX | L_EMPH, 30, 70},
++    {DU | TH, VOX | L_CUT, 28, 46}, {AM | BA | TH, VOX | L_GLID, 24, 56},
+     {TE | DB | DU, CHD | L_ATK, 0, 3}, {TE | DB, CHD | L_DCY, 40, 62}, {TE | DB, CHD | L_SUS, 0, 24}, {TE | DB, CHD | L_FENV, 40, 63}, {TE | DB, CHD | L_BRIT, 42, 66}, {TE | DB, CHD | L_REL, 24, 48},
+     {DU, CHD | L_DCY, 44, 66}, {DU, CHD | L_SUS, 0, 18}, {DU, CHD | L_FENV, 36, 60}, {DU, CHD | L_BRIT, 36, 56}, {DU, CHD | L_REL, 46, 74},
+-    {AM | BA | TH | JU, CHD | L_DRFT, 50, 104}, {AM | BA | TH | JU, CHD | L_ENS, 90, 127}, {PG | GO, CHD | L_FENV, 20, 50},
++    {AM | BA | TH | JU, CHD | L_DRFT, 50, 104}, {AM | BA | TH | JU, CHD | L_ENS, 90, 127},
+     {ALL, ACD | L_CUT, 14, 32}, {ALL, ACD | L_EMPH, 102, 120}, {ALL, ACD | L_CONT, 78, 118}, {ALL, ACD | L_FDCY, 22, 42}, {ALL, ACD | L_FSUS, 0, 6}, {ALL, ACD | L_GLID, 16, 38},
+     {TE | DB | GO | JU, PRC | L_RES, 58, 104}, {TE | GO, PRC | L_FM, 30, 100}, {TE | DB | PG | GO | JU, PRC | L_ADCY, 42, 62}, {DU | AM | TH, PRC | L_ADCY, 54, 80}, {ALL, PRC | L_LV1, 104, 127},
+     {ALL, DRN | L_EMPH, 46, 86}, {TE | DB | JU | TH, DRN | L_CUT, 24, 40}, {ALL, DRN | L_DRFT, 40, 90},
+ };
+ /* and what moves in it: the LFO's speed (13 steps double it; 13 a turn in ten seconds, 91 a semiquaver at 174), how far on the filter, on the pitch;
+  * its two effects a genre (a byte: FX 1 << 4 | FX 2) */
+-static const uint8_t MOVE[6][3] = {[VOX] = {12, 15, 0}, [CHD] = {9, 20, 0}, [PRC] = {17, 18, 0}, [ACD] = {6, 24, 0}, [DRN] = {3, 34, 0}, [BAS] = {10, 7, 0}};
+-static const uint8_t WORN[6][K_DICE_GENRES] = {
++static const uint8_t MOVE[7][3] = {[VOX] = {12, 15, 0}, [CHD] = {9, 20, 0}, [PRC] = {17, 18, 0}, [ACD] = {6, 24, 0}, [DRN] = {3, 34, 0}, [BAS] = {10, 7, 0}};
++static const uint8_t WORN[7][K_DICE_GENRES] = {
++    [KCK] = {I(DIST, 0), 0, 0, 0, 0, 0, 0, 0, 0},
+     [VOX] = {I(DIST, CRSH), I(DIST, PHAS), I(PHAS, 0), I(DIST, PHAS), I(TREM, 0), I(CRSH, 0), I(TREM, 0), I(PHAS, 0), I(CRSH, TREM)},
+     [CHD] = {I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(PHAS, 0), I(TREM, 0), I(PHAS, 0), I(TREM, 0), I(TREM, CRSH)},
+     [PRC] = {I(DIST, CRSH), I(CRSH, 0), I(PHAS, 0), I(PHAS, 0), I(TREM, 0), I(CRSH, 0), I(PHAS, 0), I(TREM, 0), I(CRSH, 0)},
+@@ -530,25 +536,85 @@ static const int8_t KIT[K_DICE_GENRES][K_LANES][5] = {
+     {{28, 92, 10, -2, 108}, {40, 90, 20, -4, 96}, {35, 70, 50, -3, 74}, {40, 70, 60, -3, 74}, {40, 30, 50, 0, 66}, {35, 90, 60, -2, 100}, {30, 95, 30, -5, 122}, {35, 85, 30, -2, 114}},
+     {{46, 64, 42, 0, 114}, {50, 66, 50, 0, 104}, {52, 50, 70, 1, 92}, {55, 52, 80, 0, 88}, {55, 22, 64, 1, 58}, {60, 50, 66, 1, 62}, {50, 62, 50, 3, 90}, {64, 40, 50, 2, 82}},
+     {{44, 68, 66, -2, 124}, {52, 70, 70, -2, 112}, {48, 62, 106, -3, 118}, {44, 50, 100, -4, 82}, {50, 20, 90, -2, 58}, {46, 56, 90, -3, 56}, {40, 70, 60, -4, 90}, {56, 34, 80, -2, 78}}};
+-static const uint8_t GRIT[K_DICE_GENRES][3] = {{58, 56, 46}, {36, 62, 28}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {44, 58, 34}, {0, 0, 0}, {0, 0, 0}, {48, 46, 40}};   /* the drums driven: DIST's DRIV TONE and how much */
++/* and drums that are not Kiesel: Fune's machine, a piece a lane (BD B2 SD S2 CH OH LT RS: its piece, TUNE TONE DCAY LVL), its CRSH. In order: a techno
++ * machine, a fast one with a live kick and hats, a soft house one, a dub one, a break pitched up, a round one with shaker and conga, a dusty one pitched
++ * down, a slow deep one, an electro one */
++static const uint8_t BOX[9][K_LANES][5] = {
++    {{1, 60, 74, 58, 127}, {1, 52, 30, 40, 84}, {4, 60, 78, 50, 96}, {15, 64, 72, 56, 94}, {25, 62, 72, 42, 72}, {26, 60, 72, 60, 74}, {7, 46, 60, 60, 88}, {11, 66, 72, 50, 74}},
++    {{31, 66, 72, 50, 126}, {1, 60, 60, 40, 90}, {4, 78, 86, 56, 126}, {5, 74, 72, 44, 72}, {32, 76, 76, 44, 74}, {33, 74, 66, 44, 66}, {7, 50, 60, 50, 86}, {11, 74, 72, 40, 66}},
++    {{1, 56, 48, 70, 125}, {2, 60, 50, 40, 80}, {5, 60, 60, 50, 84}, {16, 62, 60, 60, 90}, {20, 64, 66, 48, 76}, {26, 58, 56, 48, 62}, {9, 50, 60, 60, 88}, {14, 60, 60, 50, 62}},
++    {{2, 50, 34, 80, 127}, {2, 46, 30, 60, 90}, {5, 48, 40, 62, 92}, {3, 50, 48, 62, 84}, {23, 56, 46, 42, 64}, {24, 54, 44, 62, 62}, {6, 40, 50, 78, 94}, {12, 56, 60, 62, 98}},
++    {{31, 86, 72, 44, 122}, {31, 80, 50, 34, 84}, {5, 94, 86, 60, 127}, {5, 88, 60, 36, 72}, {32, 92, 72, 60, 86}, {33, 94, 64, 62, 78}, {9, 88, 60, 60, 86}, {12, 90, 72, 50, 76}},
++    {{0, 58, 52, 58, 122}, {2, 60, 50, 40, 80}, {3, 62, 52, 56, 84}, {16, 60, 56, 62, 88}, {19, 64, 66, 50, 84}, {22, 60, 56, 48, 64}, {9, 52, 60, 68, 98}, {13, 60, 56, 60, 68}},
++    {{31, 42, 44, 78, 127}, {31, 40, 30, 60, 88}, {5, 38, 60, 78, 124}, {15, 42, 54, 72, 78}, {32, 44, 46, 60, 76}, {33, 42, 44, 62, 68}, {6, 44, 40, 72, 90}, {18, 46, 48, 50, 60}},
++    {{0, 42, 30, 112, 116}, {0, 38, 20, 90, 90}, {10, 48, 40, 84, 84}, {13, 44, 40, 92, 82}, {20, 48, 40, 74, 84}, {28, 42, 38, 104, 82}, {6, 32, 40, 104, 112}, {9, 44, 40, 104, 104}},
++    {{0, 64, 70, 74, 127}, {0, 56, 40, 40, 84}, {3, 68, 76, 56, 96}, {15, 66, 72, 58, 96}, {21, 68, 68, 38, 74}, {22, 66, 66, 60, 72}, {6, 60, 60, 60, 88}, {17, 64, 62, 48, 56}}};
++static const uint8_t DUST[9] = {0, 0, 0, 0, 44, 0, 56, 0, 14};
++static const uint8_t WHICH[K_DICE_GENRES][4] = {{1, 9, 0, 1}, {2, 2, 0, 5}, {3, 0, 3, 9}, {0, 0, 1, 0}, {4, 4, 0, 4}, {5, 5, 2, 5}, {8, 0, 8, 0}, {6, 9, 6, 0}, {7, 7, 7, 0}};   /* a genre's: 0 Kiesel, else BOX + 1 */
++static void box(KApp *a, int k)
++{
++    static const uint8_t BY[5] = {1, 5, 9, 9, 5};
++    const int e = k_engine_find(K_UID('D', 'R', 'U', 'M'));
++    KVal *v = a->params[0][K_PAGE_SOUND] + 4;
++    int l, i;
++    k_track_engine(a, 0, e); k_factory_apply(a, 0, 0);
++    for (l = 0; l < K_LANES; l++) {
++        KVal *q = a->lane_p[0][LANES[2][l]];
++        for (i = 0; i < 5; i++) { const int x = BOX[k][l][i] + (int)rn(BY[i]) - BY[i] / 2; q[i] = (KVal)(x > 127 ? 127 : x); }
++    }
++    v[12] = DUST[k]; v[13] = 20;   /* CRSH, HUMN */
++    LN = LANES[2];
++}
++/* the drums through effects: chains (FX 1, FX 2: the effect, its two values, how much), and those a genre has */
++static const uint8_t CHAIN[13][8] = {{0}, {DIST, 60, 54, 48, PHAS, 12, 62, 46}, {FUZZ, 62, 42, 42, 0}, {CRSH, 62, 66, 56, 0}, {DELY, 4, 72, 42, 0}, {CHOR, 14, 74, 50, DIST, 40, 60, 34},
++    {CRSH, 46, 46, 44, WAH, 62, 62, 48}, {TREM, 74, 86, 56, DIST, 46, 58, 40}, {WAH, 58, 66, 58, 0}, {DELY, 9, 60, 34, CRSH, 44, 40, 40}, {PHAS, 8, 70, 58, 0}, {DIST, 36, 62, 30, 0}, {CRSH, 44, 58, 36, 0}};
++static const uint8_t THRU[K_DICE_GENRES][4] = {{1, 2, 3, 4}, {11, 5, 3, 12}, {0, 10, 8, 11}, {4, 5, 10, 1}, {9, 10, 0, 4}, {12, 3, 6, 5}, {10, 9, 4, 0}, {8, 0, 10, 6}, {12, 6, 9, 3}};
+ static void kit(KApp *a, int g)
+ {
+     static const uint8_t BY[5] = {9, 9, 11, 3, 5};
+-    KVal *v = a->params[0][K_PAGE_FX];
+     int l, k;
+     a->plug_lane_uid[0] = ROLE[0];
+     for (l = 0; l < K_LANES; l++) {
+         for (k = 0; k < K_LANE_VALS && k < k_engine_at(a->sound[0])->nparams; k++) a->plug_lane[0][l][k] = a->params[0][K_PAGE_SOUND][4 + k];
+         for (k = 0; k < 5; k++) { const int x = KIT[g][l][k] + (int)rn(BY[k]) - BY[k] / 2; a->plug_lane[0][l][k] = (KVal)(x > 127 ? 127 : x); }
+     }
+-    a->track = 0;
+-    if (GRIT[g][0]) { k_fx_type_set(a, 0, g > 4 ? CRSH : DIST); for (k = 0; k < 3; k++) v[1 + k] = GRIT[g][k]; }
++}
++static void through(KApp *a, int t, const uint8_t *q)
++{
++    KVal *v = a->params[t][K_PAGE_FX];
++    int k, i;
++    a->track = (uint8_t)t;
++    for (k = 0; k < 2; k++) if (q[4 * k]) { k_fx_type_set(a, k, q[4 * k]); for (i = 1; i < 4; i++) v[4 * k + i] = q[4 * k + i]; }
++}
++static void afford(KApp *a)   /* the FM-1 has some 104 us for all of them (platforms/targets/fm1.toml): over it the second ones go, the voice's first */
++{
++    static const uint8_t LAST[8] = {6, 4, 0, 2, 7, 5, 1, 3};   /* track * 2 | not the second */
++    int i, t, n = 0;
++#define FX_AT(t, k) a->params[t][K_PAGE_FX][4 * (k)]
++    for (i = 0; i < 8; i++) if (FX_AT(i >> 1, i & 1)) n += k_effect_at(FX_AT(i >> 1, i & 1))->cost;
++    for (i = 0; i < 8 && n > 100; i++) { t = LAST[i] >> 1; { KVal *x = &FX_AT(t, !(LAST[i] & 1)); if (*x) { n -= k_effect_at(*x)->cost; *x = 0; } } }
+ }
+ static int role(const KDice *d, int t) { return t == 1 ? BAS : t == 2 ? d->cast & 15 : d->cast >> 4; }
+ const char *k_dice_role(const KApp *a, int t)
+ {
+-    static const char *const N[6] = {"Voice", "Chords", "Perc", "Acid", "Drone", "Bass"};
+-    return t ? N[role(&a->dice, t) % 6] : "Drums";
++    static const char *const N[7] = {"Voice", "Chords", "Perc", "Acid", "Drone", "Bass", "Kick"};
++    return t ? N[role(&a->dice, t) % 7] : "Drums";
++}
++static const struct { char l[5]; uint8_t eng; int8_t lo, hi; } BENT[] = {   /* eng: 1 Stier 2 Mops 3 Nebel 4 Mutter; what may go anywhere: the waves, the movement, the dirt; never the pitch */
++    {"WAVE", 1, 0, 2}, {"BEAT", 1, 0, 44}, {"BAL", 1, 20, 108}, {"CAMT", 1, 40, 127}, {"FATK", 1, 0, 34},
++    {"WAV1", 2, 0, 3}, {"WAV2", 2, 0, 3}, {"WAV3", 2, 0, 4}, {"DET2", 2, -28, 34}, {"DET3", 2, -40, 40}, {"LV3", 2, 0, 122}, {"NOIS", 2, -44, 34}, {"CONT", 2, 48, 127}, {"FATK", 2, 0, 66}, {"GLID", 2, 0, 66},
++    {"WAV2", 3, 0, 1}, {"PWM", 3, 0, 127}, {"SUB", 3, 0, 110}, {"DTUN", 3, 2, 46}, {"MODE", 3, 0, 2}, {"ENS", 3, 0, 127}, {"LOW", 3, 0, 58}, {"FENV", 3, 10, 96}, {"RATE", 3, 10, 122},
++    {"WAVE", 4, 0, 3}, {"FM", 4, 0, 127}, {"SYNC", 4, 0, 1}, {"NOIS", 4, 0, 96}, {"NMOD", 4, 0, 84}, {"RES", 4, 20, 116}, {"VEG", 4, -50, 127}, {"EG2", 4, -90, 120}, {"VDCY", 4, 8, 84}};
++static void bend(KApp *a, int t)
++{
++    const int e = a->sound[t];
++    const uint32_t u = k_engine_uid(e);
++    const int eng = u == ROLE[1] ? 1 : u == ROLE[2] ? 2 : u == ROLE[3] ? 3 : 4;
++    unsigned i;
++    for (i = 0; i < sizeof BENT / sizeof BENT[0]; i++) {
++        const int k = BENT[i].eng == eng && pct(42) ? label_at(e, BENT[i].l) : -1;
++        if (k >= 0) a->params[t][K_PAGE_SOUND][4 + k] = k_param_clamp(&k_engine_at(e)->edit[k], BENT[i].lo + (int)rn((unsigned)(BENT[i].hi - BENT[i].lo + 1)));
++    }
+ }
+ static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre's turn, its movement, its effects */
+ {
+@@ -556,6 +622,7 @@ static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre
+     const int e = a->sound[t];
+     KVal *v = a->params[t][K_PAGE_FX], *l = a->params[t][K_PAGE_LFO];
+     unsigned i, k;
++    if (ro != KCK && ro != ACD) bend(a, t);
+     for (i = 0; i < sizeof TURN / sizeof TURN[0]; i++) {
+         const Turn *u = &TURN[i];
+         int at;
+@@ -563,7 +630,8 @@ static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre
+         a->params[t][K_PAGE_SOUND][4 + at] = k_param_clamp(&k_engine_at(e)->edit[at], u->lo + (int)rn((unsigned)(u->hi - u->lo + 1)));
+     }
+     if (ro == PRC && b(a->factory[t] & 31) & (b(4) | b(5) | b(10) | b(11) | b(12)) && (k = (unsigned)label_at(e, "CUT")) < 32u) a->params[t][K_PAGE_SOUND][4 + k] = (KVal)(44 + rn(20));   /* (the high-passed ones: some body) */
+-    l[0] = (KVal)(MOVE[ro][0] + rn(7)); l[1] = (KVal)(ro == PRC && pct(35) ? 4 : rn(2)); l[5] = (KVal)(MOVE[ro][1] + rn(9));
++    if (ro != KCK) l[0] = (KVal)(MOVE[ro][0] + rn(16));
++    if (ro != KCK) { l[1] = (KVal)(ro == PRC && pct(35) ? 4 : rn(3)); l[5] = (KVal)((MOVE[ro][1] + (int)rn(14)) * (pct(35) ? -1 : 1)); }
+     if (ro == BAS && (b(g) & (DB | JU)) && pct(45)) { l[0] = (KVal)(78 + 13 * rn(2)); l[5] = 20; }                        /* (the growl: eighths, sixteenths) */
+     if (ro == CHD && (b(g) & (AM | BA | TH | JU))) { l[0] = (KVal)(38 + rn(12)); l[1] = 0; l[4] = 1; l[5] = 5; }          /* (a worn tape) */
+     a->track = (uint8_t)t;
+@@ -620,6 +688,17 @@ static void wobble(KApp *a, int t, int p)   /* the filter step by step, where th
+     for (s = 0; s < 16; s++) if (a->steps[t][p] >> s & 1 && a->n_locks < 90)
+         k_lock_set(a, t, p << 4 | s, 0, k, k_param_clamp(&k_engine_at(e)->edit[k], v - 14 + (int)rn(44)));
+ }
++static void sweep(KApp *a, int t)   /* the acid line: shut and round at first, a turn wider each bar, wide open and screaming in the second drop; every note a little off the line */
++{
++    static const int8_t FROM[8] = {-8, 4, 18, 34, -12, -2, 44, 58}, RES[8] = {0, 0, 4, 8, -8, -4, 6, 4};
++    const int e = a->sound[t], k = label_at(e, "CUT"), q = label_at(e, "EMPH");
++    int p, s;
++    if (k < 0) return;
++    for (p = 0; p < 8; p++) for (s = 0; s < 16; s++) if (a->steps[t][p] >> s & 1 && a->n_locks < 92) {
++        k_lock_set(a, t, p << 4 | s, 0, k, k_param_clamp(&k_engine_at(e)->edit[k], a->params[t][K_PAGE_SOUND][4 + k] + FROM[p] + s * 3 / 4 + (int)rn(12) - 4));
++        if (q >= 0 && !(s & 7) && RES[p] && a->n_locks < 92) k_lock_set(a, t, p << 4 | s, 0, q, k_param_clamp(&k_engine_at(e)->edit[q], a->params[t][K_PAGE_SOUND][4 + q] + RES[p]));
++    }
++}
+ static void shade(KApp *a, int t)   /* the chords open up: held down at first, open in the drops */
+ {
+     static const int8_t BY[6] = {-16, -12, 6, 10, -22, -10};
+@@ -641,6 +720,7 @@ static void now_and_then(KApp *a, int p, int lane, int cond)   /* a hit where th
+     uint16_t *L = k_lanes_mut(a, 0, p);
+     unsigned free = ~1u & ALL;
+     int i, s;
++    lane = LN[lane];
+     for (i = 0; i < K_LANES; i++) free &= ~(unsigned)L[i];
+     if (!free) return;
+     do s = (int)rn(16); while (!(free >> s & 1));
+@@ -680,6 +760,21 @@ static void blank(KApp *a)   /* nothing: no notes, no scenes, plain tracks (hist
+     memset(a->pat_next, 0, sizeof a->pat_next); memset(a->chance, 0, sizeof a->chance); memset(a->lane_lv, 0, sizeof a->lane_lv);
+     for (t = 0; t < K_TRACKS; t++) { k_track_defaults(a, t); for (p = 0; p < K_PATTERNS; p++) { k_pattern_set(a, t, p); k_roll_fill(a, t, p, 0, 60); } k_pattern_set(a, t, 0); }
+ }
++/* what nobody expects, one to three a song: a track in twelve or fourteen steps, the melody at half its speed, the chords broken up, hits that stutter, an effect
++ * over a scene that has none */
++static void jokers(KApp *a)
++{
++    static const uint8_t FXS[6] = {LFX_GATE, LFX_SWEEP, LFX_HALF, LFX_ECHO, LFX_THROW, LFX_CRUSH};
++    int n = 1 + (int)rn(3), i, s, t;
++    while (n--) switch (rn(6)) {
++    case 0: a->params[1][K_PAGE_SCL][4] = (KVal)(pct(50) ? 11 : 13); break;
++    case 1: if (role(&a->dice, 2) == VOX) a->params[2][K_PAGE_SCL][5] = 1; break;
++    case 2: if (role(&a->dice, 3) == CHD) { KVal *v = a->params[3][K_PAGE_ARP]; v[0] = (KVal)(1 + rn(4)); v[1] = (KVal)(1 + rn(2)); v[2] = (KVal)rn(3); v[3] = (KVal)(30 + rn(60)); } break;
++    case 3: for (i = 0; i < 5; i++) { s = (int)rn(16); t = (int)rn(8); twice(a, 0, (int)rn(2) * 4, t, s, 2 + (int)rn(3)); } break;
++    case 4: for (i = 0; i < 2; i++) { s = 1 + (int)rn(13); if (!a->scene_fx[s].mask) riser(a, s, FXS[rn(6)], 45 + (int)rn(45), pct(50) ? LFX_R8 : LFX_R16, LFX_T1 + (int)rn(4)); } break;
++    default: { static const int8_t PANS[2] = {18, 82}; const int k = (int)rn(2); a->params[2][K_PAGE_MIXER][1] = PANS[k]; a->params[3][K_PAGE_MIXER][1] = PANS[!k]; } break;
++    }
++}
+ static int sung_key(const KDice *d, uint8_t *m)   /* no chord given: the key the melody is in (its long notes, the first and the last count more), and its third if it has one */
+ {
+     int r, i, best = -1;
+@@ -708,6 +803,7 @@ void k_dice_make(KApp *a)
+     dice(d->seed[4]);
+     a->bpm = (KVal)(W->bpm + rn(W->span)); if (d->bpm && (d->bpm_g == d->genre || (d->bpm + 9 > W->bpm && d->bpm < W->bpm + W->span + 9))) a->bpm = d->bpm;   /* (the tempo tapped: always in its genre, in another where it fits) */
+     a->swing = (KVal)(W->swing ? W->swing - 4 + (int)rn(9) : 0); a->clock_src = 0;
++    gripped = d->nch >= 3;
+     if (d->nch || !d->n_ev) harmony(d->ch, d->nch);
+     else { uint8_t m[2] = {0, 0}; harmony(m, sung_key(d, m)); }
+     motif(d);
+@@ -716,14 +812,20 @@ void k_dice_make(KApp *a)
+     V = &WAY[d->genre % K_DICE_GENRES][(d->way + 1 + rn(K_DICE_WAYS - 1)) % K_DICE_WAYS];   /* a sister: the second half may take her bass, her break */
+     for (t = 0; t < K_TRACKS; t++) a->params[t][K_PAGE_SCL][0] = key;
+ #define PICK(x) (x)[rn(3)]
++#define ELSE (pct(20) ? &WAY[rn(K_DICE_GENRES)][rn(K_DICE_WAYS)] : W)   /* (now and then a sound from anywhere) */
+     {   const int g = d->genre % K_DICE_GENRES;
+         d->cast = CAST[g][rn(4)];
++        if (W->flags & F_WOB && b(g) & (TE | PG | GO)) d->cast = (uint8_t)((d->cast & 0xF0) | ACD);   /* (their filter ways: always the acid line) */
+         if (d->n_ev && (d->cast & 15) == PRC) d->cast = (uint8_t)((d->cast & 0xF0) | VOX);   /* (what was sung is heard) */
++        if (b(g) & (TE | GO) && d->cast >> 4 != CHD && pct(50) && k_engine_find(K_UID('m', 'u', 't', 'r')) >= 0) d->cast = (uint8_t)(KCK << 4 | (d->cast & 15));
++        if (gripped && pct(30)) d->cast = (uint8_t)(CHD << 4 | (d->cast & 15));
+         if (d->cast >> 4 == PRC && (d->cast & 15) == PRC) d->cast = (uint8_t)(DRN << 4 | PRC); }
+     dice(d->seed[0]); a->track = 0;
+-    sound(a, 0, d->genre, W->kit);
+-    kick2 = k_engine_uid(a->sound[0]) == ROLE[0] && b(d->genre) & (TE | DB | PG | GO | JU);
+-    if (k_engine_uid(a->sound[0]) == ROLE[0]) kit(a, d->genre);
++    sound(a, 0, d->genre, 1);
++    LN = LANES[k_engine_uid(a->sound[0]) != ROLE[0] ? 2 : b(d->genre) & (TE | DB | PG | GO | JU) ? 1 : 0];
++    {   const int k = WHICH[pct(15) ? (int)rn(K_DICE_GENRES) : d->genre][rn(4)];
++        if (LN == LANES[2]) box(a, k ? k - 1 : 0); else if (k && role(d, 3) != KCK) box(a, k - 1); else kit(a, d->genre); }
++    through(a, 0, CHAIN[pct(20) ? rn(13) : THRU[d->genre][rn(4)]]);
+     beat(&q, 0); r = q; tap_in(&q, d, 0); put(a, 0, 0, &q);
+     r.on[RS] = (uint16_t)(W->r | some(W->ro, 50)); r.on[CH] ^= (uint16_t)some(W->ho & ~q.on[OH], 25); r.on[BD] = (uint16_t)(W->k | some(W->ko, X(60))); tap_in(&r, d, 1); put(a, 0, 1, &r);
+     fill(a, 0, 2, &q); thin(a, 0, 3, &q, 0); thin(a, 0, 6, &q, 2); thin(a, 0, 7, &q, 3);
+@@ -732,7 +834,8 @@ void k_dice_make(KApp *a)
+     tap_in(&r, d, 0); put(a, 0, 4, &r); fill(a, 0, 5, &r);
+     for (p = 0; p < 5; p++) if (p < 2 || p == 4) { now_and_then(a, p, RS, K_COND_50); now_and_then(a, p, W->flags & F_CALM ? RS : LT, K_COND_25); }
+     dice(d->seed[1]); a->track = 1;
+-    sound(a, 1, d->genre, PICK(W->bs)); dress(a, 1, BAS, d->genre); octave(a, 1);
++    i = b(d->genre) & (TE | DB | PG | GO) && pct(28) && k_engine_find(K_UID('m', 'u', 't', 'r')) >= 0;   /* (Mutter's, plucked) */
++    sound(a, 1, d->genre, i ? 32 + 6 : PICK(ELSE->bs)); dress(a, 1, BAS, d->genre); octave(a, 1); if (i) bup = 12;
+     for (p = 0; p < 4; p++) bass(a, 1, p, p & 1, p, 12, W);
+     k_roll_add(a, 1, 4, 0, bass_note(C[0].pc[0]), 16, 84);                          /* the break: held */
+     for (i = 0; i < 8; i++) if (!(W->flags & F_CALM) || i % 4 == 0) k_roll_add(a, 1, 5, 2 * i, snap(bass_note(C[0].pc[0]) + (i > 3 && W->bpol ? 12 : 0), &C[0], 1), 1, 78 + 5 * i);   /* the build */
+@@ -740,7 +843,7 @@ void k_dice_make(KApp *a)
+     dice(d->seed[2]); a->track = 2;
+     {   static const uint8_t LINE[3] = {8, 14, 9};   /* (Mops: the acid lines, the goa lead) */
+         const int ro = role(d, 2); sing = ro == VOX || (ro == ACD && d->n_ev);
+-        sound(a, 2, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == ACD ? PICK(LINE) : PICK(W->ld)); dress(a, 2, ro, d->genre); if (whistles(a, 2)) mouth(a, 2);
++        sound(a, 2, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == ACD ? PICK(LINE) : PICK(ELSE->ld)); dress(a, 2, ro, d->genre); if (whistles(a, 2)) mouth(a, 2);
+         if (ro == PRC) { for (p = 0; p < 8; p++) perc(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10); if (pct(50)) a->params[2][K_PAGE_SCL][4] = 11; }   /* (twelve steps against the sixteen) */
+         else if (!sing) for (p = 0; p < 8; p++) acid(a, 2, p, p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4, p < 4 ? 9 : p < 6 ? 4 : 10);
+     }
+@@ -749,16 +852,22 @@ void k_dice_make(KApp *a)
+         voice(a, 2, 2, 0, 2, second, 9, mid); voice(a, 2, 3, 1, 3, pct(60) ? second : 0, 9, mid);
+         voice(a, 2, 4, 0, 0, 6, 6, mid); voice(a, 2, 5, 1, 1, 6, 5, mid + 12);
+         voice(a, 2, 6, 2, 2, 0, 8, mid + (pct(40) ? 7 : 0)); voice(a, 2, 7, 3, 3, 0, 8, mid); }   /* the second theme */
++    if (role(d, 2) == ACD) sweep(a, 2);   /* (its steps before the chords': there are only so many locks) */
+     dice(d->seed[3]); a->track = 3;
+     {   const int ro = role(d, 3), dark = b(d->genre) & (TE | DB | DU | JU);
+-        sound(a, 3, d->genre, ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == DRN && dark ? 64 + 13 : PICK(W->pd)); dress(a, 3, ro, d->genre);
++        static const uint8_t BOOM[2][3] = {{16, 17, 18}, {19, 16, 19}};   /* (Mutter: Hard, Berlin, Distorted; Punch) */
++        sound(a, 3, d->genre, ro == KCK ? 32 + PICK(BOOM[d->genre == 3]) : ro == PRC ? 32 + PICK(PERC[d->genre]) : ro == DRN && dark ? 64 + 13 : PICK(ELSE->pd)); dress(a, 3, ro, d->genre);
+         if (ro == CHD) { for (p = 0; p < 4; p++) chords(a, 3, p, p, 12, 0); chords(a, 3, 4, 0, 5, 1); chords(a, 3, 5, 1, 5, 1); shade(a, 3); }
++        else if (ro == KCK) for (p = 0; p < 8; p++) {   /* the drums' own kicks, pattern by pattern, moved over */
++            uint16_t *L = &k_lanes_mut(a, 0, p)[LN[BD]];
++            for (i = 0; i < 16; i++) if (*L >> i & 1) k_roll_add(a, 3, p, i, snap(48, &C[p < 4 ? p : p == 4 ? 0 : p == 5 ? 1 : p - 4], 1), 1, i % 4 ? 92 : 116);
++            *L = 0; a->lane_lv[0][p][LN[BD]][0] = a->lane_lv[0][p][LN[BD]][1] = 0;
++        }
+         else for (p = 0; p < 6; p++) { if (ro == PRC) perc(a, 3, p, p < 4 ? p : p - 4, p < 4 ? 9 : 4); else drone(a, 3, p, p < 4 ? p : p - 4); }
+         if (ro == PRC && pct(50)) a->params[3][K_PAGE_SCL][4] = 11; }
+-    if (whistles(a, 2)) {}
++    if (role(d, 2) == ACD || whistles(a, 2)) {}
+     else if (role(d, 2) == VOX && !(W->flags & F_WOB)) unfold(a, 2);
+-    if (role(d, 2) == ACD) for (p = 0; p < 4; p++) wobble(a, 2, p);
+-    else if (W->flags & F_WOB) { for (p = 0; p < 4 && !whistles(a, 2); p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
++    if (W->flags & F_WOB) { for (p = 0; p < 4 && role(d, 2) != ACD && !whistles(a, 2); p++) wobble(a, 2, p); if (W->bpol == 3) { wobble(a, 1, 0); wobble(a, 1, 1); } }
+     dice(d->seed[4] + 1);
+     {   /* the scenes: who is there when, the dice's too */
+         const int calm = W->flags & F_CALM, first = (int)rn(3), brk = (int)rn(3), early = pct(40);
+@@ -773,6 +882,7 @@ void k_dice_make(KApp *a)
+         /* the first drop: the first theme changed, or a bar of it left empty; the second: the other theme, the sister's bass, the drums at their densest */
+         scene(a, 11, 4, 2, turn == 1 ? -1 : 2, 2); scene(a, 12, 1, 3, turn == 2 ? -1 : 3, 3); scene(a, 13, 5, 3, 3, 3);
+         scene(a, 14, 4, b2, 6, 2); scene(a, 15, 4, b2 + 1, 7, 3);
++        if (role(d, 3) == KCK) for (i = 0; i < K_SCENES; i++) a->scene[i][3] = a->scene[i][0];   /* (there whenever the drums are) */
+         if (W->flags & F_ECHO) { riser(a, 7, LFX_ECHO, 60, LFX_R8, LFX_T4); riser(a, 8, LFX_ECHO, 70, LFX_R4, LFX_T4); riser(a, 13, LFX_THROW, 60, LFX_R4, LFX_T1); }
+         if (W->fx & 15) { if (pct(50)) riser(a, 6, W->fx & 15, 70, LFX_R8, LFX_T_NODRUM); riser(a, 13, W->fx & 15, 80, LFX_R8, W->fx % 16 == LFX_THROW ? LFX_T1 : LFX_T_ALL); }
+         if (W->fx >> 4 == LFX_STOP) riser(a, 10, LFX_STOP, 100, LFX_R4, LFX_T_ALL);   /* the record stopped by hand, then the beat */
+@@ -780,19 +890,20 @@ void k_dice_make(KApp *a)
+         if (!calm) { riser(a, 9, LFX_HIGH, 65, LFX_R4, LFX_T_ALL); riser(a, 10, LFX_HIGH, 80, LFX_R8, LFX_T_ALL); riser(a, 10, LFX_ROLL, 100, rn(2) ? LFX_R8 : LFX_R16, LFX_T_ALL); }
+     }
+     /* the balance as measured (tools/demo/dice_audition.c): the drums 0 .. 4 dB over the bass, the voice and the chords some 8 under; short sounds up */
+-    mix(a, 0, W->kit == 7 ? 78 : W->bpm < 90 ? 90 : 85, 50, W->verb / 8, W->flags & F_ECHO ? 14 : 0); mix(a, 1, (b(a->factory[1] & 31) & (b(2) | b(8) | b(10) | b(12) | b(13) | b(17)) ? 92 : 78) + (b(d->genre) & (DB | GO | JU) ? 5 : 0), 50, 0, 0);
++    mix(a, 0, b(d->genre) & AM ? 78 : W->bpm < 90 ? 90 : 85, 50, W->verb / 8, W->flags & F_ECHO ? 14 : 0); mix(a, 1, k_engine_uid(a->sound[1]) != ROLE[1] ? 80 : (b(a->factory[1] & 31) & (b(2) | b(8) | b(10) | b(12) | b(13) | b(17)) ? 92 : 78) + (b(d->genre) & (DB | GO | JU) ? 5 : 0), 50, 0, 0);
+     for (t = 2; t < 4; t++) {   /* the other two, by their roles and sounds */
+         /* as measured (tools/demo/dice_audition.c, DICE_LEVELS; a step is some 0.6 dB): the voice and the acid 3 dB under the drums, the chords, the
+          * drone and the percussion 5 under. By preset: Mutter's, Mops's, Nebel's */
+         static const uint8_t LV[3][20] = {{70, 70, 86, 80, 90, 93, 80, 86, 60, 84, 93, 90, 90, 82, 90, 88, 70, 70, 70, 70},
+-            {90, 91, 97, 89, 90, 97, 79, 98, 85, 76, 100, 91, 89, 90, 88, 98, 98, 90, 90, 90}, {95, 96, 98, 91, 100, 95, 100, 89, 100, 92, 100, 94, 98, 100, 100, 100, 84, 95, 95, 95}};
++            {90, 91, 97, 89, 90, 97, 79, 98, 85, 76, 100, 91, 89, 90, 88, 98, 98, 90, 90, 90}, {95, 96, 98, 91, 100, 95, 100, 89, 100, 92, 100, 94, 98, 100, 100, 100, 95, 95, 95, 95}};
+         const int ro = role(d, t), f = (a->factory[t] & 31) % 20, side = t == 2 ? 44 + (int)rn(13) : 50;
+         const uint32_t uid = k_engine_uid(a->sound[t]);
+-        const int lv = ro == ACD || (ro == VOX && f == 8) ? f == 9 ? 68 : 72 : ro == DRN && uid == ROLE[2] ? 78 : LV[uid == ROLE[2] ? 1 : uid == ROLE[3] ? 2 : 0][f];
+-        const int back = b(d->genre) & (TE | DB | PG | GO | JU) ? ro == VOX ? 10 : ro == ACD ? 6 : ro == CHD ? 4 : 2 : ro == VOX ? 5 : 0;   /* (the kick and the bass carry it: measured on our own songs) */
+-        mix(a, t, lv - back, ro == PRC ? 34 + 32 * (t & 1) : side, ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == CHD ? W->dly : W->dly * 2 / 3);
++        const int lv = ro == KCK ? 84 : ro == ACD || (ro == VOX && f == 8) ? f == 9 ? 68 : 72 : ro == DRN && uid == ROLE[2] ? 78 : LV[uid == ROLE[2] ? 1 : uid == ROLE[3] ? 2 : 0][f];
++        const int back = ro == KCK ? 0 : b(d->genre) & (TE | DB | PG | GO | JU) ? ro == VOX ? 6 : ro == ACD ? 0 : ro == CHD ? 0 : 2 : ro == VOX ? 3 : 0;   /* (the kick and the bass carry it: measured on our own songs) */
++        mix(a, t, lv - back, ro == PRC ? 34 + 32 * (t & 1) : side, ro == KCK ? 4 : ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == KCK ? 0 : ro == CHD ? W->dly : W->dly * 2 / 3);
+     }
+     if (W->qlen == 1 && role(d, 3) == CHD) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
++    jokers(a); afford(a);
+     a->params[0][K_PAGE_BUS1][0] = (KVal)(30 + W->verb / 2); a->params[0][K_PAGE_BUS1][1] = (KVal)(25 + W->verb * 2 / 3); a->params[0][K_PAGE_BUS1][2] = 50;
+     a->params[0][K_PAGE_BUS2][0] = W->dtime; a->params[0][K_PAGE_BUS2][1] = W->dfb; a->params[0][K_PAGE_BUS2][2] = (KVal)(W->flags & F_ECHO ? 35 : 50);
+     if (W->flags & F_PUMP) { KVal *m = a->params[0][K_PAGE_MASTER]; m[0] = 32; m[1] = 45; m[2] = 1; m[3] = 70; }
+@@ -823,8 +934,8 @@ void k_dice_groove(KApp *a, int t, int p, int genre, int part)
+     int i;
+     (void)genre;
+     dice(gseed);
+-    harmony(&root, 1); motif(&none);
+-    dice(gseed + 7u * (uint32_t)t + 1u); kick2 = 0;
++    harmony(&root, 1); motif(&none); gripped = 0;
++    dice(gseed + 7u * (uint32_t)t + 1u); LN = LANES[k_engine_uid(a->sound[t]) == K_UID('D', 'R', 'U', 'M') ? 2 : 0];
+     if (k_is_drum(a, t)) {
+         Beat q;
+         beat(&q, 0);
+@@ -855,7 +966,7 @@ static void again(KApp *a, uint16_t wait, uint32_t ms)   /* made anew and starte
+     k_dice_make(a);
+     a->dice.go = 1; a->dice.go_ms = ms; a->dice.wait = wait; a->dice.sure = 0;
+ }
+-#define PIPE 12   /* a whistle is high: what is sung sounds an octave up */
++#define PIPE 0    /* (the whistle's sound stands an octave over its keys already: from C5, where a mouth begins, to over C7) */
+ static void hear(KApp *a, int t, int note, int on) { const int t0 = a->track; a->track = t; k_preview(a, t == 2 ? note + PIPE : note, on); a->track = t0; }
+ static void keys_up(KApp *a)
+ {
+@@ -864,7 +975,7 @@ static void keys_up(KApp *a)
+     for (i = 0; i < 27; i++) if (d->down >> i & 1) hear(a, d->key_t[i], d->key_note[i], 0);
+     d->down = 0;
+ }
+-static const uint8_t WOOD[3] = {50, 62, 74};   /* the sticks, low to high: a drum voice's rim (Mutter's), by its pitch */
++static const uint8_t WOOD[3] = {25, 46, 67};   /* the sticks, a log drum, a block and a click (some 250, 800, 2600 Hz): a drum voice's rim (Mutter's), by its pitch */
+ static void plain(KApp *a, int t, uint32_t uid, int preset)
+ {
+     int e = k_engine_find(uid);
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 7c0f5b6..fe880ca 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -40,7 +40,7 @@ static void rolls(int say)
+             a.dice.nch = (uint8_t)(r % 8 == 7 ? 0 : CN[r / 4 % 4]); memcpy(a.dice.ch, CH[r / 4 % 4], 5);
+             k_dice_make(&a);
+             assert(a.bpm >= 60 && a.bpm <= 180 && a.swing <= 40 && !a.hist_mute);
+-            for (t = 1; t < 4; t++) for (p = 0; p < (t == 1 ? 5 : 6); p++) assert(notes(t, p) > 0);
++            for (t = 1; t < 4; t++) for (p = 0; p < (t == 1 ? 5 : 6); p++) assert(notes(t, p) > 0 || (t == 3 && !strcmp(k_dice_role(&a, 3), "Kick")));
+             for (t = 1; t < 4; t++) for (i = 0; i < K_ROLL_NOTES; i++) {   /* in tune: each note with its bar's chord (a bass that stays: the first's) */
+                 const KNote *k = &a.roll[t][i];
+                 const int bar = k->at >> 4, chord = bar == 4 ? 0 : bar == 5 ? (t == 1 ? 0 : 1) : bar > 5 ? bar - 4 : bar, s = k->at & 15;
+diff --git a/tools/gen_icons.py b/tools/gen_icons.py
+index 2f66ae3..87acbee 100644
+--- a/tools/gen_icons.py
++++ b/tools/gen_icons.py
+@@ -31,6 +31,8 @@ ICONS = ROOT / "assets" / "icons"
+ NS = "{http://www.w3.org/2000/svg}"
+ SCALE = 4        # 500 units -> 2000
+ # the GI_* enum of gfx.h, in order, with the Fukiai file each takes
++# in the enum, drawn nowhere: no outline (their flash)
++UNUSED = {"GI_ENG_NOISE", "GI_P_PAN", "GI_PAGE_LFO", "GI_PAGE_CLOCK"}
+ TABLE = [
+     ("GI_PLAY", "play_fill"), ("GI_STOP", "stop_fill"),   # solid, one colour
+     ("GI_PAGE_PATTERN", "grid_3x3"), ("GI_PAGE_SONG", "note_eighth"), ("GI_PAGE_SOUND", "wave_sine"),
+@@ -127,7 +129,7 @@ def main():
+         else:
+             front = layer_paths(root, None)
+         for layer, paths in ((bg, back), (fg, front)):
+-            o, p = bake(paths)
++            o, p = bake(paths) if const not in UNUSED else ([], [])
+             same = (tuple(o), tuple(p))
+             if same in starts:   # (drawn once, however many names it has)
+                 layer.append(starts[same])

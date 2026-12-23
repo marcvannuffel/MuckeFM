@@ -44,6 +44,10 @@ int main(int argc, char **argv)
         k_dice_make(&g);
         { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; }
           if (getenv("KRS_OUT")) { FILE *o; snprintf(p, sizeof p, "%s/%d%d.krs", argv[1], ge, w); if ((o = fopen(p, "wb"))) { fwrite(f, 1, n, o); fclose(o); } } }   /* (for tools/profile) */
+        if (getenv("DICE_SOLO")) {   /* one track alone, to a WAV: DICE_SOLO=0 the drums */
+            b = play(bars, atoi(getenv("DICE_SOLO")), &fr); snprintf(p, sizeof p, "%s/%d%d_%s_%d.wav", argv[1], ge, w, k_dice_genre(ge), seed); for (i = 0; p[i]; i++) if (p[i] == ' ') p[i] = '-';
+            wav(p, b, fr); free(b); continue;
+        }
         if (getenv("DICE_LEVELS")) {   /* only the tracks, a line each: role, engine, sound, its level on the mixer, RMS, peak */
             for (t = 0; t < 4; t++) {
                 b = play(6, t, &fr); for (i = 0, pk = 0; i < 2 * fr; i++) if (fabsf(b[i]) > pk) pk = fabsf(b[i]);

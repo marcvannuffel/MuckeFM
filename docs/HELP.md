@@ -150,7 +150,7 @@ Not tried by us; follow their instructions.
      you tapped goes round, two bars. A tap over it takes the place of what stood exactly there, everything else stays; keys pressed together are one moment, so a kick and a hat go in at once. The black key before
      the last (*CLEAR*) wipes it. The last black key: on.
   3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round; a note played over it replaces only the one it lands on or covers, *CLEAR* wipes it.
-     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line or a drone, as the genre has it; the screen names them over the keys that roll them anew. What you whistled is always played.
+     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song. What you whistled is always played, and a chord you played is heard as you gripped it wherever chords play.
      Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
      key: on.
   4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
