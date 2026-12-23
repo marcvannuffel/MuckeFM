@@ -41,6 +41,13 @@ int main(int argc, char **argv)
         for (i = 0; i < 5; i++) g.dice.seed[i] = (uint32_t)(seed * 7919 + i * 131 + w);
         for (i = 0; i < 9; i++) { g.dice.ev[i].at = AT[i]; g.dice.ev[i].note = NT[i]; g.dice.ev[i].len = (uint8_t)(1 + i % 3); }
         g.dice.n_ev = 9; g.dice.nch = 3; g.dice.ch[0] = 57; g.dice.ch[1] = 60; g.dice.ch[2] = 64;
+        if (getenv("DICE_PLAYED")) {   /* four bars sung, a beat tapped, its snares and hats a little off (1), the same on the 16ths (2) */
+            static const uint8_t A2[9] = {32, 35, 38, 42, 48, 50, 54, 58, 60}, N2[9] = {76, 74, 72, 69, 72, 74, 76, 79, 76};
+            for (i = 0; i < 9; i++) { g.dice.ev[9 + i].at = A2[i]; g.dice.ev[9 + i].note = N2[i]; g.dice.ev[9 + i].len = (uint8_t)(1 + i % 3); }
+            g.dice.n_ev = 18; g.dice.bars = 4; g.dice.tight = getenv("DICE_PLAYED")[0] == '2';
+            for (i = 0; i < 2; i++) { g.dice.hit[0][i] = 0x0401; g.dice.hit[1][i] = 0x1210; g.dice.hit[2][i] = 0x4B4C; }
+            for (i = 0; i < 32; i++) g.dice.nud[i] = (int8_t)(i % 4 == 0 ? 2 : i % 2 ? 4 : 1);
+        }
         k_dice_make(&g);
         { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; }
           if (getenv("KRS_OUT")) { FILE *o; snprintf(p, sizeof p, "%s/%d%d.krs", argv[1], ge, w); if ((o = fopen(p, "wb"))) { fwrite(f, 1, n, o); fclose(o); } } }   /* (for tools/profile) */

@@ -95,7 +95,7 @@ The top line of the screen shows:
 ## The sequencer (SEQ)
 
 **A track's length (MuckeFM):** hold SEQ and press white key N: the track plays N steps (1–16), each track its own (8 against 16,
-7 against 16 …). Also ARP twice, the row LEN. Beside it SPD (or, 0.8.12, SEQ held + ALGORITHM): the track at 1x, 1/2, 1/4 or 1/8 of the speed (sixteen steps at 1/4: four bars), from step 1 in
+7 against 16 …). Also ARP twice, the row LEN. Then LOWS (0.8.30): Dry keeps the track's low end (under some 160 Hz) out of its effects and sends. Beside LEN SPD (or, 0.8.12, SEQ held + ALGORITHM): the track at 1x, 1/2, 1/4 or 1/8 of the speed (sixteen steps at 1/4: four bars), from step 1 in
 the bar its pattern begins in.
 
 A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
