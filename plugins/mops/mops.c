@@ -41,7 +41,6 @@ enum { M_CUT, M_EMPH, M_CAMT, M_KTRK, M_FATK, M_FDCY, M_FSUS, M_GLID, M_LV2, M_L
 enum { W_TRI, W_SAW, W_RSAW, W_SQR, W_PLS, W_OFF };     /* the waveforms, as the DSP knows them */
 #define P(k) (t->p[P_E0 + (k)])
 #define MOPS_ONE (1 << 24)
-#define MOPS_Y (1 << (17 + MFM_LQ))        /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #define MOPS_IN 14                         /* the ladder's input at a quarter of the mix: headroom for the resonance in the tanh */
 #define MOPS_PW 0x20000000u                /* the narrow pulse: 12.5 % */
 #define MOPS_OCT_MAX ((MOPS_G_N - 2) * 16)
@@ -85,7 +84,7 @@ static uint32_t mops_kc(int32_t oct)
 }
 
 /* a saw with its wrap band-limited (polyBLEP, two samples): x = the distance to the wrap in samples (Q15), from the reciprocal */
-static inline int32_t mops_saw(uint32_t ph, uint32_t inc, uint32_t rcp)
+static __attribute__((noinline)) int32_t mops_edge(uint32_t ph, uint32_t inc, uint32_t rcp)   /* (within a step of the wrap) */
 {
     const int32_t y = (int32_t)(ph >> 16) - 32768;
     int32_t x;
@@ -94,26 +93,50 @@ static inline int32_t mops_saw(uint32_t ph, uint32_t inc, uint32_t rcp)
         if (x > 32767) x = 32767;
         return y - (x + x - ((x * x) >> 15) - 32768);
     }
-    if (~ph < inc) {                                  /* just before it */
-        x = (int32_t)((((~ph) >> 12) * rcp) >> 15);
-        if (x > 32767) x = 32767;
-        return y - (((x * x) >> 15) - x - x + 32768);
-    }
-    return y;
+    x = (int32_t)((((~ph) >> 12) * rcp) >> 15);       /* just before it */
+    if (x > 32767) x = 32767;
+    return y - (((x * x) >> 15) - x - x + 32768);
 }
+static inline int32_t mops_saw(uint32_t ph, uint32_t inc, uint32_t rcp) { return mfm_near(ph, inc) ? mops_edge(ph, inc, rcp) : (int32_t)(ph >> 16) - 32768; }
 
-/* an oscillator's sample (about +-32768; the narrow pulse -8192 .. 57344, no DC). The triangle is the plain one: its corners'
- * alias is far down at twice the rate */
-static inline int32_t mops_osc(uint32_t ph, uint32_t inc, uint32_t rcp, int w)
+/* an oscillator over the block, 2 n samples added into y at the level l (Q15, 32768 as it is); the phase after it. Its samples are
+ * about +-32768 (the narrow pulse -8192 .. 57344, no DC). The triangle is the plain one: its corners' alias is far down at twice
+ * the rate */
+static __attribute__((noinline)) uint32_t mops_run(int32_t *y, uint32_t ph, int32_t inc, int32_t di, uint32_t rcp, int w, int32_t l, uint32_t n)
 {
-    switch (w) {
-    case W_TRI: return osc_tri(ph);
-    case W_SAW: return mops_saw(ph, inc, rcp);
-    case W_RSAW: return -mops_saw(ph, inc, rcp);
-    case W_SQR: return mops_saw(ph, inc, rcp) - mops_saw(ph + 0x80000000u, inc, rcp);
-    case W_PLS: return mops_saw(ph, inc, rcp) - mops_saw(ph + MOPS_PW, inc, rcp);
-    default: return 0;
+    int j;
+    if (w == W_OFF || !l) return mfm_phase_on(ph, inc, di, n);
+#define MOPS_RUN(WAVE) do {                                                                       \
+        const uint32_t u = (uint32_t)inc;                                                         \
+        for (j = 0; j < 2; j++) { *y++ += mulq15(WAVE, l); ph += u; }                             \
+        inc += di;                                                                                \
+    } while (--n)
+    if (w == W_TRI) MOPS_RUN(osc_tri(ph));
+    else if (w == W_SAW) MOPS_RUN(mops_saw(ph, u, rcp));
+    else if (w == W_RSAW) MOPS_RUN(-mops_saw(ph, u, rcp));
+    else {
+        const uint32_t pw = w == W_SQR ? 0x80000000u : MOPS_PW;
+        MOPS_RUN(mops_saw(ph, u, rcp) - mops_saw(ph + pw, u, rcp));
     }
+#undef MOPS_RUN
+    return ph;
+}
+/* the noise, white or pink-ish, at the level ln; the pole's state after it */
+static __attribute__((noinline)) int32_t mops_noise(int32_t *y, int32_t pk, int pink, int32_t ln, uint32_t n)
+{
+    int32_t st = mops_seed;
+    do {
+        const int32_t wn = (int32_t)(noise32(&st) >> 16) - 32768;
+        pk += (wn - pk) >> 6;                                                  /* (pink-ish: a pole at ~220 Hz over a quarter of the white) */
+        *y++ += mulq15(pink ? pk * 6 + (wn >> 2) : wn, ln);
+    } while (--n);
+    mops_seed = st;
+    return pk;
+}
+/* the mixer's clip and the ladder's input level */
+static __attribute__((noinline)) void mops_mix(int32_t *y, int32_t gin, uint32_t n)
+{
+    do { *y = (softclip(*y >> 1) * gin) >> MOPS_IN; y++; } while (--n);
 }
 
 /* OSC 3 in LO: its plain waveform at a phase, Q15 */
@@ -178,7 +201,7 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int w1 = WAV12[clamp(P(M_WAV1), 0, 4)], w2 = WAV12[clamp(P(M_WAV2), 0, 3)], w3 = clamp(P(M_WAV3), 0, 4);
     const int32_t l2 = clamp(P(M_LV2), 0, 127) * 258, l3 = lo ? 0 : clamp(P(M_LV3), 0, 127) * 258;   /* Q15 */
     const int32_t nois = clamp(P(M_NOIS), -63, 63), ln = (nois < 0 ? -nois : nois) * 520, pink = nois < 0;   /* Q15 */
-    const int on1 = w1 != W_OFF, on2 = l2 != 0, on3 = l3 != 0;
+    const int on3 = l3 != 0;
     /* (MuckeFM, Mops 8) CUT EMPH CONT as the DSP reads them: they glide to the stored values (~120 ms), a new note has them at once */
     const int32_t sv[MFM_SM_N] = {clamp(P(M_CUT), 0, 127), clamp(P(M_EMPH), 0, 127), clamp(P(M_CAMT), 0, 127)};
     int32_t zb[MFM_SM_N];
@@ -194,8 +217,8 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int32_t o3 = (clamp(P(M_OCT3), 1, 5) - 3) * (192 << 16) + clamp(P(M_DET3), -50, 50) * 10486 + dr[2];
     int32_t fl = v->s[3] & ~MOPS_PMASK, pk = v->s[2];
     int32_t eF0 = v->s[6], eL0 = v->s[7], eF1, eL1;
-    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5];
-    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], ph3 = v->ph[2], r1, r2, r3, i;
+    int32_t y[4] = {v->s[0], v->s[1], v->s[4], v->s[5]}, x[2 * CTL];
+    uint32_t ph3 = v->ph[2], r1, r2, r3, i;
     int32_t p0 = v->s[3] & MOPS_PMASK, p1, i1, i2, i3, di1, di2, di3, g, dg, a, da;
     uint32_t k;                                                               /* the feedback at this block's cutoff */
     int32_t mf0 = 0, mf1 = 0, mp0 = 0, mp1 = 0;                               /* OSC 3's modulation: filter (octaves Q8), pitch */
@@ -247,37 +270,15 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         g = g0; dg = (g1 - g0) >> 5;
         a = eL0 >> 9; da = ((eL1 >> 9) - a) >> 5;                                     /* Q15 */
     }
-    for (i = 0; i < n; i++) {
-        int32_t acc = 0, j, s;
-        const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2, u3 = (uint32_t)i3;
-        for (j = 0; j < 2; j++) {
-            int32_t mix = 0, x;
-            if (on1) mix = mops_osc(ph1, u1, r1, w1);
-            if (on2) mix += mulq15(mops_osc(ph2, u2, r2, w2), l2);
-            if (on3) mix += mulq15(mops_osc(ph3, u3, r3, w3), l3);
-            if (ln) {
-                const int32_t wn = (int32_t)(noise32(&mops_seed) >> 16) - 32768;
-                pk += (wn - pk) >> 6;                                          /* (pink-ish: a pole at ~220 Hz over a quarter of the white) */
-                mix += mulq15(pink ? pk * 6 + (wn >> 2) : wn, ln);
-            }
-            ph1 += u1; ph2 += u2; ph3 += u3;
-            x = softclip(mulsh_32(softclip(mix >> 1), gin, MOPS_IN) - mulsh_32(y4 >> MFM_LQ, k, 12));   /* the mixer's clip, the loop's */
-            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)g);
-            y2 += mfm_lad(y1 - y2, (uint32_t)g);
-            y3 += mfm_lad(y2 - y3, (uint32_t)g);
-            y4 += mfm_lad(y3 - y4, (uint32_t)g);
-            y1 = clamp(y1, -MOPS_Y, MOPS_Y); y2 = clamp(y2, -MOPS_Y, MOPS_Y);
-            y3 = clamp(y3, -MOPS_Y, MOPS_Y); y4 = clamp(y4, -MOPS_Y, MOPS_Y);
-            acc += y4 >> MFM_LQ;
-        }
-        s = soft_knee(acc << 1, 49152);                                    /* (x 2 the two samples' sum: back from the quarter in) */
-        s = clamp(s, -65535, 65535);
-        s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
-        out[i] += voice_amp(s, m, i);
-        i1 += di1; i2 += di2; i3 += di3; g += dg; a += da;
-    }
-    v->ph[0] = ph1; v->ph[1] = ph2; v->ph[2] = ph3;
-    v->s[0] = y1; v->s[1] = y2; v->s[4] = y3; v->s[5] = y4;
+    for (i = 0; i < 2 * n; i++) x[i] = 0;
+    v->ph[0] = mops_run(x, v->ph[0], i1, di1, r1, w1, 32768, n);
+    v->ph[1] = mops_run(x, v->ph[1], i2, di2, r2, w2, l2, n);
+    v->ph[2] = mops_run(x, ph3, i3, di3, r3, w3, l3, n);
+    if (ln) pk = mops_noise(x, pk, pink, ln, 2 * n);
+    mops_mix(x, (int32_t)gin, 2 * n);
+    mfm_ladder_run(x, y, g, dg, (int32_t)k, n);
+    mfm_vca_run(out, x, a, da, m, n);
+    v->s[0] = y[0]; v->s[1] = y[1]; v->s[4] = y[2]; v->s[5] = y[3];
     v->s[6] = eF1; v->s[7] = eL1; v->s[2] = pk; v->s[3] = (p1 & MOPS_PMASK) | fl;
 }
 

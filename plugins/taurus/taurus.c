@@ -32,7 +32,6 @@ enum { T_CUT, T_EMPH, T_CAMT, T_KTRK, T_FATK, T_FDCY, T_FSUS, T_REL, T_OCT, T_IN
        T_WAVE, T_DRV, T_GLID, T_LVL, T_LATK, T_LDCY, T_LSUS, T_VEL, T_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define TAU_ONE (1 << 24)
-#define TAU_Y (1 << (17 + MFM_LQ))         /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #ifndef TAU_IN
 #define TAU_IN 14                          /* the ladder's input at a quarter of the mix: headroom for the resonance in the tanh */
 #endif
@@ -99,6 +98,34 @@ static int32_t tau_amp(track_t *t, voice_t *v, int32_t adsr)
     return 0;
 }
 
+/* a VCO over the block, 2 n samples added into y: a saw, or a square, at the level l (Q15); the phase after it. The host's band-limited
+ * waves, their edges worked out only beside a wrap */
+static __attribute__((noinline)) int32_t tau_edge(uint32_t ph, uint32_t inc) { return osc_saw(ph, inc); }
+static inline int32_t tau_saw(uint32_t ph, uint32_t inc) { return mfm_near(ph, inc) ? tau_edge(ph, inc) : (int32_t)(ph >> 16) - 32768; }
+static __attribute__((noinline)) uint32_t tau_vco(int32_t *y, uint32_t ph, int32_t inc, int32_t di, int sq, int32_t l, uint32_t n)
+{
+    int j;
+    if (!l) return mfm_phase_on(ph, inc, di, n);
+    if (sq) do {
+        for (j = 0; j < 2; j++) {
+            *y++ += mulq15((tau_saw(ph, (uint32_t)inc) - tau_saw(ph + 0x80000000u, (uint32_t)inc)) >> 1, l);
+            ph += (uint32_t)inc;
+        }
+        inc += di;
+    } while (--n);
+    else do {
+        *y++ += mulq15(tau_saw(ph, (uint32_t)inc), l); ph += (uint32_t)inc;
+        *y++ += mulq15(tau_saw(ph, (uint32_t)inc), l); ph += (uint32_t)inc;
+        inc += di;
+    } while (--n);
+    return ph;
+}
+/* the drive and the ladder's input level */
+static __attribute__((noinline)) void tau_drive(int32_t *y, int32_t gdrv, int32_t gin, uint32_t n)
+{
+    do { *y = (softclip(((*y >> 1) * gdrv) >> 12) * gin) >> TAU_IN; y++; } while (--n);
+}
+
 static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int gate = v->gate != 0, wave = P(T_WAVE), sq1 = wave == 2, sq2 = wave != 0;
@@ -119,8 +146,8 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
     const int32_t det = P(T_INTV) * (1 << 20) + clamp(P(T_BEAT), 0, 50) * 10486;  /* VCO 2: semitones (16 << 16) + cents (1/100 of it) */
     uint32_t fl = (uint32_t)v->s[2];
     int32_t eF0 = v->s[6], eL0 = v->s[7], eF1, eL1;
-    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5];
-    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
+    int32_t y[4] = {v->s[0], v->s[1], v->s[4], v->s[5]}, x[2 * CTL];
+    uint32_t i;
     int32_t p0 = (int32_t)v->ph[2], p1, i1, i2, di1, di2, g, dg, a, da;
 
     /* the contours over the block */
@@ -154,32 +181,14 @@ static void tau_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
         g = g0; dg = (g1 - g0) >> 5;
         a = mulq15(eL0 >> 9, lvl); da = (mulq15(eL1 >> 9, lvl) - a) >> 5;     /* Q15 */
     }
-    for (i = 0; i < n; i++) {
-        int32_t acc = 0, j, s;
-        for (j = 0; j < 2; j++) {
-            const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2;
-            const int32_t o1 = sq1 ? osc_pulse(ph1, u1, 0x80000000u) : osc_saw(ph1, u1);
-            const int32_t o2 = sq2 ? osc_pulse(ph2, u2, 0x80000000u) : osc_saw(ph2, u2);
-            const int32_t mix = (mulq15(o1, l1) + mulq15(o2, l2)) >> 1;
-            const int32_t pre = softclip(mulsh_32(mix, gdrv, 12));
-            const int32_t x = softclip(mulsh_32(pre, gin, TAU_IN) - mulsh_32(y4 >> MFM_LQ, k, 12));
-            ph1 += u1; ph2 += u2;
-            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)g);
-            y2 += mfm_lad(y1 - y2, (uint32_t)g);
-            y3 += mfm_lad(y2 - y3, (uint32_t)g);
-            y4 += mfm_lad(y3 - y4, (uint32_t)g);
-            y1 = clamp(y1, -TAU_Y, TAU_Y); y2 = clamp(y2, -TAU_Y, TAU_Y);
-            y3 = clamp(y3, -TAU_Y, TAU_Y); y4 = clamp(y4, -TAU_Y, TAU_Y);
-            acc += y4 >> MFM_LQ;
-        }
-        s = soft_knee(acc << 1, 49152);                                    /* (x 2 the two samples' sum: back from the quarter in) */
-        s = clamp(s, -65535, 65535);
-        s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
-        out[i] += voice_amp(s, m, i);
-        i1 += di1; i2 += di2; g += dg; a += da;
-    }
-    v->ph[0] = ph1; v->ph[1] = ph2; v->ph[2] = (uint32_t)p1;
-    v->s[0] = y1; v->s[1] = y2; v->s[4] = y3; v->s[5] = y4;
+    for (i = 0; i < 2 * n; i++) x[i] = 0;
+    v->ph[0] = tau_vco(x, v->ph[0], i1, di1, sq1, l1, n);
+    v->ph[1] = tau_vco(x, v->ph[1], i2, di2, sq2, l2, n);
+    tau_drive(x, (int32_t)gdrv, (int32_t)gin, 2 * n);
+    mfm_ladder_run(x, y, g, dg, (int32_t)k, n);
+    mfm_vca_run(out, x, a, da, m, n);
+    v->ph[2] = (uint32_t)p1;
+    v->s[0] = y[0]; v->s[1] = y[1]; v->s[4] = y[2]; v->s[5] = y[3];
     v->s[6] = eF1; v->s[7] = eL1; v->s[2] = (int32_t)fl;
 }
 
