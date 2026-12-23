@@ -164,7 +164,7 @@ Not tried by us; follow their instructions.
      key: on.
   4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
-     from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
+     from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. While it plays their light shows how loud that track sounds just now, up at each hit, down as it dies away (0.8.34). White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
      Black 6 *BACK* (before 0.8.34 black 5): the roll before this one, again: this one. The button **EDIT** (before 0.8.34 black 6): the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 8 *FX* (before black 7; the button FX too): only other effects,
      reverb and delay, as the genre wears them; notes, sounds and drums stay and the song plays on.

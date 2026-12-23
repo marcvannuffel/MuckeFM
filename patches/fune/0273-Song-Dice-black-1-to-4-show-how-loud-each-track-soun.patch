@@ -1,0 +1,81 @@
+From 88964da4aeca102810868fcdcdee6c14c0e95f32 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:16:10 +0100
+Subject: [PATCH 273/273] Song Dice: black 1 to 4 show how loud each track
+ sounds just now
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md     | 2 +-
+ src/kreisel_dice.c | 9 ++++++++-
+ tests/dice_test.c  | 4 ++++
+ tools/ui_shots.c   | 1 +
+ 4 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 1af9ab6..ec4f87e 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -322,7 +322,7 @@ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others
+ **Song Dice (MuckeFM 0.8.25)**, HOME held + ARP: a song out of what is sung on the keys. White 1-9 the genre (the same again: on); a beat
+ tapped in silence with sticks, which goes round (its tempo and hits are the song's); a melody whistled over it, three keys and more a chord; played
+ over, both are replaced, the black key before the last clears, the last goes on. Then ALGORITHM rolls whole songs: sounds, drums with fills, bass, voice, chords,
+-effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords; PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
++effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords, their light how loud each sounds just now (MuckeFM 0.8.34); PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
+ SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back. SAVE breathes while the song is in no slot, after EDIT (the button: work on it) too, until it is saved; until then HOME + ARP goes back to its dice (MuckeFM 0.8.34).
+ 
+ The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 929c928..f06723a 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -1427,6 +1427,13 @@ int k_dice_dance(int g, int s)
+     return s < 0 ? y->bpm + y->span / 2 : (y->k >> (s & 15) & 1) | ((y->s | y->c) >> (s & 15) & 1) << 1;
+ }
+ int k_dice_tap_kind(int id) { return id < 5 ? 0 : id < 10 ? 1 : 2; }
++/* (0.8.34) black 1..4 while it plays: how loud the track sounds, up at the hit and down as it dies away (its meter, after the fader). As measured over 72
++ * rolled songs the hits stand at 65..90 of 100, between them it falls to 10..50: 40 is the faint light under it, 80 the full one */
++static int sounds(const KApp *a, int t)
++{
++    const int v = a->trk_lv[t];
++    return !a->playing || !a->trk_live ? 26 : v <= 40 ? 6 : v >= 80 ? 64 : 6 + (v - 40) * 58 / 40;
++}
+ int k_dice_led(const KApp *a, int id)
+ {
+     const KDice *d = &a->dice;
+@@ -1437,7 +1444,7 @@ int k_dice_led(const KApp *a, int id)
+     if (id == 26) return d->on == K_DICE_TYPE ? d->genre < K_DICE_GENRES ? wave : 0 : wave + 12;   /* on, or all anew */
+     if (id == 25 && (d->on == K_DICE_TAP || d->on == K_DICE_SING)) return d->n_tap | d->n_ev | d->nch ? 26 : 0;   /* all gone */
+     if (d->on == K_DICE_TYPE) return id < K_DICE_GENRES ? id == d->genre ? 64 : wave : 0;
+-    if (d->on == K_DICE_ROLL) return id < 7 ? id == k_dice_part(a) ? 64 : 14 : id >= 7 && id < 16 ? id - 7 == d->genre ? 64 : 6 : id >= 16 && id < 20 ? 26 : id == 21 ? d->had ? 26 : 0 : id == 23 ? 26 : 0;
++    if (d->on == K_DICE_ROLL) return id < 7 ? id == k_dice_part(a) ? 64 : 14 : id >= 7 && id < 16 ? id - 7 == d->genre ? 64 : 6 : id >= 16 && id < 20 ? sounds(a, id - 16) : id == 21 ? d->had ? 26 : 0 : id == 23 ? 26 : 0;
+     if (d->down >> id & 1) return 64;
+     if (d->on == K_DICE_TAP) return k_dice_tap_kind(id) == 1 ? 24 : 8;   /* three fields */
+     return a->playing && a->step >= 0 && a->step % 4 == 0 ? 12 : 4;
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 8274546..b3f06ac 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -273,6 +273,10 @@ static void longer(void)   /* (0.8.31) the melody over 2, 4, 8 bars, stretched;
+         key(26, 30); wait_ms(1500); h = notes_of(); w = whole();
+         for (k = 0; k < 8; k++) { const uint32_t t0 = a.play_ms; key(23, 30); wait_ms(100); assert(a.playing && a.play_ms == t0 && notes_of() == h && whole() != w); fx = whole(); if (k < 7) w = fx; }
+         key(21, 30); wait_ms(300); assert(notes_of() == h && whole() == w && whole() != fx); key(21, 30); wait_ms(300); assert(whole() == fx); }
++    {   uint16_t pk[K_TRACKS] = {0};   /* (0.8.34) black 1..4 show how loud each track sounds */
++        assert(k_dice_led(&a, 16) == 26); wait_ms(20); a.trk_ms = a.clock_ms; pk[0] = 20000; pk[1] = 3000; k_set_track_peaks(&a, pk, a.clock_ms);
++        assert(k_dice_led(&a, 16) == 64 && k_dice_led(&a, 17) > 20 && k_dice_led(&a, 17) < 50 && k_dice_led(&a, 18) == 6); pk[0] = 0;
++        k_set_track_peaks(&a, pk, a.clock_ms + 200); assert(k_dice_led(&a, 16) > 6 && k_dice_led(&a, 16) < 64); k_set_track_peaks(&a, pk, a.clock_ms + 700); assert(k_dice_led(&a, 16) == 6); a.trk_live = 0; }
+     {   int k, lo = 99999, hi = -1; a.dice.sure = 0;   /* (0.8.34) SAVE breathes */
+         for (k = 0; k < 42; k++) { const int v = k_save_pulse(&a); wait_ms(50); if (v < lo) lo = v; if (v > hi) hi = v; }
+         assert(lo >= 0 && lo < 1024 && hi > 60 * 256 && hi <= 64 * 256); }
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index 0fc0a5f..33dd9ae 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -590,6 +590,7 @@ static int shots_dice(const char *dir)
+         if (st > 20 && st < 25) { DK(K_ACT_KEY, 7, 0); DK(K_ACT_KEY, 9, 0); DK(K_ACT_KEY, 11, 0); DW(200); DP(26, 50, st == 21 ? 350 : 4000); }
+         if (st > 26) { DP(0, 30, 200); a.dice.genre = 0; a.dice.on = K_DICE_ROLL; a.dice.sure = 2; now = st == 27 ? 60000 : 61600; a.clock_ms = now; a.home_list = 0; }
+         if (st == 22) { a.dice.pick = 3; }
++        if (st == 23) { static const uint8_t LV[4] = {82, 66, 30, 56}; a.trk_live = 1; memcpy(a.trk_lv, LV, 4); }
+         if (st == 24) { DP(26, 50, 2500); }   /* (0.8.31: another roll: BACK beside EDIT) */
+         if (!ui_draw_init(p, K_THEME_DARK)) return 1;
+         for (i = 0; i < 3; i++) ui_draw(&a, &c, now);
