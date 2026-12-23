@@ -243,3 +243,10 @@ Song Dice: songs built layer by layer, a second and bigger drop, the white keys 
 - GitHub release v0.8.26 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8d857c0fbd61124d0f8e03486e510b70cbfdf98f7c81168d410c34989d73308d`.
 - Resource hub: comment for 0.8.25 and 0.8.26 posted 2026-12-23, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-7971248526
+
+## 0.8.27 (2026-12-23)
+
+Song Dice: a free cast, sounds and drums by genre, input that keeps what was played. Stier 16, Kiesel 10, Mops 15: the same sound for less time.
+- GitHub release v0.8.27 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `a168d90822cf7b869f30bba94dd755c2f4bb1d8f8868b07851bbb8950b59237c`.
+- Resource hub: no comment posted.
