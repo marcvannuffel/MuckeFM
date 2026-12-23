@@ -92,7 +92,7 @@ HOME + ARP · white 1–9 the genre, again = on
 Tap a beat (left low, right high): it goes round · tap over it to change it
 Whistle a melody on the keys · 3 keys together = a chord
 In 2 and 3: black 11 = on · black 10 = clear · OCT− a step back
-The dice: black 11 / ALGORITHM another song · PRESETS another way
+The dice: black 11 / ALGORITHM another song · PRESETS another way · black 5 back · 6 edit · 7 effects
 black 1–4 only drums · bass · voice · chords anew
 white 1 from the top · white 1–7 intro main voice break build drop outro · white 8–16 another genre
 SAVE next free slot (full: white 1–6, twice) · HOME the old song backguide → song dice
