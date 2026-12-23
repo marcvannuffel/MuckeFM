@@ -1,0 +1,557 @@
+From bb232c705a4a02030e8889493f2263126ef0226a Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:08:16 +0100
+Subject: [PATCH 267/267] HOME's list stands once HOME is let go: HOME again
+ opens the settings, any other control closes it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md             |  6 ++--
+ platforms/fm1hw/fm1_main.c |  2 +-
+ src/kreisel.c              | 56 ++++++++++++++++++--------------------
+ src/kreisel.h              | 15 +++++-----
+ src/kreisel_scene.c        |  3 +-
+ src/ui/draw.c              |  2 +-
+ src/ui/draw_song.c         | 27 +++++++++---------
+ tests/core_test.c          | 55 +++++++++++++++++++++++++------------
+ tests/param_test.c         | 11 ++++----
+ tests/play_test.c          |  9 +++---
+ 10 files changed, 100 insertions(+), 86 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index b515463..26262a4 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -32,7 +32,7 @@ Rules that hold everywhere:
+ - **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
+ - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
+ - **HOME held** a moment raises a list of what HOME + another control does, in words, keys square and knobs round (ARP Song Dice, GLO the live mode, REC undo, SELECT the track,
+-  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
++  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); let go of HOME and the list stands (MuckeFM 0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else. Held
+   while something asks, HOME only cancels it.
+ - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+ 
+@@ -368,11 +368,11 @@ change back and the dot goes too. When the battery runs low (its picture turns r
+ 
+ Songs and presets can be copied to and from a computer as `.fune` files ([TRANSFER.md](TRANSFER.md)).
+ 
+-## Settings (HOME held)
++## Settings (HOME held, then HOME again)
+ 
+ | Tab | Rows |
+ | --- | --- |
+-| Display | the LEDs (the FM-1), screen off, (MuckeFM) *Tips* (Off out of the box; On: each page opened shows one of its hidden key combinations, the next one each time; the row was called Help before 0.8.5); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
++| Display | the LEDs (the FM-1), screen off, (MuckeFM) *Tips* (Off out of the box; On: each page opened shows one of its hidden key combinations, the next one each time; the row was called Help before 0.8.5); (MuckeFM) *Hold*: how long a hold takes – SEQ to its tools, a step to its menu: Normal 0.8 s, Long 1.2 s, Short 0.5 s (Fune's); (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
+ | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
+ | Metro | the metronome, its sound, count-in |
+ | Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock source is set from a computer): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 9859a83..48d31c4 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -816,7 +816,7 @@ static void btn_event(uint32_t i, int down, uint32_t now)
+     int g = BTN_GROUP[i];
+     if (down) {
+         if (g >= 0) act(K_ACT_PAGE_GROUP_DOWN, g, 0, now);
+-        else if (i == MB_HOME) act(K_ACT_HOME_DOWN, 0, 0, now);   /* a short press is HOME, held it opens the settings */
++        else if (i == MB_HOME) act(K_ACT_HOME_DOWN, 0, 0, now);   /* a short press is HOME, held it shows its list */
+         else if (i == MB_SAVE) act(K_ACT_SAVE, 0, 0, now);   /* a menu row confirmed, or the SAVE page (songs, presets: fm1_store.c) */
+         else if (i == MB_PLAY) act(K_ACT_PLAY, 0, 0, now);
+         else if (i == MB_REC) { rec_home = app.home_held ? 1 : 0; rec_ms = now; act(K_ACT_REC, 0, 0, now); }   /* (HOME held: a step back) */
+diff --git a/src/kreisel.c b/src/kreisel.c
+index a83c979..678023e 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -62,7 +62,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+     X(T_HOME_PLAY,"HOME + PLAY","play on where it stopped") \
+     X(T_HOME_K1_K4,"HOME + K1-K4","a value to its default") \
+     X(T_FX_WHITE_KEY,"FX + white key","live FX, tap twice: lock") \
+-    X(T_HOME_HELD_2_S,"HOME held 2 s","settings (Tips)") \
++    X(T_HOME_HELD_HOME,"HOME held: HOME","settings (Tips)") \
+     X(T_STEP_HELD_LONG,"step held long","its menu: chance, ratchet ..") \
+     X(T_SEQ_WHITE_KEY,"SEQ + white key","track length 1-16") \
+     X(T_STEP_OTHER_STEP,"step + other step","the note lasts to there") \
+@@ -127,7 +127,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+ enum{TIP_TEXTS(TIP_ID) T_COUNT};
+ static const char TIP_ALL[]=TIP_TEXTS(TIP_TEXT);
+ static const uint8_t TIP_HOME[]={T_HOME_ARP,T_HOME_SELECT,T_GLO_BLACK_KEY_1_4,T_GLO_BLACK_KEY_6_9,T_HOME_GLO,T_HOME_SEQ,
+-    T_HOME_REC,T_HOME_PLAY,T_HOME_K1_K4,T_FX_WHITE_KEY,T_HOME_HELD_2_S,T_STEP_HELD_LONG};
++    T_HOME_REC,T_HOME_PLAY,T_HOME_K1_K4,T_FX_WHITE_KEY,T_HOME_HELD_HOME,T_STEP_HELD_LONG};
+ static const uint8_t TIP_STEP[]={T_SEQ_WHITE_KEY,T_STEP_OTHER_STEP,T_STEP_OTHER_STEP_2X,T_STEP_K1_K4,T_STEP_PRESETS,
+     T_STEP_HOME_K1_K4,T_SEQ_SELECT,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG,T_LAST_BLACK_KEY,T_SEQ_REC,T_SEQ_PRESETS,T_SEQ_ALGORITHM};
+ static const uint8_t TIP_DRUM[]={T_BLACK_KEY,T_SEQ_BLACK_KEY,T_STEP_K1_K4,T_SEQ_SELECT,T_STEP_PRESETS,T_SEQ_WHITE_KEY};
+@@ -1415,9 +1415,10 @@ void k_qr_show(KApp *a,int how) { a->qr=(uint8_t)how;a->qr_ms=0; }
+ /* (0.8.1) one of ours older than K_OWN says, or missing while others are here: the same code under UPDATE, every boot until it is
+  * updated (a key: gone for this boot); none at all wins (ADD) */
+ void k_qr_boot(KApp *a) { if(!k_own_installed())k_qr_show(a,K_QR_ADD);else if(k_own_outdated())k_qr_show(a,K_QR_UPDATE);else if(!a->set_v[K_SET_BOOT_QR])k_qr_show(a,K_QR_BOOT); }
++static int no_press(const KAction *e) { return e->type==K_ACT_MASTER_DELTA||e->type==K_ACT_HOME_UP||e->type==K_ACT_PAGE_GROUP_UP||((e->type==K_ACT_KEY||e->type==K_ACT_STEP_HOLD)&&!e->b); }   /* (the pot, a release) */
+ static int qr_takes(KApp *a,const KAction *e) {   /* 1: the action was the one that shuts it */
+     const int boot=a->qr==K_QR_BOOT;
+-    if(e->type==K_ACT_MASTER_DELTA||e->type==K_ACT_HOME_UP||e->type==K_ACT_PAGE_GROUP_UP||((e->type==K_ACT_KEY||e->type==K_ACT_STEP_HOLD)&&!e->b))return 0;   /* (the pot, a release) */
++    if(no_press(e))return 0;
+     if(!boot&&(!a->qr_ms||(int32_t)(e->time_ms-a->qr_ms)<(int32_t)K_QR_EAT_MS))return 1;
+     a->qr=0;
+     return !boot;
+@@ -2046,12 +2047,11 @@ static void value_delta(KApp *a,int delta,uint32_t ms) {
+         a->track=n.index;add_param(a,K_PAGE_MIXER,0,delta);a->track=t;
+     }
+ }
+-#define K_TOOLS_HOLD_MS 500u   /* SEQ held this long: its tools (as HOME held: the settings); (MuckeFM) Short's, k_hold_ms */
+-uint32_t k_hold_ms(const KApp *a, int which)   /* (MuckeFM) the Hold setting: Normal (time to read the strip), Long, Short (Fune's) */
++#define K_TOOLS_HOLD_MS 500u   /* SEQ held this long: its tools; (MuckeFM) Short's, k_hold_ms */
++uint32_t k_hold_ms(const KApp *a)   /* (MuckeFM) the Hold setting: Normal (time to read the strip), Long, Short (Fune's) */
+ {
+-    static const uint16_t MS[2][3] = {{2000u, 3000u, (uint16_t)K_HOME_SETTINGS_MS}, {800u, 1200u, (uint16_t)K_TOOLS_HOLD_MS}};
+-    const int v = a->set_v[K_SET_HOLD] < 3 ? a->set_v[K_SET_HOLD] : 0;
+-    return MS[which == K_HOLD_TOOLS][v];
++    static const uint16_t MS[3] = {800u, 1200u, (uint16_t)K_TOOLS_HOLD_MS};
++    return MS[a->set_v[K_SET_HOLD] < 3 ? a->set_v[K_SET_HOLD] : 0];
+ }
+ static void held_tools(KApp *a,int g,uint32_t ms);
+ static void rec_flush(KApp *a);
+@@ -2063,7 +2063,7 @@ void k_tick(KApp *a,uint32_t time_ms) {
+     k_io_out_sync(a);   /* (MuckeFM) the MIDI out channels, from the settings */
+     k_dice_tick(a,time_ms);
+     if(a->hold_step>=0&&!a->hold_used&&!a->hold_grab&&!a->smenu_open&&(hold_ok(a)||k_hold_any(a))&&
+-       (uint32_t)(time_ms-a->hold_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS))k_smenu_open(a);   /* (MuckeFM) a step held long, untouched: its menu */
++       (uint32_t)(time_ms-a->hold_since_ms)>=k_hold_ms(a))k_smenu_open(a);   /* (MuckeFM) a step held long, untouched: its menu */
+     if(a->page==K_PAGE_SONG&&a->chain_play&&a->playing&&a->chain_pos>=0&&
+        (a->chain_pos<a->song_off||a->chain_pos>=a->song_off+K_SONG_VIS)){   /* SONG playing past its window: the window follows it */
+         const int col=a->focused<a->focus_count&&a->focus[a->focused].kind==K_NODE_SCENE?a->focused:0,len=k_chain_len(a);
+@@ -2131,16 +2131,13 @@ void k_tick(KApp *a,uint32_t time_ms) {
+     }
+     if(!a->home_told&&!a->qr){a->home_told=1;k_tip_show(a,a->page,time_ms);}   /* (0.8.32) the power on: once */
+     if(k_home_strip_rise(a,time_ms)){a->home_told=2;a->tip.kind=0;}   /* (its list is up: seen; no tip over it) */
+-    if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release; never the settings) */
+-    if(a->home_held && !a->home_fired && (uint32_t)(time_ms-a->home_since)>=k_hold_ms(a,K_HOLD_SETTINGS)){   /* HOME held: the settings (their release does nothing) */
+-        a->home_fired=2;   /* (2: the hold opened them; SELECT, a knob, REC, PLAY or PRESETS while HOME is still held closes them again) */
+-        if(K_SETTINGS>0){a->settings_open=1;a->settings_sel=k_setting_first(a);PLUGS_SHUT(a);a->menu_open=0;a->save_open=0;a->save_ask=0;a->set_ask=0;}
+-    }
++    if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release; never the list) */
++    if(a->home_list && (dialog_up(a)||a->settings_open||a->dice.on))a->home_list=0;   /* (0.8.33: a sheet came up over HOME's list: the list is over) */
+     /* a page key held + SELECT opens its tools (k_dispatch). SEQ held alone a while opens them too (
+      *); its release then leaves them open, as after SELECT. The other page keys held
+      * alone still do nothing (GLO held is mute and solo's modifier) */
+     if(a->group_held==K_GROUP_PATTERN && !a->group_combo && !a->tools_open && !a->menu_open && !a->settings_open && !a->save_open &&
+-       !a->save_ask && !a->name_open && (uint32_t)(time_ms-a->held_since_ms)>=k_hold_ms(a,K_HOLD_TOOLS)){
++       !a->save_ask && !a->name_open && (uint32_t)(time_ms-a->held_since_ms)>=k_hold_ms(a)){
+         a->group_combo=1;   /* (its release: no page turn) */
+         held_tools(a,K_GROUP_PATTERN,time_ms);
+     }
+@@ -2737,7 +2734,7 @@ static int hold_dispatch(KApp *a,KAction e){
+     switch(e.type){
+         case K_ACT_PARAM_DELTA:
+             if(!e.b||e.a<0||e.a>=cards)return 1;
+-            if(a->home_held){if(a->home_fired==2)a->settings_open=0;a->home_fired=1;k_hold_reset(a,e.a);}   /* HOME + K: its lock off */
++            if(a->home_held){a->home_fired=1;k_hold_reset(a,e.a);}   /* HOME + K: its lock off */
+             else k_hold_turn(a,e.a,a->turn_steps?a->turn_steps:e.b);
+             a->hold_row=(int8_t)e.a;
+             return 1;
+@@ -2935,6 +2932,8 @@ static void dispatch(KApp *a,KAction e) {
+     if(a->learn&&k_learn_action(a,e))return;   /* MIDI learn: the control pointed at, not turned (kreisel_io.c) */
+ #endif
+     if(a->dice.on&&k_dice_dispatch(a,e))return;   /* (MuckeFM 0.8.25) Song Dice has every control but the volume */
++    if(a->home_list&&!a->home_held&&e.type!=K_ACT_HOME_DOWN&&e.type!=K_ACT_PARAM_SET&&!no_press(&e)){a->home_list=0;return;}   /* (0.8.33) HOME's list stands: any
++                                                 * other control puts it away and does nothing else */
+     if(a->smenu_eat_home&&e.type==K_ACT_HOME_UP){a->smenu_eat_home=0;return;}   /* (MuckeFM) HOME closed the step menu: its release does nothing */
+     if(a->smenu_open&&smenu_dispatch(a,e))return;   /* (MuckeFM) the step menu up (a step held long) */
+     if(e.type==K_ACT_UNDO||e.type==K_ACT_REDO){   /* the history (D7); a menu, the settings, SAVE, a name or the tools up: nothing */
+@@ -2962,35 +2961,36 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(e.type==K_ACT_HOME_DOWN){a->home_held=1;a->home_fired=0;a->home_since=e.time_ms;return;}
+     if(e.type==K_ACT_HOME_UP){
+-        int was=a->home_held&&!a->home_fired;
++        const int was=a->home_held&&!a->home_fired,again=a->home_list,up=k_home_strip_rise(a,e.time_ms);
+         const int long_held=(uint32_t)(e.time_ms-a->home_since)>=K_TAP_MS;
+-        a->home_held=0;a->home_fired=0;
+-        if(!was)return;   /* the hold opened the settings: the release does nothing */
+-        if(long_held)return;   /* (MuckeFM) held a while (its strip up), then let go: given up, the page behind stays */
++        a->home_held=a->home_fired=a->home_list=0;
++        if(!was)return;   /* a combo: the release does nothing */
++        if(again){   /* (0.8.33) its list stood, HOME again: the settings */
++            if(K_SETTINGS>0){a->settings_open=1;a->settings_sel=k_setting_first(a);PLUGS_SHUT(a);a->set_ask=0;}
++            return;
++        }
++        if(long_held){a->home_list=up>0;return;}   /* (0.8.33) held until its list was up, then let go: the list stands, to be read in peace; the page behind stays */
+         e.type=K_ACT_BACK;   /* a short press: HOME */
+     }
+     if(a->home_held && !a->home_fired && e.type!=K_ACT_PARAM_SET && e.type!=K_ACT_PAGE_GROUP_UP && e.type!=K_ACT_SETTINGS &&
+        !((e.type==K_ACT_KEY||e.type==K_ACT_STEP_HOLD||e.type==K_ACT_GRAB)&&!(e.type==K_ACT_GRAB?e.a:e.b)) &&
+        !((e.type==K_ACT_PARAM_DELTA||e.type==K_ACT_MASTER_DELTA||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_TYPE_DELTA||e.type==K_ACT_SELECT_DELTA||
+           e.type==K_ACT_OCTAVE_DELTA)&&!e.a&&!e.b))
+-        a->home_fired=1;   /* HOME held + any other control (2026-11-22, controls review F1): a combo, not the settings later nor HOME on the
++        a->home_fired=1,a->home_list=0;   /* HOME held + any other control (2026-11-22, controls review F1): a combo, not the settings later nor HOME on the
+                             * release (before, ALGORITHM, a key, SAVE, a page key, the volume or a knob on SONG did their own and the
+                             * settings opened anyway at 500 ms). (Releases, the link's copies: not a press) */
+     if(a->home_held && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_GLO){   /* (MuckeFM) HOME held + GLO: the live mode on or off */
+-        if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
+         k_stage(a,!a->stage);
+         return;
+     }
+     if(a->home_held && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_ARP && !a->menu_open && !a->save_open && !a->save_ask && !a->name_open){   /* (MuckeFM 0.8.25) HOME held + ARP: Song Dice */
+-        if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
+         if(!a->settings_open)k_dice_start(a,e.time_ms);
+         return;
+     }
+     if(a->home_held && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_PATTERN){   /* (MuckeFM) HOME held + SEQ: the white keys
+                                                  * steps or notes (Settings' Keys), on every page; STEP and a drum track's keep their steps */
+-        if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
+         if(a->stage)return;   /* (the live mode: its keys have fixed jobs; SEQ taken here, so it is not left held) */
+         a->set_v[K_SET_KEYS]=(uint8_t)!a->set_v[K_SET_KEYS];a->set_pending=1;
+@@ -3002,7 +3002,6 @@ static void dispatch(KApp *a,KAction e) {
+     if(a->stage && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->home_held && stage_dispatch(a,e))return;
+     if(a->home_held && (e.type==K_ACT_REC||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)){   /* HOME held: REC undoes the last tool
+                                                  * (again: redoes), PRESETS turns the octave, as OCT does everywhere (2026-11-22) */
+-        if(a->home_fired==2)a->settings_open=0;   /* (held a while first: the settings it opened give way) */
+         a->home_fired=1;
+         if(e.type==K_ACT_REC){if(k_hist_undo(a))k_balloon_show(&a->balloon,K_BALLOON_UNDO,e.time_ms);}   /* (D7: a step back a press) */
+         else if((e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)&&e.a){a->octave=clamp(a->octave+(e.a>0?1:-1),-3,3);k_balloon_show(&a->balloon,K_BALLOON_OCTAVE,e.time_ms);}
+@@ -3010,13 +3009,11 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(a->home_held && e.type==K_ACT_SAVE && !a->save_open && !a->save_ask && !a->name_open && !a->menu_open){   /* (MuckeFM) HOME held + SAVE:
+                                                  * the song kept at once in its slot (kreisel_save.c) */
+-        if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
+         if(!a->settings_open)k_save_song_quick(a);
+         return;
+     }
+     if(a->home_held && e.type==K_ACT_PLAY){   /* HOME held + PLAY: from where it stopped (stopped; playing: a stop as PLAY's), MIDI Continue */
+-        if(a->home_fired==2)a->settings_open=0;   /* (held a while first: the settings it opened give way) */
+         a->home_fired=1;
+         cont=!a->playing;
+     }
+@@ -3081,9 +3078,8 @@ static void dispatch(KApp *a,KAction e) {
+     if(e.type==K_ACT_KEY && !e.b && e.a>=0 && e.a<K_STEPS && (a->seq_len_key>>e.a&1u)){a->seq_len_key&=~(1u<<e.a);return;}   /* (its release: nothing) */
+     if(a->hold_step>=0 && hold_ok(a) && hold_dispatch(a,e))return;   /* a step held: the knobs on it alone (kreisel_step.c) */
+     if(a->home_held && e.type==K_ACT_PARAM_DELTA && e.b && a->page!=K_PAGE_SONG && !a->tools_open && !a->menu_open && !a->save_open &&
+-       !a->save_ask && !a->name_open && (!a->settings_open || a->home_fired==2)){   /* HOME held + K1..K4: that value back at its default
++       !a->save_ask && !a->name_open && !a->settings_open){   /* HOME held + K1..K4: that value back at its default
+                                                  * (2026-11-21; as SELECT, the settings the hold opened give way), its card shown as a turn's */
+-        if(a->home_fired==2)a->settings_open=0;
+         a->home_fired=1;
+         if(e.a>=0 && e.a<k_params_visible(a) && !k_page_unused(a,a->page)){
+             int i,p=a->win+e.a,j=p;
+@@ -3104,7 +3100,7 @@ static void dispatch(KApp *a,KAction e) {
+             for(n=e.a;n;n+=n>0?-1:1)k_dispatch(a,(KAction){n>0?K_ACT_FOCUS_NEXT:K_ACT_FOCUS_PREV,0,0,e.time_ms});
+             return;
+         }
+-        if(a->home_held){if(a->home_fired==2)a->settings_open=0;a->home_fired=1;e.type=K_ACT_TRACK_DELTA;}
++        if(a->home_held){a->home_fired=1;e.type=K_ACT_TRACK_DELTA;}
+         else if((a->page==K_PAGE_MIXER||a->page==K_PAGE_HOME) && !a->save_open && !a->menu_open && !a->settings_open && !a->save_ask){   /* the mixer: the strip; HOME: the
+                                                  * track (its macros on the knobs): a cursor, stopping at the first and the last (no wrap) */
+             e.a=clamp(a->track+e.a,0,K_TRACKS-1)-a->track;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 482bd58..dc312b4 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -243,7 +243,7 @@ typedef enum {
+     K_ACT_KEY,              /* a: a key of the bed (0..15 the white keys, 16..26 the black ones, left to right), b: 0 up, else down, its bits
+                              * 8..14 the strength (0: 100; a device that reads it, A1: 1 | vel << 8). What it does
+                              * depends on the page: STEP and DRUM, the steps and the lanes; ROLL, a note (step entry). */
+-    K_ACT_HOME_DOWN,        /* the HOME button down: a short press is BACK (on release), held 500 ms it opens the settings */
++    K_ACT_HOME_DOWN,        /* the HOME button down: a short press is BACK (on release), held it shows its list, HOME again: the settings */
+     K_ACT_HOME_UP,
+     K_ACT_SETTINGS,         /* open / close the settings (a platform with no HOME button to hold) */
+     K_ACT_SELECT_DELTA,     /* a: the SELECT encoder (the FM-1's): the cursor (rows, steps, lanes, menus); with HOME held, the track */
+@@ -471,7 +471,8 @@ typedef struct KApp {
+     KVal snap_lane[K_TRACKS][K_LANES][K_LANE_VALS], snap_plug[K_TRACKS][K_LANES][K_LANE_VALS];
+     uint16_t seq_len_key;   /* (MuckeFM) the white keys that went down as a length under SEQ: their release does nothing */
+     uint8_t group_combo;    /* the held page key was used with a key of the bed (GLO + black key: mute/solo); its release does nothing */
+-    uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (1; 2: it opened the settings) */
++    uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (a combo) */
++    uint8_t home_list;      /* (MuckeFM 0.8.33) HOME let go with its list up: the list stands until HOME again (the settings) or any other control (away) */
+     int8_t preset_slot[K_TRACKS];   /* the user preset a track's sound came from (PRESETS steps on from it), -1 none */
+     int8_t factory[K_TRACKS];       /* or the factory preset of its engine (presets_factory.c), -1 none */
+     char preset_name[K_TRACKS][K_NAME_LEN + 1];   /* its name (the header shows it), "" none */
+@@ -729,8 +730,7 @@ void k_undo_keep_preset(KApp *app, int t);   /* K10: track t's sound as it is (a
+ int k_bar_left(const KApp *app, int *beats);
+ #define K_STRIP_MS 300u   /* GLO held so long: the strip of scenes and mutes rises from the bottom of the screen */
+ int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (none) .. 256 (all) */
+-#define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS); (MuckeFM) Short's, k_hold_ms */
+-#define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold given up, not a press (no HOME page behind) */
++#define K_TAP_MS 400u              /* (MuckeFM) HOME let go after this long: a hold (its list stands), not a press */
+ #define K_HOLD_LOOK_MS 400u        /* (MuckeFM) a step that plays held this long and let go untouched: it stays on (it was looked at) */
+ #define K_FOCUS_MS 150u            /* (MuckeFM) a step held this long: the other steps' lights out (k_step_focus) */
+ #define K_QR_BOOT_MS 2000u         /* (MuckeFM) the QR code after the boot logo stands this long (a key or a knob: gone at once, and it does its own) */
+@@ -745,13 +745,12 @@ int k_own_installed(void);    /* (MuckeFM) how many of MuckeFM's five instrument
+ int k_own_outdated(void);     /* (MuckeFM 0.8.1) how many of them are missing or older than K_OWN says */
+ void k_qr_boot(KApp *app);    /* (MuckeFM) after the boot logo: none of ours here: K_QR_ADD; one missing or older: K_QR_UPDATE (both Boot QR
+                                * on or off); else Boot QR on: K_QR_BOOT */
+-enum { K_HOLD_SETTINGS, K_HOLD_TOOLS };
+-uint32_t k_hold_ms(const KApp *app, int which);
++uint32_t k_hold_ms(const KApp *app);   /* (MuckeFM) SEQ held to its tools, a step to its menu, as the Hold setting says */
+ enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
+ int k_engine_source(int e);   /* (MuckeFM) K_SRC_*: Fune's built-in, MuckeFM's own instrument, another plugin */
+ int k_engine_rank(int e);     /* (MuckeFM) its place in ALGORITHM's order: MuckeFM's, other plugins, Fune's */
+-int k_engine_by_rank(int r);   /* (MuckeFM) HOME held to the settings, SEQ held to its tools, as the Hold setting says */
+-int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo */
++int k_engine_by_rank(int r);   /* (MuckeFM) the engine at that place */
++int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo; it stands after HOME (home_list) */
+ /* the selection and the clipboard (C3): one for every device. k_select: SONG's column (K_SEL_SCENE, idx the chain's entry),
+  * DRUM's lane in hand (K_SEL_LANE, idx the lane: it is taken in hand); K_SEL_NONE the value in hand. k_edit: op 0
+  * copy, 1 paste, 2 clear, on what is selected on the page in hand (else on the value in hand: clear its default); 1 done.
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index b46b17d..8c5e849 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -252,7 +252,8 @@ int k_strip_rise(const KApp *a, uint32_t now)
+ int k_home_strip_rise(const KApp *a, uint32_t now)   /* HOME held alone (no combo yet): its strip, as GLO's rises */
+ {
+     uint32_t dt;
+-    if (!a->home_held || a->home_fired || a->menu_open || a->settings_open || a->save_open || a->tools_open || a->name_open || a->save_ask) return 0;
++    if (!(a->home_held || a->home_list) || a->home_fired || a->menu_open || a->settings_open || a->save_open || a->tools_open || a->name_open || a->save_ask) return 0;
++    if (a->home_list) return 256;
+     dt = now - a->home_since;
+     if (dt < K_STRIP_MS) return 0;
+     if (a->set_v[K_SET_ANIM]) return 256;
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 55282f7..cf5a475 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -633,7 +633,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     draw_popup();   /* (a desktop's right click, an insert's list: over everything) */
+     draw_tempo_pop(a);
+     th.accent = lime;
+-    busy |= a->home_held && !a->home_fired;   /* (HOME held: its strip rises, its ring counts down) */
++    busy |= a->home_held && !a->home_fired && !a->home_list && now - a->home_since < 600u;   /* (HOME held: its list rises, then stands still) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+     if (!busy && (sk_row_pulsing || ui_header_breathing(a) || a->playing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index b9bc00b..c7da3f3 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -265,12 +265,12 @@ static void draw_tools_strip(const KApp *a, KRect box)
+     if (cw > 24) cw = 24;
+     for (i = 0; i < n; i++) g_icon(&cv, x + i * cw + (cw - 16) / 2, cy - 8, 16, tool_icon(tl[i]), th.mid);
+ }
+-/* HOME's help (0.8.32: a list over the whole page, in words): HOME held a moment, alone: HOME's key at the top, with a ring counting down
+- * to the settings; under it a line each, the other control as what it is (a key square, a knob round with its mark) and what they do */
+-void draw_wait_ring(int cx, int cy, int r, int left, int beats, uint32_t arc, uint32_t dim);   /* (draw_header.c) */
++/* HOME's help (0.8.32: a list over the whole page, in words): HOME held a moment, alone: HOME's key at the top, beside it what HOME
++ * again and any other key do (0.8.33: it stands when HOME is let go); under it a line each, the other control as what it is (a key square, a knob round with its mark) and what they do */
+ #define HOME_ROWS 7
+-static int home_pitch(void) { const int p = (cv.h - LINE_Y - 6 - 35) / HOME_ROWS; return p > 32 ? 32 : p; }
+-static int home_strip_h(void) { return 35 + HOME_ROWS * home_pitch(); }
++#define HOME_HEAD 35   /* its head: HOME's key, two lines beside it */
++static int home_pitch(void) { const int p = (cv.h - LINE_Y - 6 - HOME_HEAD - 7) / HOME_ROWS; return p > 32 ? 32 : p; }
++static int home_strip_h(void) { return HOME_HEAD + 7 + HOME_ROWS * home_pitch(); }
+ static void home_cap(int x, int y, int w, int h, const char *t, int knob, uint32_t c)
+ {
+     const int f = h > 16 ? GF_M : GF_S, m = y + h / 2;
+@@ -278,22 +278,23 @@ static void home_cap(int x, int y, int w, int h, const char *t, int knob, uint32
+     if (knob) { g_rrect(&cv, x + 5, m - 5, 10, 10, 5, th.ink); g_rrect(&cv, x + 6, m - 4, 8, 8, 4, c); g_fill(&cv, x + 9, m - 4, 2, 4, th.ink); }
+     g_text_box(&cv, x + (knob ? 14 : 0), y, w - (knob ? 16 : 0), h, f, t, th.ink, 0);
+ }
+-static void draw_home_strip(const KApp *a, KRect box)
++static void draw_home_strip(KRect box)
+ {
+     static const char *const CAP[HOME_ROWS] = {"ARP", "GLO", "REC", "SELECT", "PRESETS", "K1-K4", "FX"},   /* (the keys, then the knobs; the last without HOME: FX held + a white key) */
+         *const DOES[HOME_ROWS] = {"Song Dice", "live mode", "undo", "change track", "octave", "reset a value", "punch-in FX"};
+-    const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
+     const int p = home_pitch(), ch = p > 22 ? 18 : p > 17 ? 16 : p - 2, f = ch > 16 ? GF_M : GF_S, w = g_text_w(f, "PRESETS") + 24, x = box.x + 8;
+-    int k, y = box.y + 6;
++    int k, y = box.y + (HOME_HEAD - ch) / 2;
+     g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
+     home_cap(x, y, w, ch, "HOME", 0, th.accent);
+     g_text(&cv, x + w + 5, y + (ch - g_text_h(f)) / 2, f, "+", th.text);
+-    g_text(&cv, box.x + box.w - 32 - g_text_w(GF_S, "hold: settings"), y + (ch - g_text_h(GF_S)) / 2, GF_S, "hold: settings", th.mid);
+-    draw_wait_ring(box.x + box.w - 18, y + ch / 2, 6, dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold), 0, th.text, k_mix(th.surf, th.text, 22));
+-    g_fill(&cv, x, box.y + 28, box.w - 16, 1, k_mix(th.surf, th.text, 16));
++    for (k = 0; k < 2; k++) {
++        static const char *const S[2] = {"again: settings", "other key: close"};
++        g_text(&cv, box.x + box.w - 8 - g_text_w(GF_S, S[k]), box.y + HOME_HEAD / 2 + (k ? 1 : -g_text_h(GF_S)), GF_S, S[k], k ? th.mid : th.text);
++    }
++    g_fill(&cv, x, box.y + HOME_HEAD, box.w - 16, 1, k_mix(th.surf, th.text, 16));
+     for (k = 0; k < HOME_ROWS; k++) {
+         const int fx = k == HOME_ROWS - 1;
+-        y = box.y + 30 + k * p + (p - ch) / 2 + 2 * fx;
++        y = box.y + HOME_HEAD + 2 + k * p + (p - ch) / 2 + 2 * fx;
+         if (fx) g_fill(&cv, x, y - (p - ch) / 2 - 2, box.w - 16, 1, k_mix(th.surf, th.text, 16));
+         home_cap(x, y, fx ? w - 26 : w, ch, CAP[k], k > 2 && !fx, fx ? th.accent : k_mix(th.surf, th.text, 72));
+         if (fx) { g_text(&cv, x + w - 22, y + (ch - g_text_h(f)) / 2, f, "+", th.text); g_rrect(&cv, x + w - 9, y, 9, ch, 2, 0xE8E8E8); }   /* (a white key) */
+@@ -303,7 +304,7 @@ static void draw_home_strip(const KApp *a, KRect box)
+ void draw_strip(const KApp *a)
+ {
+     {   const int hr = k_strip_rise(a, now) ? 0 : k_home_strip_rise(a, now), hh = home_strip_h();
+-        if (hr) { draw_home_strip(a, (KRect){(int16_t)2, (int16_t)(cv.h - 2 - hh * hr / 256), (int16_t)(cv.w - 4), (int16_t)hh}); return; }
++        if (hr) { draw_home_strip((KRect){(int16_t)2, (int16_t)(cv.h - 2 - hh * hr / 256), (int16_t)(cv.w - 4), (int16_t)hh}); return; }
+     }
+     const int rise = k_strip_rise(a, now), h = a->group_held == K_GROUP_GLO ? strip_h() : tools_strip_h();
+     if (rise && a->group_held == K_GROUP_FX) { draw_live_surface(a, rise); return; }   /* FX held: Live FX's surface (draw_livefx.c) */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 01e5cf0..feb6f94 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -108,8 +108,8 @@ int main(void){
+      assert(h.page==K_PAGE_SOUND&&h.octave==0&&h.balloon.kind==K_BALLOON_OCTAVE);   /* OCT on a page: the octave, the page stays */
+      k_open_page(&h,K_PAGE_SONG);act(&h,K_ACT_OCTAVE_DELTA,-1,0,0);assert(h.page==K_PAGE_SONG&&h.octave==-1);h.octave=0;   /* SONG too: the octave (2026-11-22) */
+      k_open_page(&h,K_PAGE_HOME);
+-     act(&h,K_ACT_HOME_DOWN,0,0,3000);k_tick(&h,3000+K_HOME_SETTINGS_MS);act(&h,K_ACT_HOME_UP,0,0,3100+K_HOME_SETTINGS_MS);assert(h.page==K_PAGE_HOME);   /* held: nothing on its release (the settings) */
+-     k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,6000);k_tick(&h,6000+K_HOME_SETTINGS_MS);act(&h,K_ACT_HOME_UP,0,0,6100+K_HOME_SETTINGS_MS);assert(h.page==K_PAGE_FX);}
++     act(&h,K_ACT_HOME_DOWN,0,0,3000);k_tick(&h,4200);act(&h,K_ACT_HOME_UP,0,0,4300);assert(h.page==K_PAGE_HOME&&h.home_list);act(&h,K_ACT_KEY,3,1,4400);   /* held: its list, the page stays */
++     k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,6000);k_tick(&h,7200);act(&h,K_ACT_HOME_UP,0,0,7300);assert(h.page==K_PAGE_FX);}
+     assert(a.group_held==-1);
+     act(&a,K_ACT_TRACK_DELTA,1,0,0);assert(a.track==1);
+     act(&a,K_ACT_TRACK_DELTA,-1,0,0);assert(a.track==0);
+@@ -498,12 +498,31 @@ int main(void){
+         k_tick(&r,1400);act(&r,K_ACT_KEY,6,0,1400);assert(r.roll[0][k].len==2);   /* held: its length from the step it went to */
+         r.step_seen=-1;act(&r,K_ACT_KEY,4,1,1490);act(&r,K_ACT_KEY,4,0,1495);assert(r.rec_wait_n==0&&k_roll_at(&r,0,0,5,60)>=0);   /* (the step's start unseen: as before) */
+     }
+-    {   /* (MuckeFM) Hold: Normal: HOME's settings at 2 s, not at 1.2; let go after its strip rose (0.4 s on): the page behind stays */
+-        KApp h;k_init(&h);k_open_page(&h,K_PAGE_FX);
+-        act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,2300);assert(!h.settings_open);k_tick(&h,3000);assert(h.settings_open);act(&h,K_ACT_HOME_UP,0,0,3100);
+-        k_init(&h);k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,1500);act(&h,K_ACT_HOME_UP,0,0,1600);assert(h.page==K_PAGE_FX&&!h.settings_open);
+-        k_init(&h);k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,1000);act(&h,K_ACT_HOME_UP,0,0,1150);assert(h.page!=K_PAGE_FX);   /* a tap: HOME does its job */
+-        k_init(&h);h.set_v[K_SET_HOLD]=1;act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,3900);assert(!h.settings_open);k_tick(&h,4000);assert(h.settings_open);   /* Long: 3 s */
++    {   /* (MuckeFM 0.8.33) HOME held: its list, however long; let go it stands. HOME again: the settings; any other control: away, and it does nothing else */
++        static const KAction OTHER[8]={{K_ACT_KEY,3,1,0},{K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,0},{K_ACT_PLAY,0,0,0},{K_ACT_REC,0,0,0},{K_ACT_SAVE,0,0,0},
++                                       {K_ACT_KNOB_TURN,0,1,0},{K_ACT_SELECT_DELTA,1,0,0},{K_ACT_OCTAVE_DELTA,1,1,0}};
++        static KApp h,was;int k,pg;
++        for(k=0;k<12;k++){
++            k_init(&h);k_open_page(&h,K_PAGE_FX);if(k==11)k_stage(&h,1);pg=h.page;
++            act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,1500);assert(k_home_strip_rise(&h,1500)==256);k_tick(&h,9000);assert(!h.settings_open&&k_home_strip_rise(&h,9000)==256);
++            act(&h,K_ACT_HOME_UP,0,0,9100);k_tick(&h,60000);assert(h.home_list&&!h.home_held&&(int)h.page==pg&&!h.settings_open&&k_home_strip_rise(&h,60000)==256);
++            act(&h,K_ACT_MASTER_DELTA,1,0,60010);act(&h,K_ACT_KEY,3,0,60020);act(&h,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,60030);assert(h.home_list);   /* the pot, a release: it stands */
++            if(k<8){
++                KAction e=OTHER[k];memcpy(&was,&h,sizeof h);e.time_ms=60100;k_dispatch(&h,e);
++                assert(!h.home_list&&!k_home_strip_rise(&h,60100)&&h.page==was.page&&h.track==was.track&&h.playing==was.playing&&h.recording==was.recording&&!h.save_open&&h.group_held<0&&!h.settings_open);
++                assert(!memcmp(h.params,was.params,sizeof h.params)&&k_step_on(&h,h.track,3)==k_step_on(&was,h.track,3));
++                act(&h,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,60150);assert(h.page==K_PAGE_FX);
++                if(k==2){act(&h,K_ACT_PLAY,0,0,60200);assert(h.playing);}   /* (the next press does its own again) */
++            }else if(k==8||k==11){   /* HOME again, tapped or held (in the live mode too): the settings, on its release */
++                act(&h,K_ACT_HOME_DOWN,0,0,60100);assert(k_home_strip_rise(&h,60100)==256);k_tick(&h,k==8?60150:63000);act(&h,K_ACT_HOME_UP,0,0,k==8?60200:63100);
++                assert(h.settings_open&&!h.home_list&&(int)h.page==pg);k_tick(&h,64000);assert(h.settings_open);
++                act(&h,K_ACT_HOME_DOWN,0,0,65000);act(&h,K_ACT_HOME_UP,0,0,65100);assert(!h.settings_open&&(int)h.page==pg);   /* HOME tapped: out of them */
++            }else if(k==9){   /* HOME again and held + another: the combo, as ever */
++                const int g=h.stage;act(&h,K_ACT_HOME_DOWN,0,0,60100);act(&h,K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,60200);act(&h,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,60250);act(&h,K_ACT_HOME_UP,0,0,60300);
++                assert(h.stage!=g&&!h.home_list&&!h.settings_open);
++            }else {act(&h,K_ACT_HOME_DOWN,0,0,60100);h.save_ask=1;k_tick(&h,60110);assert(!h.home_list);}   /* a question came up: the list is over */
++        }
++        k_init(&h);k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,1000);act(&h,K_ACT_HOME_UP,0,0,1150);assert(h.page!=K_PAGE_FX&&!h.home_list);   /* a tap: HOME does its job */
+     }
+     {   /* SEQ held alone a while: its tools; the release leaves them open, the page as it was */
+         KApp t;k_init(&t); t.set_v[K_SET_KEYS] = 1;t.set_v[K_SET_HOLD] = 2;k_open_page(&t,K_PAGE_ROLL);   /* (Hold: Short, Fune's times) */
+@@ -589,13 +608,13 @@ int main(void){
+         act(&b,K_ACT_FOCUS_NEXT,0,0,80);assert(b.win==4);                                                              /* two rows: it stays on the last */
+         eng(&b,1,80);assert(b.sound[0]==1);                                                                           /* ALGORITHM steps it */
+     }
+-    {   /* HOME: a short press goes HOME (and back); held, the settings, whose release does nothing */
++    {   /* HOME: a short press goes HOME (and back); held, and once more: the settings */
+         KApp s;k_init(&s); s.set_v[K_SET_KEYS] = 1;
+         act(&s,K_ACT_SETTINGS,0,0,900);assert(s.settings_open&&s.settings_sel==K_SET_SCREEN_OFF);act(&s,K_ACT_BACK,0,0,910);   /* (no LEDs, no Animation: their rows not shown) */
+         k_set_layout(&s,K_LAY_LEDS);k_open_page(&s,K_PAGE_MIXER);   /* (the FM-1: its LEDs) */
+         act(&s,K_ACT_HOME_DOWN,0,0,1000);k_tick(&s,1100);act(&s,K_ACT_HOME_UP,0,0,1120);assert(s.page==K_PAGE_HOME && !s.settings_open);
+-        k_open_page(&s,K_PAGE_FX);s.set_v[K_SET_HOLD]=2;   /* (Hold: Short, Fune's times) */
+-        act(&s,K_ACT_HOME_DOWN,0,0,1400);k_tick(&s,1400+K_HOME_SETTINGS_MS);assert(s.settings_open && s.settings_sel==0);act(&s,K_ACT_HOME_UP,0,0,2600);assert(s.settings_open && s.page==K_PAGE_FX);   /* held: the settings over the page */
++        k_open_page(&s,K_PAGE_FX);
++        act(&s,K_ACT_HOME_DOWN,0,0,1400);k_tick(&s,2000);act(&s,K_ACT_HOME_UP,0,0,2100);act(&s,K_ACT_HOME_DOWN,0,0,2500);act(&s,K_ACT_HOME_UP,0,0,2600);assert(s.settings_sel==0);assert(s.settings_open && s.page==K_PAGE_FX);   /* held: the settings over the page */
+         {   /* HOME held + another control is a combo: never the settings later (2026-11-22; ALGORITHM, a key, SAVE, a page key, the
+              * volume, a knob on SONG opened them anyway) */
+             KApp c;int k;
+@@ -604,10 +623,10 @@ int main(void){
+             for(k=0;k<6;k++){
+                 KAction e=OTHER[k];
+                 k_init(&c); c.set_v[K_SET_KEYS] = 1;k_open_page(&c,k==5?K_PAGE_SONG:K_PAGE_SOUND);
+-                act(&c,K_ACT_HOME_DOWN,0,0,1000);e.time_ms=1100;k_dispatch(&c,e);k_tick(&c,1100+K_HOME_SETTINGS_MS);
+-                assert(!c.settings_open);
++                act(&c,K_ACT_HOME_DOWN,0,0,1000);e.time_ms=1100;k_dispatch(&c,e);k_tick(&c,2300);act(&c,K_ACT_HOME_UP,0,0,2400);
++                assert(!c.settings_open&&!c.home_list);
+             }
+-            k_init(&c); c.set_v[K_SET_KEYS] = 1;c.set_v[K_SET_HOLD] = 2;act(&c,K_ACT_HOME_DOWN,0,0,1000);act(&c,K_ACT_KEY,0,0,1100);k_tick(&c,1000+K_HOME_SETTINGS_MS);assert(c.settings_open);   /* (a release: not a press) */
++            k_init(&c); c.set_v[K_SET_KEYS] = 1;act(&c,K_ACT_HOME_DOWN,0,0,1000);act(&c,K_ACT_KEY,0,0,1100);k_tick(&c,2200);act(&c,K_ACT_HOME_UP,0,0,2300);assert(c.home_list);   /* (a release: not a press) */
+         }
+         act(&s,K_ACT_PARAM_DELTA,0,2,2610);assert(s.set_v[K_SET_LEDS]==1 && !strcmp(k_setting_value(&s,K_SET_LEDS),"Dim"));
+         act(&s,K_ACT_TYPE_DELTA,1,0,2620);assert(k_setting_tab(s.settings_sel)==1 && s.settings_sel==K_SET_RESTORE);   /* ALGORITHM: the tab */
+@@ -947,7 +966,7 @@ int main(void){
+         act(&s, K_ACT_KEY, 9, 1, 450); act(&s, K_ACT_KEY, 9, 0, 460); act(&s, K_ACT_KEY, 2, 0, 500);
+         assert(k_step_on(&s, 0, 9) && k_step_on(&s, 0, 2) && s.roll[0][n0].len == 4);   /* twice at once: a copy, the length as it was */
+         act(&s, K_ACT_KEY, 12, 1, 1000); k_tick(&s, 1100); assert(!s.smenu_open);
+-        k_tick(&s, 1000 + k_hold_ms(&s, K_HOLD_TOOLS)); assert(s.smenu_open && s.smenu_step == 12 && k_step_on(&s, 0, 12));   /* held long: the menu, the step put in */
++        k_tick(&s, 1000 + k_hold_ms(&s)); assert(s.smenu_open && s.smenu_step == 12 && k_step_on(&s, 0, 12));   /* held long: the menu, the step put in */
+         act(&s, K_ACT_KEY, 12, 0, 2000); assert(s.smenu_open && k_step_on(&s, 0, 12) && s.hold_step < 0);   /* let go: it stays up, the step stays */
+         act(&s, K_ACT_PARAM_DELTA, 0, 1, 2010); c2 = k_chance(&s, 0, s.pattern[0] & 3, 12); assert(c2 == K_COND_75);   /* K1: the condition */
+         act(&s, K_ACT_PARAM_DELTA, 3, 1, 2020); assert(K_FX_RATCHET(k_step_fx(&s, 0, (s.pattern[0] & 3) << 4 | 12, 0)) == 2);   /* K4: the ratchet */
+@@ -958,7 +977,7 @@ int main(void){
+         assert(k_asks(&s) == K_ASK_DIALOG);
+         act(&s, K_ACT_HOME_DOWN, 0, 0, 2100); assert(!s.smenu_open);
+         act(&s, K_ACT_HOME_UP, 0, 0, 2150); assert(s.page == K_PAGE_HOME && !s.home_held);   /* (HOME's release: nothing) */
+-        act(&s, K_ACT_KEY, 14, 1, 3000); k_tick(&s, 3000 + k_hold_ms(&s, K_HOLD_TOOLS)); assert(s.smenu_open);
++        act(&s, K_ACT_KEY, 14, 1, 3000); k_tick(&s, 3000 + k_hold_ms(&s)); assert(s.smenu_open);
+         act(&s, K_ACT_SAVE, 0, 0, 4000); assert(!s.smenu_open); act(&s, K_ACT_KEY, 14, 0, 4100); assert(k_step_on(&s, 0, 14));   /* SAVE: closed; the step kept */
+         {   /* OCT-: the keys being steps, a new step's note an octave down (C4 -> C3) */
+             const int r0 = s.rnote[0];
+@@ -1037,7 +1056,7 @@ int main(void){
+                          assert(k_step_focus_end(&f) == 6); }   /* (0.8.11: its end, lit bright as the step, the steps between dimmer) */
+             else assert(k_step_focus_end(&f) == 4);
+             act(&f, K_ACT_KEY, 4, 0, 1700); assert(k_step_focus(&f) < 0 && k_key_lit(&f, 0) && k_key_lit(&f, 4) && k_key_lit(&f, 12));
+-            f.clock_ms = 3000; act(&f, K_ACT_KEY, 4, 1, 3000); k_tick(&f, 3000 + k_hold_ms(&f, K_HOLD_TOOLS) + 5); act(&f, K_ACT_KEY, 4, 0, 5000);
++            f.clock_ms = 3000; act(&f, K_ACT_KEY, 4, 1, 3000); k_tick(&f, 3000 + k_hold_ms(&f) + 5); act(&f, K_ACT_KEY, 4, 0, 5000);
+             assert(f.smenu_open && k_step_focus(&f) == 4 && !k_key_lit(&f, 0) && k_key_lit(&f, 4));
+             if (!drum) { act(&f, K_ACT_PARAM_DELTA, 2, 1, 5100); assert(k_key_lit(&f, 7) && !k_key_lit(&f, 8)); }   /* (K3: the row follows) */
+             if (!drum) {   /* (a later step's key in the menu: the length up to it, the menu stays; its own or an earlier one closes it) */
+@@ -1077,7 +1096,7 @@ int main(void){
+             act(&w, K_ACT_KEY, 3, 1, ms + 100); act(&w, K_ACT_KEY, 3, 0, ms + 150);
+             assert(k_key_lit(&w, 0) && k_key_lit(&w, 1) && k_key_lit(&w, 2) && k_key_lit(&w, 3) && !k_step_on(&w, 0, 3));
+             act(&w, K_ACT_KEY, 0, 0, ms + 200); assert(k_step_on(&w, 0, 0) && w.hold_step < 0);
+-            ms += 1000; w.clock_ms = ms; act(&w, K_ACT_KEY, 0, 1, ms); k_tick(&w, ms + k_hold_ms(&w, K_HOLD_TOOLS) + 10); assert(w.smenu_open);
++            ms += 1000; w.clock_ms = ms; act(&w, K_ACT_KEY, 0, 1, ms); k_tick(&w, ms + k_hold_ms(&w) + 10); assert(w.smenu_open);
+             act(&w, K_ACT_KEY, 0, 0, ms + 2000); act(&w, K_ACT_SAVE, 0, 0, ms + 2100); assert(!w.smenu_open && k_step_on(&w, 0, 0)); ms += 3000;
+             if (tracker) { act(&w, K_ACT_KEY, K_KEY_FLIP, 1, ms); act(&w, K_ACT_KEY, K_KEY_FLIP, 0, ms + 50); assert(w.page == K_PAGE_ROLL && !w.rows_view); }
+         }
+diff --git a/tests/param_test.c b/tests/param_test.c
+index 5dd1fe8..6fd19f9 100644
+--- a/tests/param_test.c
++++ b/tests/param_test.c
+@@ -150,10 +150,9 @@ int main(void)
+         assert(a.params[1][K_PAGE_MIXER][1] == 10 && !a.recording && a.balloon.kind == K_BALLOON_UNDO);   /* undone, REC not armed */
+         k_dispatch(&a, (KAction){K_ACT_REDO, 0, 0, 30}); assert(a.params[1][K_PAGE_MIXER][1] == 50);   /* forward: redone (D7; the FM-1: REC held) */
+         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 40}); assert(a.page == K_PAGE_HOME && !a.settings_open);   /* (HOME's release: nothing) */
+-        a.set_v[K_SET_HOLD] = 2;   /* (Hold: Short, Fune's times) */
+-        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 1000}); k_tick(&a, 1000 + K_HOME_SETTINGS_MS); assert(a.settings_open);   /* held a while first: */
+-        k_dispatch(&a, (KAction){K_ACT_REC, 0, 0, 1700}); assert(!a.settings_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* still undo, the settings gone */
+-        k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 1800}); assert(!a.settings_open && a.page == K_PAGE_HOME);
++        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 1000}); k_tick(&a, 1600); assert(!a.settings_open && k_home_strip_rise(&a, 1600));   /* held a while first: */
++        k_dispatch(&a, (KAction){K_ACT_REC, 0, 0, 1700}); assert(!a.settings_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* still undo, under its list */
++        k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 1800}); assert(!a.settings_open && !a.home_list && a.page == K_PAGE_HOME);
+         k_dispatch(&a, (KAction){K_ACT_REDO, 0, 0, 1900}); assert(a.params[1][K_PAGE_MIXER][1] == 50);   /* Cmd+Shift+Z: redone (D7) */
+         a.balloon.kind = K_BALLOON_NONE; a.settings_open = 1;
+         k_dispatch(&a, (KAction){K_ACT_UNDO, 0, 0, 2000}); assert(a.params[1][K_PAGE_MIXER][1] == 50 && a.balloon.kind != K_BALLOON_UNDO);   /* (the settings up: nothing) */
+@@ -162,8 +161,8 @@ int main(void)
+         k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 2000}); k_tick(&a, 2600); k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 2700});
+         assert(!a.settings_open && a.track == 1);   /* HOME + SELECT, slow: the track, not the settings */
+         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 2800});
+-        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 3000}); k_tick(&a, 3000 + K_HOME_SETTINGS_MS); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 3100 + K_HOME_SETTINGS_MS});
+-        assert(a.settings_open);   /* (held alone: the settings stay) */
++        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 3000}); k_tick(&a, 3600); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 3700}); assert(a.home_list && !a.settings_open);
++        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 4000}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 4100}); assert(a.settings_open);   /* (held alone, HOME again: the settings stay) */
+         k_dispatch(&a, (KAction){K_ACT_OCTAVE_DELTA, -1, 0, 4500}); assert(a.settings_open && a.octave == -1); a.octave = 0;   /* OCT-: the octave */
+         k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 4600}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 4610}); assert(!a.settings_open);   /* HOME: back */
+     }
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 1b35876..b8fcb79 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -186,15 +186,14 @@ static void test_reset(void)
+     assert(a.touched & 1u);   /* (its card, as a turn's) */
+     act(&a, K_ACT_HOME_UP, 0, 0, 1200);
+     assert(a.page == page && !a.settings_open);   /* (no HOME press) */
+-    /* held a while: the settings open, then a knob resets and closes them */
++    /* held a while: its list is up, a knob resets and ends it */
+     act(&a, K_ACT_PARAM_DELTA, 1, 10, 1300);
+     assert(k_param_props(&a, k_param_ref(&a, K_PAGE_SOUND, a.win + 1), &pr));
+-    a.set_v[K_SET_HOLD] = 2;   /* (Hold: Short, Fune's times) */
+     act(&a, K_ACT_HOME_DOWN, 0, 0, 1400);
+-    k_tick(&a, 1400 + K_HOME_SETTINGS_MS);
+-    assert(a.settings_open);
++    k_tick(&a, 2600);
++    assert(!a.settings_open && k_home_strip_rise(&a, 2600));
+     act(&a, K_ACT_KNOB_TURN, 1, -1, 2700);
+-    assert(!a.settings_open && *k_param(&a, K_PAGE_SOUND, a.win + 1) == pr.reset);
++    assert(!k_home_strip_rise(&a, 2700) && *k_param(&a, K_PAGE_SOUND, a.win + 1) == pr.reset);
+     act(&a, K_ACT_HOME_UP, 0, 0, 2800);
+     assert(a.page == page && !a.settings_open);
+     /* HOME held + SELECT still turns the track, + PRESETS the octave */

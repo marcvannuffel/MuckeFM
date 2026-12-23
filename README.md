@@ -98,7 +98,7 @@ These pages need USB in the browser: Chrome or Edge, not an iPhone. Nothing you 
 
 ## Found a bug, have an idea?
 
-[Open an issue](https://github.com/marcvannuffel/MuckeFM/issues). Tell us the version (hold HOME → System → About), what you did and
+[Open an issue](https://github.com/marcvannuffel/MuckeFM/issues). Tell us the version (hold HOME, HOME again → System → About), what you did and
 what happened. German is fine too.
 
 ## Build it yourself
