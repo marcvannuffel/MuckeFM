@@ -86,6 +86,11 @@ with a QR code to the installer.
 The firmware file alone (`muckefm-fm1.fwsc`) is in the [releases](https://github.com/marcvannuffel/MuckeFM/releases); it works with
 other FM-1 installers too. Both hardware versions of the FM-1 are supported.
 
+**Bootloader:** MUCKE FM runs on the bootloader your FM-1 came with and never replaces it. If you have never changed it, there is
+nothing to do. If you have installed another one (such as m-bootloader), the update is designed to stop before it writes anything,
+and your old firmware stays. This is a safeguard: we have not tested other bootloaders. M-VAVE's official updater puts the original
+one back.
+
 ## Beside the FM-1
 
 - **[Companion](https://marcvannuffel.github.io/MuckeFM/companion/)**: a page for your phone or computer. It shows help for the page

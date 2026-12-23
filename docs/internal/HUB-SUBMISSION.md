@@ -19,6 +19,7 @@ Checked 2026-12-13. Each hub's own pages are the authority.
 4. **The update loader: done.** Every package carries Felucca's loader (felucca-bsp), as Fune's does.
 5. **Tested on a real FM-1: done.** Installed from an Android phone on 2026-12-13: firmware, instruments and the demo song work. Back to the stock firmware: tried on 2026-12-15, works.
 6. **fmhub.json: done.** In the repository's root, with `docs/hub/card.png` (768 x 768: the logo, three screens, the instruments and features) and `docs/hub/tour.mp4` (59 s: an excerpt of all eight demo songs, then the installer, the Companion and the MCP server; `tools/hub/film.sh`, what plays: `tools/hub/songs.txt`). `editor` is the Companion. The Hub reads the file every three hours; it has no field for audio. Its `verify` code (hub-564c5dd0, from the submission's status page) is in it.
+   **One bad field drops the whole file** (picture, video, links): `what` takes no web address and at most 300 characters. After every change, and after a release, look at `fmhub.error` for `muckefm` in thefirmwarehub.com/catalog.json, or use "Check your file" at thefirmwarehub.com/kb/#fmhub (2026-12-19 to 23 the card was bare because of an address in `what`).
 
 ## The form's answers (draft)
 
