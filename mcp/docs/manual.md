@@ -31,8 +31,8 @@ Rules that hold everywhere:
   the mixer; SAVE and HOME blink.
 - **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
 - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
-- **HOME held** a moment raises a strip of what HOME + another control does, as keycaps (SELECT the track, K1-4 the default,
-  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
+- **HOME held** a moment raises a list of what HOME + another control does, in words, keys square and knobs round (ARP Song Dice, GLO the live mode, REC undo, SELECT the track,
+  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
   while something asks, HOME only cancels it.
 - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
 
@@ -132,7 +132,7 @@ turn is DRUM, then the tracker view.
     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
   - Motion recording (MuckeFM): with REC on while it plays, turning a value of the track's sound, its level or pan (a knob, a
     MIDI control) keeps the move as locks on the steps the track plays meanwhile. They play back from the start of their step,
-    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off.
+    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off. PRESETS on a held step (STEP, DRUM) brings the mixer's level, pan and sends onto the knobs, turned back the sound's.
   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
 - **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum

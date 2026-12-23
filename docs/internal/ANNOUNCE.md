@@ -278,3 +278,10 @@ Song Dice: own timing, longer melodies, BACK, EDIT, FX; other effects in any son
 - GitHub release v0.8.31 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `a89eea6d744398f295a37860e0e193583811a952338fa0c7252c82432ae97c02`.
 - Resource hub: comment for 0.8.27 to 0.8.31 posted (issuecomment-7985375766).
+
+## 0.8.32 (2026-12-23)
+
+HOME held: a list in words; Song Dice's keys and ways out named on its screen; a held step + PRESETS: its own level, pan, sends.
+- GitHub release v0.8.32 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `613a583b6ea5fbb8151ac0422a3b7aa7814e5ef9c53523310128cd3b5d4265d2`.
+- Resource hub: no comment posted yet.

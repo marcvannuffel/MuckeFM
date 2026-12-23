@@ -1,0 +1,290 @@
+From b08a7bed584c14f8cba984ff10c24a8317753c90 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 12:25:11 +0100
+Subject: [PATCH 266/266] HOME held: keys square, knobs round, punch-in FX at
+ the foot; HOME's light breathes and a note says it can be held until its list
+ was seen
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md             |  4 +--
+ platforms/fm1hw/fm1_main.c | 12 +++++----
+ src/kreisel.c              | 10 +++++---
+ src/kreisel.h              |  2 ++
+ src/kreisel_scene.c        | 18 +++++++++++--
+ src/ui/draw_header.c       |  4 +--
+ src/ui/draw_song.c         | 52 ++++++++++++++++++++------------------
+ tests/core_test.c          |  9 +++++++
+ tools/ui_shots.c           | 12 ++++-----
+ 9 files changed, 79 insertions(+), 44 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 6aacb27..b515463 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -31,8 +31,8 @@ Rules that hold everywhere:
+   the mixer; SAVE and HOME blink.
+ - **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
+ - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
+-- **HOME held** a moment raises a list of what HOME + another control does, in words (ARP Song Dice, GLO the live mode, SELECT the track, K1–K4 the default,
+-  PLAY on from where it stopped, REC undo, PRESETS the octave); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
++- **HOME held** a moment raises a list of what HOME + another control does, in words, keys square and knobs round (ARP Song Dice, GLO the live mode, REC undo, SELECT the track,
++  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
+   while something asks, HOME only cancels it.
+ - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
+ 
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 58468a8..9859a83 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1086,6 +1086,7 @@ static void leds_update(uint32_t now)
+     const int drum = !app.stage && (k_is_drum(&app, app.track) || k_keys_are_steps(&app));   /* (MuckeFM: a synth track whose white keys are steps the same, its playhead too; the live mode: the scenes, k_key_lit) */
+     const int focus = k_step_focus(&app), focus_end = k_step_focus_end(&app);
+     const int flip = wave_on ? -1 : k_flip_pulse(&app);
++    const int home = wave_on || k_asks(&app) || (btn_down & (1u << MB_HOME)) ? -1 : k_home_pulse(&app);   /* (0.8.32) */
+     uint32_t flip_i = 99u;   /* (its LED) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+@@ -1120,11 +1121,12 @@ static void leds_update(uint32_t now)
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
+-            if (i == flip_i) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
+-                static uint32_t part;
+-                uint32_t v = leds ? (uint32_t)flip / 3u : (uint32_t)flip;
+-                v = v < LV_SOFT ? 0u : v + part;
+-                part = v & 255u;
++            if (i == flip_i || (i == MB_HOME && home >= 0)) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
++                static uint32_t parts[2];
++                uint32_t *const part = &parts[i == flip_i], p = (uint32_t)(i == flip_i ? flip : home);
++                uint32_t v = leds ? p / 3u : p;
++                v = v < LV_SOFT ? 0u : v + *part;
++                *part = v & 255u;
+                 fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)((v >> 8 > LV_FULL ? LV_FULL : v >> 8) | FM1_ANIM_GLOW);
+                 continue;
+             }
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1b20538..a83c979 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -120,7 +120,8 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+     X(T_ALGORITHM_3,"ALGORITHM","the track's pattern A-H") \
+     X(T_REC,"REC","mark the sound; again: back") \
+     X(T_HOME_ARP,"HOME + ARP","Song Dice: a whole song") \
+-    X(T_STEP_PRESETS,"step + PRESETS","then K3 K4: reverb, delay")
++    X(T_STEP_PRESETS,"step + PRESETS","then K3 K4: reverb, delay") \
++    X(T_HOME_HELD,"HOME held","shortcuts")
+ #define TIP_ID(id,keys,what) id,
+ #define TIP_TEXT(id,keys,what) keys "\0" what "\0"
+ enum{TIP_TEXTS(TIP_ID) T_COUNT};
+@@ -173,12 +174,13 @@ void k_tip_show(KApp *a,KPage page,uint32_t now) {
+     const uint8_t *t;
+     KTip s;
+     const int n=(unsigned)page<K_PAGE_COUNT?k_tips(page,&t):0;
+-    if(!n||a->set_v[K_SET_HELP])return;   /* (Tips Off: none) */
++    const int home=(K_IS_HOME(page)||page==K_PAGE_MIXER)&&a->home_told<2&&!a->playing&&!a->stage;   /* (0.8.32: that HOME held has a list, Tips Off too, until it was seen) */
++    if(!n||(a->set_v[K_SET_HELP]&&!home))return;   /* (Tips Off: none) */
+     if((a->tip_seen>>page&1u)&&now-a->tip_at[page]<K_TIP_AGAIN_MS)return;   /* (the same page again soon: none) */
+     if(!(a->tip_seen>>page&1u))a->tip_next[page]=(uint8_t)(page==K_PAGE_SOUND?0:(now/1000u+(uint32_t)page)%(uint32_t)n);   /* (the first: SYNTH's
+                                                  * rows; the others start anywhere, so a start does not always bring the same) */
+     a->tip_seen|=1u<<page;a->tip_at[page]=now;
+-    s=k_tip(t[a->tip_next[page]%n]);a->tip_keys=s.keys;a->tip_what=s.what;
++    s=k_tip(home?T_HOME_HELD:t[a->tip_next[page]%n]);a->tip_keys=s.keys;a->tip_what=s.what;
+     a->tip_next[page]=(uint8_t)((a->tip_next[page]+1)%n);
+     a->tip.kind=K_BALLOON_HINT;a->tip.in_ms=a->tip.held_ms=now;a->tip.dir=0;
+ }
+@@ -2127,6 +2129,8 @@ void k_tick(KApp *a,uint32_t time_ms) {
+         a->set_try_ms=time_ms;
+         if(k_settings_save(a)==0)a->set_pending=0;   /* (a failed write is tried again, every 2 s) */
+     }
++    if(!a->home_told&&!a->qr){a->home_told=1;k_tip_show(a,a->page,time_ms);}   /* (0.8.32) the power on: once */
++    if(k_home_strip_rise(a,time_ms)){a->home_told=2;a->tip.kind=0;}   /* (its list is up: seen; no tip over it) */
+     if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release; never the settings) */
+     if(a->home_held && !a->home_fired && (uint32_t)(time_ms-a->home_since)>=k_hold_ms(a,K_HOLD_SETTINGS)){   /* HOME held: the settings (their release does nothing) */
+         a->home_fired=2;   /* (2: the hold opened them; SELECT, a knob, REC, PLAY or PRESETS while HOME is still held closes them again) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 61a677c..482bd58 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -463,6 +463,7 @@ typedef struct KApp {
+     uint32_t tip_seen;                 /* a bit a page: it has shown one */
+     int group_held;         /* -1 when none. */
+     uint32_t scene_said_ms; /* (MuckeFM) when a scene last changed or was asked for (k_scene_said): the header's pill lights a moment */
++    uint8_t home_told;      /* (MuckeFM 0.8.32) HOME held has a list: 0 not said yet, 1 said once at the start, 2 the list was seen (since the power came on) */
+     uint8_t tip_live_next;  /* (MuckeFM) the live mode's next tip (k_stage) */
+     uint8_t snap_on;        /* (MuckeFM) REC in the live mode: the sound as it was kept (k_snap); REC there again brings it back */
+     int8_t snap_sound[K_TRACKS];
+@@ -703,6 +704,7 @@ int k_chain_take(KApp *app);                 /* what has sounded since PLAY beco
+ int k_dice_dispatch(KApp *app, KAction e);   /* (0.8.25) an action while Song Dice is on: 1 taken */
+ void k_track_defaults(KApp *app, int t);   /* (0.8.25) a track's pages at their start (k_init's) */
+ int k_glo_key_level(const KApp *app, int id);
++int k_home_pulse(const KApp *app);                     /* (0.8.32) HOME's, the same way */
+ int k_flip_pulse(const KApp *app);                     /* (0.8.22) the last black key's pulse, 0..64 x 256; -1 none */
+ /* REC's LED as the undo has it: K11 HOME held with an undo there: blinking (0.3 s on, 0.3 s off:
+  * press REC to undo); K5 dim (16 of 64) while the last recording pass can be undone; -1 none (the panel's own: lit while armed) */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 75088aa..b46b17d 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -182,10 +182,24 @@ int k_chain_take(KApp *a)
+ /* ---- GLO held: the keys' lights, the strip ---- */
+ /* (MuckeFM 0.8.20) the last black key where it turns the keys to their other view (steps / notes, STEP / ROLL, SONG's knobs / its keys): its light
+  * goes from off up and down again, dim in the first view, brighter in the second; -1 where it switches nothing (a drum track but on SONG, the live mode, a sheet) */
++static int breath(const KApp *a)   /* a smoothstep up and down in two seconds, 0..4096: slow at both ends; -1 in the live mode and over a sheet */
++{
++    const int w = (int)(a->clock_ms % 2000u), x = (w < 1000 ? w : 2000 - w) * 1024 / 1000;
++    if (a->stage || a->menu_open || a->smenu_open || a->settings_open || a->save_open || a->save_ask || a->name_open || a->tools_open) return -1;
++    return x * x * (3072 - 2 * x) >> 18;
++}
++/* (0.8.32) HOME's light, x 256: it breathes with the last black key, for it does more when held (its list); on its own page it stays lit, from
++ * a third up to full; -1: its light as it was (held, the live mode, a sheet, Song Dice) */
++int k_home_pulse(const KApp *a)
++{
++    const int up = breath(a);
++    if (up < 0 || a->home_held || a->dice.on) return -1;
++    return K_IS_HOME(a->page) || a->page == K_PAGE_MIXER ? 22 * 256 + up * 42 / 16 : up * 14 / 16;
++}
+ static int flip_fine(const KApp *a)   /* (x 256) */
+ {
+-    const int song = a->page == K_PAGE_SONG, w = (int)(a->clock_ms % 2000u), x = (w < 1000 ? w : 2000 - w) * 1024 / 1000, up = x * x * (3072 - 2 * x) >> 18;   /* (a smoothstep, 0..4096: slow at both ends) */
+-    if (a->stage || (!song && k_is_drum(a, a->track)) || a->menu_open || a->smenu_open || a->settings_open || a->save_open || a->save_ask || a->name_open || a->tools_open) return -1;
++    const int song = a->page == K_PAGE_SONG, up = breath(a);
++    if (up < 0 || (!song && k_is_drum(a, a->track))) return -1;
+     if (a->flip_held) return 64 * 256;
+     return up * ((song ? a->song_keys : !k_keys_are_steps(a)) ? 32 : 14) / 16;   /* (0.8.21: from off to half the light, the first view to less than a quarter) */
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index a9bc7ff..bb4789b 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -350,12 +350,12 @@ void draw_tip(const KApp *a)
+     al = fade_al(shown, held, (int32_t)K_TIP_MS);
+     w2 = ui_tip_w(a->tip_keys, a->tip_what);
+     if (w2 > cv.w - 2 * MARGIN) w2 = cv.w - 2 * MARGIN;
+-    h = 6 + 16 + 4 + lh + 3 + sh + 6;
++    h = 6 + 16 + 4 + lh + 6 + (a->set_v[K_SET_HELP] ? 0 : sh + 3);   /* (Tips Off: not how to turn them off) */
+     x0 = (cv.w - w2) / 2; y = LINE_Y + 4;   /* (at the top, under the header: the bottom of a page has its cards and strips) */
+     pop_box(x0, y, w2, h, th.accent, al);
+     tip_keys(a->tip_keys, x0 + 10, y + 6, 1, al);
+     g_text(&cv, x0 + 12, y + 6 + 16 + 4, GF_M, a->tip_what, fa(th.text, al));
+-    g_text(&cv, x0 + 12, y + 6 + 16 + 4 + lh + 3, GF_S, TIP_OFF, fa(th.mid, al));
++    if (!a->set_v[K_SET_HELP]) g_text(&cv, x0 + 12, y + 6 + 16 + 4 + lh + 3, GF_S, TIP_OFF, fa(th.mid, al));
+ }
+ /* a key of the device drawn as a cap (K1, SAVE, HOME): where the screen would otherwise say which key does what (
+  * no lines of how-to on the screens). lit: the key that does it (accent), else a grey cap. Its width */
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index efa30f0..b9bc00b 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -265,35 +265,39 @@ static void draw_tools_strip(const KApp *a, KRect box)
+     if (cw > 24) cw = 24;
+     for (i = 0; i < n; i++) g_icon(&cv, x + i * cw + (cw - 16) / 2, cy - 8, 16, tool_icon(tl[i]), th.mid);
+ }
+-/* HOME's help (0.8.32: a list over the whole page, in words): HOME held a moment, alone: a line each, the control's cap and what HOME +
+- * it does; the last, HOME held on: the settings, a ring counting down to them */
++/* HOME's help (0.8.32: a list over the whole page, in words): HOME held a moment, alone: HOME's key at the top, with a ring counting down
++ * to the settings; under it a line each, the other control as what it is (a key square, a knob round with its mark) and what they do */
+ void draw_wait_ring(int cx, int cy, int r, int left, int beats, uint32_t arc, uint32_t dim);   /* (draw_header.c) */
+-#define HOME_ROWS 8
+-static int home_pitch(void) { const int p = (cv.h - LINE_Y - 26) / HOME_ROWS; return p > 32 ? 32 : p; }
+-static int home_strip_h(void) { return 22 + HOME_ROWS * home_pitch(); }
++#define HOME_ROWS 7
++static int home_pitch(void) { const int p = (cv.h - LINE_Y - 6 - 35) / HOME_ROWS; return p > 32 ? 32 : p; }
++static int home_strip_h(void) { return 35 + HOME_ROWS * home_pitch(); }
++static void home_cap(int x, int y, int w, int h, const char *t, int knob, uint32_t c)
++{
++    const int f = h > 16 ? GF_M : GF_S, m = y + h / 2;
++    g_rrect(&cv, x, y, w, h, knob ? h / 2 : 3, c);
++    if (knob) { g_rrect(&cv, x + 5, m - 5, 10, 10, 5, th.ink); g_rrect(&cv, x + 6, m - 4, 8, 8, 4, c); g_fill(&cv, x + 9, m - 4, 2, 4, th.ink); }
++    g_text_box(&cv, x + (knob ? 14 : 0), y, w - (knob ? 16 : 0), h, f, t, th.ink, 0);
++}
+ static void draw_home_strip(const KApp *a, KRect box)
+ {
+-    static const char *const CAP[HOME_ROWS] = {"ARP", "GLO", "SELECT", "PLAY", "REC", "K1-K4", "PRESETS", "HOME"},
+-        *const DOES[HOME_ROWS] = {"Song Dice", "live mode", "change track", "continue", "undo", "reset a value", "octave", "hold: settings"};
+-    const int p = home_pitch(), ch = p > 21 ? 20 : p > 16 ? 16 : p - 1, f = p > 21 ? GF_M : GF_S;
+-    int k, w = 0;
+-    for (k = 0; k < HOME_ROWS; k++) if (g_text_w(f, CAP[k]) > w) w = g_text_w(f, CAP[k]);
+-    w += 14;
++    static const char *const CAP[HOME_ROWS] = {"ARP", "GLO", "REC", "SELECT", "PRESETS", "K1-K4", "FX"},   /* (the keys, then the knobs; the last without HOME: FX held + a white key) */
++        *const DOES[HOME_ROWS] = {"Song Dice", "live mode", "undo", "change track", "octave", "reset a value", "punch-in FX"};
++    const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
++    const int p = home_pitch(), ch = p > 22 ? 18 : p > 17 ? 16 : p - 2, f = ch > 16 ? GF_M : GF_S, w = g_text_w(f, "PRESETS") + 24, x = box.x + 8;
++    int k, y = box.y + 6;
+     g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
+-    g_text(&cv, box.x + 10, box.y + 5, GF_S, "HOME +", th.mid);
++    home_cap(x, y, w, ch, "HOME", 0, th.accent);
++    g_text(&cv, x + w + 5, y + (ch - g_text_h(f)) / 2, f, "+", th.text);
++    g_text(&cv, box.x + box.w - 32 - g_text_w(GF_S, "hold: settings"), y + (ch - g_text_h(GF_S)) / 2, GF_S, "hold: settings", th.mid);
++    draw_wait_ring(box.x + box.w - 18, y + ch / 2, 6, dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold), 0, th.text, k_mix(th.surf, th.text, 22));
++    g_fill(&cv, x, box.y + 28, box.w - 16, 1, k_mix(th.surf, th.text, 16));
+     for (k = 0; k < HOME_ROWS; k++) {
+-        const int y = box.y + 20 + k * p, x = box.x + 8, tx = x + w + 12, ty = y + (ch - g_text_h(f)) / 2;
+-        g_rrect(&cv, x, y, w, ch, ch / 2, th.accent);
+-        g_text_box(&cv, x, y, w, ch, f, CAP[k], th.ink, 0);
+-        g_text(&cv, tx, ty, f, DOES[k], th.text);
+-        if (k == 2) {   /* the tracks' colours, the one in hand bright */
+-            int t;
+-            for (t = 0; t < K_TRACKS; t++) g_fill(&cv, box.x + box.w - 12 - 6 * (K_TRACKS - t), y + (ch - 12) / 2, 5, 12, t == a->track ? track_hue(t) : k_mix(track_hue(t), th.surf, 45));
+-        }
+-        else if (k == HOME_ROWS - 1) {
+-            const uint32_t dt = now - a->home_since, hold = k_hold_ms(a, K_HOLD_SETTINGS);
+-            draw_wait_ring(box.x + box.w - 20, y + ch / 2, 6, dt >= hold ? 0 : (int)((hold - dt) * K_STEPS / hold), 0, th.text, k_mix(th.surf, th.text, 22));
+-        }
++        const int fx = k == HOME_ROWS - 1;
++        y = box.y + 30 + k * p + (p - ch) / 2 + 2 * fx;
++        if (fx) g_fill(&cv, x, y - (p - ch) / 2 - 2, box.w - 16, 1, k_mix(th.surf, th.text, 16));
++        home_cap(x, y, fx ? w - 26 : w, ch, CAP[k], k > 2 && !fx, fx ? th.accent : k_mix(th.surf, th.text, 72));
++        if (fx) { g_text(&cv, x + w - 22, y + (ch - g_text_h(f)) / 2, f, "+", th.text); g_rrect(&cv, x + w - 9, y, 9, ch, 2, 0xE8E8E8); }   /* (a white key) */
++        g_text(&cv, x + w + 12, y + (ch - g_text_h(f)) / 2, f, DOES[k], th.text);
+     }
+ }
+ void draw_strip(const KApp *a)
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 8f44035..01e5cf0 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -27,6 +27,15 @@ int main(void){
+      q.clock_ms=30000;k_open_page(&q,K_PAGE_FX);q.clock_ms=31000;k_open_page(&q,K_PAGE_STEP);assert(k_tip_active(&q,31000)&&q.tip_keys!=k1);   /* later: the next */
+      act(&q,K_ACT_PARAM_DELTA,0,2,31500);assert(!k_tip_active(&q,31500+K_BALLOON_OUT_MS+60));   /* a knob turned: it drops */
+      q.set_v[K_SET_HELP]=1;q.clock_ms=90000;k_open_page(&q,K_PAGE_FX);assert(!k_tip_active(&q,90000));}   /* Help Off: none */
++    {KApp q;int i,v,lo=99999,hi=0;k_init(&q);   /* (MuckeFM 0.8.32) HOME's light breathes: lit on its page, dim elsewhere; not held, not in the live mode, not over a sheet */
++     k_open_page(&q,K_PAGE_MIXER);for(i=0;i<2000;i+=20){q.clock_ms=i;v=k_home_pulse(&q);if(v<lo)lo=v;if(v>hi)hi=v;}assert(lo>=20*256&&hi>=63*256&&hi<=64*256);
++     k_open_page(&q,K_PAGE_SOUND);for(hi=i=0;i<2000;i+=20){q.clock_ms=i;v=k_home_pulse(&q);assert(v>=0);if(v>hi)hi=v;}assert(hi>=13*256&&hi<=14*256);
++     q.home_held=1;assert(k_home_pulse(&q)<0);q.home_held=0;q.settings_open=1;assert(k_home_pulse(&q)<0);q.settings_open=0;k_stage(&q,1);assert(k_home_pulse(&q)<0);}
++    {KApp q;k_init(&q);q.set_v[K_SET_HELP]=1;   /* (MuckeFM 0.8.32) Tips Off: still said at the start and on HOME, that HOME held has a list; not once it was seen */
++     k_tick(&q,100);assert(k_tip_active(&q,100)&&!strcmp(q.tip_keys,"HOME held"));k_tick(&q,9000);assert(!k_tip_active(&q,9000));
++     k_open_page(&q,K_PAGE_SOUND);assert(!k_tip_active(&q,9000));k_tick(&q,60000);k_open_page(&q,K_PAGE_MIXER);assert(k_tip_active(&q,60000)&&!strcmp(q.tip_keys,"HOME held"));
++     act(&q,K_ACT_HOME_DOWN,0,0,70000);k_tick(&q,70500);assert(q.home_told==2&&!q.tip.kind);act(&q,K_ACT_HOME_UP,0,0,70600);
++     k_open_page(&q,K_PAGE_SOUND);k_tick(&q,120000);k_open_page(&q,K_PAGE_MIXER);assert(!k_tip_active(&q,120000));}
+     {KApp q;int d,i,v,l,b;KParamRef r;   /* (MuckeFM 0.8.32) a step held + PRESETS: the held cards are the mixer's, K3 what this step sends to the reverb; back; the step stays as it was */
+      for(d=0;d<2;d++){k_init(&q);q.set_v[K_SET_KEYS]=1;while(q.track<K_TRACKS-1&&!!k_is_drum(&q,q.track)!=d)q.track++;
+       if(!!k_is_drum(&q,q.track)!=d)continue;
+diff --git a/tools/ui_shots.c b/tools/ui_shots.c
+index 99786ee..786e6db 100644
+--- a/tools/ui_shots.c
++++ b/tools/ui_shots.c
+@@ -577,17 +577,17 @@ static int shots_dice(const char *dir)
+ {
+     const KProfile *p = k_profile_find("fm1");
+     int st;
+-    for (st = 0; st < 25; st++) {
++    for (st = 0; st < 27; st++) {   /* (25, 26: HOME, that it can be held, and its list) */
+         KApp a; KCursorVisual c = {0}; char path[256]; uint32_t now = 5000; int i;
+ #define DK(ty, x, y) k_dispatch(&a, (KAction){ty, x, y, now})
+ #define DW(ms) for (i = 0; i < (ms) / 10; i++) { now += 10; k_tick(&a, now); }
+         k_init(&a); k_set_shown(&a, p->shown); k_set_layout(&a, k_profile_layout(p)); a.battery = 3; a.clock_ms = now;
+-        k_dice_start(&a, now);
+-        if (st) { DK(K_ACT_KEY, st < 19 ? (st - 1) / 2 : st == 23 ? 8 : 0, 1); DK(K_ACT_KEY, st < 19 ? (st - 1) / 2 : st == 23 ? 8 : 0, 0); DW(1500 + (st & 1) * 330); }
++        if (st < 25) k_dice_start(&a, now); else { a.set_v[K_SET_HELP] = 1; DW(600); if (st == 26) { DK(K_ACT_HOME_DOWN, 0, 0); DW(900); } }
++        if (st && st < 25) { DK(K_ACT_KEY, st < 19 ? (st - 1) / 2 : st == 23 ? 8 : 0, 1); DK(K_ACT_KEY, st < 19 ? (st - 1) / 2 : st == 23 ? 8 : 0, 0); DW(1500 + (st & 1) * 330); }
+ #define DP(k, on_ms, off_ms) do { int j; DK(K_ACT_KEY, k, 1); for (j = 0; j < (on_ms) / 10; j++) { now += 10; k_tick(&a, now); } DK(K_ACT_KEY, k, 0); for (j = 0; j < (off_ms) / 10; j++) { now += 10; k_tick(&a, now); } } while (0)
+-        if (st > 18) { static const uint8_t KY[8] = {0, 7, 0, 7, 12, 1, 7, 13}; DK(K_ACT_SAVE, 0, 0); for (i = 0; i < 8; i++) DP(KY[i], 60, 390); if (st == 19) { DW(2600); DK(K_ACT_KEY, 7, 1); DW(40); } }
+-        if (st > 19) { static const uint8_t KY[6] = {4, 7, 9, 11, 9, 6}; DW(1600); DP(26, 50, 600); for (i = 0; i < 6; i++) DP(KY[i], 160, 200); DK(K_ACT_KEY, 7, 1); DK(K_ACT_KEY, 9, 1); DK(K_ACT_KEY, 11, 1); DW(200); }
+-        if (st > 20) { DK(K_ACT_KEY, 7, 0); DK(K_ACT_KEY, 9, 0); DK(K_ACT_KEY, 11, 0); DW(200); DP(26, 50, st == 21 ? 350 : 4000); }
++        if (st > 18 && st < 25) { static const uint8_t KY[8] = {0, 7, 0, 7, 12, 1, 7, 13}; DK(K_ACT_SAVE, 0, 0); for (i = 0; i < 8; i++) DP(KY[i], 60, 390); if (st == 19) { DW(2600); DK(K_ACT_KEY, 7, 1); DW(40); } }
++        if (st > 19 && st < 25) { static const uint8_t KY[6] = {4, 7, 9, 11, 9, 6}; DW(1600); DP(26, 50, 600); for (i = 0; i < 6; i++) DP(KY[i], 160, 200); DK(K_ACT_KEY, 7, 1); DK(K_ACT_KEY, 9, 1); DK(K_ACT_KEY, 11, 1); DW(200); }
++        if (st > 20 && st < 25) { DK(K_ACT_KEY, 7, 0); DK(K_ACT_KEY, 9, 0); DK(K_ACT_KEY, 11, 0); DW(200); DP(26, 50, st == 21 ? 350 : 4000); }
+         if (st == 22) { a.dice.pick = 3; }
+         if (st == 24) { DP(26, 50, 2500); }   /* (0.8.31: another roll: BACK beside EDIT) */
+         if (!ui_draw_init(p, K_THEME_DARK)) return 1;
