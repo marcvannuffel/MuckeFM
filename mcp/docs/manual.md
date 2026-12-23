@@ -32,7 +32,7 @@ Rules that hold everywhere:
 - **OCT+ / OCT-** only move the octave while something asks (the question stays); otherwise they pick the track (0.8.12), in a page's tools too (0.8.18).
 - **A page button held + SELECT** opens that page's tools (see *Tools*). SEQ held alone a moment opens them too.
 - **HOME held** a moment raises a list of what HOME + another control does, in words, keys square and knobs round (ARP Song Dice, GLO the live mode, REC undo, SELECT the track,
-  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); held on, a ring runs out and the settings open (2 s; the *Hold* setting: Normal 2 s, Long 3 s, Short 1.2 s). Held
+  PRESETS the octave, K1–K4 the default; under them FX + a white key, the punch-in FX). Its light breathes softly, and a note says that it can be held until the list was seen (Tips Off too); let go of HOME and the list stands (MuckeFM 0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else. Held
   while something asks, HOME only cancels it.
 - **HOME held + K1–K4** sets that value back to its default (its card shows it, as a turn does).
 
@@ -368,11 +368,11 @@ change back and the dot goes too. When the battery runs low (its picture turns r
 
 Songs and presets can be copied to and from a computer as `.fune` files ([TRANSFER.md](TRANSFER.md)).
 
-## Settings (HOME held)
+## Settings (HOME held, then HOME again)
 
 | Tab | Rows |
 | --- | --- |
-| Display | the LEDs (the FM-1), screen off, (MuckeFM) *Tips* (Off out of the box; On: each page opened shows one of its hidden key combinations, the next one each time; the row was called Help before 0.8.5); (MuckeFM) *Hold*: how long a hold takes – Normal (HOME held 2 s to the settings, SEQ 0.8 s to its tools), Long (3 s, 1.2 s), Short (1.2 s, 0.5 s: Fune's). HOME held and let go before that (after 0.4 s): nothing happens, the page stays; (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
+| Display | the LEDs (the FM-1), screen off, (MuckeFM) *Tips* (Off out of the box; On: each page opened shows one of its hidden key combinations, the next one each time; the row was called Help before 0.8.5); (MuckeFM) *Hold*: how long a hold takes – SEQ to its tools, a step to its menu: Normal 0.8 s, Long 1.2 s, Short 0.5 s (Fune's); (MuckeFM) *Scope*: the oscilloscope's window, Normal (~12 ms), Long (~23 ms), Short (~6 ms); System: (MuckeFM) *USB audio*: Standard (USB audio 2.0 for any computer or phone) or Companion (a vendor stream the MuckeFM Companion reads straight over WebUSB: Android's audio left out, stereo, every sample; the FM-1 reconnects when it changes) |
 | System | restore last (open the last song at start), clear all (a dialog asks: SAVE clears, HOME keeps the song), about; on the FM-1, USB level (Fixed: full level whatever the volume knob; Volume: as the knob) and Velocity (Fixed: every key plays 100; Keys: as hard as it is pressed; Soft: the same, more for a light touch) |
 | Metro | the metronome, its sound, count-in |
 | Connect | on a computer and the Zero (the FM-1 has no Connect tab: it hears every channel, and its clock source is set from a computer): MIDI in, channel, clock (internal or external), *Learn* and *Link* (below) |

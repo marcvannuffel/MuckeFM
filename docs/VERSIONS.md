@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.32 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000832`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.33 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000833`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.33** (2026-12-23): HOME held: its list stays once HOME is let go, to be read in peace; HOME again opens the settings, any other key or knob closes it.
 - **0.8.32** (2026-12-23): HOME held shows a list of what HOME + a key or knob does, its light breathes and a note says so once; Song Dice's screen names BACK, EDIT and FX over their keys
   and says how to go back or out. A step held + PRESETS: its own level, pan, reverb and delay on the knobs. 5.2 KB of the flash free again.
 - **0.8.31** (2026-12-23): Song Dice: a melody over 2, 4 or 8 bars, stretched; the sticks soft, loud or none under it; taps keep their own timing; BACK to the

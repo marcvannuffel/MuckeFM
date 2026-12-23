@@ -285,3 +285,10 @@ HOME held: a list in words; Song Dice's keys and ways out named on its screen; a
 - GitHub release v0.8.32 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `613a583b6ea5fbb8151ac0422a3b7aa7814e5ef9c53523310128cd3b5d4265d2`.
 - Resource hub: comment for 0.8.32 posted (issuecomment-7990827247).
+
+## 0.8.33 (2026-12-23)
+
+HOME held: the list stays once HOME is let go; HOME again: the settings, any other control closes it.
+- GitHub release v0.8.33 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `801584905437af470e5be162e81ef976db1d16d8ca871132ec93752a6d63bd92`.
+- Resource hub: no comment posted yet.
