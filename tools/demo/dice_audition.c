@@ -49,6 +49,7 @@ int main(int argc, char **argv)
             for (i = 0; i < 32; i++) g.dice.nud[i] = (int8_t)(i % 4 == 0 ? 2 : i % 2 ? 4 : 1);
         }
         k_dice_make(&g);
+        if (getenv("DICE_FX")) { g.dice.on = K_DICE_ROLL; k_dice_fx(&g, -1, ge, (uint32_t)atoi(getenv("DICE_FX")) * 7717u + 1u); g.dice.on = 0; }   /* other effects on it */
         { uint8_t f[4096]; const size_t n = k_song_save(&g, f, sizeof f); if (!n || n > 3584) { printf("SLOT %zu\n", n); return 1; }
           if (getenv("KRS_OUT")) { FILE *o; snprintf(p, sizeof p, "%s/%d%d.krs", argv[1], ge, w); if ((o = fopen(p, "wb"))) { fwrite(f, 1, n, o); fclose(o); } } }   /* (for tools/profile) */
         if (getenv("DICE_SOLO")) {   /* one track alone, to a WAV: DICE_SOLO=0 the drums */

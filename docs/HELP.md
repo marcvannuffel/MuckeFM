@@ -134,6 +134,8 @@ Not tried by us; follow their instructions.
   new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **One step into the reverb** (0.8.31): the knobs on the mixer (*Mixer* on GLO), then on STEP or DRUM hold a step: K3 and K4 are what this step alone sends to the reverb and the delay. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
+- **Other effects by the dice** (0.8.31), in any song: the FX page's tools (hold FX + turn SELECT), *Dice*: K1 the style, K2 this track or all of them; ALGORITHM rolls again, heard at once, SAVE keeps
+  it, Undo brings the old ones back. The rules are Song Dice's: the genre's effects, drums and bass with *LOWS* on *Dry*, no reverb on the bass, never more than the FM-1 can run.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
   Locked, it keeps playing after you let go of FX; its key tapped once more turns it off. Also in the live mode.
   The white keys: 1 Low, 2 High, 3 Sweep, 4 Repeat, 5 Roll, 6 Stop, 7 Gate, 8 Crush, 9 Throw, 10 Echo, 11 Drop, 12 Kick,
@@ -162,7 +164,8 @@ Not tried by us; follow their instructions.
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
-     Black 5 *BACK* (0.8.31): the roll before this one, again: this one. Black 6 *EDIT*: the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it.
+     Black 5 *BACK* (0.8.31): the roll before this one, again: this one. Black 6 *EDIT*: the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 7 *FX*: only other effects,
+     reverb and delay, as the genre wears them; notes, sounds and drums stay and the song plays on.
      A beat you tapped comes back in a fill and in the second drop. Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
 
   **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
