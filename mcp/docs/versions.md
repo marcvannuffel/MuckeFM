@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.34 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000834`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.35 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000835`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.35** (2026-12-23): the LFO in the song's time and on the pan, a send or any value; GLO + black 1-4 switches a track in the scene; the screen says why
+  a track is silent and what a value needs to be heard; every knob measured.
 - **0.8.34** (2026-12-23): lights that go with the sound (the tracks, a drum's hits); Song Dice: SAVE and EDIT breathe while the song is in no slot, EDIT is its own
   button, other effects for one track or one part, HOME + ARP goes back to the dice of a song not saved yet.
 - **0.8.33** (2026-12-23): HOME held: its list stays once HOME is let go, to be read in peace; HOME again opens the settings, any other key or knob closes it.

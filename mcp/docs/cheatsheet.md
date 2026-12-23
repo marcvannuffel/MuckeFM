@@ -49,7 +49,7 @@ HOME long, HOME settings
 ### Scenes & songhold GLO
 GLO + white launch scene
 GLO + empty keep as scene
-GLO + black mute · solo
+GLO + black track off/on · solo
 GLO + OCT± song step
 GLO + PLAY song from here
 GLO + SAVE own pattern
@@ -58,13 +58,13 @@ SONG: black 11 edit by keys → F
 HOME + ARP Song Dice → E
 ### Livein: HOME + GLO · out: HOME
 white scenes
-black 1–4 mute
+black 1–4 mute (song stays)
 black 5–8 pick track
 K1–K4 macros
 FX + white live FX
 REC snapshot · back
 ### AYour first song
-New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL + ALGORITHM an instrument each
+New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL, then ALGORITHM: an instrument each
 Track 1, the drums: SEQ, white keys = the beat
 OCT+ track 2 · SEQ · REC + PLAY, play a bass
 GLO + empty white = scene 1 · change it, keep scene 2
@@ -124,7 +124,7 @@ VCO-EG → pitch
 - live: CUT · VEG · FM · ADCY
 SEQ + white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
 Every step its own pitch (SEQP) and velocity. Velocity drives height and decay of all three EGs.
-SEQP Aus: fixed pitch, pure drum. 2: only VCO 2 follows the steps.
+SEQP Aus (off): fixed pitch, pure drum. 2: only VCO 2 follows the steps.
 RES past ~80 % self-oscillates. NMOD: noise shakes the cutoff.
 ### Stier mono bass · pedal synth
 VCO1VCO2INTV BEATBAL
@@ -140,7 +140,7 @@ GLID
 - live: CUT · EMPH · CAMT · GLID
 Preset Stier: the roar that purrs down while held. Also Tuba, Bass, Posaune, Variabel.
 Legato = single trigger: no restart, it just slides. GLID only while the voice still sounds.
-REL Aus: let go = gone in 8 ms. VEL 0 = no velocity, like the original.
+REL Off: let go = gone in 8 ms. VEL 0 = no velocity, like the original.
 ### Kiesel drum kit · 8 lanes
 HITvelDENSchance
 BDB2SDS2CHOHLTRSΣ
@@ -149,8 +149,8 @@ BDB2SDS2CHOHLTRSΣ
 - ENV: not needed: each lane rings by itself.
 - live: TONE · DCAY · DENS · TUNE
 black keys pick the lane, white keys set its steps.
-DENS under 127 drops hits by chance: thin the hats live on K3.
-TONE / DCAY / CHAR at 64 = the lane as built. CHAR: BD punch + drive, snares snap, hats noise.
+DENS under 100 % drops hits by chance: thin the hats live on K3.
+TONE / DCAY / CHAR at 50 % = the lane as built. CHAR: BD punch + drive, snares snap, hats noise.
 A CH hit chokes the OH. Swing comes from the SEQ card.
 ### Mops mono · 3 OSC + ladder
 OSC1OSC2OSC3NOISMIX
@@ -165,8 +165,8 @@ OSC3 Lo = LFOMOD
 - ENV: ENV 1 = loudness: A D S. R = DECAY switch (0 off, > 0 on).
 - live: CUT · EMPH · CONT · GLID
 OCT3 Lo = OSC 3 becomes the LFO: DET3 = rate, WAV3 = shape.
-MOD > 0 to the filter (wobble), < 0 to the pitch (vibrato). Presets Wobble, Whistle.
-WAV1 Off takes OSC 1 out. NOIS > 0 white, < 0 pink. EMPH ~105 whistles.
+MOD (needs OCT3 Lo) > 0 to the filter (wobble), < 0 to the pitch (vibrato). Presets Wobble, Whistle.
+WAV1 Off takes OSC 1 out. NOIS > 0 white, < 0 pink. EMPH past ~83 % whistles.
 ### Nebel pad · 6 voices · ensemble
 OSC1SUBOSC2
 MIX
@@ -181,7 +181,7 @@ ENSEMBLEI II III
 - ENV: ENV 1 = the filter (A D S R), depth FENV. The loudness contour is SEL row 2 (Env: ATK DCY SUS REL); OSC 2's level LV2 is EDIT row 2 (Mix).
 - live: BRIT · ENS · ATK · REL
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
-MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.
+PWM needs WAV2 Puls. MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.
 No resonance on purpose: soft 12 dB. LOW cuts the mud.
 ### Acid mono bass line · Fune's plugin, SEL + ALGORITHM
 OSCSAW/SQRSLID
@@ -205,10 +205,10 @@ LOWMIDHIGH250 Hz2.5 kHzΣ
 FILTLP ← 0 → HP
 RES
 MIX 100 %
-- FX: insert 2: K1 FILT · K2 LOW · K3 MID · K4 HIGH · then RES
+- FX: insert 2: K1 FILT · K2 LOW · K3 MID · K4 MIX · SELECT: HIGH RES
 - EQ: −50 = kill · 0 = 0 dB · +50 = +6 dB. LR 24 dB isolator, like a DJ mixer.
 - FILT: 0 off · left LP 18 kHz → 50 Hz · right HP 25 Hz → 9 kHz.
-All at 0 = off, bit for bit, no CPU. New songs: on every track, neutral.
+All at 0 = off, bit for bit, no CPU. A new song has none.
 Stereo image: Settings › Stereo (Normal, Wide, Mono).
 ### Your own presets 24 · for every song
 - Keep: on SEL or EDIT: SAVE · SELECT an empty slot (–) · SAVE · SAVE

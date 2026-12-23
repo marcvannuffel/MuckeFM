@@ -73,7 +73,7 @@ The top line of the screen shows:
 - **HOME** opens the mixer: one row per track, with its level, pan and the sends to BUS 1 and BUS 2.
 - **HOME again** shows the track's four macros, its most-used values. A third press goes back to the mixer.
 - **Change track**: HOME held + SELECT. On HOME and the mixer, SELECT alone does it.
-- **Mute and solo**: GLO held + a black key: 1–4 mute tracks 1–4, (MuckeFM) 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
+- **Mute and solo**: GLO held + a black key: 1–4 (MuckeFM 0.8.35) switch tracks 1–4 off and on in the scene sounding (the song's; with no scene: a mute; the live mode's mutes leave the song alone), 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
 - **A drum lane's mute**: on a drum track, SEQ held + the lane's black key (again: back). The lane is dimmed and its steps
   are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
 - **Scenes**: GLO held + a white key (see *Scenes and the song*).
@@ -167,7 +167,7 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
 - A track that **rests** in a scene is silent while the scene plays; its mute is not touched. Changing that track's pattern
   with ALGORITHM brings it back.
 - While GLO is held the key lights show the scenes (off: empty, dim: used, bright: playing, blinking: waiting for the bar)
-  and the mutes and solos on the black keys. Hold GLO a moment and a strip rises at the bottom of the screen with the same
+  and which tracks sound, and the solos, on the black keys. Hold GLO a moment and a strip rises at the bottom of the screen with the same
   picture, laid out as the keys.
 
 GLO opens SONG, then BUS 1, then BUS 2.
@@ -224,7 +224,8 @@ Turning a knob shows a faint mark where the value stood before you touched it (o
 mixer's fader), until you let go for a moment. PRESETS over a sound you changed still refuses the first turn (it shakes);
 the second turn lets the changes go, but HOME held + REC brings them back once.
 
-The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.5) On the FM-1
+The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.35) The LFO moves nothing until it is
+sent somewhere: SELECT to Dest (pitch, filter, shape, level) or More (TO: the pan, a send, a value of the engine; AMT: how far; SYNC: RATE in the song's time). (MuckeFM 0.8.5) On the FM-1
 they are rows of four, a dot each at the lit stage's name (bottom right); SELECT walks the rows, the knob band shows the row in hand.
 
 - **ALGORITHM** on a synth page picks the engine: MuckeFM's own five, round (a status names it: *Mops · MuckeFM*). SEL held + ALGORITHM: the bin, Fune's built-in engines and other plugins (*· Fune* / *· Plugin*); with none of MuckeFM's installed, SEL and HOME show *No instruments* and a QR code to the installer, and ALGORITHM alone does nothing, round too; ALGORITHM alone from there: back to MuckeFM's. Each engine keeps its own values per track, so turning back brings the sound

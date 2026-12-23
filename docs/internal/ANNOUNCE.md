@@ -299,3 +299,10 @@ Lights that go with the sound; Song Dice: SAVE and EDIT breathe, EDIT its button
 - GitHub release v0.8.34 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `15329a6cc3b425746cd33efd3b3bd1b39e53055c7991fea2eab2043dbbb70ce8`.
 - Resource hub: comment posted 2026-12-23, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8002693008
+
+## 0.8.35 (2026-12-23)
+
+The screen says why a track is silent and what a value needs; GLO + black 1-4 switches a track in the scene; the LFO in time and on the pan, a send or any value.
+- GitHub release v0.8.35 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `3bd78e8b4f74faa699d97c0714c8d0ae1caaea389e1edfabd7ea81204eab3fc2`.
+- Resource hub: no comment posted yet.
