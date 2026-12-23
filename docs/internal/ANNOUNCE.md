@@ -257,3 +257,10 @@ Song Dice's whistle sounds whistled with the mouth.
 - GitHub release v0.8.28 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `40a2b619371e67df3cb4d7fd68d9c3dcbff31081152148803804f8acf78722c5`.
 - Resource hub: no comment posted (0.8.27 neither).
+
+## 0.8.29 (2026-12-23)
+
+Song Dice: other drums with every roll, bent sounds, an acid sweep, surprises.
+- GitHub release v0.8.29 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `f93f24dea88f98de25f2dea0cf62c5abe0f5163a539650ac113770de0da393ac`.
+- Resource hub: no comment posted (0.8.27 and 0.8.28 neither).
