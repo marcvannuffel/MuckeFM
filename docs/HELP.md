@@ -166,13 +166,13 @@ Not tried by us; follow their instructions.
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
-     Black 5 *BACK* (0.8.31): the roll before this one, again: this one. Black 6 *EDIT*: the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 7 *FX*: only other effects,
+     Black 6 *BACK* (since 0.8.34 on 6, 7 and 8, which lie together; before on 5, 6 and 7): the roll before this one, again: this one. Black 7 *EDIT*: the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 8 *FX*: only other effects,
      reverb and delay, as the genre wears them; notes, sounds and drums stay and the song plays on.
      A beat you tapped comes back in a fill and in the second drop. Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
 
   **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
   1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes
-  a step back. **The lights** (0.8.34): SAVE and EDIT (the button, and black 6) breathe while the song is in no slot; after *EDIT* SAVE goes on breathing until it is saved. A question makes SAVE and HOME blink: SAVE goes on, HOME brings the old song back. The buttons EDIT and FX do what black 6 and 7 do. Without MuckeFM's instruments it uses Fune's engines.
+  a step back. **The lights** (0.8.34): SAVE and EDIT (the button, and black 7) breathe while the song is in no slot; after *EDIT* SAVE goes on breathing until it is saved. A question makes SAVE and HOME blink: SAVE goes on, HOME brings the old song back. The buttons EDIT and FX do what black 7 and 8 do. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
