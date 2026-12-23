@@ -179,6 +179,8 @@ Not tried by us; follow their instructions.
   +n so many octaves above, -n below), and SELECT goes to a **second row**: K1 HOLD (the keys let go keep sounding), K2 PROB (each
   note sounds with that chance), K3 VEL (*Played*, *Fixed*, *Accent*: the first note of each beat louder), K4 SWG (every second note
   later, up to a triplet's swing at 100 %).
+- **A clean low end under effects** (0.8.30): ARP twice (SCALE), second row, K3 *LOWS*: *Dry* keeps what is under some 160 Hz out of the track's effects and out of the
+  reverb and the delay, so the kick or the bass stays clean and strong while the rest gets the dirt; *FX* (the start) sends all of it through, as before. Song Dice sets *Dry* on the drums and the bass.
 - **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four
   bars while the drums play on. The notes, locks and ratchets stretch with it; a slowed pattern starts at step 1 in the bar it begins in.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
