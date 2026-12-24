@@ -110,6 +110,8 @@ turn is DRUM, then the tracker view.
   chord's other notes and the length stay; HOME held + REC takes the turn back. A note's length stops at the next note.
 - **STEP** shows the steps of the track.
 - **DRUM** (on a drum track) has eight lanes. The black keys pick a lane, the white keys set its steps.
+- (MuckeFM 0.8.43) **A lane's own way**: EDIT's last row on a drum track, for the lane in hand: *FX* (*1+2* both inserts, *2* the second alone, *Dry* past them), *BUS1*, *BUS2* (its own sends,
+  before the inserts). A held step, PRESETS two clicks: K2 the same *FX* for that hit alone.
 - **Patterns**: ALGORITHM picks pattern A, B, C or D of the track. While the music plays the change waits for the next bar (the balloon shows a ring counting down the beats left, 4 3 2 1, and *A→B*; MuckeFM 0.8.5 on the FM-1: a status says *Pattern B* and the top line's pill shows *A▸B* blinking until the bar; ALGORITHM again goes on from the one that waits, turning back to the one playing lets the wish go); stopped, it changes at once. Playing the chain, it leaves the chain; a track resting in a scene sounds again.
 - **Condition** (the Prob card): the fourth card on STEP and DRUM, for the step in hand. A step can play 100, 75, 50 or 25 % of
   the time (drawn faint), or on some passes of its pattern: *1:2* and *2:2* every other pass, *1:4* .. *4:4* one pass in four,

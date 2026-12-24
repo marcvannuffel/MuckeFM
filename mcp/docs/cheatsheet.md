@@ -147,7 +147,7 @@ REL Off: let go = gone in 8 ms. VEL 0 = no velocity, like the original.
 HITvelDENSchance
 BDB2SDS2CHOHLTRSΣ
 - SEL: per lane: TONE DCAY CHAR TUNE / LVL DENS
-- EDIT: empty: no kit values.
+- EDIT: per lane: FX (1+2 · 2 · Dry) BUS1 BUS2
 - ENV: not needed: each lane rings by itself.
 - live: TONE · DCAY · DENS · TUNE
 black keys pick the lane, white keys set its steps.
