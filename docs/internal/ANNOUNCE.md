@@ -320,3 +320,10 @@ A sign for every instrument, moving on the beat; another instrument on a track i
 - GitHub release v0.8.37 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `097ff9165debadb076979f66b4dac9dc966ec57f7037c8b0e9d8e227ae223024`.
 - Resource hub: comment posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8031472725
+
+## 0.8.38 (2026-12-24)
+
+Letters that can be read on the device: HOME's list, the settings, pink and violet text.
+- GitHub release v0.8.38 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `95f2afa19215883a784227fb617a646c8edf8d9c39c13701619a805610d885b2`.
+- Resource hub: no comment (a small one; goes into the next).
