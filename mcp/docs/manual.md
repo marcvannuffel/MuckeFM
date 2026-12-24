@@ -224,7 +224,7 @@ Turning a knob shows a faint mark where the value stood before you touched it (o
 mixer's fader), until you let go for a moment. PRESETS over a sound you changed still refuses the first turn (it shakes);
 the second turn lets the changes go, but HOME held + REC brings them back once.
 
-The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.35) The LFO moves nothing until it is
+The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.36) On Stier and Mutter ENV opens their own envelopes' rows first, then ENV 2. (MuckeFM 0.8.35) The LFO moves nothing until it is
 sent somewhere: SELECT to Dest (pitch, filter, shape, level) or More (TO: the pan, a send, a value of the engine; AMT: how far; SYNC: RATE in the song's time). (MuckeFM 0.8.5) On the FM-1
 they are rows of four, a dot each at the lit stage's name (bottom right); SELECT walks the rows, the knob band shows the row in hand.
 

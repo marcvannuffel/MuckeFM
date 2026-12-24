@@ -118,9 +118,9 @@ VCA
 VCF-EG
 VCA-EG
 VCO-EG → pitch
-- SEL: FRQ1 EG1 FRQ2 EG2 / VDCY FM SYNC SEQP / WAVE LV1 LV2 NOIS / CUT RES MODE FDCY / VEG NMOD ATK ADCY
+- SEL: FRQ1 EG1 FRQ2 EG2 / VDCY FM SYNC SEQP / WAVE LV1 LV2 NOIS / CUT RES VEG FDCY / MODE NMOD ATK ADCY
 - EDIT: empty: all twenty on SEL (five rows, the map).
-- ENV: not needed: own three EGs, restarted on every hit, whatever the note length.
+- ENV: its own, a press each: loudness ADCY · filter FDCY · pitch VDCY · then ENV 2
 - live: CUT · VEG · FM · ADCY
 SEQ + white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
 Every step its own pitch (SEQP) and velocity. Velocity drives height and decay of all three EGs.
@@ -136,7 +136,7 @@ L-CONTOUR
 GLID
 - SEL: CUT EMPH CAMT KTRK / FATK FDCY FSUS REL / OCT INTV BEAT BAL
 - EDIT: WAVE DRV GLID LVL / LATK LDCY LSUS VEL
-- ENV: not needed: its own two contours (filter on SEL, loudness on EDIT). LFO → FLT still works.
+- ENV: its own, a press each: filter (SEL) · loudness (EDIT) · then ENV 2
 - live: CUT · EMPH · CAMT · GLID
 Preset Stier: the roar that purrs down while held. Also Tuba, Bass, Posaune, Variabel.
 Legato = single trigger: no restart, it just slides. GLID only while the voice still sounds.
@@ -176,9 +176,9 @@ VCA
 ATK…REL
 ×6 VOICESLOW
 ENSEMBLEI II III
-- SEL: BRIT KTRK FENV LOW / ATK DCY SUS REL / ENS RATE MODE VEL
+- SEL: BRIT LOW FENV KTRK / ATK DCY SUS REL / ENS RATE MODE VEL
 - EDIT: OCT WAV2 INTV DTUN / LV2 SUB PWM DRFT
-- ENV: ENV 1 = the filter (A D S R), depth FENV. The loudness contour is SEL row 2 (Env: ATK DCY SUS REL); OSC 2's level LV2 is EDIT row 2 (Mix).
+- ENV: ENV 1 = the filter (A D S R), depth FENV: under ~20 % hardly heard. The loudness contour is SEL row 2 (Env: ATK DCY SUS REL); OSC 2's level LV2 is EDIT row 2 (Mix).
 - live: BRIT · ENS · ATK · REL
 Chords on ROLL, all six voices. Stich = short techno stab, Morgen opens slowly via ENV 1.
 PWM needs WAV2 Puls. MODE I soft chorus, II the classic strings, III deeper. ENS 0 = dry.

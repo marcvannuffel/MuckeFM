@@ -23,8 +23,8 @@ Die Velocity skaliert ausserdem die Lautstärke (über Fune).
 | SEL 1 Osc | FRQ1 | EG1 | FRQ2 | EG2 |
 | SEL 2 Tone | VDCY (VCO-EG-Decay) | FM | SYNC | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) |
 | SEL 3 Mix | WAVE | LV1 | LV2 | NOIS |
-| SEL 4 Filter | CUT | RES | MODE (LP/HP) | FDCY |
-| SEL 5 Env | VEG | NMOD | ATK (Fast/Slow) | ADCY |
+| SEL 4 Filter | CUT | RES | VEG | FDCY |
+| SEL 5 Env | MODE (LP/HP) | NMOD | ATK (Fast/Slow) | ADCY |
 
 Live-Modus (Makros): CUT, VEG, FM, ADCY.
 
@@ -497,7 +497,7 @@ Oszillator-Phasen laufen frei und starten je Stimme anders (kein Kammfilter-Eins
 
 | Seite | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| SEL 1 Filter | BRIT (120 Hz … 15 kHz) | KTRK | FENV (ENV 1 → Cutoff, bis +5 Okt.) | LOW (aus, 20 … 800 Hz) |
+| SEL 1 Filter | BRIT (120 Hz … 15 kHz) | LOW (aus, 20 … 800 Hz) | FENV (ENV 1 → Cutoff, bis +5 Okt.) | KTRK |
 | SEL 2 Env | ATK (2 ms … 12 s) | DCY (5 ms … 20 s) | SUS | REL (8 ms … 25 s) |
 | SEL 3 Ensemble | ENS (Ensemble: Anteil, Tiefe) | RATE (× 0,33 … 3) | MODE (I / II / III) | VEL (Velocity-Anteil) |
 | EDIT 1 Osc | OCT (16' / 8' / 4') | WAV2 (Saw / Puls) | INTV (−12 / 0 / +7 / +12) | DTUN (0 … 50 ct) |

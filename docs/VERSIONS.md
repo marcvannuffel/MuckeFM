@@ -2,12 +2,12 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.35 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000835`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
-| Mutter | 20 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
+| **MuckeFM firmware** | **0.8.36 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000836`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
 | Mops | 15 | `plugins/mops/mops.c` | the same |
-| Nebel | 15 | `plugins/nebel/nebel.c` | the same |
+| Nebel | 16 | `plugins/nebel/nebel.c` | the same |
 | MCP server | 0.1.0 | `mcp/package.json` | semver, as the firmware |
 | Fune (the base) | 0.0.3 Alpha | Fune's `src/kreisel_version.h` | Fune's own; the console's `ver` shows it, About shows MuckeFM's |
 
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.36** (2026-12-24): ENV opens Stier's and Mutter's own envelopes first; the sound itself in the envelope pictures; Mutter 21 and Nebel 16: the filter
+  envelope's depth on K3; Nebel's ENV 1 says when it needs FENV.
 - **0.8.35** (2026-12-23): the LFO in the song's time and on the pan, a send or any value; GLO + black 1-4 switches a track in the scene; the screen says why
   a track is silent and what a value needs to be heard; every knob measured.
 - **0.8.34** (2026-12-23): lights that go with the sound (the tracks, a drum's hits); Song Dice: SAVE and EDIT breathe while the song is in no slot, EDIT is its own
