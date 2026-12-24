@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
-// MUCKE FM's master and export, in the browser: trim, EQ, glue, loudness to a target, a ceiling at -1 dBFS; WAV or MP3 (LAME,
+// MUCKE FM's master and export, in the browser: trim, EQ, glue, loudness to a target as far as it stays clean, a limiter that looks ahead (samples to -1.6 dBFS, true peaks under about -0.5); WAV or MP3 (LAME,
 // lame.min.js beside this file, LGPL: lame.sourceforge.net).
+// lufs: the target; low, high: the shelves (dB); over, ratio: the glue, from so many dB over the take's own loudness; push: the most the limiter may take off
+// the loud hits (dB). What would need more stays quieter: a take that is loud already is not squeezed until it breaks up
 export const MASTERS = {
   Raw: null,
-  Clear: { lufs: -14, low: 0, high: 0.5, thr: -20, ratio: 2 },
-  Warm: { lufs: -12, low: 1.5, high: -1, thr: -18, ratio: 2.5 },
-  Club: { lufs: -9, low: 1, high: 1.5, thr: -16, ratio: 3.5 },
+  Clear: { lufs: -14, low: 0, high: 0.5, over: -2, ratio: 1.5, push: 1.2 },
+  Warm: { lufs: -12, low: 1.5, high: -1, over: -4, ratio: 2, push: 1.8 },
+  Club: { lufs: -9, low: 0.5, high: 1.5, over: -4, ratio: 2, push: 2.5 },
 };
 export const FORMATS = { "MP3 320": { ext: "mp3", kbps: 320 }, "MP3 192": { ext: "mp3", kbps: 192 }, WAV: { ext: "wav" } };
 export function toBuffer(take) {
@@ -24,16 +26,52 @@ export function trim(b) {   // silence off both ends (-54 dB), a short fade at t
   for (let c = 0; c < 2; c++) { const d = out.getChannelData(c); d.set(b.getChannelData(c).subarray(s, e + 1)); const f = Math.min(d.length, Math.floor(b.sampleRate * 0.05)); for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f; }
   return out;
 }
-async function render(b, m, gain) {
+async function tone(b, m) {
   const oc = new OfflineAudioContext(2, b.length, b.sampleRate), s = oc.createBufferSource(); s.buffer = b;
   const hp = oc.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 25; hp.Q.value = 0.7;
   const lo = oc.createBiquadFilter(); lo.type = "lowshelf"; lo.frequency.value = 110; lo.gain.value = m.low;
   const hi = oc.createBiquadFilter(); hi.type = "highshelf"; hi.frequency.value = 8000; hi.gain.value = m.high;
-  const cp = oc.createDynamicsCompressor(); cp.threshold.value = m.thr; cp.ratio.value = m.ratio; cp.knee.value = 6; cp.attack.value = 0.02; cp.release.value = 0.25;
-  const g = oc.createGain(); g.gain.value = gain;
-  const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.ratio.value = 20; lim.knee.value = 0; lim.attack.value = 0.001; lim.release.value = 0.08;
-  s.connect(hp).connect(lo).connect(hi).connect(cp).connect(g).connect(lim).connect(oc.destination); s.start();
+  s.connect(hp).connect(lo).connect(hi).connect(oc.destination); s.start();
   return oc.startRendering();
+}
+const dB = (x) => 20 * Math.log10(x + 1e-9), lin = (d) => Math.pow(10, d / 20);
+// the glue: a slow compressor on both sides alike, in place, without delay. It hears the take without its lowest octaves, so the kick does not pump the rest
+export function glue(L, R, sr, thr, ratio) {
+  const N = 32, hp = Math.exp(-2 * Math.PI * 120 / sr), at = 1 - Math.exp(-N / (0.02 * sr)), re = 1 - Math.exp(-N / (0.25 * sr)), av = 1 - Math.exp(-N / (0.03 * sr)), knee = 6;
+  let xl = 0, xr = 0, yl = 0, yr = 0, p = 0, gr = 0, g0 = 1;
+  for (let i = 0; i < L.length; i += N) {
+    const e = Math.min(L.length, i + N); let s = 0;
+    for (let k = i; k < e; k++) { yl = hp * (yl + L[k] - xl); xl = L[k]; yr = hp * (yr + R[k] - xr); xr = R[k]; s += yl * yl + yr * yr; }
+    p += av * (s / (e - i) - p);
+    const o = 10 * Math.log10(p + 1e-12) - thr, w = o <= -knee / 2 ? 0 : o >= knee / 2 ? o : (o + knee / 2) ** 2 / (2 * knee), want = w * (1 - 1 / ratio);
+    gr += (want > gr ? at : re) * (want - gr);
+    const g1 = lin(-gr), d = (g1 - g0) / (e - i);
+    for (let k = i; k < e; k++) { g0 += d; L[k] *= g0; R[k] *= g0; }
+    g0 = g1;
+  }
+}
+// a sample's true peak, near enough: itself and three places on the curve to the next one
+function peaks(L, R) {
+  const n = L.length, P = new Float32Array(n);
+  for (const x of [L, R]) for (let i = 0; i < n; i++) {
+    const a = i ? x[i - 1] : 0, b = x[i], c = i + 1 < n ? x[i + 1] : 0, d = i + 2 < n ? x[i + 2] : 0; let m = Math.abs(b);
+    for (const f of [0.25, 0.5, 0.75]) { const v = Math.abs(b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))); if (v > m) m = v; }
+    if (m > P[i]) P[i] = m;
+  }
+  return P;
+}
+// the limiter: it sees a peak 8 ms before it comes, holds 25 ms (longer than a bass note's swing: no buzz on kick and bass), lets go over 150 ms.
+// Nothing comes out over the ceiling, and nothing is moved in time
+export function limit(L, R, sr, gain, ceil) {
+  const n = L.length, A = Math.max(1, Math.round(0.008 * sr)), H = Math.round(0.025 * sr), re = 1 - Math.exp(-1 / (0.15 * sr)), P = peaks(L, R), G = new Float32Array(n), q = new Int32Array(n);
+  let h = 0, t = 0, k = 0, e = 1;
+  for (let i = 0; i < n; i++) {   // the lowest gain asked for from H before to A after
+    for (; k < n && k <= i + A; k++) { while (t > h && P[q[t - 1]] <= P[k]) t--; q[t++] = k; }
+    while (q[h] < i - H) h++;
+    const need = Math.min(1, ceil / (P[q[h]] * gain + 1e-9)); e = need < e ? need : e + re * (need - e); G[i] = e;
+  }
+  let s = A; const hist = new Float32Array(A).fill(1);   // eased in over those 8 ms
+  for (let i = 0; i < n; i++) { const o = i % A; s += G[i] - hist[o]; hist[o] = G[i]; const g = gain * Math.min(s / A, 1); L[i] *= g; R[i] *= g; }
 }
 export async function loudness(b) {   // an estimate of integrated loudness (K-weighting by two filters, 400 ms blocks, gated)
   const oc = new OfflineAudioContext(2, b.length, b.sampleRate), s = oc.createBufferSource(); s.buffer = b;
@@ -50,10 +88,20 @@ export async function loudness(b) {   // an estimate of integrated loudness (K-w
 export async function master(take, name) {
   const m = MASTERS[name], b = trim(toBuffer(take));
   if (!m) return b;
-  const first = await render(b, m, 1), lufs = await loudness(first);
-  const out = await render(b, m, Math.min(16, Math.pow(10, (m.lufs - lufs) / 20)));
-  let pk = 0; for (let c = 0; c < 2; c++) for (const x of out.getChannelData(c)) pk = Math.max(pk, Math.abs(x));
-  const ceil = Math.pow(10, -1 / 20); if (pk > ceil) for (let c = 0; c < 2; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= ceil / pk; }
+  const x = await tone(b, m), sr = b.sampleRate, ceil = lin(-1.6), n = b.length;
+  glue(x.getChannelData(0), x.getChannelData(1), sr, (await loudness(x)) + m.over, m.ratio);
+  const L = x.getChannelData(0), R = x.getChannelData(1), W = Math.floor(sr * 0.05), hits = [];
+  for (let i = 0; i < n; i += W) { let p = 0; for (let k = i; k < Math.min(n, i + W); k++) p = Math.max(p, Math.abs(L[k]), Math.abs(R[k])); hits.push(p); }
+  hits.sort((a, c) => a - c);
+  const most = dB(ceil) + m.push - dB(hits[Math.floor(hits.length * 0.98)]);   // (how far it may go up before the limiter takes more than push off the loud hits)
+  let g = Math.min(m.lufs - (await loudness(x)), most, 24), out;
+  for (let k = 0; k < 2; k++) {
+    out = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: sr });
+    out.getChannelData(0).set(L); out.getChannelData(1).set(R);
+    limit(out.getChannelData(0), out.getChannelData(1), sr, lin(g), ceil);
+    const d = m.lufs - (await loudness(out)); if (k || d < 0.3 || g >= most) break;   // (the limiter took some of it: once more, if there is room)
+    g = Math.min(g + d, most);
+  }
   return out;
 }
 export function wav(b) {   // 16-bit PCM WAV
