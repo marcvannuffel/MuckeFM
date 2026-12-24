@@ -137,7 +137,7 @@ Not tried by us; follow their instructions.
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
   With the LEDs set to DIM the scale's faint light stays on (before 0.8.11 it went out).
 - **HOME held** (0.8.32): a list of what HOME + a key or knob does, keys drawn square, knobs round; at its foot FX + a white key, the punch-in FX (Live FX). Let go of HOME and the list stays, to read it in peace (0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else. HOME's light
-  breathes softly to say that it can be held, and until you have seen the list a short note says it at the start and on HOME.
+  breathes softly to say that it can be held, and until you have seen the list a short note says it at the start and on HOME (*HOME held: shortcuts & settings*).
 - **OCT+ / OCT-** (since 0.8.12): the next or previous **track**, round. **The octave**: hold the last black key (the one that
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
   dialog or the tools OCT alone stays the octave. The octave moves the keys, and where the white keys are steps also the note a
