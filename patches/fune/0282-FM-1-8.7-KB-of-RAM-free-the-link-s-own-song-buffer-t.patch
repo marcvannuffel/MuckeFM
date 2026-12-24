@@ -1,0 +1,66 @@
+From 61d0340cfd4595fc9254cac4e7c8dd886a40f8c8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:57:45 +0100
+Subject: [PATCH 282/283] FM-1: 8.7 KB of RAM free (the link's own song buffer,
+ the canvas's spare room)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_rt.c | 2 +-
+ src/kreisel_link.c       | 4 ++--
+ src/kreisel_save.c       | 1 +
+ src/kreisel_save.h       | 1 +
+ 4 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_rt.c b/platforms/fm1hw/fm1_rt.c
+index dcfb42f..7a3d645 100644
+--- a/platforms/fm1hw/fm1_rt.c
++++ b/platforms/fm1hw/fm1_rt.c
+@@ -14,7 +14,7 @@
+ 
+ #ifndef KREISEL_HEAP_BYTES
+ #ifdef KREISEL_PX16
+-#define KREISEL_HEAP_BYTES (118u * 1024u)    /* the 240x240 RGB565 canvas is 112.5 KiB */
++#define KREISEL_HEAP_BYTES (113u * 1024u)    /* the 240x240 RGB565 canvas is 112.5 KiB, the one block taken (g_init_scaled) */
+ #else
+ #define KREISEL_HEAP_BYTES (226u * 1024u)    /* the 240x240 ARGB canvas is 225 KiB */
+ #endif
+diff --git a/src/kreisel_link.c b/src/kreisel_link.c
+index 6954a10..edf227a 100644
+--- a/src/kreisel_link.c
++++ b/src/kreisel_link.c
+@@ -172,8 +172,8 @@ void k_link_apply(KApp *a, KAction e, int track, int page, uint32_t ms)
+ 
+ uint16_t k_link_crc(const KApp *a)
+ {
+-    static uint8_t buf[K_SAVE_BUF];
+-    const size_t n = k_song_save(a, buf, sizeof buf);
++    uint8_t *buf = k_save_scratch();   /* (MuckeFM: SAVE's own buffer, free between its calls: 3.5 KB less) */
++    const size_t n = k_song_save(a, buf, K_SAVE_BUF);
+     return n >= 2 ? (uint16_t)(buf[n - 2] | buf[n - 1] << 8) : 0;
+ }
+ 
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index 1c0c3b5..b121b71 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -10,6 +10,7 @@
+ 
+ static const KStore *store;
+ static uint8_t buf[K_SAVE_BUF];
++uint8_t *k_save_scratch(void) { return buf; }
+ static uint8_t used[2][K_USER_PRESETS > K_SONG_SLOTS ? K_USER_PRESETS : K_SONG_SLOTS];
+ static char names[2][K_USER_PRESETS > K_SONG_SLOTS ? K_USER_PRESETS : K_SONG_SLOTS][K_NAME_LEN + 1];
+ static uint32_t engines[K_USER_PRESETS];
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index 8266dd8..6b650c9 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -17,6 +17,7 @@
+ #include <stdint.h>
+ #include "kreisel.h"
+ 
++uint8_t *k_save_scratch(void);   /* (MuckeFM) K_SAVE_BUF bytes, for a call that makes a file and is done with it (the main loop alone) */
+ #define K_SONG_SLOTS 6
+ #define K_USER_PRESETS 24
+ #if K_WITH_SAMPLES

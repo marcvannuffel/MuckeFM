@@ -1,0 +1,1113 @@
+From 753fa0a4a86726294f22fdc4c5efb664de6c3657 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 11:22:59 +0100
+Subject: [PATCH 283/283] A scene can give a track an instrument of its own
+
+GLO held and ALGORITHM: another instrument for the track in the scene sounding, ready before
+the bar and taken so that its first note is whole. Each keeps its own values, edits too; a
+knob still turning as the scene changes does nothing until it has rested. Saved with the
+song (GSND, SSND). The drum table and the page list are packed tighter, bit for bit the same.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt           |   3 +
+ docs/MANUAL.md           |   2 +
+ src/drum_kreisel.c       |  74 +++++------
+ src/kreisel.c            |  34 ++++-
+ src/kreisel.h            |  17 ++-
+ src/kreisel_audio.c      | 260 +++++++++++++++++++++++----------------
+ src/kreisel_audio.h      |   7 +-
+ src/kreisel_dice.c       |   2 +-
+ src/kreisel_frame.c      |  10 +-
+ src/kreisel_scene.c      |  70 ++++++++++-
+ src/kreisel_seqtool.c    |   2 +-
+ src/kreisel_song.c       |  60 ++++++++-
+ tests/scene_sound_test.c |  70 +++++++++++
+ tools/drum_meas.c        |   4 +-
+ 14 files changed, 458 insertions(+), 157 deletions(-)
+ create mode 100644 tests/scene_sound_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7d3bef9..044940c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -286,6 +286,9 @@ add_test(NAME kreisel_dice_test COMMAND kreisel_dice_test)
+ add_executable(kreisel_lfo_free_test tests/lfo_free_test.c)   # the LFO on the pan, the sends, an engine value
+ target_link_libraries(kreisel_lfo_free_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_lfo_free_test COMMAND kreisel_lfo_free_test)
++add_executable(kreisel_scene_sound_test tests/scene_sound_test.c)   # (0.8.37) a scene's own instrument on a track
++target_link_libraries(kreisel_scene_sound_test PRIVATE kreisel_core m)
++add_test(NAME kreisel_scene_sound_test COMMAND kreisel_scene_sound_test)
+ add_executable(kreisel_hint_test tests/hint_test.c)   # what it says when something is not heard; GLO + a black key switches the track in the scene
+ target_link_libraries(kreisel_hint_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_hint_test COMMAND kreisel_hint_test)
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 3297dd6..58280cf 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -157,6 +157,8 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
+ - **GLO held + a white key** launches that scene. While the music plays, every track changes together at the next bar
+   (the balloon shows the same ring and *3→5*); press the key again before the bar to let it go. Stopped, it changes at once. The scene
+   loops until you launch another.
++- (MuckeFM 0.8.37) **GLO held + ALGORITHM**: another instrument for the track in hand in the scene sounding, taken on the bar; the other scenes keep
++  the track's own.
+ - **GLO held + an empty white key** keeps what plays now in that scene (the balloon: *Scene 5*). A used scene is never
+   overwritten from the keys: use SONG's *Store*.
+ - (MuckeFM) **A scene keeps Live FX.** Lock one or more Live FX (FX held, a white key tapped twice: Duck, High, Roll …), then keep
+diff --git a/src/drum_kreisel.c b/src/drum_kreisel.c
+index 1ee745a..4628642 100644
+--- a/src/drum_kreisel.c
++++ b/src/drum_kreisel.c
+@@ -30,7 +30,7 @@ typedef struct { dpf_t f; int16_t lvl; dpe_t e; uint8_t teeth; } dpn_t;
+ typedef struct { uint8_t n, sine, duty, xr; uint16_t hz[8]; dpf_t f; int16_t lvl; uint8_t drive; dpe_t e; } dpm_t;
+ typedef struct {
+     const char *name; char lab[3];
+-    dpo_t o[3]; dpn_t n[2]; dpm_t m;
++    dpo_t o[3]; dpn_t n[2]; const dpm_t *m;                 /* (MuckeFM: only where a piece has metal: 1 KB of the flash) */
+     uint8_t clip, cdrive; uint16_t lp, hp;                 /* the clip and its drive (x 4), the output filters (Hz; 0 none) */
+     uint8_t tone; uint16_t tlo, thi;                       /* what TONE moves, and between what */
+     uint8_t range;                                         /* TUNE: +- semitones */
+@@ -66,80 +66,80 @@ static const dteeth_t DP_TEETH[2] = {
+ #pragma GCC diagnostic ignored "-Wmissing-field-initializers"   /* (a piece names only the parts it has) */
+ static const dpiece_t DP[] = {
+     /* kicks */
+-    {"T8 BD", "BD", {OSC(DW_SINE, 52, 1.0, 1.4, 1.5, EXPD(65))}, {{NOF}}, {0}, DC_SOFT, 6, 2028, 0, TK_TILT, 304, 300, 7, 0, LV(1.1)},
++    {"T8 BD", "BD", {OSC(DW_SINE, 52, 1.0, 1.4, 1.5, EXPD(65))}, {{NOF}}, 0, DC_SOFT, 6, 2028, 0, TK_TILT, 304, 300, 7, 0, LV(1.1)},
+     {"T9 BD", "BD", {OSC(DW_TRI, 49, 1.0, 4.5, 17, ENV(0, 0, 40, 44, 0, 0, DE_DECAY))},
+-        {NOI(FLT(DF_LP, 6000, .7, DF_NONE, 0, 0), .5, ENV(0, 0, 1.5, 4, 0, 0, 0), 0)}, {0}, DC_SOFT, 7, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.0)},
++        {NOI(FLT(DF_LP, 6000, .7, DF_NONE, 0, 0), .5, ENV(0, 0, 1.5, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 7, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.0)},
+     {"K5 BD", "BD", {OSC(DW_SINE, 55.5, 1.0, .4, 4, ENV(0, 0, 0, 26, 45, 82, DE_DECAY))},
+-        {NOI(FLT(DF_HP, 4200, .7, DF_LP, 5200, .7), .3, EXPD(1.6), 0)}, {0}, DC_SOFT, 5, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.6)},
++        {NOI(FLT(DF_HP, 4200, .7, DF_LP, 5200, .7), .3, EXPD(1.6), 0)}, 0, DC_SOFT, 5, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.6)},
+     /* snares */
+     {"T8 SD", "SD", {OSC(DW_SINE, 173.4, .8, 0, 0, EXPD(15)), OSC(DW_SINE, 336, .55, 0, 0, EXPD(10))},
+-        {NOI(FLT(DF_HP, 2750, .7, DF_LP, 5500, .7), .9, EXPD(30), 0)}, {0}, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.5)},
++        {NOI(FLT(DF_HP, 2750, .7, DF_LP, 5500, .7), .9, EXPD(30), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.5)},
+     {"T9 SD", "SD", {OSC(DW_TRI, 180, .8, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY)), OSC(DW_TRI, 285, .35, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY))},
+         {NOI(FLT(DF_HP, 4050, 1.3, DF_NONE, 0, 0), .5, EXPD(4), 0), NOI(FLT(DF_LP, 8500, 1.9, DF_HP, 1540, .7), .7, ENV(0, 0, 24, 40, 0, 0, DE_DECAY), 0)},
+-        {0}, DC_SOFT, 6, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
++        0, DC_SOFT, 6, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
+     {"K7 SD", "SD", {OSC(DW_SINE, 226, .7, 0, 0, EXPD(37))},
+-        {NOI(FLT(DF_HP, 2400, .7, DF_LP, 12000, .7), 1.0, ENV(0, 0, 0, 45, 90, 12, DE_DECAY), 0)}, {0}, DC_SOFT, 6, 7100, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
++        {NOI(FLT(DF_HP, 2400, .7, DF_LP, 12000, .7), 1.0, ENV(0, 0, 0, 45, 90, 12, DE_DECAY), 0)}, 0, DC_SOFT, 6, 7100, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
+     /* toms, conga */
+     {"T8 TOM", "TM", {OSC(DW_SINE, 125, 1.0, .2, 3, EXPD(60))},
+-        {NOI(FLT(DF_LP, 380, .7, DF_NONE, 0, 0), .35, EXPD(75), 0)}, {0}, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 12, 0, LV(1.0)},
++        {NOI(FLT(DF_LP, 380, .7, DF_NONE, 0, 0), .35, EXPD(75), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 12, 0, LV(1.0)},
+     {"T9 TOM", "TM", {OSC(DW_TRI, 110, 1.0, .1, 180, EXPD(110)), OSC(DW_TRI, 198, .55, .1, 180, EXPD(50)), OSC(DW_TRI, 330, .42, .1, 180, EXPD(22))},
+-        {NOI(FLT(DF_BP, 3000, 1.2, DF_NONE, 0, 0), .6, EXPD(2), 0)}, {0}, DC_SOFT, 5, 0, 0, TK_TILT, 200, 1500, 12, 0, LV(.9)},   /* (TONE
++        {NOI(FLT(DF_BP, 3000, 1.2, DF_NONE, 0, 0), .6, EXPD(2), 0)}, 0, DC_SOFT, 5, 0, 0, TK_TILT, 200, 1500, 12, 0, LV(.9)},   /* (TONE
+                                                                          * the 2 ms stick noise's level was hardly heard: a tilt) */
+     {"K7 TOM", "TM", {OSC(DW_SINE, 129, 1.0, .19, 60, EXPD(88))},
+-        {NOI(FLT(DF_BP, 774, 1.1, DF_NONE, 0, 0), .15, EXPD(12), 0)}, {0}, DC_SOFT, 4, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.0)},
+-    {"T8 CNG", "CG", {OSC(DW_SINE, 250, 1.0, .2, 2, EXPD(40))}, {{NOF}}, {0}, DC_SOFT, 4, 2700, 0, TK_TILT, 611, 1000, 12, 0, LV(1.0)},
++        {NOI(FLT(DF_BP, 774, 1.1, DF_NONE, 0, 0), .15, EXPD(12), 0)}, 0, DC_SOFT, 4, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.0)},
++    {"T8 CNG", "CG", {OSC(DW_SINE, 250, 1.0, .2, 2, EXPD(40))}, {{NOF}}, 0, DC_SOFT, 4, 2700, 0, TK_TILT, 611, 1000, 12, 0, LV(1.0)},
+     /* rims, claves */
+     {"T8 RS", "RS", {OSC(DW_SINE, 455, 1.0, 0, 0, EXPD(2.2)), OSC(DW_SINE, 1667, .2, 0, 0, EXPD(2.2))}, {{NOF}}, {0},
+         DC_ASYM, 12, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.7)},
+     {"T9 RS", "RS", {OSC(DW_SINE, 221, 1.0, 0, 0, EXPD(17)), OSC(DW_SINE, 459, .6, 0, 0, EXPD(8.3))},
+-        {NOI(FLT(DF_HP, 3000, .7, DF_NONE, 0, 0), .12, EXPD(1), 0)}, {0}, DC_ASYM, 30, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.6)},
++        {NOI(FLT(DF_HP, 3000, .7, DF_NONE, 0, 0), .12, EXPD(1), 0)}, 0, DC_ASYM, 30, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.6)},
+     {"K5 RS", "RS", {OSC(DW_SINE, 500, 1.0, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)), OSC(DW_SINE, 1467, .22, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)),
+-        OSC(DW_SINE, 2400, .07, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY))}, {{NOF}}, {0}, DC_SOFT, 6, 0, 0, TK_TILT, 300, 3000, 7, 0, LV(.9)},
+-    {"T8 CL", "CL", {OSC(DW_SINE, 2420, 1.0, 0, 0, EXPD(7.6))}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
++        OSC(DW_SINE, 2400, .07, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY))}, {{NOF}}, 0, DC_SOFT, 6, 0, 0, TK_TILT, 300, 3000, 7, 0, LV(.9)},
++    {"T8 CL", "CL", {OSC(DW_SINE, 2420, 1.0, 0, 0, EXPD(7.6))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
+     {"K5 CL", "CL", {OSC(DW_SINE, 2470, 1.0, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)), OSC(DW_SINE, 6897, .025, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)),
+-        OSC(DW_SINE, 11506, .05, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY))}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
++        OSC(DW_SINE, 11506, .05, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
+     /* claps */
+     {"T8 CP", "CP", {{0}}, {NOI(FLT(DF_BP, 1000, 1, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 3, 0, 0, 0), 1),
+-        NOI(FLT(DF_BP, 1000, 1, DF_LP, 2200, .7), .7, ENV(30, 0, 0, 20, 50, 170, DE_DECAY), 0)}, {0}, DC_SOFT, 6, 0, 0, TK_BAND, 0, 0, 7, 0, LV(2.6)},
++        NOI(FLT(DF_BP, 1000, 1, DF_LP, 2200, .7), .7, ENV(30, 0, 0, 20, 50, 170, DE_DECAY), 0)}, 0, DC_SOFT, 6, 0, 0, TK_BAND, 0, 0, 7, 0, LV(2.6)},
+     {"K7 CP", "CP", {{0}}, {NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), 1.0, ENV(0, 0, 0, 6, 0, 0, 0), 2),
+-        NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), .5, ENV(57, 0, 0, 70, 0, 0, DE_DECAY), 0)}, {0}, DC_SOFT, 7, 10100, 0, TK_BAND, 0, 0, 7, 0, LV(1.7)},
++        NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), .5, ENV(57, 0, 0, 70, 0, 0, DE_DECAY), 0)}, 0, DC_SOFT, 7, 10100, 0, TK_BAND, 0, 0, 7, 0, LV(1.7)},
+     /* bells, shakers */
+-    {"T8 CB", "CB", {{0}}, {{NOF}}, {2, 0, 43, 0, {824, 558}, FLT(DF_BP, 960, 3, DF_NONE, 0, 0), LV(1.0), 0, ENV(0, 0, 0, 4.5, 5, 88, DE_DECAY)},
++    {"T8 CB", "CB", {{0}}, {{NOF}}, &(const dpm_t){2, 0, 43, 0, {824, 558}, FLT(DF_BP, 960, 3, DF_NONE, 0, 0), LV(1.0), 0, ENV(0, 0, 0, 4.5, 5, 88, DE_DECAY)},
+         DC_SOFT, 4, 0, 0, TK_TILT, 250, 3000, 7, 0, LV(1.4)},
+-    {"K5 CB", "CB", {{0}}, {{NOF}}, {2, 0, 50, 1, {731, 3946}, FLT(DF_HP, 400, .7, DF_LP, 10000, .7), LV(1.3), 0, ENV(0, 0, 0, 30, 0, 0, DE_DECAY)},
++    {"K5 CB", "CB", {{0}}, {{NOF}}, &(const dpm_t){2, 0, 50, 1, {731, 3946}, FLT(DF_HP, 400, .7, DF_LP, 10000, .7), LV(1.3), 0, ENV(0, 0, 0, 30, 0, 0, DE_DECAY)},
+         DC_SOFT, 4, 0, 0, TK_TILT, 250, 4000, 7, 0, LV(1.0)},
+     {"T8 MA", "MA", {{0}}, {NOI(FLT(DF_HP, 6500, .7, DF_LP, 15000, .7), 1.0, ENV(0, 10, 19, 2.2, 0, 0, DE_DECAY), 0)}, {0},
+         DC_NONE, 0, 0, 0, TK_TILT, 1500, 12000, 7, 0, LV(1.2)},
+     {"V1 SHA", "SH", {{0}}, {NOI(FLT(DF_LP, 9500, .7, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 34.8, 160, .3, DE_DECAY), 0)}, {0},
+         DC_NONE, 0, 0, 0, TK_TILT, 1000, 9000, 7, 0, LV(1.0)},
+     /* hats, cymbals */
+-    {"T8 CH", "CH", {{0}}, {{NOF}}, {6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 9000, .7), LV(0.9), 16, ENV(0, .3, 0, 16, 0, 0, DE_DECAY)},
++    {"T8 CH", "CH", {{0}}, {{NOF}}, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 9000, .7), LV(0.9), 16, ENV(0, .3, 0, 16, 0, 0, DE_DECAY)},
+         DC_NONE, 0, 17000, 0, TK_METAL, 0, 0, 7, 1, LV(1.3)},
+-    {"T8 OH", "OH", {{0}}, {{NOF}}, {6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 5500, .7), LV(0.9), 16, ENV(0, .3, 0, 295, 340, 4, DE_DECAY)},
++    {"T8 OH", "OH", {{0}}, {{NOF}}, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 5500, .7), LV(0.9), 16, ENV(0, .3, 0, 295, 340, 4, DE_DECAY)},
+         DC_NONE, 0, 16000, 0, TK_METAL, 0, 0, 7, 2, LV(.85)},
+     {"K5 CH", "CH", {{0}}, {NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 13, 25, 45, DE_DECAY), 0)},
+-        {6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 13, 25, 45, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 1, LV(1.2)},
++        &(const dpm_t){6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 13, 25, 45, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 1, LV(1.2)},
+     {"K5 OH", "OH", {{0}}, {NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 400, 170, 25, DE_DECAY), 0)},
+-        {6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 400, 170, 25, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 2, LV(.8)},
++        &(const dpm_t){6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 400, 170, 25, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 2, LV(.8)},
+     {"K7 CH", "CH", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 100, 0, 0, DE_DECAY), 0)},
+-        {6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 100, 0, 0, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 1, LV(.75)},
++        &(const dpm_t){6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 100, 0, 0, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 1, LV(.75)},
+     {"K7 OH", "OH", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 200, 900, 150, DE_DECAY), 0)},
+-        {6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 200, 900, 150, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 2, LV(1.0)},
++        &(const dpm_t){6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 200, 900, 150, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 2, LV(1.0)},
+     {"K5 CY", "CY", {{0}}, {NOI(FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), .9, ENV(0, 0, 0, 14, 25, 145, DE_DECAY), 0)},
+-        {6, 1, 50, 0, K5_METAL, FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), LV(.8), 0, ENV(0, 0, 0, 14, 25, 145, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 0, LV(1.4)},
++        &(const dpm_t){6, 1, 50, 0, K5_METAL, FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), LV(.8), 0, ENV(0, 0, 0, 14, 25, 145, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 0, LV(1.4)},
+     {"K7 CY", "CY", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_NONE, 0, 0), .15, ENV(0, 0, 0, 40, 60, 500, DE_DECAY), 0)},
+-        {6, 0, 44, 0, {3650, 4184, 5032, 9676, 11615, 13474}, FLT(DF_HP, 2500, .7, DF_LP, 16500, .7), LV(.9), 7, ENV(0, 0, 0, 40, 60, 500, DE_DECAY)},
++        &(const dpm_t){6, 0, 44, 0, {3650, 4184, 5032, 9676, 11615, 13474}, FLT(DF_HP, 2500, .7, DF_LP, 16500, .7), LV(.9), 7, ENV(0, 0, 0, 40, 60, 500, DE_DECAY)},
+         DC_SOFT, 7, 0, 0, TK_METAL, 0, 0, 7, 0, LV(1.0)},
+     /* digital */
+-    {"V1 PO", "PO", {OSC(DW_SQR, 769, .6, 0, 0, ENV(0, 0, 0, 9.4, 30, .2, DE_DECAY))}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 300, 3000, 12, 0, LV(1.4)},
+-    {"V1 PI", "PI", {OSC(DW_SQR, 1667, .6, 0, 0, ENV(0, 0, 0, 6.25, 20, .2, DE_DECAY))}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 500, 6000, 12, 0, LV(1.4)},
++    {"V1 PO", "PO", {OSC(DW_SQR, 769, .6, 0, 0, ENV(0, 0, 0, 9.4, 30, .2, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 300, 3000, 12, 0, LV(1.4)},
++    {"V1 PI", "PI", {OSC(DW_SQR, 1667, .6, 0, 0, ENV(0, 0, 0, 6.25, 20, .2, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 500, 6000, 12, 0, LV(1.4)},
+     /* samples (assets/drums: the owner's, after Virtuosity Drums, CC0): TUNE the speed (+-12 st), TONE a tilt, DCAY shortens (its
+      * middle and over: as recorded) */
+-    {"SP BD", "BD", {{0}}, {{NOF}}, {0}, DC_NONE, 0, 4725, 0, TK_TILT, 299, 400, 12, 0, LV(1.0), 1},
+-    {"SP CH", "CH", {{0}}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 1, LV(1.5), 2},
+-    {"SP OH", "OH", {{0}}, {{NOF}}, {0}, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 2, LV(2.2), 3},
++    {"SP BD", "BD", {{0}}, {{NOF}}, 0, DC_NONE, 0, 4725, 0, TK_TILT, 299, 400, 12, 0, LV(1.0), 1},
++    {"SP CH", "CH", {{0}}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 1, LV(1.5), 2},
++    {"SP OH", "OH", {{0}}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 2, LV(2.2), 3},
+     /* TP-1 ("Techno Pop 1": no machine, the owner's): a zap, a sine dropping ~3 octaves in ~20 ms; TONE how far it falls */
+-    {"TP ZP", "ZP", {OSC(DW_SINE, 120, 1.0, 7.9, 18, EXPD(140))}, {{NOF}}, {0}, DC_SOFT, 3, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.2)},
++    {"TP ZP", "ZP", {OSC(DW_SINE, 120, 1.0, 7.9, 18, EXPD(140))}, {{NOF}}, 0, DC_SOFT, 3, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.2)},
+ };
+ #pragma GCC diagnostic pop
+ #define DP_COUNT ((int)(sizeof DP / sizeof DP[0]))
+@@ -293,7 +293,7 @@ static inline int32_t dhalf(const int32_t *r, int at)   /* the ring r's eight fr
+ #endif
+ #define DRUM_METAL 4   /* metal voices sounding at once (the FM-1's time: eight long hats would take most of a block) */
+ static int32_t d_gain_q12 = 4096;   /* a sequenced hit's strength (the step data: weak, strong), Q12; 4096 a key's, a normal hit's */
+-static void drum_on(KAudio *a, int t, int lane)
++K_SMALL static void drum_on(KAudio *a, int t, int lane)
+ {
+     const int16_t *lp = a->lane_p[t][lane];
+     const uint8_t *kit = a->dp[t];
+@@ -331,7 +331,7 @@ static void drum_on(KAudio *a, int t, int lane)
+     }
+     if (!v) v = old;                  /* (the pool full: the oldest gives its slot, its tail below) */
+     steal = v->active;                /* (a voice cut, stolen or the lane's own struck again: its last output falls away) */
+-    if (P->m.n) {   /* at most DRUM_METAL metal voices at once (each is the costliest: squares, filters, noise): the oldest gives way */
++    if (P->m) {   /* at most DRUM_METAL metal voices at once (each is the costliest: squares, filters, noise): the oldest gives way */
+         int nmet = 0;
+         KDrumVoice *om = 0;
+         for (i = 0; i < K_DRUM_POOL; i++) {
+@@ -413,8 +413,8 @@ static void drum_on(KAudio *a, int t, int lane)
+         denv_start(&v->e[3 + i], &n->e, dk);
+         if (n->teeth) { v->teeth = n->teeth; v->tooth = 1; v->e[3 + i].k1 = v->e[3 + i].k2 = dkblock(DP_TEETH[n->teeth - 1].tau); }
+     }
+-    if (P->m.n) {
+-        const dpm_t *m = &P->m;
++    if (P->m) {
++        const dpm_t *m = P->m;
+         int32_t lvl = m->lvl;
+         if (P->tone == TK_METAL && P->n[0].lvl) lvl = (lvl * tone) >> 6;   /* (with a noise path: TONE balances them) */
+         v->mlvl = (int16_t)lvl;
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 892f60e..0c6f847 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -14,7 +14,7 @@
+ #include <string.h>
+ #include <stdio.h>
+ 
+-static const KPage groups[K_GROUP_COUNT][K_PAGE_COUNT] = {
++static const uint8_t groups[K_GROUP_COUNT][K_PAGE_COUNT] = {
+     { K_PAGE_ROLL, K_PAGE_STEP },   /* SEQ: the piano roll (DRUM for a drum track: group_page), then the step view (not for a drum track) */
+     { K_PAGE_SONG, K_PAGE_BUS1, K_PAGE_BUS2, K_PAGE_MASTER },   /* GLO: the song's own, SONG BUS 1 BUS 2, MASTER (0.8.12; the mixer is HOME's now) */
+     { K_PAGE_SOUND, K_PAGE_SOUND, K_PAGE_SOUND },
+@@ -1849,6 +1849,10 @@ static void add_param(KApp *a,KPage page,int i,int delta) {
+     const KPage page0=page;const int i0=i,old0=k_param_get(a,page,i);
+     KVal *p;
+     { KPage pg; int j; if (k_synth_all_sub(a, page, i, &pg, &j)) { page = pg; i = j; } }   /* (the Switch's SOUND: its ENV and LFO items) */
++    if(a->snd_ms&&(page==K_PAGE_SOUND||page==K_PAGE_EDIT||page==K_PAGE_ENV1||page==K_PAGE_ENV2||page==K_PAGE_LFO||page==K_PAGE_HOME)){   /* (0.8.37) the scene brought another instrument under a turning hand */
++        if(a->clock_ms-a->snd_ms<350u){a->snd_ms=a->clock_ms;return;}
++        a->snd_ms=0;
++    }
+     if(k_mod_unread(a,page,i))return;   /* (0.8.36: no knob there: nothing turned unseen) */
+     p=k_param(a,page,i);
+     old=*p;
+@@ -2705,9 +2709,9 @@ static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin,
+     const int old=a->sound[a->track],cnt=k_engine_count(),strict=bin==2;
+     if(strict)bin=0;
+     if(!d)return;
+-    for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin)list[n++]=e;}
++    for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin&&!(a->snd_on[a->track]&&k_engine_at(e)->drum))list[n++]=e;}
+     if(!n&&strict)return;   /* (0.8.5) ALGORITHM with none of ours: nothing */
+-    if(strict)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if(k_engine_source(e)!=K_SRC_MUCKEFM)list[n++]=e;}
++    if(strict)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if(k_engine_source(e)!=K_SRC_MUCKEFM&&!(a->snd_on[a->track]&&k_engine_at(e)->drum))list[n++]=e;}
+         /* (0.8.6) ALGORITHM: ours, then the rest (Fune's engines, other plugins) after them, round; SEL held + ALGORITHM the rest only */
+     if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);   /* (a touch, a D-pad on the engine's bar: every engine) */
+     if(!n)return;
+@@ -2718,6 +2722,27 @@ static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin,
+     k_balloon_show(&a->balloon,K_BALLOON_ENGINE,ms);   /* (MuckeFM: the instrument and its kind, a toast) */
+ }
+ static void engine_step(KApp *a,int d,uint32_t ms) { engine_go(a,d,0,ms); }
++/* (0.8.37) GLO held + ALGORITHM: another instrument for the track in hand in the scene sounding: the track's own sound first, then ours (no drums:
++ * their steps are lanes), each as its first preset has it; the inserts stay the track's */
++static void scene_engine(KApp *a,int d,uint32_t ms) {
++    const int t=a->track,s=a->scene_now;
++    int list[K_PLUGIN_SLOTS+1],n=0,r,i,e;
++    k_balloon_show(&a->balloon,K_BALLOON_SOUND,ms);
++    if(s<0||k_is_drum(a,t)||k_track_missing(a,t))return;   /* (the screen says why) */
++    list[n++]=-1;
++    for(r=0;r<k_engine_count()&&n<=K_PLUGIN_SLOTS;r++){e=k_engine_by_rank(r);if(k_engine_source(e)==K_SRC_MUCKEFM&&!k_engine_at(e)->drum)list[n++]=e;}
++    for(i=n-1;i>0&&(!a->snd_on[t]||list[i]!=a->sound[t]);i--){}
++    i=((i+(d>0?1:-1))%n+n)%n;
++    if(!i){k_sound_to(a,t,0);a->scene_snd[s][t]=0;}
++    else if(k_sound_guest(a,t)){
++        KVal fx[K_MAX_PARAMS];
++        memcpy(fx,a->params[t][K_PAGE_FX],sizeof fx);
++        k_track_engine(a,t,list[i]);(void)k_factory_apply(a,t,0);
++        memcpy(a->params[t][K_PAGE_FX],fx,sizeof fx);
++    }
++    k_balloon_show(&a->balloon,K_BALLOON_SOUND,ms);   /* (over the instrument's own) */
++    seq_follow(a);
++}
+ static void dispatch(KApp *a,KAction e);
+ /* the tools' list over STEP, DRUM and ROLL (kreisel_seqtool.c): SELECT (or up / down) the row, a knob its
+  * values; a tool with values is tried on the track as they turn (heard and seen at once), SAVE / ACCEPT keeps it, HOME / BACK
+@@ -3115,6 +3140,9 @@ static void dispatch(KApp *a,KAction e) {
+         if(e.b&&e.a>=0&&e.a<K_STEPS&&e.a<K_SCENES){const int len=k_chain_len(a);if(k_chain_insert(a,len,e.a,4))song_focus(a,len);}
+         return;
+     }
++    if(e.type==K_ACT_TYPE_DELTA && e.a && a->group_held==K_GROUP_GLO && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->tools_open){
++        a->group_combo=1;scene_engine(a,e.a,e.time_ms);return;
++    }
+     if(e.type==K_ACT_TYPE_DELTA && e.a && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open &&
+        !a->save_open && !a->save_ask && !a->name_open){
+         /* (MuckeFM 0.8.12) SEQ held + ALGORITHM: the track's speed (SCL's SPD: 1x, 1/2, 1/4, 1/8), stops at the ends; said */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 310e4d7..ffa26f8 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -134,7 +134,7 @@ typedef struct { uint8_t id, track, page, idx, view; } KParamRef;   /* a value:
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV, K_BALLOON_SOUND } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -280,6 +280,9 @@ typedef struct {
+     uint8_t seen, cont;     /* seen: a clock since Start; cont: the last transport start was a Continue */
+ } KClock;
+ 
++#define K_GUESTS 8
++#define K_SND_N 52
++typedef struct { int8_t sound, factory, slot; uint8_t dirty; char name[K_NAME_LEN + 1]; int8_t v[K_SND_N]; } KSnd;   /* (0.8.37) a track's sound, kept: its engine, its values, ENV, LFO */
+ typedef struct KApp {
+     KPage page;
+     int playing;
+@@ -391,6 +394,12 @@ typedef struct KApp {
+     uint8_t scene[K_SCENES][K_TRACKS];   /* a scene's cells: 0..3 the patterns A..D, K_SCENE_REST; all K_SCENE_FREE: not used */
+     int8_t scene_now;       /* the scene sounding (-1: none, the patterns changed by hand since) */
+     int8_t scene_next;      /* a scene launched while playing: taken at the next bar, all tracks together (-1 none) */
++    /* (0.8.37) a scene may give a track another instrument, a guest: snd's first four keep each track's own sound while a guest plays there, the
++     * rest are the guests; scene_snd: each scene's cells, 0 the track's own, else a guest (1 ..); snd_on: what params holds now. The inserts stay
++     * the track's. Not on drum tracks (their steps are lanes, not notes) */
++    KSnd snd[K_TRACKS + K_GUESTS];
++    uint8_t scene_snd[K_SCENES][K_TRACKS], snd_on[K_TRACKS];
++    uint32_t snd_ms;        /* the track in hand changed its instrument then: a knob still turning does nothing until it has rested */
+     KSceneFx scene_fx[K_SCENES];   /* (MuckeFM) each scene's Live FX (kreisel_live.h), locked while it sounds */
+     uint8_t rest;           /* bit t: track t rests (a scene's): its sequence silent, its mute untouched; a pattern changed by hand lifts it */
+     uint8_t scene_seen;     /* the audio's scene count (KAudio.scene_gen) as k_audio_song_follow last took it */
+@@ -687,6 +696,12 @@ int k_pat_used(const KApp *app, int t, int q);        /* (0.8.19) something is i
+ int k_song_dup(KApp *app, int pats);                  /* (0.8.18) SONG's end: the last entry's scene again as a new scene (pats: each track's pattern copied too); the scene, or K_OWN_* */
+ int k_tool_dup_pat(const KApp *app);                  /* (0.8.18) Duplicate goes onto a pattern (a drum track's may go onto a lane) */
+ int k_step_own(KApp *app, int t);             /* (MuckeFM) GLO + SAVE: the song's entry in hand its own pattern on track t (copied); the pattern, or K_OWN_* */
++int k_scene_sound(const KApp *app, int s, int t);   /* (0.8.37) what scene s gives track t: 0 its own sound, else the guest */
++int k_sound_swap(KApp *app, int t, int id);         /* the bare exchange (a song's save, there and back): 1 done */
++void k_sound_to(KApp *app, int t, int id);          /* that sound into the track's values, the one there kept */
++void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]);   /* a kept sound's values, on their pages */
++int k_sound_refs(const KApp *app, int id);          /* the scenes that play that guest */
++int k_sound_guest(KApp *app, int t);                /* the scene sounding gets a guest of its own on track t (what plays now, copied): its id, 0 none free */
+ int k_scene_launch(KApp *app, int s, uint32_t time_ms);   /* K_ACT_SCENE: 1 something changed */
+ int k_scene_store(KApp *app, int s);         /* the combination sounding now (the patterns, the rests) into scene s; 1 done */
+ void k_scene_apply(KApp *app, int s);        /* scene s now: its patterns, its rests, scene_now (a stopped launch; the audio's at a bar) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 1667a18..574a120 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -11,6 +11,12 @@
+  * track_lfo_tick, track_render: the LFO DEST terms), the author's own (relicensed MPL-2.0). ENV 2 is
+  * Kreisel's own (Felucca 2.0 has one envelope): it reuses Felucca's exponential decay table (ENV_EXP) and the destination terms. */
+ #include "kreisel_audio.h"
++/* (0.8.35) what the main loop calls to hand over the app's values, no sample worked out in it: as small as it goes on the FM-1's compiler; (0.8.37) and what runs once a note or a step */
++#if defined(__clang__)
++#define K_SMALL __attribute__((minsize))
++#else
++#define K_SMALL
++#endif
+ #include "kreisel_plugin.h"
+ #include "kreisel_arp.h"
+ #include "kreisel_fx.h"
+@@ -280,7 +286,7 @@ static void bind(KAudio *a)
+ 
+ /* (MuckeFM) the sends of the last block: the buses take them this block (bus_block) */
+ static int32_t bus_in[2][CTL];
+-__attribute__((minsize)) void k_audio_init(KAudio *a, uint32_t rate)
++K_SMALL void k_audio_init(KAudio *a, uint32_t rate)
+ {
+     int t;
+     memset(a, 0, sizeof(*a));
+@@ -452,12 +458,119 @@ static void lfx_merge(KAudio *a, int step)
+         }
+     }
+ }
+-__attribute__((minsize)) /* (0.8.35) what the main loop calls to hand over the app's values, no sample worked out in it: as small as it goes on the FM-1's compiler */
+-#if defined(__clang__)
+-#define K_SMALL __attribute__((minsize))
+-#else
+-#define K_SMALL
+-#endif
++/* a track's sound as the engines read it: its engine and its values (P: the track's pages, or a kept sound's) */
++K_SMALL static void snd_values(KAudio *a, const KApp *p, int t, int sound, const KVal (*P)[K_MAX_PARAMS], int16_t *tp, KLfoTo *lx, uint16_t *len_, uint32_t *inc_)
++{
++    int i;
++    /* PHASE has two dedicated ADSRs: ENV1 is DCW, ENV2 is DCA.
++     * Every other engine keeps its existing ENV1 amplitude and ENV2 auxiliary mapping. */
++    const int phase = sound != K_SOUND_FALLBACK && k_plugin_at(sound)->desc->uid == K_UID('K','P','H','S');
++    /* an organ (KEngine.gate) has no ENV or LFO pages: it plays as a gate, whatever the track's ENV and LFO pages hold */
++    const int organ = sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && k_engine_at(sound)->gate;
++    const int nomod = organ || is_drum(sound);   /* ORGAN, DRUM: no ENV or LFO page, so none of theirs reaches the sound */
++    static const KVal GATE[4] = {0, 50, 100, 10};
++    const int fixed = sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_NO_AMP_PAGE);   /* (no ENV 1: its last value, FADE, sets attack and release together) */
++    KVal FIXED[4] = {0, 50, 100, 10};
++    if (fixed) {
++        const int fp = bound(P[K_PAGE_SOUND][4 + k_engine_at(sound)->nparams - 1], 0, 127) * 100 / 127;   /* 0 .. 100 */
++        FIXED[0] = (KVal)fp; FIXED[3] = (KVal)(10 + fp * 9 / 10);
++    }
++    const KVal *amp_env = organ ? GATE : fixed ? FIXED : P[phase ? K_PAGE_ENV2 : K_PAGE_ENV1];
++    tp[P_ATK] = env_quad(amp_env[0]);
++    tp[P_DEC] = env_lin(amp_env[1]);
++    tp[P_SUS] = env_lin(amp_env[2]);
++    tp[P_REL] = env_lin(amp_env[3]);
++    tp[P_ED_PIT] = bipolar(P[K_PAGE_ENV_DEST][0]);   /* ENV DEST: how far the envelope moves pitch, filter, shape */
++    tp[P_ED_FLT] = bipolar(P[K_PAGE_ENV_DEST][1]);
++    tp[P_ED_SHP] = bipolar(P[K_PAGE_ENV_DEST][2]);
++    tp[P_FTYPE] = 0;
++    tp[P_LRATE] = (int16_t)bound(P[K_PAGE_LFO][0], 0, 127);        /* LFO: RATE WAVE PHS FADE */
++    tp[P_LWAVE] = (int16_t)bound(P[K_PAGE_LFO][1], 0, 4);
++    tp[P_LPHASE] = (int16_t)bound(P[K_PAGE_LFO][2], 0, 127);
++    tp[P_LFADE] = (int16_t)bound(P[K_PAGE_LFO][3], 0, 127);
++    tp[P_LD_PIT] = (int16_t)bound(P[K_PAGE_LFO][4], -64, 63);                       /* its routings (Felucca's LFO DEST): items 4..7, -64..63, 0 = none */
++    tp[P_LD_FLT] = (int16_t)bound(P[K_PAGE_LFO][5], -64, 63);
++    tp[P_LD_SHP] = (int16_t)bound(P[K_PAGE_LFO][6], -64, 63);
++    tp[P_LD_AMP] = (int16_t)bound(P[K_PAGE_LFO][7], -64, 63);
++    if (sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_LFO_OWN)) {   /* the engine's own LFO targets (the LFO page's items 4 .. 10, kept at slots 9 ..): Vowel is the host's shape,
++                                             * Pitch its pitch, Level its amplitude; the rest go to the engine as its values past its own */
++        const KVal *L = P[K_PAGE_LFO] + K_LFO_OWN_SLOT;
++        tp[P_LD_SHP] = (int16_t)bound(L[0], -64, 63);
++        tp[P_LD_PIT] = (int16_t)bound(L[5], -64, 63);
++        tp[P_LD_AMP] = (int16_t)bound(L[6], -64, 63);
++        tp[P_LD_FLT] = 0;
++    }
++    if (fixed) tp[P_ED_PIT] = tp[P_ED_FLT] = tp[P_ED_SHP] = 0;   /* (ENV 1's routings went with its page) */
++    if (nomod) tp[P_ED_PIT] = tp[P_ED_FLT] = tp[P_ED_SHP] = tp[P_LD_PIT] = tp[P_LD_FLT] = tp[P_LD_SHP] = tp[P_LD_AMP] = 0;
++    if (phase) {
++        /* These four control slots are repurposed by the PHASE DSP as
++         * DCW A/D/S/R. Never run generic ENV2's delay/hold/decay or amp route. */
++        const KVal *dcw = P[K_PAGE_ENV1];
++        tp[P_E2_DLY] = env_quad(dcw[0]);
++        tp[P_E2_HOLD] = env_lin(dcw[1]);
++        tp[P_E2_CRV] = env_lin(dcw[2]);
++        tp[P_E2_AMT] = env_lin(dcw[3]);
++        tp[P_ED2_AMP] = 0;
++        {   /* the DCO envelope, ENV 2's items 4 .. 7 (ENV 2's A D S R are the DCA's: the amplitude above) */
++            const KVal *dco = P[K_PAGE_ENV2] + 4;
++            tp[P_X_A] = env_quad(dco[0]); tp[P_X_D] = env_lin(dco[1]); tp[P_X_S] = env_lin(dco[2]); tp[P_X_R] = env_lin(dco[3]);
++        }
++    } else {
++        tp[P_E2_DLY] = (int16_t)bound(P[K_PAGE_ENV2][0], 0, 100);       /* ENV 2: DLY HOLD CRV AMT */
++        tp[P_E2_HOLD] = (int16_t)bound(P[K_PAGE_ENV2][1], 0, 100);
++        tp[P_E2_CRV] = env_lin(P[K_PAGE_ENV2][2]);
++        tp[P_E2_AMT] = bipolar(P[K_PAGE_ENV2][3]);
++        tp[P_ED2_AMP] = organ ? 0 : bipolar(P[K_PAGE_ENV_DEST][3]);
++        if (organ) tp[P_E2_AMT] = 0;
++    }
++    {   /* the LFO's free target: none on an engine with its own, on Kreisel's DRUM, on what a list, a switch or a lane holds */
++        const KEngine *en = sound != K_SOUND_FALLBACK ? k_engine_at(sound) : 0;
++        const int to = bound(P[K_PAGE_LFO][K_LFO_TO], 0, 127), k = to - K_LFO_TO_ENG;
++        const int ok = en && !nomod && !(en->nomod & K_LFO_OWN) && (k < 0 || (k < en->nparams && k >= k_plugin_lane_params(sound) && en->edit[k].fmt != KF_ENUM && en->edit[k].fmt != KF_ONOFF));
++        if(ok && k >= 0) { lx->lo = en->edit[k].min; lx->hi = en->edit[k].max; }
++        lx->amt = (int8_t)bound(P[K_PAGE_LFO][K_LFO_AMT], -64, 63);
++        lx->to = (int8_t)(ok ? to : 0);
++        if(!lx->to) lx->v = 0;
++        {   /* SYNC: RATE's length, and the LFO's step a block at this tempo */
++            static const uint16_t L[12] = {1536, 768, 384, 192, 96, 48, 36, 32, 24, 16, 12, 6};
++            const uint32_t len = en && !nomod && !(en->nomod & K_LFO_OWN) && P[K_PAGE_LFO][K_LFO_SYNC] == 1 ? L[k_lfo_sync_at(P[K_PAGE_LFO][0])] : 0;
++            *len_ = (uint16_t)len;
++            *inc_ = len ? (uint32_t)(((uint64_t)(CTL * 12u * (uint32_t)bound(p->bpm, 40, 240)) << 32) / (a->rate * 15u * len)) : 0;
++        }
++    }
++    if(!is_drum(sound)) {
++        for(i = 0; i < K_ENGINE_PARAMS; ++i) tp[P_E0 + i] = (int16_t)P[K_PAGE_SOUND][4 + i];
++        if(sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_LFO_OWN)) {   /* its LFO depths 1 .. 4, as its values past its own (K_LFO_OWN) */
++            const int n0 = k_engine_at(sound)->nparams;
++            for(i = 1; i < K_LFO_OWN_N && n0 + i - 1 < K_ENGINE_PARAMS; ++i) tp[P_E0 + n0 + i - 1] = (int16_t)bound(P[K_PAGE_LFO][K_LFO_OWN_SLOT + i], -64, 63);
++        }
++        for(i = 0; i < K_LANE_VALS && sound != K_SOUND_FALLBACK && i < k_plugin_lane_params(sound); ++i) tp[P_E0 + i] = a->lane_p[t][0][i];   /* (an outside
++                                     * drum: lane 1's outside its voices, in its block and post hooks; a voice has its lane's) */
++    } else {
++        for(i = 0; i < 4; ++i) a->dp[t][i] = (uint8_t)bound(P[K_PAGE_SOUND][4 + 10 + i], 0, 127);   /* the kit: TUNE DCAY CRSH HUMN (its first ten are the lanes') */
++        a->dp[t][4] = (uint8_t)bound(P[K_PAGE_LFO][8], 0, 8);   /* the LFO's lane: 0 all */
++    }
++}
++/* (0.8.37) the scene that comes at the next bar: its instruments made ready, for the render takes them on the beat (snd_take) */
++K_SMALL static void snd_next(KAudio *a, const KApp *p)
++{
++    int t, s = -1, q = a->chain_pos + !a->chain_first;
++    KVal P[K_PAGE_COUNT][K_MAX_PARAMS];
++    if(a->chain_on && !a->chain_end) { if(q >= K_CHAIN || !a->chain[q].bars) q = a->chain_loop ? 0 : -1; if(q >= 0) s = a->chain[q].scene; }
++    else if(a->chain_join) s = a->chain[a->chain_pos].scene;
++    else if(a->scene_wait) s = a->scene_wait - 1;
++    a->nx_scene = 0;
++    if(!k_scene_used(p, s)) return;
++    for(t = 0; t < K_TRACKS; t++) {
++        const int id = k_scene_sound(p, s, t);
++        KSndNext *n = &a->nx[t];
++        n->on = 0;
++        if(id == p->snd_on[t] || p->scene[s][t] >= K_PATTERNS) continue;
++        k_sound_values(&p->snd[id ? K_TRACKS + id - 1 : t], P);
++        n->sound = (uint8_t)p->snd[id ? K_TRACKS + id - 1 : t].sound; n->on = 1; a->nx_scene = (uint8_t)(s + 1);
++        snd_values(a, p, t, n->sound, (const KVal (*)[K_MAX_PARAMS])P, n->tp, &n->lx, &n->len, &n->inc);
++    }
++}
+ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+ {
+     int t, s, i, lane, held;
+@@ -515,6 +628,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+             a->bus_set |= (uint8_t)(1u << i);
+         }
+     }
++    if(a->scene_gen == p->scene_seen && a->frame - a->nx_at > 2048u) a->nx_took = 0;
+     held = a->scene_gen != p->scene_seen;   /* a scene begun at a bar the app has not followed yet */
+     if(held || a->chain_on || p->scene_next < 0 || p->scene_next >= K_SCENES) a->scene_wait = 0;   /* (taken, not again) */
+     else { memcpy(a->scene_cells, p->scene[p->scene_next], sizeof a->scene_cells); a->scene_wait = (uint8_t)(p->scene_next + 1); }
+@@ -522,7 +636,9 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+         int old_sound = a->sound[t];
+         int sound = k_track_missing(p, t) ? K_SOUND_FALLBACK : bound(p->sound[t], 0, k_engine_count() - 1);   /* a missing plugin: the sine */
+         int16_t *tp = a->tp[t];
++        const int kept = a->nx_took >> t & 1;   /* (0.8.37: taken with its scene, the app not there yet) */
+         int f;
++        if(kept) sound = old_sound;
+         if(old_sound != sound) {
+             release_track(a, t);
+             memset(a->arp_live[t], 0, sizeof a->arp_live[t]);
+@@ -568,94 +684,11 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+                     a->lane_p[t][lane][s] = (int16_t)(s < m ? k_lane_val(p, t, lane, s) : bound(p->lane_p[t][lane][s], 0, !s ? K_DRUM_PIECES - 1 : s >= K_LANE_ENV ? 100 : 127));
+             }
+         }
+-        /* PHASE has two dedicated ADSRs: ENV1 is DCW, ENV2 is DCA.
+-         * Every other engine keeps its existing ENV1 amplitude and ENV2 auxiliary mapping. */
+-        const int phase = sound != K_SOUND_FALLBACK && k_plugin_at(sound)->desc->uid == K_UID('K','P','H','S');
+-        /* an organ (KEngine.gate) has no ENV or LFO pages: it plays as a gate, whatever the track's ENV and LFO pages hold */
+-        const int organ = sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && k_engine_at(sound)->gate;
+-        const int nomod = organ || is_drum(sound);   /* ORGAN, DRUM: no ENV or LFO page, so none of theirs reaches the sound */
+-        static const KVal GATE[4] = {0, 50, 100, 10};
+-        const int fixed = sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_NO_AMP_PAGE);   /* (no ENV 1: its last value, FADE, sets attack and release together) */
+-        KVal FIXED[4] = {0, 50, 100, 10};
+-        if (fixed) {
+-            const int fp = bound(p->params[t][K_PAGE_SOUND][4 + k_engine_at(sound)->nparams - 1], 0, 127) * 100 / 127;   /* 0 .. 100 */
+-            FIXED[0] = (KVal)fp; FIXED[3] = (KVal)(10 + fp * 9 / 10);
+-        }
+-        const KVal *amp_env = organ ? GATE : fixed ? FIXED : p->params[t][phase ? K_PAGE_ENV2 : K_PAGE_ENV1];
+-        tp[P_ATK] = env_quad(amp_env[0]);
+-        tp[P_DEC] = env_lin(amp_env[1]);
+-        tp[P_SUS] = env_lin(amp_env[2]);
+-        tp[P_REL] = env_lin(amp_env[3]);
+-        tp[P_ED_PIT] = bipolar(p->params[t][K_PAGE_ENV_DEST][0]);   /* ENV DEST: how far the envelope moves pitch, filter, shape */
+-        tp[P_ED_FLT] = bipolar(p->params[t][K_PAGE_ENV_DEST][1]);
+-        tp[P_ED_SHP] = bipolar(p->params[t][K_PAGE_ENV_DEST][2]);
+-        tp[P_FTYPE] = 0;
+-        tp[P_LRATE] = (int16_t)bound(p->params[t][K_PAGE_LFO][0], 0, 127);        /* LFO: RATE WAVE PHS FADE */
+-        tp[P_LWAVE] = (int16_t)bound(p->params[t][K_PAGE_LFO][1], 0, 4);
+-        tp[P_LPHASE] = (int16_t)bound(p->params[t][K_PAGE_LFO][2], 0, 127);
+-        tp[P_LFADE] = (int16_t)bound(p->params[t][K_PAGE_LFO][3], 0, 127);
+-        tp[P_LD_PIT] = (int16_t)bound(p->params[t][K_PAGE_LFO][4], -64, 63);                       /* its routings (Felucca's LFO DEST): items 4..7, -64..63, 0 = none */
+-        tp[P_LD_FLT] = (int16_t)bound(p->params[t][K_PAGE_LFO][5], -64, 63);
+-        tp[P_LD_SHP] = (int16_t)bound(p->params[t][K_PAGE_LFO][6], -64, 63);
+-        tp[P_LD_AMP] = (int16_t)bound(p->params[t][K_PAGE_LFO][7], -64, 63);
+-        if (sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_LFO_OWN)) {   /* the engine's own LFO targets (the LFO page's items 4 .. 10, kept at slots 9 ..): Vowel is the host's shape,
+-                                                 * Pitch its pitch, Level its amplitude; the rest go to the engine as its values past its own */
+-            const KVal *L = p->params[t][K_PAGE_LFO] + K_LFO_OWN_SLOT;
+-            tp[P_LD_SHP] = (int16_t)bound(L[0], -64, 63);
+-            tp[P_LD_PIT] = (int16_t)bound(L[5], -64, 63);
+-            tp[P_LD_AMP] = (int16_t)bound(L[6], -64, 63);
+-            tp[P_LD_FLT] = 0;
+-        }
+-        if (fixed) tp[P_ED_PIT] = tp[P_ED_FLT] = tp[P_ED_SHP] = 0;   /* (ENV 1's routings went with its page) */
+-        if (nomod) tp[P_ED_PIT] = tp[P_ED_FLT] = tp[P_ED_SHP] = tp[P_LD_PIT] = tp[P_LD_FLT] = tp[P_LD_SHP] = tp[P_LD_AMP] = 0;
+-        if (phase) {
+-            /* These four control slots are repurposed by the PHASE DSP as
+-             * DCW A/D/S/R. Never run generic ENV2's delay/hold/decay or amp route. */
+-            const KVal *dcw = p->params[t][K_PAGE_ENV1];
+-            tp[P_E2_DLY] = env_quad(dcw[0]);
+-            tp[P_E2_HOLD] = env_lin(dcw[1]);
+-            tp[P_E2_CRV] = env_lin(dcw[2]);
+-            tp[P_E2_AMT] = env_lin(dcw[3]);
+-            tp[P_ED2_AMP] = 0;
+-            {   /* the DCO envelope, ENV 2's items 4 .. 7 (ENV 2's A D S R are the DCA's: the amplitude above) */
+-                const KVal *dco = p->params[t][K_PAGE_ENV2] + 4;
+-                tp[P_X_A] = env_quad(dco[0]); tp[P_X_D] = env_lin(dco[1]); tp[P_X_S] = env_lin(dco[2]); tp[P_X_R] = env_lin(dco[3]);
+-            }
+-        } else {
+-            tp[P_E2_DLY] = (int16_t)bound(p->params[t][K_PAGE_ENV2][0], 0, 100);       /* ENV 2: DLY HOLD CRV AMT */
+-            tp[P_E2_HOLD] = (int16_t)bound(p->params[t][K_PAGE_ENV2][1], 0, 100);
+-            tp[P_E2_CRV] = env_lin(p->params[t][K_PAGE_ENV2][2]);
+-            tp[P_E2_AMT] = bipolar(p->params[t][K_PAGE_ENV2][3]);
+-            tp[P_ED2_AMP] = organ ? 0 : bipolar(p->params[t][K_PAGE_ENV_DEST][3]);
+-            if (organ) tp[P_E2_AMT] = 0;
+-        }
+-        {   /* the LFO's free target: none on an engine with its own, on Kreisel's DRUM, on what a list, a switch or a lane holds */
+-            const KEngine *en = sound != K_SOUND_FALLBACK ? k_engine_at(sound) : 0;
+-            const int to = bound(p->params[t][K_PAGE_LFO][K_LFO_TO], 0, 127), k = to - K_LFO_TO_ENG;
+-            const int ok = en && !nomod && !(en->nomod & K_LFO_OWN) && (k < 0 || (k < en->nparams && k >= k_plugin_lane_params(sound) && en->edit[k].fmt != KF_ENUM && en->edit[k].fmt != KF_ONOFF));
+-            if(ok && k >= 0) { a->lx[t].lo = en->edit[k].min; a->lx[t].hi = en->edit[k].max; }
+-            a->lx[t].amt = (int8_t)bound(p->params[t][K_PAGE_LFO][K_LFO_AMT], -64, 63);
+-            a->lx[t].to = (int8_t)(ok ? to : 0);
+-            if(!a->lx[t].to) a->lx[t].v = 0;
+-            {   /* SYNC: RATE's length, and the LFO's step a block at this tempo */
+-                static const uint16_t L[12] = {1536, 768, 384, 192, 96, 48, 36, 32, 24, 16, 12, 6};
+-                const uint32_t len = en && !nomod && !(en->nomod & K_LFO_OWN) && p->params[t][K_PAGE_LFO][K_LFO_SYNC] == 1 ? L[k_lfo_sync_at(p->params[t][K_PAGE_LFO][0])] : 0;
+-                trk[t].lfo_len = (uint16_t)len;
+-                trk[t].lfo_inc = len ? (uint32_t)(((uint64_t)(CTL * 12u * (uint32_t)bound(p->bpm, 40, 240)) << 32) / (a->rate * 15u * len)) : 0;
+-            }
+-        }
+-        if(!is_drum(sound)) {
+-            a->eng_req[t] = (uint8_t)sound;
+-            for(i = 0; i < K_ENGINE_PARAMS; ++i) tp[P_E0 + i] = (int16_t)p->params[t][K_PAGE_SOUND][4 + i];
+-            if(sound != K_SOUND_FALLBACK && sound < K_ENGINE_COUNT && (k_engine_at(sound)->nomod & K_LFO_OWN)) {   /* its LFO depths 1 .. 4, as its values past its own (K_LFO_OWN) */
+-                const int n0 = k_engine_at(sound)->nparams;
+-                for(i = 1; i < K_LFO_OWN_N && n0 + i - 1 < K_ENGINE_PARAMS; ++i) tp[P_E0 + n0 + i - 1] = (int16_t)bound(p->params[t][K_PAGE_LFO][K_LFO_OWN_SLOT + i], -64, 63);
+-            }
+-            for(i = 0; i < K_LANE_VALS && sound != K_SOUND_FALLBACK && i < k_plugin_lane_params(sound); ++i) tp[P_E0 + i] = a->lane_p[t][0][i];   /* (an outside
+-                                         * drum: lane 1's outside its voices, in its block and post hooks; a voice has its lane's) */
+-        } else {
+-            for(i = 0; i < 4; ++i) a->dp[t][i] = (uint8_t)bound(p->params[t][K_PAGE_SOUND][4 + 10 + i], 0, 127);   /* the kit: TUNE DCAY CRSH HUMN (its first ten are the lanes') */
+-            a->dp[t][4] = (uint8_t)bound(p->params[t][K_PAGE_LFO][8], 0, 8);   /* the LFO's lane: 0 all */
++        if(!kept) {
++            uint16_t len; uint32_t inc;
++            snd_values(a, p, t, sound, p->params[t], tp, &a->lx[t], &len, &inc);
++            trk[t].lfo_len = len; trk[t].lfo_inc = inc;
++            if(!is_drum(sound)) a->eng_req[t] = (uint8_t)sound;
+         }
+         {
+             int mode = is_drum(sound) || is_synth_drum(sound) ? 0 : bound(p->params[t][K_PAGE_ARP][0], 0, 14);
+@@ -745,6 +778,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+             } }   /* (edited while it plays:
+                                                  * heard from the next entry) */
+         a->chain_loop = p->chain_loop;
++        if(!held) snd_next(a, p);
+         if(want && !a->playing) a->bar_n = 0;
+         if(want != a->playing || (want && ext && restart)) {
+             a->playing = want;
+@@ -831,7 +865,7 @@ static int64_t duration_q16(const KAudio *a, int step)
+ /* the voices a track may take (1 .. NVOICE): the platform lowers it when the sound does not keep up (the FM-1's load guard),
+  * so the work is thinned before the sound has to stop; the voices past it end as released ones, new notes do not take them */
+ static volatile uint32_t g_vcap = NVOICE;
+-void k_audio_song_follow(const KAudio *a, KApp *p)
++K_SMALL void k_audio_song_follow(const KAudio *a, KApp *p)
+ {
+     int t;
+     if(a->scene_gen != p->scene_seen) {   /* a scene begun at a bar (launched, or the chain's entry): the app's too, and what has sounded */
+@@ -1055,7 +1089,7 @@ static void lane_vals(const KAudio *a, track_t *tr, int t, int lane, int n)
+ }
+ /* a note on a synth track: voice index, or -1 when the track is changing its engine (the note is dropped). lane: an outside drum's
+  * lane the note plays (its values), -1 none */
+-static int tone_on_lane(KAudio *a, int t, int note, int vel, int lane)
++K_SMALL static int tone_on_lane(KAudio *a, int t, int note, int vel, int lane)
+ {
+     track_t *tr = &trk[t];
+     voice_t *v;
+@@ -1113,7 +1147,7 @@ int k_audio_arp_last(const KAudio *a, int t, uint32_t *count)
+     if (count) *count = (uint32_t)a->triggers[t];
+     return a->arp_mode[t] ? a->arp_last[t] : -1;
+ }
+-void k_audio_note(KAudio *a, int t, int note, int velocity, int on)
++K_SMALL void k_audio_note(KAudio *a, int t, int note, int velocity, int on)
+ {
+     int k, lane = -1;
+     if(t < 0 || t >= K_TRACKS || note < 0 || note > 127) return;
+@@ -1263,6 +1297,7 @@ static void lfo_tick(track_t *t)
+     }
+ }
+ 
++#define SND_PRE 192u                                    /* (0.8.37) a scene's instrument is taken so many frames before its bar: the fade, and a block to spare */
+ #define XF_BLOCKS 4u                                    /* an engine switch fades the old voices over 4 blocks */
+ 
+ /* one block of a synth track into out (cleared here): the voices of its engine. Returns the voices rendered. */
+@@ -1873,9 +1908,27 @@ int k_audio_master_q12(const KAudio *a) { return a->master_q12; }
+ 
+ /* a bar begins: the chain's next entry (its first bar: the one it starts on), each its bars; past its end, again from the first
+  * (Loop) or the end (nothing more is played; k_audio_song_follow stops the transport). Else a scene launched, every track together */
+-static void song_bar(KAudio *a)
++static void snd_take(KAudio *a, int now)   /* (0.8.37) the next scene's instruments: a few blocks before the bar, so the old voices have faded; now: at it, no time for that */
++{
++    int t; uint32_t i;
++    for(t = 0; t < K_TRACKS; t++) if(a->nx[t].on) {
++        const KSndNext *n = &a->nx[t];
++        release_track(a, t);
++        memset(a->arp_live[t], 0, sizeof a->arp_live[t]); memset(a->arp_seq[t], 0, sizeof a->arp_seq[t]);
++        a->sound[t] = a->eng_req[t] = n->sound; memcpy(a->tp[t], n->tp, sizeof a->tp[t]); a->lx[t] = n->lx; trk[t].lfo_len = n->len; trk[t].lfo_inc = n->inc;
++        a->nx_took |= (uint8_t)(1u << t);
++        if(now) { for(i = 0; i < NVOICE; i++) { voice_t *v = &trk[t].v[i]; v->active = v->gate = 0; v->stage = 0; v->env = v->env_out = 0; } engine_take(&trk[t], t, n->sound); trk[t].xf_on = 0; }
++    }
++    a->nx_scene = 0; a->nx_at = (uint32_t)a->frame;
++}
++static int snd_due(const KAudio *a)   /* the coming bar brings the scene made ready */
++{
++    return a->nx_scene && (a->chain_on ? !a->chain_end && (a->chain_first || a->chain_left <= 1) : a->chain_join || a->scene_wait);
++}
++K_SMALL static void song_bar(KAudio *a)
+ {
+     int t;
++    if(snd_due(a)) snd_take(a, 1);
+     a->bar_n++;
+     if(a->chain_join) {   /* (MuckeFM) GLO + PLAY: the chain joined here, its entry from its first bar */
+         a->chain_join = 0; a->chain_on = 1; a->chain_end = 0; a->chain_first = 0; a->scene_wait = 0;
+@@ -1975,7 +2028,7 @@ static void lock_off(KAudio *a, int t)
+     memset(a->ov_lmask[t], 0, sizeof a->ov_lmask[t]);
+ }
+ /* the locks of step at of track t in force from now (those of the step before let go) */
+-static void lock_apply(KAudio *a, int t, int at)
++K_SMALL static void lock_apply(KAudio *a, int t, int at)
+ {
+     const int sound = a->sound[t], drum = is_drum(sound), lm = sound == K_SOUND_FALLBACK ? 0 : k_plugin_lane_params(sound);
+     int i;
+@@ -2022,7 +2075,7 @@ static void drum_hit(KAudio *a, int t, int lane, int strength)
+ }
+ typedef struct { int64_t dur; int32_t left; uint8_t t, kind, lane, note, vel, len12, at, first; } hit_t;
+ _Static_assert(sizeof(hit_t) == sizeof(((KAudio *)0)->hq[0]), "KAudio.hq holds hit_t");
+-static void hit_fire(KAudio *a, const hit_t *h)
++K_SMALL static void hit_fire(KAudio *a, const hit_t *h)
+ {
+     const int t = h->t;
+     if(h->at != a->ov_at[t] && (a->ov_at[t] != 0xFF || (a->lk_steps[t][(h->at >> 4) & K_PAT_M] >> (h->at & 15) & 1u))) lock_apply(a, t, h->at);
+@@ -2092,7 +2145,7 @@ static void put_one(KAudio *a, hit_t h, int fx, int len12, int32_t base, int32_t
+         hit_put(a, h, base + sub * df / 12);
+     }
+ }
+-static void put_step(KAudio *a, int t, int pat, int step, int64_t frames, int32_t base, int early)
++K_SMALL static void put_step(KAudio *a, int t, int pat, int step, int64_t frames, int32_t base, int early)
+ {
+     const uint8_t at = (uint8_t)(pat << 4 | step);
+     const int32_t df = (int32_t)(frames >> 16);
+@@ -2190,7 +2243,7 @@ static int live_put(KAudio *a, int t, int pat, int64_t frames)
+     }
+     return 0;
+ }
+-static void fire_step(KAudio *a, int gstep)
++K_SMALL static void fire_step(KAudio *a, int gstep)
+ {
+     const int step = gstep;   /* (MuckeFM) the bar's 16th; each track plays its own step below (a->tick) */
+     const uint32_t tick = a->tick++;
+@@ -2297,6 +2350,7 @@ static void fill(KAudio *a, int32_t *out, size_t frames)
+             if(a->frames_to_step > 0) {
+                 const uint64_t need = ((uint64_t)a->frames_to_step + 65535u) >> 16;   /* frames until it is <= 0 */
+                 if(need < run) run = (size_t)need;
++                if(!a->next_step && !a->count_left && snd_due(a)) { if(need <= SND_PRE) snd_take(a, 0); else if(need - SND_PRE < run) run = (size_t)(need - SND_PRE); }
+             } else {
+                 run = 1;
+             }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 3085447..8093f61 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -62,6 +62,8 @@ typedef struct {
+     int16_t pan_l, pan_r;            /* the lane's PAN as two gains, Q12 (4096 both at the centre: as loud as before) */
+ } KDrumVoice;
+ 
++typedef struct { int8_t to, amt; int16_t lo, hi; int32_t v; } KLfoTo;
++typedef struct { int16_t tp[K_AUDIO_NP]; KLfoTo lx; uint32_t inc; uint16_t len; uint8_t on, sound; } KSndNext;
+ typedef struct {
+     uint32_t rate;
+     uint64_t frame;                    /* total rendered sample frames */
+@@ -160,8 +162,11 @@ typedef struct {
+     uint8_t mo_arp[K_TRACKS][K_AUDIO_VOICES];   /* MIDI out: the arp's note sent from each voice, + 1 (0: none), off when the voice lets go */
+ 
+     /* --- the host (kreisel_audio.c) --- */
++    KSndNext nx[K_TRACKS];            /* (0.8.37) the next scene's instruments, ready (k_audio_sync), taken just before its bar */
++    uint8_t nx_scene, nx_took;        /* that scene + 1 (0 none); the tracks whose sound was taken and the app has not followed yet */
++    uint32_t nx_at;                   /* when (frame) */
+     int16_t tp[K_TRACKS][K_AUDIO_NP]; /* the track's engine parameters, as the engines index them */
+-    struct { int8_t to, amt; int16_t lo, hi; int32_t v; } lx[K_TRACKS];   /* (0.8.35) the LFO's free target (K_LFO_TO), its depth, an engine value's range; its value now, times the depth (Q15) */
++    KLfoTo lx[K_TRACKS];   /* (0.8.35) the LFO's free target (K_LFO_TO), its depth, an engine value's range; its value now, times the depth (Q15) */
+     uint8_t dp[K_TRACKS][8];          /* a drum track's kit: [0] TUNE [1] DCAY [2] CRSH [3] HUMN, [4] the LFO's lane (0 all, 1..8) */
+     uint8_t eng_req[K_TRACKS];        /* the synth engine asked for (0..K_ENGINE_COUNT-2) */
+     uint16_t gain_l[K_TRACKS], gain_r[K_TRACKS];   /* level * pan, Q12 */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 0f6421e..71b7c58 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -774,7 +774,7 @@ static void blank(KApp *a)   /* nothing: no notes, no scenes, plain tracks (hist
+     a->hist_mute = 1;
+     a->n_locks = a->n_hitx = 0; a->lock_gen++;
+     a->mute = a->solo = a->rest = 0; memset(a->lane_mute, 0, sizeof a->lane_mute);
+-    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
++    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
+     memset(a->pat_next, 0, sizeof a->pat_next); memset(a->chance, 0, sizeof a->chance); memset(a->lane_lv, 0, sizeof a->lane_lv);
+     for (t = 0; t < K_TRACKS; t++) { k_track_defaults(a, t); for (p = 0; p < K_PATTERNS; p++) { k_pattern_set(a, t, p); k_roll_fill(a, t, p, 0, 60); } k_pattern_set(a, t, 0); }
+ }
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index fae3e09..1467d50 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -225,7 +225,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SOUND: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -244,6 +244,14 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+         else snprintf(buf, n, "Track %d %s in scene %d", t + 1, off ? "off" : "on", s + 1);
+         return 1;
+     }
++    case K_BALLOON_SOUND: {   /* (0.8.37) GLO + ALGORITHM */
++        const int t = a->track, s = a->scene_now + 1;
++        if (!s) snprintf(buf, n, "No scene: GLO + a white key");
++        else if (k_is_drum(a, t)) snprintf(buf, n, "Drums stay in every scene");
++        else if (a->snd_on[t]) snprintf(buf, n, "Scene %d: %s", s, k_engine_long_name(a->sound[t]));
++        else snprintf(buf, n, "Scene %d: the track's own", s);
++        return 1;
++    }
+     case K_BALLOON_ENV: { const char *w = 0; if (!k_env_stop(a, &w)) return 0; snprintf(buf, n, "%s", w); return 1; }   /* (0.8.36) which of its envelopes the ENV key opened */
+     case K_BALLOON_NEEDS: {   /* (0.8.35) a value turned that is not heard as things stand */
+         KParamProps p;
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 2c91809..61b3aa6 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -9,6 +9,62 @@
+ 
+ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+ 
++/* (0.8.37) a scene's own instrument on a track: the track's own sound and the guests, one of them in params, the others kept */
++static const struct { uint8_t page, from, n; } SND[5] = {{K_PAGE_SOUND, 4, 20}, {K_PAGE_ENV1, 0, 4}, {K_PAGE_ENV2, 0, 8}, {K_PAGE_ENV_DEST, 0, 4}, {K_PAGE_LFO, 0, 16}};
++static KSnd *kept(KApp *a, int t, int id) { return &a->snd[id ? K_TRACKS + id - 1 : t]; }
++static void walk(KSnd *s, KVal (*p)[K_MAX_PARAMS], int in)
++{
++    int i, k, n = 0;
++    for (i = 0; i < 5; i++) for (k = SND[i].from; k < SND[i].from + SND[i].n; k++, n++) if (in) s->v[n] = (int8_t)p[SND[i].page][k]; else p[SND[i].page][k] = s->v[n];
++}
++static void keep(KApp *a, int t, int id)
++{
++    KSnd *s = kept(a, t, id);
++    s->sound = (int8_t)a->sound[t]; s->factory = a->factory[t]; s->slot = a->preset_slot[t]; s->dirty = a->preset_dirty[t]; memcpy(s->name, a->preset_name[t], sizeof s->name);
++    walk(s, a->params[t], 1);
++}
++void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]) { walk((KSnd *)s, p, 0); }
++int k_scene_sound(const KApp *a, int s, int t)
++{
++    const int id = (unsigned)s < K_SCENES ? a->scene_snd[s][t] : 0;
++    return id && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].sound >= 0 && !k_track_missing(a, t) && !k_is_drum(a, t) ? id : 0;
++}
++int k_sound_swap(KApp *a, int t, int id)
++{
++    const KSnd *s = kept(a, t, id);
++    if (id == a->snd_on[t] || s->sound < 0) return 0;
++    keep(a, t, a->snd_on[t]);
++    a->sound[t] = s->sound; a->factory[t] = s->factory; a->preset_slot[t] = s->slot; a->preset_dirty[t] = s->dirty; memcpy(a->preset_name[t], s->name, sizeof s->name);
++    k_sound_values(s, a->params[t]);
++    a->snd_on[t] = (uint8_t)id;
++    return 1;
++}
++void k_sound_to(KApp *a, int t, int id)
++{
++    if (!k_sound_swap(a, t, id)) return;
++    k_hist_forget_sound(a, t); a->snap_on = 0;
++    if (t == a->track) { a->snd_ms = a->clock_ms ? a->clock_ms : 1u; k_balloon_show(&a->balloon, K_BALLOON_ENGINE, a->clock_ms); }   /* (a hand still on a knob: not this one's) */
++}
++int k_sound_refs(const KApp *a, int id)   /* the scenes that play guest id */
++{
++    int s, t, n = 0;
++    for (s = 0; s < K_SCENES; s++) for (t = 0; t < K_TRACKS; t++) n += a->scene_snd[s][t] == id && k_scene_used(a, s);
++    return n;
++}
++int k_sound_guest(KApp *a, int t)
++{
++    const int now = a->snd_on[t], s = a->scene_now;
++    int g, k;
++    if (now && k_sound_refs(a, now) < 2) return now;
++    for (g = 1; g <= K_GUESTS; g++) {
++        for (k = 0; k < K_TRACKS && a->snd_on[k] != g; k++) {}
++        if (k == K_TRACKS && !k_sound_refs(a, g)) break;
++    }
++    if (g > K_GUESTS) return 0;
++    keep(a, t, now); keep(a, t, g);
++    a->snd_on[t] = a->scene_snd[s][t] = (uint8_t)g;
++    return g;
++}
+ int k_scene_used(const KApp *a, int s)
+ {
+     int t;
+@@ -20,6 +76,7 @@ int k_scene_store(KApp *a, int s)
+ {
+     int t;
+     if ((unsigned)s >= K_SCENES) return 0;
++    memcpy(a->scene_snd[s], a->snd_on, sizeof a->snd_on);
+     for (t = 0; t < K_TRACKS; t++)   /* (MuckeFM: a muted track rests in it: the device's way to a rest) */
+         a->scene[s][t] = (uint8_t)(((a->rest | a->mute) >> t & 1) ? K_SCENE_REST : a->pattern[t] & K_PAT_M);
+     a->rest |= a->mute; a->mute = 0;   /* (MuckeFM: and the mute becomes that rest, so the scene is what sounds: the next scene or a pattern
+@@ -46,19 +103,19 @@ void k_scene_apply(KApp *a, int s)
+     for (t = 0; t < K_TRACKS; t++) {
+         const int c = a->scene[s][t];
+         a->pat_next[t] = 0;
+-        if (c < K_PATTERNS) { k_pattern_set(a, t, c); a->rest &= (uint8_t)~(1u << t); }
++        if (c < K_PATTERNS) { k_sound_to(a, t, k_scene_sound(a, s, t)); k_pattern_set(a, t, c); a->rest &= (uint8_t)~(1u << t); }
+         else a->rest |= (uint8_t)(1u << t);
+     }
+     a->scene_now = (int8_t)s;
+     if (a->scene_next == s) a->scene_next = -1;
+ }
+-static int scene_matches(const KApp *a, int s)   /* what sounds is scene s */
++static int scene_matches(const KApp *a, int s, int sound)   /* what sounds is scene s (sound 0: but for its instruments) */
+ {
+     int t;
+     if (!k_scene_used(a, s)) return 0;
+     for (t = 0; t < K_TRACKS; t++) {
+         const int c = a->scene[s][t], r = a->rest >> t & 1;
+-        if (c >= K_PATTERNS ? !r : (r || (a->pattern[t] & K_PAT_M) != c)) return 0;
++        if (c >= K_PATTERNS ? !r : (r || (a->pattern[t] & K_PAT_M) != c || (sound && a->snd_on[t] != k_scene_sound(a, s, t)))) return 0;
+     }
+     return 1;
+ }
+@@ -66,12 +123,15 @@ void k_scene_find(KApp *a)
+ {
+     int s;
+     a->scene_now = -1;
+-    for (s = 0; s < K_SCENES && a->scene_now < 0; s++) if (scene_matches(a, s)) a->scene_now = (int8_t)s;
++    for (s = 0; s < K_SCENES && a->scene_now < 0; s++) if (scene_matches(a, s, 0)) {   /* (a song kept in a scene with its own instruments: they too) */
++        for (int t = 0; t < K_TRACKS; t++) if (!(a->rest >> t & 1)) (void)k_sound_swap(a, t, k_scene_sound(a, s, t));
++        a->scene_now = (int8_t)s;
++    }
+ }
+ void k_scene_hand(KApp *a, int t)
+ {
+     if ((unsigned)t < K_TRACKS) a->rest &= (uint8_t)~(1u << t);
+-    if (a->scene_now >= 0 && !scene_matches(a, a->scene_now)) a->scene_now = -1;
++    if (a->scene_now >= 0 && !scene_matches(a, a->scene_now, 1)) a->scene_now = -1;
+ }
+ int k_scene_launch(KApp *a, int s, uint32_t ms)
+ {
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index d030230..fa4c549 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -512,7 +512,7 @@ int k_song_dup(KApp *a, int pats)
+         k_pat_copy(a, t, a->scene[s][t], to[t]);
+         a->scene[s2][t] = (uint8_t)to[t];
+     }
+-    a->scene_fx[s2] = a->scene_fx[s];
++    a->scene_fx[s2] = a->scene_fx[s]; memcpy(a->scene_snd[s2], a->scene_snd[s], sizeof a->scene_snd[s]);
+     (void)k_chain_insert(a, len, s2, a->chain[len - 1].bars);
+     if (!a->playing) { a->chain_pos = len; k_scene_apply(a, s2); }
+     return s2;
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index e7d4163..4303395 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -312,7 +312,8 @@ static void wseq_pools(W *w, const KApp *a, int only_t)
+         }
+     }
+ }
+-size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
++static void wsounds(W *w, const KApp *a);
++static size_t song_write(const KApp *a, uint8_t *buf, size_t cap)
+ {
+     W w;
+     int t, i;
+@@ -390,6 +391,7 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
+             }
+         }
+     }
++    wsounds(&w, a);
+     {   /* (MuckeFM) CCMP: the tracks' own MIDI CCs (KApp.cc_map), four bytes each: track, CC, page, item; written when there are some
+          * (an older firmware skips the chunk: the standard CCs only) */
+         int n = 0, k;
+@@ -582,6 +584,45 @@ static void load_trak_to(KApp *a, int t, const uint8_t *p, size_t len, int whole
+         }
+     }
+ }
++/* (0.8.37) GSND: a scene's own instrument: its number, id, version, values (as TRAK's), then ENV 1, ENV 2, ENV DEST, LFO. SSND: which
++ * scene plays which, a nibble a track. An older firmware skips both: every scene the track's own sound */
++#define SND_HOST (K_SND_N - K_ENGINE_PARAMS)
++static void wsounds(W *w, const KApp *a)
++{
++    int g, i, any = 0;
++    for (g = 0; g < K_GUESTS; g++) if (k_sound_refs(a, g + 1)) {
++        const KSnd *s = &a->snd[K_TRACKS + g];
++        const KEngine *e = k_engine_at(s->sound);
++        any = 1;
++        wtag(w, TAG('G', 'S', 'N', 'D')); w16(w, (unsigned)(7 + e->nparams * 3 + SND_HOST));
++        w8(w, (unsigned)g); w32(w, e->uid); w8(w, k_plugin_at(s->sound)->version); w8(w, e->nparams);
++        for (i = 0; i < e->nparams; i++) { w16(w, k_param_id(e->edit[i].label)); wbias(w, s->v[i]); }
++        for (i = 0; i < SND_HOST; i++) wbias(w, s->v[K_ENGINE_PARAMS + i]);
++    }
++    if (!any) return;
++    wtag(w, TAG('S', 'S', 'N', 'D')); w16(w, K_SCENES * K_TRACKS / 2);
++    for (i = 0; i < K_SCENES * K_TRACKS; i += 2) w8(w, a->scene_snd[0][i] | (unsigned)a->scene_snd[0][i + 1] << 4);
++}
++static void load_gsnd(KApp *a, const uint8_t *p, size_t len)
++{
++    KSnd *s;
++    const KEngine *e;
++    int i, k, x, n, to;
++    if (len < 7 || p[0] >= K_GUESTS || p[6] > K_ENGINE_PARAMS || len < 7u + p[6] * 3u + SND_HOST) return;
++    s = &a->snd[K_TRACKS + p[0]]; n = p[6];
++    memset(s, 0, sizeof *s); s->factory = s->slot = -1;
++    x = k_engine_find(song_uid(r32(p + 1)));
++    s->sound = (int8_t)(x < 0 || k_engine_at(x)->drum || p[5] > k_plugin_at(x)->version ? -1 : x);   /* (not here: the track's own plays) */
++    if (s->sound < 0) return;
++    e = k_engine_at(x);
++    for (i = 0; i < e->nparams; i++) s->v[i] = (int8_t)e->edit[i].def;
++    for (i = 0; i < SND_HOST; i++) s->v[K_ENGINE_PARAMS + i] = (int8_t)unbias(p[7 + n * 3 + i]);
++    to = s->v[K_SND_N - 16 + K_LFO_TO] - K_LFO_TO_ENG;
++    for (k = 0; k < n; k++) for (i = 0; i < e->nparams; i++) if (k_param_id(e->edit[i].label) == (uint16_t)r16(p + 7 + 3 * k)) {
++        s->v[i] = (int8_t)k_param_clamp(&e->edit[i], unbias(p[9 + 3 * k]));
++        if (k == to && !(e->nomod & K_LFO_OWN)) s->v[K_SND_N - 16 + K_LFO_TO] = (int8_t)(i + K_LFO_TO_ENG);
++    }
++}
+ static void load_trak(KApp *a, const uint8_t *p, size_t len) { if (len >= 9 && p[0] < K_TRACKS) load_trak_to(a, p[0], p, len, 1); }
+ /* ROL2 (format 2): as ROLL, a note's bit 7 saying a byte of its timing follows */
+ static void load_rol2(KApp *a, const uint8_t *p, size_t len)
+@@ -806,6 +847,19 @@ int k_preset_check(const uint8_t *buf, size_t n)
+     return K_SONG_ERR_TRUNC;
+ }
+ 
++size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)   /* (0.8.37: each track with its own sound, whatever a scene plays there now) */
++{
++    KApp *m = (KApp *)a;
++    uint8_t on[K_TRACKS];
++    size_t n;
++    int t;
++    if (!a) return 0;
++    memcpy(on, a->snd_on, sizeof on);
++    for (t = 0; t < K_TRACKS; t++) (void)k_sound_swap(m, t, 0);
++    n = song_write(a, buf, cap);
++    for (t = 0; t < K_TRACKS; t++) (void)k_sound_swap(m, t, on[t]);
++    return n;
++}
+ size_t k_song_print(const KApp *a, uint8_t *buf, size_t cap)
+ {
+     size_t n;
+@@ -910,7 +964,9 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+                 a->chain[q].bars = (uint8_t)clampi(d[2 + q * 2], 1, K_CHAIN_BARS);
+             }
+             if (1 + nn * 2 < len) a->chain_loop = d[1 + nn * 2] ? 1 : 0;
+-        } else if (tag == TAG('T', 'R', 'A', 'K')) load_trak(a, d, len);   /* (the old song's SCNS and SONG: skipped) */
++        } else if (tag == TAG('G', 'S', 'N', 'D')) load_gsnd(a, d, len);
++        else if (tag == TAG('S', 'S', 'N', 'D') && len >= K_SCENES * K_TRACKS / 2) { size_t q; for (q = 0; q < K_SCENES * K_TRACKS; q++) a->scene_snd[0][q] = d[q / 2] >> (q & 1) * 4 & 15; }
++        else if (tag == TAG('T', 'R', 'A', 'K')) load_trak(a, d, len);   /* (the old song's SCNS and SONG: skipped) */
+         else if (tag == TAG('S', 'T', 'E', 'P')) load_step(a, d, len);
+         else if (tag == TAG('R', 'O', 'L', 'L')) load_roll(a, d, len);
+         else if (tag == TAG('D', 'R', 'U', 'M')) load_drum(a, d, len);
+diff --git a/tests/scene_sound_test.c b/tests/scene_sound_test.c
+new file mode 100644
+index 0000000..a50514e
+--- /dev/null
++++ b/tests/scene_sound_test.c
+@@ -0,0 +1,70 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* A scene's own instrument on a track (0.8.37): kept apart from the track's, its edits kept when the scene goes, on the beat with its first note
++ * whole, saved with the song; a knob still turning as it comes does nothing */
++#undef NDEBUG
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include "kreisel_engine.h"
++#include "kreisel_frame.h"
++#include "kreisel_song.h"
++#include <assert.h>
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++static KApp a, b;
++static KAudio au;
++static uint8_t f1[1 << 16], f2[1 << 16];
++static int e1, e2;
++static void act(KActionType t, int x, int y) { a.clock_ms += 10; k_dispatch(&a, (KAction){t, x, y, a.clock_ms}); }
++static float o[2 * 16];
++static double block(int follow) { double e = 0; int i; k_audio_sync(&au, &a); k_audio_render(&au, o, 16); for (i = 0; i < 32; i++) e += o[i] * (double)o[i]; if (follow) k_audio_song_follow(&au, &a); return e; }
++/* the energy of the first 60 ms of the second scene's bar; its engine as the first note sounds; every: the app follows every so many blocks */
++static double beat(int guest, int chain, int every)
++{
++    double e = 0; long k = 0; int n = 0;
++    k_audio_init(&au, 44100); k_scene_apply(&a, 0); a.scene_seen = au.scene_gen; a.chain_pos = 0; a.playing = 0; k_audio_sync(&au, &a);
++    k_open_page(&a, chain ? K_PAGE_SONG : K_PAGE_STEP); act(K_ACT_PLAY, 0, 0); assert(a.playing && a.chain_play == chain);
++    if (!chain) { for (k = 0; k < 400; k++) block(1); k_scene_launch(&a, 1, a.clock_ms); }
++    while (!(au.scene_on == 1 && au.bar_n >= 2) && k < 400000) { block(k % every == 0); k++; }
++    assert(k < 400000 && au.sound[1] == (guest ? e2 : e1));
++    for (n = 0; n < 165; n++) e += block(n > 40 && n % every == 0);
++    assert(au.sound[1] == (guest ? e2 : e1));
++    block(1); assert(a.snd_on[1] == guest && a.sound[1] == (guest ? e2 : e1));
++    act(K_ACT_PLAY, 0, 0); block(1);
++    return e;
++}
++int main(void)
++{
++    int i, g; size_t n, m; double w, x;
++    k_init(&a); k_set_shown(&a, 4); a.set_v[K_SET_KEYS] = 1;
++    e1 = k_engine_find(K_UID('K','A','N','L')); e2 = k_engine_find(K_UID('K','T','R','I')); assert(e1 >= 0 && e2 >= 0 && e1 != e2);
++    for (i = 0; i < 4; i++) k_track_engine(&a, i, i == 0 ? k_engine_find(K_UID('D','R','U','M')) : e1);
++    for (i = 0; i < 2; i++) assert(k_roll_add(&a, 1, i, 0, 48, 4, 110) >= 0);
++    k_pattern_set(&a, 1, 0); assert(k_scene_store(&a, 0)); k_pattern_set(&a, 1, 1); assert(k_scene_store(&a, 1)); k_scene_apply(&a, 1); a.track = 1;
++    /* a guest in scene 2 */
++    a.params[1][K_PAGE_SOUND][4 + 3] = 1; a.params[1][K_PAGE_FX][1] = 33;
++    g = k_sound_guest(&a, 1); assert(g == 1 && a.snd_on[1] == 1); k_track_engine(&a, 1, e2); a.params[1][K_PAGE_SOUND][4 + 4] = 1; a.params[1][K_PAGE_LFO][0] = 77;
++    k_scene_apply(&a, 0); assert(a.sound[1] == e1 && !a.snd_on[1] && a.params[1][K_PAGE_SOUND][4 + 3] == 1 && a.params[1][K_PAGE_LFO][0] != 77 && a.params[1][K_PAGE_FX][1] == 33 && a.scene_now == 0);
++    k_scene_apply(&a, 1); assert(a.sound[1] == e2 && a.params[1][K_PAGE_SOUND][4 + 4] == 1 && a.params[1][K_PAGE_LFO][0] == 77 && a.params[1][K_PAGE_FX][1] == 33 && a.scene_now == 1);
++    /* an edit while it plays stays with it; a hand still turning does not reach the next one, once it has rested it does */
++    k_open_page(&a, K_PAGE_LFO); a.clock_ms += 1000; act(K_ACT_PARAM_DELTA, 0, 5); assert(a.params[1][K_PAGE_LFO][0] != 77); i = a.params[1][K_PAGE_LFO][0];
++    a.clock_ms += 1000; k_scene_apply(&a, 0); { const int was = a.params[1][K_PAGE_LFO][0]; for (n = 0; n < 60; n++) act(K_ACT_PARAM_DELTA, 0, 2); assert(a.params[1][K_PAGE_LFO][0] == was); a.clock_ms += 400; act(K_ACT_PARAM_DELTA, 0, 2); assert(a.params[1][K_PAGE_LFO][0] != was); }
++    a.clock_ms += 1000; k_scene_apply(&a, 1); assert(a.params[1][K_PAGE_LFO][0] == i);
++    /* saved from either scene the same, and back */
++    n = k_song_print(&a, f1, sizeof f1); assert(n && a.snd_on[1] == 1 && a.sound[1] == e2); k_scene_apply(&a, 0); m = k_song_print(&a, f2, sizeof f2); assert(m == n && !memcmp(f1, f2, n));
++    k_scene_apply(&a, 1); n = k_song_save(&a, f1, sizeof f1); k_init(&b); assert(k_song_load(&b, f1, n) == K_SONG_OK && b.scene_now == 1 && b.sound[1] == e2 && b.snd_on[1] == 1);   /* kept in that scene: it sounds again */
++    k_scene_apply(&b, 0); assert(b.sound[1] == e1 && !b.snd_on[1]); k_scene_apply(&b, 1); assert(b.sound[1] == e2 && b.params[1][K_PAGE_LFO][0] == i && b.params[1][K_PAGE_SOUND][4 + 4] == 1);
++    assert(k_song_save(&b, f2, sizeof f2) == n && !memcmp(f1, f2, n));
++    /* a copy of the scene shares it, another instrument there parts them; the last scene without it frees it */
++    k_scene_apply(&a, 1); assert(k_scene_store(&a, 2)); a.scene_now = 2; assert(k_sound_guest(&a, 1) == 2 && a.scene_snd[1][1] == 1 && a.scene_snd[2][1] == 2); memset(a.scene[2], K_SCENE_FREE, 4); k_scene_apply(&a, 1);
++    /* not on a drum track, not without a scene: said */
++    act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); a.track = 0; act(K_ACT_TYPE_DELTA, 1, 0); assert(!a.snd_on[0]); { static KFrame f; k_frame(&a, &f); assert(!strcmp(f.status, "Drums stay in every scene")); } act(K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0); a.track = 1;
++    /* on the beat: launched and in the chain, the app near or far behind; the first note as loud as when nothing changes */
++    memset(a.chain, 0, sizeof a.chain); a.chain[0].scene = 0; a.chain[0].bars = 1; a.chain[1].scene = 1; a.chain[1].bars = 2;
++    for (i = 0; i < 4; i++) { x = beat(1, i & 1, i & 2 ? 230 : 25); a.scene_snd[1][1] = 0; k_scene_apply(&a, 0); a.sound[1] = e2; { KSnd s = a.snd[K_TRACKS]; k_sound_values(&s, a.params[1]); }
++        w = 0; { const int k1 = e1; e1 = e2; w = beat(0, i & 1, 25); e1 = k1; } printf("scene's first note %.4f, without a change %.4f\n", x, w); assert(x > w * .7 && x < w * 1.4);
++        assert(k_song_load(&a, f1, n) == K_SONG_OK); a.track = 1; memset(a.chain, 0, sizeof a.chain); a.chain[0].scene = 0; a.chain[0].bars = 1; a.chain[1].scene = 1; a.chain[1].bars = 2; }
++    printf("scene sounds ok, a song with one: %zu bytes, KApp %zu\n", n, sizeof a);
++    return 0;
++}
+diff --git a/tools/drum_meas.c b/tools/drum_meas.c
+index 6bc8fa0..fdef7c2 100644
+--- a/tools/drum_meas.c
++++ b/tools/drum_meas.c
+@@ -309,7 +309,7 @@ static double squares_alias(int p)   /* a piece's metal squares alone (no filter
+     v = &A.drum[0];
+     for (k = 0; k < 6; k++) v->e[k].k1 = v->e[k].k2 = 65536u;   /* (held: the measure wants a steady tone) */
+     v->mdrive = 0; v->mm[0] = v->mm[1] = 0; v->lpk = v->hpk = 0; v->nlvl[0] = v->nlvl[1] = 0; v->mlvl /= 4;   /* (quieter: no clamp) */
+-    for (k = 0; k < v->mn; k++) f[k] = DP[p].m.hz[k];
++    for (k = 0; k < v->mn; k++) f[k] = DP[p].m->hz[k];
+     run(0, 32768 + 4096);
+     return off_sets(f, v->mn, 8.0, 2048);
+ }
+@@ -338,7 +338,7 @@ static void alias(void)
+         v = &A.drum[0];
+         for (k = 0; k < 6; k++) v->e[k].k1 = v->e[k].k2 = 65536u;
+         v->nlvl[0] = v->nlvl[1] = 0;
+-        for (k = 0; k < v->mn; k++) f[k] = DP[MP[r]].m.hz[k];
++        for (k = 0; k < v->mn; k++) f[k] = DP[MP[r]].m->hz[k];
+         run(0, 32768 + 4096);
+         printf("  %-7s piece   %6.1f dB\n", k_audio_drum_piece(MP[r]), off_sets(f, v->mn, 8.0, 2048));
+     }

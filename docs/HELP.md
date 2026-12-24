@@ -220,6 +220,13 @@ Not tried by us; follow their instructions.
   no notes; ALGORITHM picks a track's instrument (SEL + ALGORITHM Fune's engines). Notes entered on an Empty track sound once it has one.
   Power-on brings back the song you were working on (the slot it was loaded from or saved in), as last saved; a new one comes back
   blank. What was not saved is gone: HOME + SAVE before switching off.
+- **Another instrument in a scene** (since 0.8.37): a scene sounds, hold GLO and turn ALGORITHM: the track in hand gets another of our instruments
+  there (*Scene 3: Nebel*), with its first sound; shape it as any other, PRESETS steps through its sounds. Turned back to the start: *the track's own*.
+  It comes in right on the bar. The other scenes keep the track's own sound, a scene kept or copied from it has it too; up to eight in a song, saved
+  with it. The inserts, level and sends stay the track's. Not on drum tracks (Kiesel, Drum: their steps are lanes, not notes).
+  **Turned live?** What you change belongs to the instrument that plays: it is there again when that one comes back (SAVE keeps it for good). A knob you
+  are still turning as the scene changes does nothing until it has rested a moment, so your hand never bends the new one by accident.
+  An older firmware plays such a song with the track's own instrument in every scene.
 - **A rest in a scene**: GLO + black key 1–4 while the scene sounds (since 0.8.35). A track muted in the live mode when you keep a scene
   (GLO + an empty white key, or SONG's *Store*) rests in it too, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
