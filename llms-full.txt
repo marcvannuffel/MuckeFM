@@ -236,9 +236,15 @@ Not tried by us; follow their instructions.
   **Step by step, with notes of its own**: HOME + SELECT to the track; SEQ, ALGORITHM to an empty pattern; GLO + an empty white key keeps that as a new scene;
   GLO held + ALGORITHM picks the instrument; SEL + PRESETS its sound, SEQ its notes; then GLO (SONG), SELECT the entry, K1 the new scene; HOME + SAVE.
   It belongs to the scene, not to the pattern: the same pattern in another scene plays with the track's own instrument.
-- **Another sound in each pattern?** The sound belongs to the track, not to the pattern, and always has: a knob turned on SEL changes it in all of the track's
-  patterns. What a pattern keeps of its own are the values on its steps: hold a step and turn a knob, or turn it with REC on while it plays. For more
-  than a few values take another instrument in a scene (above) or the same instrument on another track.
+- **A sound of its own for a pattern** (since 0.8.41): on the pattern hold GLO and turn PRESETS. The first click only shows what plays (*B: Kiesel, the
+  track's*), the next gives the pattern a copy (*B: Kiesel 2, a copy*): shape it, the other patterns stay as they are. The sound comes with the pattern,
+  on the bar: by hand, in scenes, in the song. A small 2 on the sign in the top line says so, on SONG the cell reads *B2*. The same again on another
+  pattern picks one the track has already, or past the last a new one; turned back to the first: the track's own.
+  It holds all of the sound, ENV and LFO, on a drum track every lane; the inserts, level and sends stay the track's. Up to eight in a song, together with
+  the scenes' other instruments; a scene's other instrument goes before it. Duplicate and GLO + SAVE take the sound along (the same one: for another, GLO +
+  PRESETS on the copy). An older firmware plays such a song with the track's sound in every pattern.
+  Without it a knob turned on SEL changes the track's sound in all of its patterns. For a few values only: hold a step and turn a knob, or turn it with REC
+  on while it plays; those stay with the pattern too.
 - **A rest in a scene**: GLO + black key 1–4 while the scene sounds (since 0.8.35). A track muted in the live mode when you keep a scene
   (GLO + an empty white key, or SONG's *Store*) rests in it too, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
