@@ -1,0 +1,216 @@
+From 4ee84c346b4a8690d2d3fb991b850bbba960e1a5 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 09:56:36 +0100
+Subject: [PATCH 279/279] ENV opens the envelopes an instrument has of its own,
+ then ENV 2
+
+Stier: the filter's, the loudness; Mutter: the loudness, the filter's decay, the pitch's. The
+screen says which, the ENV light stays lit, the bars at the top count them.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md              |  2 +-
+ platforms/fm1hw/fm1_main.c  |  2 +-
+ platforms/web/kreisel_web.c |  1 +
+ src/kreisel.c               | 32 +++++++++++++++++++++++++++++++-
+ src/kreisel.h               |  4 +++-
+ src/kreisel_frame.c         |  3 ++-
+ tests/hint_test.c           | 24 ++++++++++++++++++++++++
+ 7 files changed, 63 insertions(+), 5 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 313e428..3297dd6 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -224,7 +224,7 @@ Turning a knob shows a faint mark where the value stood before you touched it (o
+ mixer's fader), until you let go for a moment. PRESETS over a sound you changed still refuses the first turn (it shakes);
+ the second turn lets the changes go, but HOME held + REC brings them back once.
+ 
+-The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.35) The LFO moves nothing until it is
++The synth pages are Sound (the SEL button), EDIT, ENV 1 / ENV 2 and LFO. (MuckeFM 0.8.36) On Stier and Mutter ENV opens their own envelopes' rows first, then ENV 2. (MuckeFM 0.8.35) The LFO moves nothing until it is
+ sent somewhere: SELECT to Dest (pitch, filter, shape, level) or More (TO: the pan, a send, a value of the engine; AMT: how far; SYNC: RATE in the song's time). (MuckeFM 0.8.5) On the FM-1
+ they are rows of four, a dot each at the lit stage's name (bottom right); SELECT walks the rows, the knob band shows the row in hand.
+ 
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 839d576..ac3f519 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1044,7 +1044,7 @@ static void leds_update(uint32_t now)
+     for (i = 0; i < 41u; i++) aim[i] = 0;
+     for (i = 0; i < 14u; i++) {
+         int g = BTN_GROUP[i];
+-        if ((g >= 0 && group_of_page(app.page) == g) || (i == MB_PLAY && app.playing) || (i == MB_REC && (app.recording || app.song_rec)) ||
++        if ((g >= 0 && (k_env_stop(&app, 0) ? K_GROUP_ENV : group_of_page(app.page)) == g) || (i == MB_PLAY && app.playing) || (i == MB_REC && (app.recording || app.song_rec)) ||
+             (i == MB_HOME && (app.page == K_PAGE_HOME || app.page == K_PAGE_MIXER)) || (btn_down & (1u << i)))
+             aim[i] = LV_FULL;
+     }
+diff --git a/platforms/web/kreisel_web.c b/platforms/web/kreisel_web.c
+index 1d80b81..c194482 100644
+--- a/platforms/web/kreisel_web.c
++++ b/platforms/web/kreisel_web.c
+@@ -167,6 +167,7 @@ EMSCRIPTEN_KEEPALIVE uint32_t kw_track_hue(void) { return track_hue(app.track);
+ EMSCRIPTEN_KEEPALIVE int kw_page_group(void)
+ {
+     KPage p = app.page;
++    if (k_env_stop(&app, 0)) return K_GROUP_ENV;   /* (0.8.36) its own envelope, by the ENV key */
+     return K_IS_HOME(p) ? -1 : p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL ? K_GROUP_PATTERN : p == K_PAGE_EDIT ? K_GROUP_EDIT : p == K_PAGE_MIXER || p == K_PAGE_SONG || p == K_PAGE_BUS1 || p == K_PAGE_BUS2 ? K_GROUP_GLO : p == K_PAGE_LFO ? K_GROUP_LFO : p == K_PAGE_ARP || p == K_PAGE_SCL ? K_GROUP_ARP : p == K_PAGE_SOUND ? K_GROUP_SOUND :
+            p == K_PAGE_FX ? K_GROUP_FX : K_GROUP_ENV;
+ }
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 326afc1..ac7c81b 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1227,6 +1227,7 @@ void k_open_page(KApp *a,KPage p) {
+     int env2_half;
+     if ((unsigned)p>=K_PAGE_COUNT) return;
+     if (k_page_folded(a,p)) p=K_PAGE_SOUND;   /* (folded into SOUND on this screen) */
++    a->env_own=0;
+     if (p!=K_PAGE_SONG) a->song_keys=0;   /* (0.8.19: its keys too) */
+     if (p!=K_PAGE_SONG) a->song_rec=0;   /* (MuckeFM 0.8.12) the scenes' entry ends off SONG */
+     if (k_page_hidden(a,p)) p=p==K_PAGE_ARP?K_PAGE_SCL:K_PAGE_ENV2;   /* (the engine has no ENV 1) */
+@@ -1624,10 +1625,38 @@ static int flip_at(const KApp *a,int g,KPage *list,int *n) {   /* the page in ha
+     for(j=0;j<*n&&list[j]!=a->page;j++){}
+     return j<*n?j:-1;
+ }
++/* (MuckeFM 0.8.36) ENV on an engine without ENV 1: its own envelopes first, the rows they are in on SEL and EDIT, then ENV 2 */
++typedef struct { uint8_t page,win; const char *word; } EnvStop;
++static int env_stops(const KApp *a,const EnvStop **s) {
++    static const EnvStop STIER[]={{K_PAGE_SOUND,4,"Filter envelope"},{K_PAGE_EDIT,4,"Loudness envelope"}},
++                         MUTTER[]={{K_PAGE_SOUND,16,"Loudness: ATK ADCY"},{K_PAGE_SOUND,12,"Filter decay: FDCY"},{K_PAGE_SOUND,4,"Pitch decay: VDCY"}};
++    uint32_t u;
++    if(!k_page_hidden(a,K_PAGE_ENV1))return 0;
++    u=k_engine_uid(a->sound[a->track]);
++    if(u==K_UID('s','t','i','r')){*s=STIER;return 2;}
++    if(u==K_UID('m','u','t','r')){*s=MUTTER;return 3;}
++    return 0;
++}
++int k_env_stop(const KApp *a,const char **word) {
++    const EnvStop *s=0;const int n=env_stops(a,&s),k=a->env_own;
++    if(!k||k>n||a->page!=(KPage)s[k-1].page||a->win!=s[k-1].win)return 0;
++    if(word)*word=s[k-1].word;
++    return k;
++}
++static int env_next(KApp *a) {   /* the ENV key: 1 when the engine has envelopes of its own (else as ever) */
++    const EnvStop *s=0;const int n=env_stops(a,&s),k=k_env_stop(a,0);
++    if(!n)return 0;
++    if(k==n){k_open_page(a,K_PAGE_ENV2);return 1;}
++    k_open_page(a,(KPage)s[k].page);
++    a->win=s[k].win;a->env_own=(uint8_t)(k+1);layout(a);
++    k_balloon_show(&a->balloon,K_BALLOON_ENV,a->clock_ms);
++    return 1;
++}
+ int k_page_tabs(const KApp *a,int *at) {   /* the tabs beside the preset (0: none) */
+-    KPage list[8];
++    KPage list[8];const EnvStop *s=0;
+     int g,n,j;
+     *at=0;
++    if((n=env_stops(a,&s))&&((j=k_env_stop(a,0))||a->page==K_PAGE_ENV2)){*at=j?j-1:n;return n+1;}
+     for(g=0;g<K_GROUP_ALL;g++)if((j=flip_at(a,g,list,&n))>=0){*at=j;return n>1?n:0;}
+     return 0;
+ }
+@@ -3212,6 +3241,7 @@ static void dispatch(KApp *a,KAction e) {
+             else if(a->page==K_PAGE_ROLL&&!k_is_drum(a,a->track))k_open_page(a,K_PAGE_STEP);
+             else a->rows_view=1;
+         }
++        else if(group==K_GROUP_ENV&&env_next(a)){}
+         else if(!flip_page(a,group))k_open_page(a,group_page(a,group,0));
+         return;
+     }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index ba9d917..310e4d7 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -134,7 +134,7 @@ typedef struct { uint8_t id, track, page, idx, view; } KParamRef;   /* a value:
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -357,6 +357,7 @@ typedef struct KApp {
+     uint8_t hold_lane;                   /* the lane in hand as it was taken (a drum track) */
+     uint32_t hold_copied;                /* the keys pressed as copy targets while it was held: their releases do nothing */
+     uint8_t said_track;     /* (0.8.35) whose switch K_BALLOON_TRACK says */
++    uint8_t env_own;        /* (0.8.36) the ENV key opened the engine's own envelope: which of k_env_stops + 1; 0: another way */
+     KParamRef said_ref;     /* the value K_BALLOON_NEEDS says something of */
+     uint8_t song_keys, song_off_pat[K_TRACKS], song_off_sc[K_TRACKS];   /* (MuckeFM 0.8.19) SONG edited by its keys; the pattern a track switched off there had, in which scene + 1 */
+     uint8_t song_rec;                    /* (MuckeFM 0.8.12) SONG, REC on: each white key adds an entry of its scene at the chain's end */
+@@ -836,6 +837,7 @@ int k_fx_type_set(KApp *app, int slot, int type);
+ int k_fx_row_nocpu(const KApp *app, int slot);   /* (0.8.17) that insert of the track in hand left out for want of time */
+ void k_fx_cpu_off(KApp *app, int k, uint32_t ms);   /* (0.8.17) the k-th dearest insert running to MIX 0, said */
+ int k_fx_type_step(KApp *app, int slot, int d, int wrap);
++int k_env_stop(const KApp *app, const char **word);   /* (0.8.36) the engine's own envelope the ENV key has open, 1 .. (its button lit, word what it shapes); 0: none */
+ int k_page_tabs(const KApp *app, int *at);   /* the turns a page key gives the page in hand (its rows, its group's pages): the tabs beside the preset; 0: none */
+ int k_page_count(const KApp *app, KPage page);   /* the items a page has on this screen (k_param_count, or a pair's both) */
+ KPage k_item_page(const KApp *app, KPage page, int *index);   /* the page an item is of, its index there (a pair's ENV 2 items) */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 6a2ada7..3fff42f 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -225,7 +225,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -244,6 +244,7 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+         else snprintf(buf, n, "Track %d %s in scene %d", t + 1, off ? "off" : "on", s + 1);
+         return 1;
+     }
++    case K_BALLOON_ENV: { const char *w = 0; if (!k_env_stop(a, &w)) return 0; snprintf(buf, n, "%s", w); return 1; }   /* (0.8.36) which of its envelopes the ENV key opened */
+     case K_BALLOON_NEEDS: {   /* (0.8.35) a value turned that is not heard as things stand */
+         KParamProps p;
+         const char *w = k_param_needs(a, a->said_ref);
+diff --git a/tests/hint_test.c b/tests/hint_test.c
+index a430039..de7f78b 100644
+--- a/tests/hint_test.c
++++ b/tests/hint_test.c
+@@ -7,6 +7,7 @@
+ #include "kreisel_audio.h"
+ #include "kreisel_engine.h"
+ #include "kreisel_frame.h"
++#include "kreisel_plugin.h"
+ #include <assert.h>
+ #include <math.h>
+ #include <stdio.h>
+@@ -18,6 +19,28 @@ static void glo(int black) { act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); act(K_A
+ static const char *says(void) { static KFrame f; k_frame(&a, &f); return f.status ? f.status : ""; }
+ static void quiet(void) { a.clock_ms += 60000; k_tick(&a, a.clock_ms); }
+ static double loud(int blocks) { float o[2 * 441]; double e = 0; int i, k; for (k = 0; k < blocks; k++) { k_audio_sync(&au, &a); k_audio_render(&au, o, 441); for (i = 0; i < 882; i++) e += o[i] * (double)o[i]; k_audio_song_follow(&au, &a); } return e; }
++static void env(KPage p, int win, int stop, const char *word)   /* a press on ENV: the page, its row, which envelope, what the screen says */
++{
++    act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_ENV, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_ENV, 0);
++    assert(a.page == p && a.win == win && k_env_stop(&a, 0) == stop && (!word || !strcmp(says(), word)));
++}
++static void own_envelopes(void)   /* (0.8.36) ENV on Stier and Mutter: their own envelopes, then ENV 2 */
++{
++    static KEngine d[2]; static KPlugin p[2]; int i, k, at;
++    k_init(&a); k_set_shown(&a, 4);
++    for (i = 0; i < 2; i++) {
++        d[i] = *k_engine_at(0); d[i].uid = i ? K_UID('m','u','t','r') : K_UID('s','t','i','r'); d[i].nparams = 20; d[i].page2 = i ? 20 : 12; d[i].nomod = K_NO_AMP_PAGE;
++        for (k = 1; k < 20; k++) { static char nm[20][4]; d[i].edit[k] = d[i].edit[0]; snprintf(nm[k], sizeof nm[k], "V%d", k); d[i].edit[k].label = nm[k]; }
++        p[i] = *k_plugin_at(0); p[i].desc = &d[i]; if (!p[i].dsp) p[i].dsp = &d[i]; k = k_plugin_register(&p[i]); assert(k >= 0); a.sound[i] = k;
++    }
++    a.track = 0; k_open_page(&a, K_PAGE_ROLL);
++    env(K_PAGE_SOUND, 4, 1, "Filter envelope"); assert(k_page_tabs(&a, &at) == 3 && at == 0);
++    env(K_PAGE_EDIT, 4, 2, "Loudness envelope"); env(K_PAGE_ENV2, 0, 0, 0); assert(k_page_tabs(&a, &at) == 3 && at == 2); env(K_PAGE_SOUND, 4, 1, 0);
++    act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0); assert(a.page == K_PAGE_SOUND && a.win == 0 && !k_env_stop(&a, 0));   /* SEL: its first row, its own light */
++    a.track = 1; env(K_PAGE_SOUND, 16, 1, "Loudness: ATK ADCY"); env(K_PAGE_SOUND, 12, 2, "Filter decay: FDCY"); env(K_PAGE_SOUND, 4, 3, "Pitch decay: VDCY"); env(K_PAGE_ENV2, 0, 0, 0);
++    a.track = 2; env(K_PAGE_ENV1, 0, 0, 0); env(K_PAGE_ENV2, 0, 0, 0);   /* any other engine: as ever */
++    k_plugin_reset();
++}
+ int main(void)
+ {
+     int i;
+@@ -54,5 +77,6 @@ int main(void)
+     k_track_engine(&a, 0, k_engine_find(K_UID('D', 'R', 'U', 'M'))); a.track = 0; assert(k_is_drum(&a, 0));
+     k_open_page(&a, K_PAGE_ARP); assert(a.page == K_PAGE_SCL && a.win == 4);
+     puts("hints: ok");
++    own_envelopes();
+     return 0;
+ }
