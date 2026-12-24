@@ -28,7 +28,7 @@ docker run --rm $DOCKER_NET $DOCKER_ENV -v "$FUNE:/work" -v "$ROOT/site:/site" \
 inbox python3 tools/rebrand_installer.py site/install
 cp "$ROOT/web/install/instruments.js" "$ROOT/web/install/pass.js" "$ROOT/web/install/all.js" "$ROOT/web/install/mucke.css" "$ROOT/web/install/logo.svg" "$ROOT/site/install/"   # (step 2 on the installer page: the instruments)
 cp "$ROOT/web/index.html" "$ROOT/web/cheatsheet.html" "$ROOT/web/dice.webp" "$ROOT/web/dice-still.png" "$ROOT/site/"
-mkdir -p "$ROOT/site/films" && cp "$ROOT/docs/hub/hochofen.mp4" "$ROOT/docs/hub/patina.mp4" "$ROOT/site/films/"   # (the two films, to link and to watch in the browser)
+mkdir -p "$ROOT/site/films" && cp "$ROOT/docs/hub/hochofen.mp4" "$ROOT/docs/hub/patina.mp4" "$ROOT"/web/films/*.webp "$ROOT/site/films/"   # (the two films, to link and to watch in the browser)
 mkdir -p "$ROOT/site/schemes" && cp "$ROOT"/web/schemes/*.svg "$ROOT/site/schemes/"   # (tools/schemes.sh)
 mkdir -p "$ROOT/site/guide" && cp -r "$ROOT"/web/guide/. "$ROOT/site/guide/"   # (the user guide; its screens: tools/guide-shots.sh)
 # the firmware's build, for the Archiv's update check (the console's ver says the FM-1's)
