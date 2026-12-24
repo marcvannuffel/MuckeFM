@@ -312,4 +312,4 @@ The screen says why a track is silent and what a value needs; GLO + black 1-4 sw
 ENV opens an instrument's own envelopes; the sound itself in the envelope pictures; the filter envelope's depth on K3 everywhere (Mutter 21, Nebel 16).
 - GitHub release v0.8.36 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `e38f450b611cd7860bf673c04642147a1315ce3fe5e335bfd256ffa606675f89`.
-- Resource hub: no comment posted yet.
+- Resource hub: comment posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8027866155
