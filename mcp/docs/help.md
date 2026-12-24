@@ -233,6 +233,12 @@ Not tried by us; follow their instructions.
   **Turned live?** What you change belongs to the instrument that plays: it is there again when that one comes back (SAVE keeps it for good). A knob you
   are still turning as the scene changes does nothing until it has rested a moment, so your hand never bends the new one by accident.
   An older firmware plays such a song with the track's own instrument in every scene.
+  **Step by step, with notes of its own**: HOME + SELECT to the track; SEQ, ALGORITHM to an empty pattern; GLO + an empty white key keeps that as a new scene;
+  GLO held + ALGORITHM picks the instrument; SEL + PRESETS its sound, SEQ its notes; then GLO (SONG), SELECT the entry, K1 the new scene; HOME + SAVE.
+  It belongs to the scene, not to the pattern: the same pattern in another scene plays with the track's own instrument.
+- **Another sound in each pattern?** The sound belongs to the track, not to the pattern, and always has: a knob turned on SEL changes it in all of the track's
+  patterns. What a pattern keeps of its own are the values on its steps: hold a step and turn a knob, or turn it with REC on while it plays. For more
+  than a few values take another instrument in a scene (above) or the same instrument on another track.
 - **A rest in a scene**: GLO + black key 1–4 while the scene sounds (since 0.8.35). A track muted in the live mode when you keep a scene
   (GLO + an empty white key, or SONG's *Store*) rests in it too, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
