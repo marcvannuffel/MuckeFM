@@ -171,7 +171,9 @@ d.press("HOME", after=300); shot(d, "live_left")
 d.press("PLAY")
 
 # --- settings: HOME held ---------------------------------------------------------------------------------------------
-d.hold("HOME", after=2600); shot(d, "settings"); d.release("HOME", after=300)
+d.hold("HOME", after=1200); d.release("HOME", after=300); shot(d, "home_list")      # its list stands; SELECT: the page's own shortcuts (0.8.37)
+d.turn("SELECT", 1, after=200); shot(d, "home_list_page")
+d.press("HOME", after=300); shot(d, "settings")
 for i in range(1, 9):
     d.turn("SELECT", 1, after=200); shot(d, f"settings_{i}")
 d.press("HOME", after=300)

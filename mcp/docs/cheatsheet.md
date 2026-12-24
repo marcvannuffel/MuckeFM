@@ -50,6 +50,7 @@ HOME long, HOME settings
 GLO + white launch scene
 GLO + empty keep as scene
 GLO + black track off/on · solo
+GLO + ALGORITHM instrument here
 GLO + OCT± song step
 GLO + PLAY song from here
 GLO + SAVE own pattern
@@ -106,7 +107,7 @@ black 5 bars 1 2 4 8 16 · black 6 black 8 scene down · up
 black 7 a new step at the end
 Knobs there: K1 bars · K2 track · K3 pattern · K4 scene
 Lights: track still · step breathes · pattern blinksguide → the song by keys
-Dark key: hold it. Light key: press it. · top line: track · reel · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · below: the instruments
+Dark key: hold it. Light key: press it. · top line: track · sign · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · below: the instruments
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder

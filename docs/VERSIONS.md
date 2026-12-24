@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.36 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000836`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.37 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000837`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,8 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.37** (2026-12-24): a sign for every instrument in the top line and on SONG, moving on the beat; another instrument on a track in a scene
+  (GLO held + ALGORITHM); HOME's list shows the page's shortcuts; step values on held notes are saved; 8.7 KB of flash and 7.6 KB of RAM free.
 - **0.8.36** (2026-12-24): ENV opens Stier's and Mutter's own envelopes first; the sound itself in the envelope pictures; Mutter 21 and Nebel 16: the filter
   envelope's depth on K3; Nebel's ENV 1 says when it needs FENV.
 - **0.8.35** (2026-12-23): the LFO in the song's time and on the pan, a send or any value; GLO + black 1-4 switches a track in the scene; the screen says why

@@ -109,7 +109,7 @@ Not tried by us; follow their instructions.
 - **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
   A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
 - **The top line while a song plays**: after the track's number the instrument's sign (Kiesel a rock, Stier a bull, Mutter a nut, Mops a pug, Nebel fog; since 0.8.37; Fune's
-  engines two letters, *RE* for Retro; an empty track a tape reel) stands for play and stop: it moves on the beat while the FM-1 plays and
+  engines two letters, *RE* for Retro; an empty track only its running light) stands for play and stop: it moves on the beat while the FM-1 plays and
   stands still when stopped; green when a song (a song chain) is there, grey without one. While the song plays its chain's step stands after
   it (*3*); while one step loops (GLO + OCT, then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the
   track in hand plays there, and what comes, *2A › 3B* (a rest sign after the number, the half rest of notation, a little block on a line: the track
@@ -136,7 +136,9 @@ Not tried by us; follow their instructions.
   scale's keys glow faintly and its root a little brighter, but every key plays its own note (TRN still moves them) and the steps
   play as written: a guide, nothing corrected. Snap, White, Seq and Seq+T light the scale too, and move the notes onto it.
   With the LEDs set to DIM the scale's faint light stays on (before 0.8.11 it went out).
-- **HOME held** (0.8.32): a list of what HOME + a key or knob does, keys drawn square, knobs round; at its foot FX + a white key, the punch-in FX (Live FX). Let go of HOME and the list stays, to read it in peace (0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else. HOME's light
+- **HOME held** (0.8.32): a list of what HOME + a key or knob does, keys drawn square, knobs round; at its foot FX + a white key, the punch-in FX (Live FX). Let go of HOME and the list stays, to read it in peace (0.8.33): HOME again opens the settings, any other key or knob closes it and does nothing else.
+  **The shortcuts of the page you are on** (0.8.37): let go of HOME, turn SELECT; on SONG for example *GLO + white key: launch a scene*. Turn on for more, back for
+  HOME's own list. HOME's light
   breathes softly to say that it can be held, and until you have seen the list a short note says it at the start and on HOME (*HOME held: shortcuts & settings*).
 - **OCT+ / OCT-** (since 0.8.12): the next or previous **track**, round. **The octave**: hold the last black key (the one that
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a

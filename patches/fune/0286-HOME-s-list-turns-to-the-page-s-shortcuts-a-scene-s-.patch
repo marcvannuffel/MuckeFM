@@ -1,0 +1,1754 @@
+From 8dfbf1c26a9e4343206cc56ce2c8358305202d34 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:06:23 +0100
+Subject: [PATCH 286/287] HOME's list turns to the page's shortcuts; a scene's
+ instrument, reviewed
+
+SELECT turns HOME's standing list on to what the page's own keys do. The FM-1's image knows its
+screen and controls as it is built: what was for a mouse, a finger or a big screen is gone, and
+the tape reel (10 KB; every picture the same over 31200 random steps). A scene's instrument:
+undo, cues, GLO + SAVE, clear, Groove, a track switched on, presets erased, a missing instrument
+and the values on steps keep to the right one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh |   2 +-
+ src/kreisel.c            |  20 +++++--
+ src/kreisel.h            |   9 ++-
+ src/kreisel_audio.c      |   5 +-
+ src/kreisel_audio.h      |   1 +
+ src/kreisel_cue.c        |  10 ++++
+ src/kreisel_cue.h        |   1 +
+ src/kreisel_dice.c       |   2 +-
+ src/kreisel_save.c       |   6 ++
+ src/kreisel_scene.c      |  17 ++++--
+ src/kreisel_seqtool.c    |  26 +++++++--
+ src/kreisel_song.c       |  34 ++++++++---
+ src/kreisel_step.c       |   2 +-
+ src/ui/draw.c            |  40 +++++++------
+ src/ui/draw_dice.c       |  20 +++----
+ src/ui/draw_engines.c    |  18 +++---
+ src/ui/draw_frame.c      |   2 +-
+ src/ui/draw_fx.c         |   6 +-
+ src/ui/draw_header.c     | 121 +++++++++++++++++----------------------
+ src/ui/draw_input.c      |   8 +--
+ src/ui/draw_int.h        |  14 +++++
+ src/ui/draw_livefx.c     |   2 +-
+ src/ui/draw_mixer.c      |   4 +-
+ src/ui/draw_seq.c        |   2 +-
+ src/ui/draw_sheets.c     |  18 +++---
+ src/ui/draw_skin.c       |  14 ++---
+ src/ui/draw_song.c       |  31 +++++++---
+ src/ui/draw_synth.c      |   8 +--
+ src/ui/draw_wide.c       |  12 ++--
+ tests/core_test.c        |   4 +-
+ tests/scene_sound_test.c |  21 +++++++
+ tests/step_test.c        |   3 +-
+ 32 files changed, 302 insertions(+), 181 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 51dfe28..13be54e 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -88,7 +88,7 @@ MCPU=""
+ NOFLOATPRINTF="-Dsnprintf=sniprintf -Dvsnprintf=vsniprintf"
+ # (MuckeFM 0.8.32) the app alone, not the loader: each table a section of its own, so that --gc-sections leaves out those nothing reads (other devices'
+ # pictures, key maps, tips: 5.8 KB of the flash)
+-APPFLAGS="$CFLAGS -fdata-sections $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} ${MUCKEFM_BUILD:+-DMUCKEFM_BUILD=\"$MUCKEFM_BUILD\"} ${MUCKEFM_VERSION:+-DMUCKEFM_VERSION=\"$MUCKEFM_VERSION\"} ${MUCKEFM_PRODUCT:+-DFELUCCA_ID=\"$MUCKEFM_PRODUCT\"} ${MUCKEFM_USB_NAME:+-DFELUCCA_USB_PRODUCT=\"$MUCKEFM_USB_NAME\"} ${MUCKEFM_WEBUSB_URL:+-DFELUCCA_WEBUSB_URL=\"$MUCKEFM_WEBUSB_URL\"} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
++APPFLAGS="$CFLAGS -DK_ONLY_FM1=1 -fdata-sections $NOFLOATPRINTF $MCPU -isystem $INC -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$OUT/gen -DKREISEL_FM1_AUDIO=${KREISEL_FM1_AUDIO:-1} -DKREISEL_FM1_BOOTCHECK=${KREISEL_FM1_BOOTCHECK:-1} ${KREISEL_FM1_USB_HOST:+-DKREISEL_FM1_USB_HOST=1} ${KREISEL_PLUG_LIST:+-DK_WITH_PLUG_LIST=1} ${MUCKEFM_BUILD:+-DMUCKEFM_BUILD=\"$MUCKEFM_BUILD\"} ${MUCKEFM_VERSION:+-DMUCKEFM_VERSION=\"$MUCKEFM_VERSION\"} ${MUCKEFM_PRODUCT:+-DFELUCCA_ID=\"$MUCKEFM_PRODUCT\"} ${MUCKEFM_USB_NAME:+-DFELUCCA_USB_PRODUCT=\"$MUCKEFM_USB_NAME\"} ${MUCKEFM_WEBUSB_URL:+-DFELUCCA_WEBUSB_URL=\"$MUCKEFM_WEBUSB_URL\"} $("$PY" -I tools/kbuild.py "$BOARD" defines)"   # (the settings: platforms/targets/fm1.toml, smk37.toml)
+ OBJS=""
+ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
+     o="$OUT/obj/$(basename "$f" .c).o"
+diff --git a/src/kreisel.c b/src/kreisel.c
+index ba8cf99..8bafe50 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -61,6 +61,8 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+     X(T_HOME_SEQ,"HOME + SEQ","white keys: steps or notes") \
+     X(T_HOME_REC,"HOME + REC","undo (held: redo)") \
+     X(T_HOME_PLAY,"HOME + PLAY","play on where it stopped") \
++    X(T_HOME_SAVE,"HOME + SAVE","save the song in its place") \
++    X(T_GLO_ALGORITHM,"GLO + ALGORITHM","another instrument here") \
+     X(T_HOME_K1_K4,"HOME + K1-K4","a value to its default") \
+     X(T_FX_WHITE_KEY,"FX + white key","live FX, tap twice: lock") \
+     X(T_HOME_HELD_HOME,"HOME held: HOME","settings (Tips)") \
+@@ -128,13 +130,13 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+ enum{TIP_TEXTS(TIP_ID) T_COUNT};
+ static const char TIP_ALL[]=TIP_TEXTS(TIP_TEXT);
+ static const uint8_t TIP_HOME[]={T_HOME_ARP,T_HOME_SELECT,T_GLO_BLACK_KEY_1_4,T_GLO_BLACK_KEY_6_9,T_HOME_GLO,T_HOME_SEQ,
+-    T_HOME_REC,T_HOME_PLAY,T_HOME_K1_K4,T_FX_WHITE_KEY,T_HOME_HELD_HOME,T_STEP_HELD_LONG};
++    T_HOME_REC,T_HOME_PLAY,T_HOME_SAVE,T_HOME_K1_K4,T_FX_WHITE_KEY,T_HOME_HELD_HOME,T_STEP_HELD_LONG};
+ static const uint8_t TIP_STEP[]={T_SEQ_WHITE_KEY,T_STEP_OTHER_STEP,T_STEP_OTHER_STEP_2X,T_STEP_K1_K4,T_STEP_PRESETS,
+     T_STEP_HOME_K1_K4,T_SEQ_SELECT,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG,T_LAST_BLACK_KEY,T_SEQ_REC,T_SEQ_PRESETS,T_SEQ_ALGORITHM};
+ static const uint8_t TIP_DRUM[]={T_BLACK_KEY,T_SEQ_BLACK_KEY,T_STEP_K1_K4,T_SEQ_SELECT,T_STEP_PRESETS,T_SEQ_WHITE_KEY};
+ static const uint8_t TIP_ROLL[]={T_K3_LEN,T_SEQ_SELECT,T_HOME_REC,T_LAST_BLACK_KEY_2,T_REC_STOPPED_KEYS,T_PRESETS,
+     T_THE_SAME_KEY_AGAIN};
+-static const uint8_t TIP_SONG[]={T_GLO_WHITE_KEY,T_GLO_EMPTY_WHITE_KEY,T_GLO_SELECT,T_REC_WHITE_KEYS,T_K3_K4,T_THE_END_K3_K4,
++static const uint8_t TIP_SONG[]={T_GLO_WHITE_KEY,T_GLO_EMPTY_WHITE_KEY,T_GLO_ALGORITHM,T_GLO_SELECT,T_REC_WHITE_KEYS,T_K3_K4,T_THE_END_K3_K4,
+     T_LAST_BLACK_KEY_3,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG};
+ static const uint8_t TIP_SOUND[]={T_SELECT,T_ALGORITHM,T_SEL_ALGORITHM,T_PRESETS_2,T_SEL_SELECT,T_SAVE_SAVE,T_EDIT};
+ static const uint8_t TIP_EDIT[]={T_HOME_K1_K4,T_EDIT_SELECT,T_SAVE_SAVE};
+@@ -188,6 +190,7 @@ void k_tip_show(KApp *a,KPage page,uint32_t now) {
+ _Static_assert(K_PAGE_COUNT<=32,"KApp.tip_seen is a bit a page");
+ /* (MuckeFM) the live mode's tips: how to leave it first, then what its controls do, one each time it is turned on, round */
+ static const uint8_t TIP_LIVE[]={T_HOME,T_WHITE_KEY,T_BLACK_KEY_1_4,T_BLACK_KEY_5_8,T_ALGORITHM_3,T_REC,T_FX_WHITE_KEY};
++int k_tips_here(const KApp *a,const uint8_t **out) { if(a->stage){*out=TIP_LIVE;return (int)sizeof TIP_LIVE;}return k_tips(a->page,out); }
+ void k_tip_stage(KApp *a,uint32_t now) {
+     const int n=(int)sizeof TIP_LIVE;
+     KTip s;
+@@ -617,7 +620,7 @@ void k_track_toggle(KApp *a, int t, uint32_t ms)
+         if (c < K_PATTERNS) { a->song_off_pat[t] = (uint8_t)c; a->song_off_sc[t] = (uint8_t)(s + 1); a->scene[s][t] = K_SCENE_REST; a->rest |= (uint8_t)(1u << t); }
+         else {
+             const int p = a->song_off_sc[t] == s + 1 ? a->song_off_pat[t] : a->pattern[t] & K_PAT_M;
+-            a->scene[s][t] = (uint8_t)p; k_pattern_set(a, t, p); a->rest &= (uint8_t)~(1u << t);
++            a->scene[s][t] = (uint8_t)p; k_sound_to(a, t, k_scene_sound(a, s, t)); k_pattern_set(a, t, p); a->rest &= (uint8_t)~(1u << t);
+         }
+     }
+     a->said_track = (uint8_t)t;
+@@ -1979,11 +1982,11 @@ static void song_cell(KApp *a,int e,int t,int v) {
+     const int s=a->chain[e].scene;
+     int i,used=0;
+     for(i=0;i<K_TRACKS;i++)used|=a->scene[s][i]!=K_SCENE_FREE;
+-    if(!used)for(i=0;i<K_TRACKS;i++)a->scene[s][i]=K_SCENE_REST;   /* (an empty scene: every track resting, then this one) */
++    if(!used)for(i=0;i<K_TRACKS;i++){a->scene[s][i]=K_SCENE_REST;a->scene_snd[s][i]=0;}   /* (an empty scene: every track resting, then this one) */
+     a->scene[s][t]=(uint8_t)(v<0?K_SCENE_REST:v);
+     if(a->scene_now!=s)return;
+     if(!a->playing)k_scene_apply(a,s);   /* (stopped on it: its patterns in hand, as GLO + OCT left them) */
+-    else if(!a->chain_play&&!a->count_in){if(v<0){a->pat_next[t]=0;a->rest|=(uint8_t)(1u<<t);}else k_pattern_ask(a,t,v);}
++    else if(!a->chain_play&&!a->count_in){if(v<0){a->pat_next[t]=0;a->rest|=(uint8_t)(1u<<t);}else{if(a->rest>>t&1)k_sound_to(a,t,k_scene_sound(a,s,t));k_pattern_ask(a,t,v);}}
+ }
+ /* (MuckeFM 0.8.19) SONG by its keys (song_keys, the last black key): white 1..8 the pattern of the track in hand, 9..16 the song's steps (the eight
+  * around the one in hand), black 1..4 the track, again: on or off in this scene (off, then on: the pattern it had) */
+@@ -2677,7 +2680,7 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+  * following when it is the track in hand (PRESETS: a preset of another engine) */
+ void k_track_engine(KApp *a,int t,int e) {
+     const int old=a->sound[t];
+-    if(t<0||t>=K_TRACKS||e<0||e>=k_engine_count()||e==old)return;
++    if(t<0||t>=K_TRACKS||e<0||e>=k_engine_count()||e==old||(a->snd_on[t]&&k_engine_at(e)->drum))return;   /* (0.8.37: no drums in one scene's place) */
+     k_hist_forget_sound(a,t);   /* (D7: the old engine's values are not this one's) */
+     a->sound[t]=e;engine_switch(a,t,old);
+     if(t==a->track)seq_follow(a);
+@@ -3012,6 +3015,11 @@ static void dispatch(KApp *a,KAction e) {
+     if(a->learn&&k_learn_action(a,e))return;   /* MIDI learn: the control pointed at, not turned (kreisel_io.c) */
+ #endif
+     if(a->dice.on&&k_dice_dispatch(a,e))return;   /* (MuckeFM 0.8.25) Song Dice has every control but the volume */
++    if(a->home_list&&!a->home_held&&e.type==K_ACT_SELECT_DELTA){   /* (0.8.37) SELECT: the page's own shortcuts, and back */
++        const uint8_t *q;
++        const int n=1+(k_tips_here(a,&q)+K_HOME_TIPS-1)/K_HOME_TIPS;
++        a->home_list=(uint8_t)clamp(a->home_list+(e.a>0?1:-1),1,n);return;
++    }
+     if(a->home_list&&!a->home_held&&e.type!=K_ACT_HOME_DOWN&&e.type!=K_ACT_PARAM_SET&&!no_press(&e)){a->home_list=0;return;}   /* (0.8.33) HOME's list stands: any
+                                                  * other control puts it away and does nothing else */
+     if(a->smenu_eat_home&&e.type==K_ACT_HOME_UP){a->smenu_eat_home=0;return;}   /* (MuckeFM) HOME closed the step menu: its release does nothing */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 03d74f2..9cdfff8 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -212,6 +212,7 @@ void k_balloon_show(KBalloon *b, KBalloonKind kind, uint32_t now_ms);
+ #define K_TIP_MS 4000u          /* how long a tip holds, then it drops in K_BALLOON_OUT_MS */
+ #define K_TIP_AGAIN_MS 20000u   /* a page opened again sooner shows none (switching pages does not shower tips) */
+ typedef struct { const char *keys, *what; } KTip;
++#define K_HOME_TIPS 5
+ int k_tips(KPage page, const uint8_t **out);        /* a page's tips, their numbers (0: none) */
+ KTip k_tip(int id);                                 /* one, by its number */
+ void k_tip_show(struct KApp *a, KPage page, uint32_t now_ms);   /* the page's next tip (Help On), else nothing */
+@@ -398,6 +399,7 @@ typedef struct KApp {
+      * rest are the guests; scene_snd: each scene's cells, 0 the track's own, else a guest (1 ..); snd_on: what params holds now. The inserts stay
+      * the track's. Not on drum tracks (their steps are lanes, not notes) */
+     KSnd snd[K_TRACKS + K_GUESTS];
++    struct { uint8_t n, b[7 + K_ENGINE_PARAMS * 3 + K_SND_N - K_ENGINE_PARAMS]; } snd_gone[K_GUESTS];   /* a guest whose instrument is not here, as the song had it (written back) */
+     uint8_t scene_snd[K_SCENES][K_TRACKS], snd_on[K_TRACKS];
+     uint32_t snd_ms;        /* the track in hand changed its instrument then: a knob still turning does nothing until it has rested */
+     KSceneFx scene_fx[K_SCENES];   /* (MuckeFM) each scene's Live FX (kreisel_live.h), locked while it sounds */
+@@ -415,6 +417,7 @@ typedef struct KApp {
+     uint8_t hist_n, hist_open;  /* entries; the last is still counting */
+     uint16_t hist_bar0;     /* the audio's bars (KAudio.bar_n) before the last entry's first */
+     uint16_t bars_played;   /* the bars begun since PLAY (the audio's, k_audio_song_follow) */
++    uint8_t undo_snd[K_SCENES][K_TRACKS];     /* and their instruments */
+     uint8_t undo_scene[K_SCENES][K_TRACKS];   /* the scenes and the chain as they were before a SONG tool (UNDO) */
+     KChainEntry undo_chain[K_CHAIN];
+     uint8_t undo_loop;
+@@ -485,7 +488,8 @@ typedef struct KApp {
+     uint16_t seq_len_key;   /* (MuckeFM) the white keys that went down as a length under SEQ: their release does nothing */
+     uint8_t group_combo;    /* the held page key was used with a key of the bed (GLO + black key: mute/solo); its release does nothing */
+     uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (a combo) */
+-    uint8_t home_list;      /* (MuckeFM 0.8.33) HOME let go with its list up: the list stands until HOME again (the settings) or any other control (away) */
++    uint8_t home_list;      /* (MuckeFM 0.8.33) HOME let go with its list up: the list stands until HOME again (the settings) or any other control (away);
++                             * (0.8.37) SELECT turns it on: 1 HOME's own, 2 .. the page's shortcuts, K_HOME_TIPS at a time */
+     int8_t preset_slot[K_TRACKS];   /* the user preset a track's sound came from (PRESETS steps on from it), -1 none */
+     int8_t factory[K_TRACKS];       /* or the factory preset of its engine (presets_factory.c), -1 none */
+     char preset_name[K_TRACKS][K_NAME_LEN + 1];   /* its name (the header shows it), "" none */
+@@ -647,6 +651,7 @@ void k_hist_value(KApp *app, KPage page, int i, int was);   /* (the core's value
+ void k_hist_lane(KApp *app, int t, int lane, int step);     /* a drum step switched (either way) */
+ void k_hist_note(KApp *app, int t, int slot, int put);      /* a note put (1) or about to be taken (0) by a step */
+ void k_hist_clear(KApp *app);                               /* (a song loaded: nothing to go back to) */
++void k_hist_forget_swap(KApp *app, int t);                  /* (0.8.37) a scene brought track t another instrument: nothing done to the one before is undone on this one */
+ void k_hist_forget_sound(KApp *app, int t);                 /* track t's engine changed: its sound's values are other values now */
+ void k_hist_set_tx(void (*tx)(KApp *app, int t, int page, int item, int v));
+ int k_hist_can_undo(const KApp *app);
+@@ -699,6 +704,7 @@ int k_step_own(KApp *app, int t);             /* (MuckeFM) GLO + SAVE: the song'
+ int k_scene_sound(const KApp *app, int s, int t);   /* (0.8.37) what scene s gives track t: 0 its own sound, else the guest */
+ int k_sound_swap(KApp *app, int t, int id);         /* the bare exchange (a song's save, there and back): 1 done */
+ void k_sound_to(KApp *app, int t, int id);          /* that sound into the track's values, the one there kept */
++int k_sound_place(int n, int *page);               /* where a kept sound's value n belongs: its page and (returned) its place there */
+ void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]);   /* a kept sound's values, on their pages */
+ int k_sound_refs(const KApp *app, int id);          /* the scenes that play that guest */
+ int k_scene_engine(const KApp *app, int s, int t);  /* the engine scene s plays on track t (s -1: the track's own) */
+@@ -774,6 +780,7 @@ enum { K_SRC_FUNE, K_SRC_MUCKEFM, K_SRC_PLUGIN };
+ int k_engine_source(int e);   /* (MuckeFM) K_SRC_*: Fune's built-in, MuckeFM's own instrument, another plugin */
+ int k_engine_rank(int e);     /* (MuckeFM) its place in ALGORITHM's order: MuckeFM's, other plugins, Fune's */
+ int k_engine_by_rank(int r);   /* (MuckeFM) the engine at that place */
++int k_tips_here(const KApp *app, const uint8_t **out);   /* the page's as it stands (the live mode its own) */
+ int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo; it stands after HOME (home_list) */
+ /* the selection and the clipboard (C3): one for every device. k_select: SONG's column (K_SEL_SCENE, idx the chain's entry),
+  * DRUM's lane in hand (K_SEL_LANE, idx the lane: it is taken in hand); K_SEL_NONE the value in hand. k_edit: op 0
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 574a120..8dae4f2 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -629,6 +629,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+         }
+     }
+     if(a->scene_gen == p->scene_seen && a->frame - a->nx_at > 2048u) a->nx_took = 0;
++    if(a->nx_took && a->nx_bar == a->bar_n && !a->chain_on && !a->chain_join && !a->scene_wait) a->nx_took = 0;   /* (the launch taken back in the last moment) */
+     held = a->scene_gen != p->scene_seen;   /* a scene begun at a bar the app has not followed yet */
+     if(held || a->chain_on || p->scene_next < 0 || p->scene_next >= K_SCENES) a->scene_wait = 0;   /* (taken, not again) */
+     else { memcpy(a->scene_cells, p->scene[p->scene_next], sizeof a->scene_cells); a->scene_wait = (uint8_t)(p->scene_next + 1); }
+@@ -1919,7 +1920,7 @@ static void snd_take(KAudio *a, int now)   /* (0.8.37) the next scene's instrume
+         a->nx_took |= (uint8_t)(1u << t);
+         if(now) { for(i = 0; i < NVOICE; i++) { voice_t *v = &trk[t].v[i]; v->active = v->gate = 0; v->stage = 0; v->env = v->env_out = 0; } engine_take(&trk[t], t, n->sound); trk[t].xf_on = 0; }
+     }
+-    a->nx_scene = 0; a->nx_at = (uint32_t)a->frame;
++    a->nx_scene = 0; a->nx_at = (uint32_t)a->frame; a->nx_bar = a->bar_n;
+ }
+ static int snd_due(const KAudio *a)   /* the coming bar brings the scene made ready */
+ {
+@@ -2044,7 +2045,7 @@ K_SMALL static void lock_apply(KAudio *a, int t, int at)
+         else if(drum && k < 14) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = (int16_t)bound(l->v, 0, 127); }   /* (the kit's TUNE DCAY CRSH HUMN) */
+         else if(drum) continue;
+         else if(k < lm) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = l->v; }   /* (an outside drum: the lane's) */
+-        else if(k < K_ENGINE_PARAMS) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = l->v; }
++        else if(k < k_engine_at(sound)->nparams) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = (int16_t)k_param_clamp(&k_engine_at(sound)->edit[k], l->v); }   /* (0.8.37: made on the track's other instrument, perhaps) */
+     }
+     if(a->ov_mask[t] >> K_LOCK_LEVEL & 3u) {   /* the level, the pan: the gains from the tables (the track's own where not locked) */
+         const int f = !a->aud[t] ? 0 : (a->ov_mask[t] >> K_LOCK_LEVEL & 1u) ? a->ov_val[t][K_LOCK_LEVEL] : a->fader[t];
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 8093f61..8440edf 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -164,6 +164,7 @@ typedef struct {
+     /* --- the host (kreisel_audio.c) --- */
+     KSndNext nx[K_TRACKS];            /* (0.8.37) the next scene's instruments, ready (k_audio_sync), taken just before its bar */
+     uint8_t nx_scene, nx_took;        /* that scene + 1 (0 none); the tracks whose sound was taken and the app has not followed yet */
++    uint32_t nx_bar;                  /* the bar it was taken in (bar_n) */
+     uint32_t nx_at;                   /* when (frame) */
+     int16_t tp[K_TRACKS][K_AUDIO_NP]; /* the track's engine parameters, as the engines index them */
+     KLfoTo lx[K_TRACKS];   /* (0.8.35) the LFO's free target (K_LFO_TO), its depth, an engine value's range; its value now, times the depth (Q15) */
+diff --git a/src/kreisel_cue.c b/src/kreisel_cue.c
+index 1ea8e79..0d8d707 100644
+--- a/src/kreisel_cue.c
++++ b/src/kreisel_cue.c
+@@ -113,6 +113,16 @@ static void put_back(KApp *a, int i)
+     put(a, &s->ch, s->back);
+     free_slot(&a->cue[i]);
+ }
++void k_cue_sound_out(KApp *a, int t)
++{
++    int i;
++    for (i = 0; i < K_CUES; i++) {
++        const KCueSlot *s = &a->cue[i];
++        const int g = s->ch.b;
++        if (!s->group || !s->fired || s->ch.kind != K_CUE_PARAM || s->ch.a != t || !(g == K_PAGE_SOUND || g == K_PAGE_EDIT || g == K_PAGE_ENV1 || g == K_PAGE_ENV2 || g == K_PAGE_ENV_DEST || g == K_PAGE_LFO)) continue;
++        if (s->left) put_back(a, i); else { put(a, &s->ch, s->ch.d); free_slot(&a->cue[i]); }
++    }
++}
+ static uint32_t waiting(const KApp *a, int when) { uint32_t m = 0; int i; for (i = 0; i < K_CUES; i++) if (a->cue[i].group && !a->cue[i].fired && a->cue[i].when == when) m |= 1u << i; return m; }
+ /* the slots marked fire, the earliest added first (due together: the later wins) */
+ static void fire_marked(KApp *a, uint32_t due)
+diff --git a/src/kreisel_cue.h b/src/kreisel_cue.h
+index c66b9b5..60281ff 100644
+--- a/src/kreisel_cue.h
++++ b/src/kreisel_cue.h
+@@ -32,6 +32,7 @@ typedef struct {
+ } KCueSlot;
+ 
+ struct KApp;
++void k_cue_sound_out(struct KApp *a, int t);   /* (0.8.37) track t gets another instrument: what cues hold on the one before is put back, a glide at its end */
+ int  k_cue_add(struct KApp *a, KCueWhen when, int n, const KCueChange *ch, int count, int bars);   /* the group's id (1..); -1 full; -2 bad */
+ int  k_cue_clear(struct KApp *a, int group);       /* 0: all; how many slots went */
+ int  k_cue_count(const struct KApp *a);            /* slots in use */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 71b7c58..ecce076 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -774,7 +774,7 @@ static void blank(KApp *a)   /* nothing: no notes, no scenes, plain tracks (hist
+     a->hist_mute = 1;
+     a->n_locks = a->n_hitx = 0; a->lock_gen++;
+     a->mute = a->solo = a->rest = 0; memset(a->lane_mute, 0, sizeof a->lane_mute);
+-    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
++    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->snd, 0, sizeof a->snd); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
+     memset(a->pat_next, 0, sizeof a->pat_next); memset(a->chance, 0, sizeof a->chance); memset(a->lane_lv, 0, sizeof a->lane_lv);
+     for (t = 0; t < K_TRACKS; t++) { k_track_defaults(a, t); for (p = 0; p < K_PATTERNS; p++) { k_pattern_set(a, t, p); k_roll_fill(a, t, p, 0, 60); } k_pattern_set(a, t, 0); }
+ }
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index b121b71..4d527eb 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -105,6 +105,12 @@ static void preset_is(KApp *a, int slot)   /* the track in hand's sound is now u
+ static void slot_follow(KApp *a, int slot, int renamed, int except)
+ {
+     int t;
++    for (t = 0; t < K_TRACKS + K_GUESTS; t++) {   /* (0.8.37: the kept ones too) */
++        KSnd *s = &a->snd[t];
++        if (s->slot != slot || (t >= K_TRACKS && !s->owner)) continue;
++        if (renamed) { snprintf(s->name, sizeof s->name, "%s", names[K_STORE_PRESET][slot]); continue; }
++        s->slot = -1; s->name[0] = 0; s->dirty = 0;
++    }
+     for (t = 0; t < K_TRACKS; t++) {
+         if (t == except || a->preset_slot[t] != slot) continue;
+         if (renamed) { snprintf(a->preset_name[t], sizeof a->preset_name[t], "%s", names[K_STORE_PRESET][slot]); continue; }
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index e3a2bf9..9c89f98 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -23,11 +23,18 @@ static void keep(KApp *a, int t, int id)
+     s->sound = (int8_t)a->sound[t]; s->factory = a->factory[t]; s->slot = a->preset_slot[t]; s->dirty = a->preset_dirty[t]; memcpy(s->name, a->preset_name[t], sizeof s->name);
+     walk(s, a->params[t], 1);
+ }
++int k_sound_place(int n, int *page)
++{
++    int i = 0;
++    while (n >= SND[i].n) n -= SND[i++].n;
++    *page = SND[i].page;
++    return SND[i].from + n;
++}
+ void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]) { walk((KSnd *)s, p, 0); }
+ int k_scene_sound(const KApp *a, int s, int t)
+ {
+     const int id = (unsigned)s < K_SCENES ? a->scene_snd[s][t] : 0;
+-    return id && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].sound >= 0 && !k_track_missing(a, t) && !k_is_drum(a, t) ? id : 0;
++    return id && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].owner == t + 1 && a->snd[K_TRACKS + id - 1].sound >= 0 && !k_track_missing(a, t) && !k_is_drum(a, t) ? id : 0;
+ }
+ int k_sound_swap(KApp *a, int t, int id)
+ {
+@@ -41,8 +48,9 @@ int k_sound_swap(KApp *a, int t, int id)
+ }
+ void k_sound_to(KApp *a, int t, int id)
+ {
++    if (id != a->snd_on[t]) k_cue_sound_out(a, t);
+     if (!k_sound_swap(a, t, id)) return;
+-    k_hist_forget_sound(a, t); a->snap_on = 0;
++    k_hist_forget_swap(a, t); a->snap_on = 0;
+     if (t == a->track) a->snd_ms = a->clock_ms ? a->clock_ms : 1u;   /* (a hand still on a knob: not this one's) */
+ }
+ int k_sound_refs(const KApp *a, int id)   /* the scenes that play guest id */
+@@ -70,7 +78,8 @@ int k_sound_pick(KApp *a, int t, int e)
+             }
+             g = best & 15;
+             if (!g) return 0;
+-            keep(a, t, a->snd_on[t]); keep(a, t, g);
++            k_cue_sound_out(a, t); k_hist_forget_swap(a, t);
++            keep(a, t, a->snd_on[t]); keep(a, t, g); a->snd_gone[g - 1].n = 0;
+             a->snd[K_TRACKS + g - 1].owner = (uint8_t)(t + 1);
+             a->snd_on[t] = a->scene_snd[s][t] = (uint8_t)g;
+             memcpy(fx, a->params[t][K_PAGE_FX], sizeof fx);
+@@ -504,7 +513,7 @@ int k_step_own(KApp *a, int t)
+     }
+     k_pat_copy(a, t, p, q);
+     s = a->chain[e].scene;
+-    if (s2 >= 0) { memcpy(a->scene[s2], a->scene[s], sizeof a->scene[s]); a->scene_fx[s2] = a->scene_fx[s]; a->chain[e].scene = (uint8_t)s2; s = s2; }
++    if (s2 >= 0) { memcpy(a->scene[s2], a->scene[s], sizeof a->scene[s]); memcpy(a->scene_snd[s2], a->scene_snd[s], sizeof a->scene_snd[s]); a->scene_fx[s2] = a->scene_fx[s]; a->chain[e].scene = (uint8_t)s2; s = s2; }
+     a->scene[s][t] = (uint8_t)q;
+     a->chain_pos = e;
+     if (!a->playing || a->count_in) k_scene_apply(a, s);
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index fa4c549..941b651 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -82,6 +82,18 @@ void k_hist_forget_sound(KApp *a, int t)
+     }
+     if (!a->hist_mute) a->hist_redo = 0;   /* (an undo turning the engine back: its own redo kept) */
+ }
++void k_hist_forget_swap(KApp *a, int t)
++{
++    int k;
++    k_hist_forget_sound(a, t);
++    for (k = 1; k <= a->hist_len; k++) {
++        KHist *e = hist_back(a, k);
++        const int w = e->kind & 0x7f;
++        if ((w == K_HK_VALUE && e->t == t && (e->page == K_PAGE_ENV1 || e->page == K_PAGE_ENV2 || e->page == K_PAGE_ENV_DEST || e->page == K_PAGE_LFO)) ||
++            (w == K_HK_WHOLE && (uint16_t)e->was == (uint16_t)a->hist_gen && a->undo_t == t && (a->undo_kind == 3 || a->undo_kind == 6)))   /* (a sound tool's, a preset's) */
++            e->kind = (uint8_t)((e->kind & K_HK_CHAIN) | K_HK_NONE);
++    }
++}
+ static void whole_kept(KApp *a)   /* undo_* now hold a new whole: an entry for it (the one before can no longer be put back) */
+ {
+     if (a->hist_mute) return;
+@@ -375,7 +387,7 @@ static void keep_kind(KApp *a, int kind, int t) {
+     void *u = a->undo_roll;
+     a->undo_kind = (uint8_t)kind; a->undo_t = (int8_t)t; a->undo_rec = 0;
+     memset(a->undo_sc_to, 0xff, sizeof a->undo_sc_to);
+-    if (kind == 2) { memcpy(a->undo_scene, a->scene, sizeof a->scene); memcpy(a->undo_chain, a->chain, sizeof a->chain); a->undo_loop = a->chain_loop; }
++    if (kind == 2) { memcpy(a->undo_scene, a->scene, sizeof a->scene); memcpy(a->undo_snd, a->scene_snd, sizeof a->scene_snd); memcpy(a->undo_chain, a->chain, sizeof a->chain); a->undo_loop = a->chain_loop; }
+     else if (kind == 3) { SndSnap s; snd_snap(a, t, keep_lane >= 0 ? keep_lane : a->cur_lane[t], &s); memcpy(u, &s, sizeof s); }
+     else if (kind == 4) { MixSnap m; mix_snap(a, &m); memcpy(u, &m, sizeof m); }
+     else if (kind == 5) { FxSnap f; fx_snap(a, t, &f); memcpy(u, &f, sizeof f); }
+@@ -464,8 +476,10 @@ static int put_back(KApp *a, int swap) {
+         size_t i;
+         for (i = 0; i < sizeof a->scene; i++) { const uint8_t now = x[i]; x[i] = y[i]; if (swap) y[i] = now; }
+         for (i = 0; i < sizeof a->chain; i++) { const uint8_t now = c[i]; c[i] = u[i]; if (swap) u[i] = now; }
++        for (i = 0; i < sizeof a->scene; i++) { uint8_t *m = &a->scene_snd[i / K_TRACKS][i % K_TRACKS], *w = &a->undo_snd[i / K_TRACKS][i % K_TRACKS]; const uint8_t now = *m; *m = *w; if (swap) *w = now; }
+         a->chain_loop = a->undo_loop; if (swap) a->undo_loop = l;
+         if (a->scene_now >= 0 && !k_scene_used(a, a->scene_now)) a->scene_now = -1;
++        if (a->scene_now >= 0) for (i = 0; i < K_TRACKS; i++) if (!(a->rest >> i & 1)) k_sound_to(a, (int)i, k_scene_sound(a, a->scene_now, (int)i));
+         {   int k, any = 0;   /* (0.8.18: the patterns SONG's end copied: out again, or copied again) */
+             for (k = 0; k < K_TRACKS; k++) if (a->undo_sc_to[k] < K_PATTERNS) {
+                 any = 1;
+@@ -539,7 +553,7 @@ static int page_tool(KApp *a, KTool tool, int x, int y) {   /* SONG, SOUND, MIXE
+     case K_TOOL_SC_CLEAR:   /* x 0 the chain, 1 the chain and the scenes */
+         keep_kind(a, 2, t);
+         memset(a->chain, 0, sizeof a->chain);
+-        if (x) { memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1; }
++        if (x) { int k; for (k = 0; k < K_TRACKS; k++) k_sound_to(a, k, 0); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1; }
+         return 1;
+     case K_TOOL_SN_INIT: case K_TOOL_SN_RANDOM: {
+         const KEngine *e = k_engine_at(a->sound[t]);
+@@ -659,14 +673,14 @@ static struct {   /* (MuckeFM) what the song was before Groove made one (HOME +
+     uint16_t steps[K_TRACKS][K_PATTERNS], lane_on[K_TRACKS][K_LANES], lane_pat[K_TRACKS][K_PATTERNS][K_LANES];
+     KNote roll[K_TRACKS][K_ROLL_NOTES];
+     uint64_t chance[K_TRACKS][K_PATTERNS];
+-    uint8_t scene[K_SCENES][K_TRACKS], chain_loop;
++    uint8_t scene[K_SCENES][K_TRACKS], snd[K_SCENES][K_TRACKS], chain_loop;
+     KChainEntry chain[K_CHAIN];
+     KVal bpm, swing;
+ } song_was;
+ static void song_keep(KApp *a) {
+     memcpy(song_was.steps, a->steps, sizeof a->steps); memcpy(song_was.lane_on, a->lane_on, sizeof a->lane_on);
+     memcpy(song_was.lane_pat, a->lane_pat, sizeof a->lane_pat); memcpy(song_was.roll, a->roll, sizeof a->roll);
+-    memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene);
++    memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene); memcpy(song_was.snd, a->scene_snd, sizeof a->scene_snd);
+     memcpy(song_was.chain, a->chain, sizeof a->chain); song_was.chain_loop = a->chain_loop; song_was.bpm = a->bpm; song_was.swing = a->swing;
+     memcpy(song_was.pattern, a->pattern, sizeof song_was.pattern);
+ }
+@@ -675,7 +689,7 @@ int k_song_back(KApp *a) {   /* (MuckeFM) the song before Groove's Song, if noth
+     memcpy(a->pattern, song_was.pattern, sizeof song_was.pattern);
+     memcpy(a->steps, song_was.steps, sizeof a->steps); memcpy(a->lane_on, song_was.lane_on, sizeof a->lane_on);
+     memcpy(a->lane_pat, song_was.lane_pat, sizeof a->lane_pat); memcpy(a->roll, song_was.roll, sizeof a->roll);
+-    memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene);
++    memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene); memcpy(a->scene_snd, song_was.snd, sizeof a->scene_snd);
+     memcpy(a->chain, song_was.chain, sizeof a->chain); a->chain_loop = song_was.chain_loop; a->bpm = song_was.bpm; a->swing = song_was.swing;
+     song_ok = 0;
+     return 1;
+@@ -689,6 +703,8 @@ static int groove(KApp *a, int t, int p, int style, int what) {
+     song_keep(a);
+     for (u = 0; u < K_TRACKS; u++) if (!k_track_missing(a, u)) for (q = 0; q < 4; q++) k_dice_groove(a, u, q, style, q);
+     for (q = 0; q < K_SCENES; q++) for (u = 0; u < K_TRACKS; u++) a->scene[q][u] = q < 4 ? (uint8_t)q : K_SCENE_FREE;
++    for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, 0);
++    memset(a->scene_snd, 0, sizeof a->scene_snd);
+     {   static const uint8_t CH[][2] = {{0, 8}, {1, 16}, {2, 8}, {3, 4}, {1, 16}, {0, 8}};
+         memset(a->chain, 0, sizeof a->chain);
+         for (q = 0; q < 6; q++) { a->chain[q].scene = CH[q][0]; a->chain[q].bars = CH[q][1]; }
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index b6dfc4e..41da5c1 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -334,6 +334,7 @@ static size_t song_write(const KApp *a, uint8_t *buf, size_t cap)
+         w8(&w, (a->params[t][K_PAGE_SCL][4] & 15u) | (t + 1 < K_TRACKS ? (a->params[t + 1][K_PAGE_SCL][4] & 15u) << 4 : 0u));
+     if (slow || lows) for (t = 0; t < K_TRACKS; t += 4) w8(&w, slow >> (2 * t) & 255u);   /* (MuckeFM) each track's speed, two bits (SCALE's SPD); all at 1x: not written, the file as before */
+     if (lows) w8(&w, lows);   /* (0.8.30: LOWS, a bit a track, after them) */
++    wsounds(&w, a);   /* (before them: the steps' values ask whether a track has another instrument) */
+     {   /* SCN2 (2026-11-21): the scenes used, each its number, its tracks, a cell a nibble, two tracks a byte. (MuckeFM) PAT8 before it: a
+          * cell 0..7 a pattern A .. H, 15 a rest (an older firmware reads 4 .. 15 as a rest: E .. H rest there); a file without PAT8: 4 a rest */
+         int s, used = 0;
+@@ -391,7 +392,6 @@ static size_t song_write(const KApp *a, uint8_t *buf, size_t cap)
+             }
+         }
+     }
+-    wsounds(&w, a);
+     {   /* (MuckeFM) CCMP: the tracks' own MIDI CCs (KApp.cc_map), four bytes each: track, CC, page, item; written when there are some
+          * (an older firmware skips the chunk: the standard CCs only) */
+         int n = 0, k;
+@@ -594,6 +594,11 @@ static void wsounds(W *w, const KApp *a)
+         const KSnd *s = &a->snd[K_TRACKS + g];
+         const KEngine *e = k_engine_at(s->sound);
+         any = 1;
++        if (s->sound < 0) {   /* (not here: as it was read) */
++            wtag(w, TAG('G', 'S', 'N', 'D')); w16(w, a->snd_gone[g].n); w8(w, (unsigned)g);
++            for (i = 1; i < a->snd_gone[g].n; i++) w8(w, a->snd_gone[g].b[i]);
++            continue;
++        }
+         wtag(w, TAG('G', 'S', 'N', 'D')); w16(w, (unsigned)(7 + e->nparams * 3 + SND_HOST));
+         w8(w, (unsigned)g); w32(w, e->uid); w8(w, k_plugin_at(s->sound)->version); w8(w, e->nparams);
+         for (i = 0; i < e->nparams; i++) { w16(w, k_param_id(e->edit[i].label)); wbias(w, s->v[i]); }
+@@ -601,7 +606,7 @@ static void wsounds(W *w, const KApp *a)
+     }
+     if (!any) return;
+     wtag(w, TAG('S', 'S', 'N', 'D')); w16(w, K_SCENES * K_TRACKS / 2);
+-    for (i = 0; i < K_SCENES * K_TRACKS; i += 2) w8(w, a->scene_snd[0][i] | (unsigned)a->scene_snd[0][i + 1] << 4);
++    for (i = 0; i < K_SCENES * K_TRACKS; i += 2) w8(w, a->scene_snd[i / K_TRACKS][i % K_TRACKS] | (unsigned)a->scene_snd[i / K_TRACKS][i % K_TRACKS + 1] << 4);
+ }
+ static void load_gsnd(KApp *a, const uint8_t *p, size_t len)
+ {
+@@ -610,19 +615,29 @@ static void load_gsnd(KApp *a, const uint8_t *p, size_t len)
+     int i, k, x, n, to;
+     if (len < 7 || p[0] >= K_GUESTS || p[6] > K_ENGINE_PARAMS || len < 7u + p[6] * 3u + SND_HOST) return;
+     s = &a->snd[K_TRACKS + p[0]]; n = p[6];
+-    memset(s, 0, sizeof *s); s->factory = s->slot = -1;
++    memset(s, 0, sizeof *s); s->factory = s->slot = -1; s->owner = 0xFF;   /* (whose: SSND says) */
+     x = k_engine_find(song_uid(r32(p + 1)));
+     s->sound = (int8_t)(x < 0 || k_engine_at(x)->drum || p[5] > k_plugin_at(x)->version ? -1 : x);   /* (not here: the track's own plays) */
+-    if (s->sound < 0) return;
++    if (s->sound < 0) { a->snd_gone[p[0]].n = (uint8_t)(7 + n * 3 + SND_HOST); memcpy(a->snd_gone[p[0]].b, p, a->snd_gone[p[0]].n); return; }
+     e = k_engine_at(x);
+     for (i = 0; i < e->nparams; i++) s->v[i] = (int8_t)e->edit[i].def;
+-    for (i = 0; i < SND_HOST; i++) s->v[K_ENGINE_PARAMS + i] = (int8_t)unbias(p[7 + n * 3 + i]);
++    for (i = 0; i < SND_HOST; i++) { int pg; const int j = k_sound_place(K_ENGINE_PARAMS + i, &pg); s->v[K_ENGINE_PARAMS + i] = (int8_t)pclamp((KPage)pg, j, unbias(p[7 + n * 3 + i])); }
+     to = s->v[K_SND_N - 16 + K_LFO_TO] - K_LFO_TO_ENG;
+     for (k = 0; k < n; k++) for (i = 0; i < e->nparams; i++) if (k_param_id(e->edit[i].label) == (uint16_t)r16(p + 7 + 3 * k)) {
+         s->v[i] = (int8_t)k_param_clamp(&e->edit[i], unbias(p[9 + 3 * k]));
+         if (k == to && !(e->nomod & K_LFO_OWN)) s->v[K_SND_N - 16 + K_LFO_TO] = (int8_t)(i + K_LFO_TO_ENG);
+     }
+ }
++static void load_ssnd(KApp *a, const uint8_t *d)
++{
++    int q;
++    for (q = 0; q < K_SCENES * K_TRACKS; q++) {
++        const int g = d[q / 2] >> (q & 1) * 4 & 15, t = q % K_TRACKS;
++        KSnd *s = g && g <= K_GUESTS ? &a->snd[K_TRACKS + g - 1] : 0;
++        if (s && s->owner == 0xFF) s->owner = (uint8_t)(t + 1);
++        a->scene_snd[q / K_TRACKS][t] = (uint8_t)(s && s->owner == t + 1 ? g : 0);   /* (a guest that was not read, another track's: the track's own) */
++    }
++}
+ static void load_trak(KApp *a, const uint8_t *p, size_t len) { if (len >= 9 && p[0] < K_TRACKS) load_trak_to(a, p[0], p, len, 1); }
+ /* ROL2 (format 2): as ROLL, a note's bit 7 saying a byte of its timing follows */
+ static void load_rol2(KApp *a, const uint8_t *p, size_t len)
+@@ -694,6 +709,8 @@ static void load_cond(KApp *a, const uint8_t *d, int base)
+ static void load_lock(KApp *a, const uint8_t *p, size_t len)
+ {
+     size_t q;
++    int other = 0;   /* (0.8.37) the tracks another instrument plays on in a scene: a value may be its, not the track's own's */
++    for (q = 0; q < K_GUESTS; q++) { const int o = a->snd[K_TRACKS + q].owner; if (o && o <= K_TRACKS) other |= 1 << (o - 1); }
+     for (q = 0; q + 4 <= len && a->n_locks < K_LOCKS; q += 4) {
+         const int at = p[q], t = p[q + 1] >> 4, lane = p[q + 1] & 7, code = p[q + 2];
+         int k = -1, i;
+@@ -704,11 +721,12 @@ static void load_lock(KApp *a, const uint8_t *p, size_t len)
+             const KEngine *e = k_engine_at(a->sound[t]);
+             for (i = 0; i < e->nparams; i++) if (k_param_id(e->edit[i].label) == ld_ids[t][code]) { k = i; break; }
+         }
++        if (k < 0 && other >> t & 1 && code < K_ENGINE_PARAMS) k = code;
+         if (k < 0 || k_lock_find(a, t, at, lane, k) >= 0) continue;
+         {
+             int v = unbias(p[q + 3]);
+             if (k >= K_LOCK_LEVEL) v = clampi(v, 0, 100);
+-            else if (!k_track_missing(a, t)) v = k_param_clamp(&k_engine_at(a->sound[t])->edit[k], v);
++            else if (!k_track_missing(a, t) && !(other >> t & 1)) v = k_param_clamp(&k_engine_at(a->sound[t])->edit[k], v);
+             a->locks[a->n_locks++] = (KLock){(uint8_t)t, (uint8_t)at, (uint8_t)lane, (uint8_t)k, (int16_t)v};
+         }
+     }
+@@ -965,7 +983,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+             }
+             if (1 + nn * 2 < len) a->chain_loop = d[1 + nn * 2] ? 1 : 0;
+         } else if (tag == TAG('G', 'S', 'N', 'D')) load_gsnd(a, d, len);
+-        else if (tag == TAG('S', 'S', 'N', 'D') && len >= K_SCENES * K_TRACKS / 2) { size_t q; for (q = 0; q < K_SCENES * K_TRACKS; q++) { const int g = a->scene_snd[0][q] = d[q / 2] >> (q & 1) * 4 & 15; if (g && g <= K_GUESTS) a->snd[K_TRACKS + g - 1].owner = (uint8_t)(q % K_TRACKS + 1); } }
++        else if (tag == TAG('S', 'S', 'N', 'D') && len >= K_SCENES * K_TRACKS / 2) load_ssnd(a, d);
+         else if (tag == TAG('T', 'R', 'A', 'K')) load_trak(a, d, len);   /* (the old song's SCNS and SONG: skipped) */
+         else if (tag == TAG('S', 'T', 'E', 'P')) load_step(a, d, len);
+         else if (tag == TAG('R', 'O', 'L', 'L')) load_roll(a, d, len);
+@@ -1104,7 +1122,7 @@ int k_song_sound_load(KApp *a, int t, const uint8_t *buf, size_t n, int from)
+             e = k_engine_find(song_uid(r32(buf + pos + CH_HDR + 1)));
+             if (e >= 0 && buf[pos + CH_HDR + 5] > k_plugin_at(e)->version) e = -1;
+         }
+-    if (e < 0) return K_SONG_ERR_ENGINE;
++    if (e < 0 || (a->snd_on[t] && k_engine_at(e)->drum)) return K_SONG_ERR_ENGINE;   /* (no drums in one scene's place) */
+     if (e != a->sound[t] || k_track_missing(a, t)) k_track_engine(a, t, e); else k_hist_forget_sound(a, t);
+     for (i = 0; i < NPAGES; i++) if (sound_mask() >> i & 1u)
+         for (j = 0; j < pcount(PAGES[i].page); j++) a->params[t][PAGES[i].page][j] = pdef(PAGES[i].page, j);
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index 7dd82e9..64bcfe7 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -27,7 +27,7 @@ int k_step_held(const KApp *a, int t, int at, int lane)
+     int i;
+     if (k_step_sounds(a, t, at, lane)) return 1;
+     if (!ok_step(t, at, lane) || k_is_drum(a, t)) return 0;
+-    for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *n = &a->roll[t][i]; if (n->len && !((n->at ^ at) >> 4) && ((at - n->at) & 15) < n->len) return 1; }
++    for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *n = &a->roll[t][i]; if (n->len && !((n->at ^ at) >> 4) && k_note_in_to(a, t, n->at & 15, at & 15) < n->len) return 1; }
+     return 0;
+ }
+ 
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index cf5a475..a2c95d3 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -76,7 +76,9 @@ uint32_t card_open[K_ITEM_SLOTS];   /* how far each parameter's card is open, 0.
+ uint32_t now, last_now;
+ KFeel feel = {90u, 160u, 1300u};
+ KFeel *ui_feel(void) { return &feel; }     /* the platform's clock, set at the start of ui_draw */
++#if !K_ONLY_FM1
+ const KProfile *prof;
++#endif
+ int PW, PH;         /* the canvas size */
+ static int line_y = 27;   /* (LINE_Y, set again by layout_for) the line under the header (lower on a page with a second header) */
+ KRect pic;          /* the panel of the picture */
+@@ -151,7 +153,7 @@ static int has_head2(const KApp *a)
+ }
+ /* a page drawn as its own controls, no cards under it: a screen with no knobs to stand for (the Switch), on the pages that have
+  * such a view (the mixer's strips) */
+-int no_cards(const KApp *a) { return a && (a->page == K_PAGE_SONG || (a->page == K_PAGE_ROLL && (a->lay & K_LAY_ROLL_CELLS)) || (a->page == K_PAGE_MIXER && (a->lay & K_LAY_MIX_KEYS)) || (prof && !prof->knobs && cv.w >= 600 && (a->page == K_PAGE_MIXER || a->page == K_PAGE_FX))); }   /* (a big screen: every control its own target; SONG: none, its knobs are its tracks) */
++int no_cards(const KApp *a) { return a && (a->page == K_PAGE_SONG || (a->page == K_PAGE_ROLL && (a->lay & K_LAY_ROLL_CELLS)) || (a->page == K_PAGE_MIXER && (a->lay & K_LAY_MIX_KEYS)) || (prof && !prof->knobs && CVW >= 600 && (a->page == K_PAGE_MIXER || a->page == K_PAGE_FX))); }   /* (a big screen: every control its own target; SONG: none, its knobs are its tracks) */
+ /* the FX page on a screen with cards, the insert in hand an effect with a layout of its own for this screen (K_LPAGE_FX): its
+  * widgets are its controls, no cards under them (as SOUND's with a plugin's layout) */
+ static int fx_own(const KApp *a)   /* the FX page: no cards on any device (): its slots' knobs are the controls, as SOUND's rows */
+@@ -168,7 +170,7 @@ uint8_t ui_page_frame[K_PAGE_COUNT] = {[K_PAGE_HOME] = 1, [K_PAGE_STEP] = 1, [K_
+                                       [K_PAGE_SOUND] = 1, [K_PAGE_ENV1] = 1, [K_PAGE_ENV2] = 1, [K_PAGE_FX] = 1, [K_PAGE_MIXER] = 1,
+                                       [K_PAGE_BUS1] = 1, [K_PAGE_BUS2] = 1, [K_PAGE_LFO] = 1, [K_PAGE_ARP] = 1, [K_PAGE_SCL] = 1,
+                                       [K_PAGE_TRACKS] = 1, [K_PAGE_EDIT] = 1, [K_PAGE_MASTER] = 1};   /* (ENV_DEST, CLOCK: not pages) */
+-int ui_framed(void) { return cv.w == 240 && cv.h == 240; }
++int ui_framed(void) { return CVW == 240 && CVH == 240; }
+ /* (SEL and EDIT: every engine's on the frame, Fune's own too, their pictures kept: fune_picture) */
+ int ui_page_framed(const KApp *a)
+ {
+@@ -211,12 +213,16 @@ unsigned k_profile_layout(const KProfile *p)
+            (p->input & K_IN_KNOBS ? 0u : p->input & K_IN_MOUSE ? K_LAY_SHEET_POINTER : K_LAY_SHEET_CURSOR) |   /* (the action sheets' kind: knobs, a pointer, a cursor) */
+            ((K_LAY_CONNECT | p->lay_add) & ~p->lay_drop);   /* (and the profile's own: the FM-1's) */
+ }
++#if !K_ONLY_FM1
+ int head_h = 24;
++#endif
+ int ui_draw_init(const KProfile *p, KThemeId id)
+ {
+     int pw, ph;
++#if !K_ONLY_FM1
+     prof = p;
+     head_h = (p->input & K_IN_MOUSE) ? 32 : 24;   /* (a desktop: a thicker bar, its parts easier to click) */
++#endif
+     k_profile_size(p, &pw, &ph);
+     if (!g_init(&cv, pw, ph)) return 0;
+     ui_draw_set_theme(id);
+@@ -315,22 +321,22 @@ static void draw_qr(int how)   /* (how: K_QR_*; ADD and UPDATE: the installer's
+     enum { N = 29, QUIET = 4 };
+     const int add = how == K_QR_ADD || how == K_QR_UPDATE, upd = how == K_QR_UPDATE;
+     const uint32_t *row = add ? QR_ADD_ROW : QR_ROW;
+-    const int room = cv.w < cv.h - 50 ? cv.w : cv.h - 50, cell = room / (N + 2 * QUIET) > 0 ? room / (N + 2 * QUIET) : 1;   /* (50: the title and the address) */
+-    const int side = cell * (N + 2 * QUIET), x0 = (cv.w - side) / 2, y0 = 18;
+-    g_fill(&cv, 0, 0, cv.w, cv.h, 0x0B0B0B);   /* (brand screens, as 0.7.0's Companion code and the splash: the lime title kept, not the
++    const int room = CVW < CVH - 50 ? CVW : CVH - 50, cell = room / (N + 2 * QUIET) > 0 ? room / (N + 2 * QUIET) : 1;   /* (50: the title and the address) */
++    const int side = cell * (N + 2 * QUIET), x0 = (CVW - side) / 2, y0 = 18;
++    g_fill(&cv, 0, 0, CVW, CVH, 0x0B0B0B);   /* (brand screens, as 0.7.0's Companion code and the splash: the lime title kept, not the
+                                                  * frame's white titles: the whole screen theirs, no frame round it) */
+-    g_text_box(&cv, 0, 1, cv.w, 16, GF_M, upd ? "UPDATE THE INSTRUMENTS" : add ? "ADD THE INSTRUMENTS" : "MUCKE FM Companion", 0xC8FF00, 0);
++    g_text_box(&cv, 0, 1, CVW, 16, GF_M, upd ? "UPDATE THE INSTRUMENTS" : add ? "ADD THE INSTRUMENTS" : "MUCKE FM Companion", 0xC8FF00, 0);
+     qr_code(row, x0, y0, cell, QUIET);
+-    g_text_box(&cv, 0, y0 + side + 3, cv.w, 14, GF_S, upd ? "Scan: new versions of the" : add ? "Scan: five instruments and" : "marcvannuffel.github.io", 0xE8E6E1, 0);   /* (add: what it
++    g_text_box(&cv, 0, y0 + side + 3, CVW, 14, GF_S, upd ? "Scan: new versions of the" : add ? "Scan: five instruments and" : "marcvannuffel.github.io", 0xE8E6E1, 0);   /* (add: what it
+                                                  * brings and how long, the address too long to type) */
+-    g_text_box(&cv, 0, y0 + side + 17, cv.w, 14, GF_S, upd ? "instruments, about a minute" : add ? "the demo songs, about a minute" : "/MuckeFM/companion", 0xE8E6E1, 0);
++    g_text_box(&cv, 0, y0 + side + 17, CVW, 14, GF_S, upd ? "instruments, about a minute" : add ? "the demo songs, about a minute" : "/MuckeFM/companion", 0xE8E6E1, 0);
+ }
+ void ui_draw_splash(uint32_t t_ms)
+ {
+     /* (MuckeFM) as the website: a club flyer off a copier. Black concrete, MUCKE with a red misprint behind it, FM in acid, the
+      * claim, scanlines and grain; a white flash as the lights hit, the misprint twitches once. ~1.1 s */
+     static const int MUCKE[] = {0, 1, 2, 3, 4}, FM[] = {5, 0};
+-    const int w = cv.w, h = cv.h, cell = w >= 240 ? 7 : w / 34, mw = (5 * 6 - 1) * cell, fw = (2 * 6 - 1) * cell;
++    const int w = CVW, h = CVH, cell = w >= 240 ? 7 : w / 34, mw = (5 * 6 - 1) * cell, fw = (2 * 6 - 1) * cell;
+     const int x0 = (w - mw) / 2, ly = 34, fy = ly + 8 * cell;
+     const uint32_t BG = 0x0B0B0B, INK = 0xE8E6E1, MID = 0x7D7B77, LOW = 0x3B3A38, ACID = 0xC8FF00, RED = 0xFF1F1F;
+     uint32_t seed = 0x9E3779B9u ^ (t_ms / 70u) * 2654435761u;
+@@ -434,7 +440,7 @@ static void tint_theme(const KApp *a)
+ static int engine_panel(const KApp *a)   /* SOUND or EDIT is an engine's own panel (as ui_draw's dispatch below): it covers the picture */
+ {
+     uint32_t u;
+-    if (cv.w != 240 || cv.h != 240 || k_track_missing(a, a->track) || (a->page != K_PAGE_SOUND && a->page != K_PAGE_EDIT)) return 0;
++    if (CVW != 240 || CVH != 240 || k_track_missing(a, a->track) || (a->page != K_PAGE_SOUND && a->page != K_PAGE_EDIT)) return 0;
+     u = k_engine_uid(a->sound[a->track]);
+     return u == K_UID('K', 'A', 'N', 'L') || u == K_UID('K', 'L', 'O', 'F') || u == K_UID('K', 'T', 'R', 'I') || u == K_UID('K', 'P', 'H', 'S') ||
+            u == K_UID('K', 'O', 'G', 'N') || u == K_UID('K', 'E', 'N', 'S') || u == K_UID('D', 'R', 'U', 'M');
+@@ -460,7 +466,7 @@ static void pic_unused(KApp *a)
+         return;
+     }
+     g_fill(&cv, pic.x, pic.y, pic.w, pic.h, th.bg);   /* (the ground is not painted under a panel page: the last page would show) */
+-    if (cv.w == 240 && cv.h == 240 && !k_track_missing(a, a->track)) {   /* the FM-1: the engine's panel, as its other pages, the little screen saying so */
++    if (CVW == 240 && CVH == 240 && !k_track_missing(a, a->track)) {   /* the FM-1: the engine's panel, as its other pages, the little screen saying so */
+         KRect r;
+         sk_frame(a);
+         r = sk_screen(a->page == K_PAGE_LFO ? "LFO" : a->page == K_PAGE_ENV2 ? "ENV 2" : "ENV 1", 0, 0);
+@@ -488,14 +494,14 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+          * covers it opaquely (a panel; a well, but for its rounded corners, which blend over the ground): a full-screen fill saved */
+         const uint32_t g0 = k_mix(th.bg, 0xFFFFFF, 3), g1 = k_mix(th.bg, 0x000000, 22);
+         const int panel = panel_page(a) || engine_panel(a) || framed, covered = !a->save_open && !a->settings_open && !a->menu_open && (panel || ground_well(a)), in = panel ? 0 : 8;
+-        if (covered) g_fill_around(&cv, 0, 0, cv.w, cv.h, pic.x + in, pic.y + in, pic.w - 2 * in, pic.h - 2 * in, g_mid(g0, g1));
+-        else g_vgrad(&cv, 0, 0, cv.w, cv.h, g0, g1);
++        if (covered) g_fill_around(&cv, 0, 0, CVW, CVH, pic.x + in, pic.y + in, pic.w - 2 * in, pic.h - 2 * in, g_mid(g0, g1));
++        else g_vgrad(&cv, 0, 0, CVW, CVH, g0, g1);
+     }
+     if (ui_mark) ui_mark(1);
+     draw_header(a);
+     if (ui_mark) ui_mark(2);
+     if (has_head2(a) && !framed) draw_header2(a);   /* (MuckeFM: on the frame its title says it) */
+-    if (has_head2(a) && !framed) g_fill(&cv, MARGIN, line_y, cv.w - 2 * MARGIN, 1, th.line);   /* and one under the second header (the synth's boxes need no line) */
++    if (has_head2(a) && !framed) g_fill(&cv, MARGIN, line_y, CVW - 2 * MARGIN, 1, th.line);   /* and one under the second header (the synth's boxes need no line) */
+     menu_rows_n = 0;
+     if (a->dice.on) { dice_draw(a); busy = 1; }   /* (MuckeFM 0.8.25) Song Dice */
+     else if (a->save_open) {
+@@ -516,7 +522,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+         case K_PAGE_SOUND: case K_PAGE_EDIT: case K_PAGE_FX: case K_PAGE_MIXER: case K_PAGE_HOME: case K_PAGE_TRACKS: case K_PAGE_SONG: break;
+         default: well(pic); break;
+         }
+-        sk_c = cv.w == 240 && cv.h == 240 && (a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT || a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 ||
++        sk_c = CVW == 240 && CVH == 240 && (a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT || a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 ||
+                                                a->page == K_PAGE_LFO) && !framed;   /* (header C: the panel lifted into the preset line's room) */
+         if (sk_c) { whole.y -= 14; whole.h += 14; }
+         sk_cw = 56; sk_kr = 10; sk_gap = 1; sk_side = 0;   /* (the FM-1's sizes; sk_geom lays them to another screen) */
+@@ -604,8 +610,8 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+ #endif
+     if (k_profile_cursor(prof) && !a->tools_open && !a->live.page) busy |= draw_cursor(a, c);
+     if (a->boom && a->boom_ms) {   /* Dynamite: black and white rings from the page's middle over the whole screen (after Kid Pix) */
+-        const int t = (int)(now_ms - a->boom_ms) > (int)K_BOOM_MS ? (int)K_BOOM_MS : (int)(now_ms - a->boom_ms), band = cv.w >= 400 ? 14 : 9;
+-        const int cx = whole.x + whole.w / 2, cy = whole.y + whole.h / 2, rmax = (cv.w + cv.h) * 6 / 10 + band;
++        const int t = (int)(now_ms - a->boom_ms) > (int)K_BOOM_MS ? (int)K_BOOM_MS : (int)(now_ms - a->boom_ms), band = CVW >= 400 ? 14 : 9;
++        const int cx = whole.x + whole.w / 2, cy = whole.y + whole.h / 2, rmax = (CVW + CVH) * 6 / 10 + band;
+         const int R = rmax * t / (int)K_BOOM_MS, shift = (t / 40) & 1;   /* (growing; its bands trading places as it goes) */
+         int r, k = 0;
+         for (r = R; r > 0; r -= band, k++)
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 909cbfe..e1f2e38 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -32,7 +32,7 @@ static void title(const KApp *a, int g, uint32_t hue, int roll, int top, int bot
+     const int kick = hits & 1 ? fall : k_audio_lane_glow(0, 0) | k_audio_lane_glow(0, 1), snare = hits & 2 ? fall : k_audio_lane_glow(0, 2) | k_audio_lane_glow(0, 3);
+     const int part = d->on == K_DICE_ROLL ? k_dice_part(a) : -1, cw = 234 / (6 * row1) > 11 ? 11 : 234 / (6 * row1), ch = (bottom - top) / (gap ? 17 : 9) > 13 ? 13 : (bottom - top) / (gap ? 17 : 9);
+     const uint32_t age = now - d->syl_ms;
+-    const int hit = (d->on == K_DICE_TAP || d->on == K_DICE_SING) && age < 420u ? 256 - (int)age * 256 / 420 : 0, hx = key_x(d->syl_note < 27 ? d->syl_note : 8, cv.w - 6);
++    const int hit = (d->on == K_DICE_TAP || d->on == K_DICE_SING) && age < 420u ? 256 - (int)age * 256 / 420 : 0, hx = key_x(d->syl_note < 27 ? d->syl_note : 8, CVW - 6);
+     const int far = roll ? roll < 50 ? roll * 5 : 250 - (roll - 50) * 250 / 206 : part == 3 ? 14 : 0;   /* how far from whole: out with a bang, back slowly; the break leans that way */
+     int p, i, y, x;
+     for (p = GHOSTS[g] + 1; p >= 0; p--)   /* the ghosts, the shadow, the name */
+@@ -49,7 +49,7 @@ static void title(const KApp *a, int g, uint32_t hue, int roll, int top, int bot
+             for (y = 0; y < 7; y++) for (x = 0; x < 5; x++) {
+                 const uint32_t h = mess((uint32_t)(i * 35 + y * 5 + x)), z = mess(h + now / 70u);
+                 const int col = at * 6 + x, near = 64 - (int)(h >> 26 & 15);
+-                int px = (cv.w - (6 * n - 1) * cw) / 2 + col * cw, py = top + (bottom - top - ch * (gap ? 16 : 7)) / 2 + (y + (line ? 9 : 0)) * ch, w = cw, v = 100, o;
++                int px = (CVW - (6 * n - 1) * cw) / 2 + col * cw, py = top + (bottom - top - ch * (gap ? 16 : 7)) / 2 + (y + (line ? 9 : 0)) * ch, w = cw, v = 100, o;
+                 uint32_t to = hue;
+                 if (!(K_PIX5[f - K_PIX5_CHARS][flip ? 6 - y : y] >> (4 - x) & 1)) continue;
+                 if ((z & 127u) < (part == 3 ? 26u : 2u)) continue;   /* (a pixel drops out) */
+@@ -70,7 +70,7 @@ static void title(const KApp *a, int g, uint32_t hue, int roll, int top, int bot
+                 if (py < top - 4 || py > bottom + 14) continue;
+                 if (p == 1) { px += 3; py += 3; to = RED; }
+                 if (px < 0) { w += px; px = 0; }
+-                if (px + w > cv.w) w = cv.w - px;
++                if (px + w > CVW) w = CVW - px;
+                 if (w > 0) g_fill(&cv, px, py, w, p == 2 && g == 7 ? ch / 2 : ch - (g == 8), v < 100 ? k_mix(th.bg, to, v < 0 ? 0 : v) : to);
+             }
+         }
+@@ -80,7 +80,7 @@ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as
+ {
+     static const char *const TAPS[3] = {"LOW", "MID", "HIGH"}, *const GO[5] = {"", "OK", "OK", "OK", "ROLL"};
+     const KDice *d = &a->dice;
+-    const int wd = cv.w - 6, w = wd / 16, x0 = 3, roll = d->on == K_DICE_ROLL, tap = d->on == K_DICE_TAP;
++    const int wd = CVW - 6, w = wd / 16, x0 = 3, roll = d->on == K_DICE_ROLL, tap = d->on == K_DICE_TAP;
+     int i, x = 6;
+     if (roll) for (i = 0, x = 5; i < 4; i++) {   /* the first four black keys: each its number and what it rolls anew; over 6 and 8 what they do */
+         char n[3] = {(char)('1' + i), 0, 0};
+@@ -88,7 +88,7 @@ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as
+     }
+     if (roll) { const int m = x0 + (BLACK_AT[6] + 1) * wd / 16; if (d->had) word_at(m - 16, y - 14, "BACK", th.mid, 1); word_at(m + 15, y - 14, "FX", th.mid, 1); }   /* (0.8.34: black 6 and 8, a key between them; EDIT is its button) */
+     if (tap && d->bpm) { x = g_text(&cv, x, y - 31, GF_S, "K1 ", HUE[g]); g_text(&cv, x, y - 31, GF_S, d->tight ? "on the grid" : "as you play", th.mid); }
+-    if (k_dice_led(a, 26)) word_at(cv.w - 16, y - 14, GO[d->on], th.text, 1);
++    if (k_dice_led(a, 26)) word_at(CVW - 16, y - 14, GO[d->on], th.text, 1);
+     if (!roll && k_dice_led(a, 25)) word_at(x0 + 13 * wd / 16 - 4, y - 14, "CLEAR", th.rec, 1);
+     for (i = 0; i < 27; i++) {
+         const int black = i >= 16, k = black ? BLACK_AT[i - 16] : i, lv = k_dice_led(a, i), kx = black ? x0 + (k + 1) * wd / 16 - 5 : x0 + k * wd / 16 + 1, ky = black ? y : y + 17, kh = black ? 15 : 20, kw = black ? 11 : w - 1;
+@@ -122,20 +122,20 @@ static void dice_roll(const KApp *a, int at, int g, int floor_y)   /* at 1 .. 25
+     const uint32_t spin = at < 240 ? (uint32_t)(at * (512 - at)) >> 12 : 15u;
+     int i;
+     for (i = 0; i <= all; i++) die(6 + 48 * i - left * left / 1100, floor_y - 42 - hop * (3 - i) / 6, (int)(d->seed[all ? 4 : (d->said - 1) & 3] / (i ? 6u : 1u) + spin * (3u + (unsigned)i)), all ? i ? HUE[g] : WHITE : track_hue(d->said - 1));
+-    if (all) word_at(cv.w - 6 - g_text_w(GF_S, k_dice_way(g, (int)(spin & 3u))), floor_y - 13, k_dice_way(g, (int)(spin & 3u)), th.text, 0);
++    if (all) word_at(CVW - 6 - g_text_w(GF_S, k_dice_way(g, (int)(spin & 3u))), floor_y - 13, k_dice_way(g, (int)(spin & 3u)), th.text, 0);
+ }
+ static const char *const NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+ void dice_draw(const KApp *a)
+ {
+     const KDice *d = &a->dice;
+     static const char *const ASK[5] = {"", "Pick your type", "Tap me a beat, your tempo", "Whistle. 3 keys: a chord", ""};
+-    const int g = d->genre % K_DICE_GENRES, top = 28, ky = cv.h - 52, floor_y = ky - (d->on == K_DICE_ROLL ? 33 : 18), W = cv.w;
++    const int g = d->genre % K_DICE_GENRES, top = 28, ky = CVH - 52, floor_y = ky - (d->on == K_DICE_ROLL ? 33 : 18), W = CVW;
+     const uint32_t hue = d->genre < K_DICE_GENRES ? HUE[g] : th.mid;
+     const uint32_t bt = beat_at(a);
+     const int rolling = d->on == K_DICE_ROLL ? k_dice_rolling(a) : 0, lights = a->playing || rolling || (d->on == K_DICE_TYPE && d->genre < K_DICE_GENRES);
+     char s[40];
+     int i;
+-    g_fill(&cv, 0, top - 2, W, cv.h - top + 2, th.bg);
++    g_fill(&cv, 0, top - 2, W, CVH - top + 2, th.bg);
+     if (d->pick) {   /* SAVE, and every slot has a song: which one goes */
+         for (i = 0; i < K_SONG_SLOTS; i++) {
+             const int y = top + 20 + 19 * i, on = d->pick == i + 1;
+@@ -144,8 +144,8 @@ void dice_draw(const KApp *a)
+             g_text(&cv, 12, y, GF_S, s, on ? th.ink : th.text);
+         }
+         g_text(&cv, 6, top + 1, GF_S, "All full. Which one goes?", th.rec);
+-        word_at(W / 2, cv.h - 34, "white 1-6 pick, again: replace", th.text, 1);
+-        word_at(W / 2, cv.h - 18, "HOME: none", th.mid, 1);
++        word_at(W / 2, CVH - 34, "white 1-6 pick, again: replace", th.text, 1);
++        word_at(W / 2, CVH - 18, "HOME: none", th.mid, 1);
+         return;
+     }
+     for (i = 0; i < 16; i++) {   /* the lights behind it: as loud as it is, another shape each 16th, falling with the beat */
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index c54317a..2d3fa51 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -11,7 +11,7 @@ int synth_view_korgan(KApp *a)
+     int k;
+     if (k_track_missing(a, a->track)) return 0;
+ #ifndef KREISEL_BITMAP_FONT
+-    if (cv.w == 320 && (cv.h == 180 || cv.h == 170)) return synth_view_korgan_wide(a);   /* (and the Zero's, 10 px shorter) */
++    if (CVW == 320 && (CVH == 180 || CVH == 170)) return synth_view_korgan_wide(a);   /* (and the Zero's, 10 px shorter) */
+ #endif
+     if (!sk_geom() || SK_LY(1) + 6 + ko_bar_h() > whole.y + whole.h - 4) return 0;   /* (no room for the bars: the knobs) */
+     sk_frame(a);
+@@ -111,7 +111,7 @@ int drum_env_view(KApp *a)
+     char tag[16];
+     KRect r;
+     int q;
+-    if (cv.w != 240 || cv.h != 240 || !drum_track(a)) return 0;
++    if (CVW != 240 || CVH != 240 || !drum_track(a)) return 0;
+     sk_frame(a);
+     snprintf(tag, sizeof tag, "LANE %d", ln + 1);
+     r = sk_screen(tag, e->edit[0].names[k_param_clamp(&e->edit[0], a->lane_p[t][ln][0])], lit);
+@@ -338,7 +338,7 @@ int phase_eg_view(KApp *a)
+ {
+     static const char *const T[3] = {"DCO", "DCW", "DCA"}, *const W[3] = {"PITCH", "WAVE", "LEVEL"};
+     const KVal *E[3] = {a->params[a->track][K_PAGE_ENV2] + 4, a->params[a->track][K_PAGE_ENV1], a->params[a->track][K_PAGE_ENV2]};
+-    const int wide = cv.w >= 300 && cv.h <= 200, row = a->win / 4;
++    const int wide = CVW >= 300 && CVH <= 200, row = a->win / 4;
+     int g, k;
+     if (!phase_env_track(a) || a->page != K_PAGE_ENV1) return 0;
+     sk_frame(a);
+@@ -370,7 +370,7 @@ int env1_view(KApp *a)
+ {
+     static const char *const L[8] = {"Attack", "Decay", "Sustain", "Release", "Pitch", "Filter", "Shape", ""};
+     const int lit = a->win / 4 == 0;
+-    if (cv.w != 240 || cv.h != 240) return 0;
++    if (CVW != 240 || CVH != 240) return 0;
+     sk_frame(a);
+     if (ui_mark) ui_mark(11);
+     if (phase_env_track(a)) {
+@@ -391,7 +391,7 @@ int env2_view(KApp *a)
+ {
+     static const char *const L[8] = {"Delay", "Hold", "Curve", "Amount", "Level", "", "", ""};
+     const int lit = a->win / 4 == 0;
+-    if (cv.w != 240 || cv.h != 240) return 0;
++    if (CVW != 240 || CVH != 240) return 0;
+     sk_frame(a);
+     if (phase_env_track(a)) {
+         static const char *const P[8] = {"Attack", "Decay", "Sustain", "Release", 0, 0, 0, 0};
+@@ -411,7 +411,7 @@ int env_pair_view(KApp *a)
+     static const char *const PH[2][8] = {{"Atk", "Dec", "Sus", "Rel", "Depth", 0, 0, 0}, {"Atk", "Dec", "Sus", "Rel", 0, 0, 0, 0}};
+     const int row = a->win / 4, wx = whole.x, wy = whole.y, half = whole.w / 2;
+     int s2, c;
+-    if (!(a->lay & K_LAY_ENV_PAIR) || a->page != K_PAGE_ENV1 || cv.w < 300 || cv.h > 200 || drum_track(a)) return 0;   /* (a drum's ENV
++    if (!(a->lay & K_LAY_ENV_PAIR) || a->page != K_PAGE_ENV1 || CVW < 300 || CVH > 200 || drum_track(a)) return 0;   /* (a drum's ENV
+                                                  * items are its lane's, not ENV 1 / ENV 2's curves: the core pairs none there either) */
+     sk_skin(a);
+     g_fill_around(&cv, pic.x, pic.y, pic.w, pic.h, wx, wy + 8, whole.w, whole.h - 16, th.bg);
+@@ -421,11 +421,11 @@ int env_pair_view(KApp *a)
+         g_rrect(&cv, wx + whole.w - 6, wy + 1, 5, whole.h - 2, 3, SK_WOOD);
+     }
+     g_fill(&cv, wx + half, wy + 8, 1, whole.h - 16, SK_OUT);   /* ENV 1 | ENV 2 */
+-    sk_cw = 38; sk_kr = cv.h < 180 ? 6 : 7; sk_gap = cv.h < 180 ? 2 : 4;
++    sk_cw = 38; sk_kr = CVH < 180 ? 6 : 7; sk_gap = CVH < 180 ? 2 : 4;
+     for (s2 = 0; s2 < 2; s2++) {
+         const int x = wx + half * s2 + 10, w = half - 20, lit = row / 2 == s2, base = s2 * 8;
+         const uint32_t amber = lit ? SK_LCD_WAVE : k_mix(sk.lcd, SK_LCD_WAVE, 62);
+-        const int sh = cv.h < 180, pitch = (whole.h - 35) / 2;   /* two rows under a 26 high screen, to the panel's foot (a shorter
++        const int sh = CVH < 180, pitch = (whole.h - 35) / 2;   /* two rows under a 26 high screen, to the panel's foot (a shorter
+                                                  * screen, the Zero's: smaller knobs nearer their labels, the values inside) */
+         KRect r = {x, wy + 5, w, 26};
+         g_rrect_frame(&cv, r.x, r.y, r.w, r.h, 3, sk.lcd_edge, sk.lcd);
+@@ -453,7 +453,7 @@ int lfo_view(KApp *a)
+     const char *u;
+     KRect r;
+     int q, wv = P[1] < 0 ? 0 : P[1] > 4 ? 4 : P[1];
+-    if (cv.w != 240 || cv.h != 240) return 0;
++    if (CVW != 240 || CVH != 240) return 0;
+     sk_frame(a);
+     if (ui_mark) ui_mark(11);
+     ui_item_value(a, K_PAGE_LFO, 0, rate, sizeof rate, &u);
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 94e199c..eecfbb5 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -574,7 +574,7 @@ void frame_close(KApp *a, const KBand *b)
+     const KRect r = frame_band;
+     int i;
+     if (fch_on && !fch_ended) frame_chain_end(a, pic.y + pic.h - g_text_h(GF_S) - 1, 0, 0);   /* (chain: a page that did not end it, its icons and rows still) */
+-    if (!((a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT) && k_plugin_layout(a->sound[a->track], a->page == K_PAGE_EDIT ? K_LPAGE_EDIT : K_LPAGE_SOUND, k_screen_kind(cv.w, cv.h))))
++    if (!((a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT) && k_plugin_layout(a->sound[a->track], a->page == K_PAGE_EDIT ? K_LPAGE_EDIT : K_LPAGE_SOUND, k_screen_kind(CVW, CVH))))
+         foot_preset(a, pic.y + pic.h - g_text_h(GF_S) - 1, pic.x + pic.w - 8);   /* (MuckeFM: a sound page with no chain: its preset at the foot all the
+                                                  * same; not over a plugin's own layout, which draws to the picture's foot: its toast says it) */
+     fpre_done = 0;
+diff --git a/src/ui/draw_fx.c b/src/ui/draw_fx.c
+index 4b25d94..8a2e421 100644
+--- a/src/ui/draw_fx.c
++++ b/src/ui/draw_fx.c
+@@ -61,7 +61,7 @@ static void pic_fx_wide(KApp *a)
+         }
+         if (!type) continue;
+         ky = by + bh + 10 + 54 + 12;
+-        {   const KLayout *L = k_effect_layout(type, k_screen_kind(cv.w, cv.h));
++        {   const KLayout *L = k_effect_layout(type, k_screen_kind(CVW, CVH));
+             if (L) {   /* the effect's own table in the unit's controls' room (every control its target) */
+                 plug_fx = slot; plug_fx_lit = 1;
+                 plug_layout_natural(a, L, (KRect){x0 + 12, ky, w - 24, pic.y + pic.h - 8 - ky}, 0);
+@@ -145,7 +145,7 @@ void pic_fx(KApp *a)
+             }
+             continue;
+         }
+-        {   const KLayout *L = k_effect_layout(type, k_screen_kind(cv.w, cv.h));
++        {   const KLayout *L = k_effect_layout(type, k_screen_kind(CVW, CVH));
+             if (L) {   /* the effect's own table beside its name (lit as the knobs reach it); its name the effect's target */
+                 const int ti = on ? fx_type_item(a, slot) : -1;
+                 if (ti >= 0) k_set_bounds(a, K_NODE_PARAM, ti, (KRect){gx - 4, gy, xbase - gx, g_text_h(nf) + 12});
+@@ -501,7 +501,7 @@ void fx_framed(KApp *a)
+     r = (KRect){pic.x, (int16_t)(pic.y + 2 * (lh + 3) + 2), pic.w, (int16_t)(pic.h - 2 * (lh + 3) - 2)};
+     if (!type) g_text_box(&cv, r.x, r.y, r.w, r.h, GF_S, algo ? "Empty: ALGORITHM picks an effect" : "Empty", th.mid, 0);
+     else {
+-        const KLayout *L = k_effect_layout(type, k_screen_kind(cv.w, cv.h));
++        const KLayout *L = k_effect_layout(type, k_screen_kind(CVW, CVH));
+         int drawn = 0;
+         if (L && type > (int)K_FX_BUILTINS + 1) {   /* an outside effect's own pictures (the built-in ones, KANAL too: what they do, below) */
+             plug_fx = sel; plug_fx_lit = 1;
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 8afd40b..539c494 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -15,7 +15,7 @@ void draw_header2(const KApp *a)
+     g_text(&cv, MARGIN + 26, cy - g_text_h(GF_M) / 2, GF_M, trk_engine(a, a->track), k_track_missing(a, a->track) ? th.rec : th.text);
+     snprintf(b, sizeof b, "%s", trk_preset(a, a->track));
+     w = g_text_w(GF_M, b);
+-    g_text(&cv, cv.w - MARGIN - 4 - w, cy - g_text_h(GF_M) / 2, GF_M, b, th.mid);
++    g_text(&cv, CVW - MARGIN - 4 - w, cy - g_text_h(GF_M) / 2, GF_M, b, th.mid);
+ }
+ /* the header at rest: the track, play, the tempo and four beat dots, the page's icon. What a control just changed (the
+  * level, the octave, the preset, a new page) drops in a balloon from the top for a moment (draw_balloon). */
+@@ -126,7 +126,7 @@ void draw_balloon(const KApp *a)
+         if (a->balloon.kind == K_BALLOON_COUNT && a->playing && a->count_in) {   /* K4: counted in: the ring in the record colour, -> the record circle */
+             int bt, left = k_bar_left(a, &bt), rr = 9, aw = 12, cw, tx0, cy;
+             cw = 2 * rr + 1 + 8 + aw + 4 + 18;
+-            w = 96; x0 = (cv.w - w) / 2;
++            w = 96; x0 = (CVW - w) / 2;
+             pop_box(x0, y, w, h, th.edge, al);
+             tx0 = x0 + (w - cw) / 2; cy = y + h / 2;
+             draw_wait_ring(tx0 + rr, cy, rr, left, bt, fa(th.rec, al), fa(k_mix(th.surf, th.rec, 30), al));
+@@ -142,7 +142,7 @@ void draw_balloon(const KApp *a)
+             fw = g_text_w(GF_M, f); ttw = g_text_w(GF_M, t);
+             cw = 2 * rr + 1 + 8 + fw + 4 + aw + 4 + ttw;
+             w = cw + 24 < 96 ? 96 : cw + 24;
+-            x0 = (cv.w - w) / 2;
++            x0 = (CVW - w) / 2;
+             pop_box(x0, y, w, h, th.edge, al);   /* (it stays while it waits: no going away) */
+             tx0 = x0 + (w - cw) / 2; cy = y + h / 2; yy = y + (h - g_text_h(GF_M)) / 2 - 1;
+             draw_wait_ring(tx0 + rr, cy, rr, left, bt, fa(th.text, al), fa(k_mix(th.surf, th.text, 22), al));
+@@ -164,14 +164,14 @@ void draw_balloon(const KApp *a)
+     if (a->balloon.kind == K_BALLOON_LOCKS_FULL) ic = 7 + 4;   /* K2: "at the stop -> Save", the waiting arrow of K1 */
+     if (a->balloon.kind == K_BALLOON_LINKED || a->balloon.kind == K_BALLOON_UNLINKED) ic = LINK_W + 5;
+     tw = g_text_w(GF_M, b);
+-    if (tw > cv.w - 2 * MARGIN - 40 - ic) tw = cv.w - 2 * MARGIN - 40 - ic;
++    if (tw > CVW - 2 * MARGIN - 40 - ic) tw = CVW - 2 * MARGIN - 40 - ic;
+     {   /* tap tempo: four dots after the tempo, as many lit as taps in its mean (the next tap's place: kikubari) */
+         const int dots = a->balloon.kind == K_BALLOON_TEMPO ? 4 * 7 + 4 : 0;
+         w = tw + ic + dots + 24 < 96 ? 96 : tw + ic + dots + 24;
+         if (dots) {
+             const int n = a->tap_n < 4 ? a->tap_n : 4;
+             int i, dx;
+-            x0 = (cv.w - w) / 2;
++            x0 = (CVW - w) / 2;
+             pop_box(x0, y, w, h, th.edge, al);
+             dx = x0 + (w - tw - dots) / 2;
+             text_fit(dx, y + (h - g_text_h(GF_M)) / 2 - 1, GF_M, b, tw, fa(th.text, al));
+@@ -180,7 +180,7 @@ void draw_balloon(const KApp *a)
+             return;
+         }
+     }
+-    x0 = (cv.w - w) / 2 + shake;
++    x0 = (CVW - w) / 2 + shake;
+     pop_box(x0, y, w, h, a->balloon.kind == K_BALLOON_DIRTY || a->balloon.kind == K_BALLOON_FULL || a->balloon.kind == K_BALLOON_LOCKS_FULL ? th.rec : th.edge, al);   /* (refused: a red rim) */
+     {
+         const int tx = x0 + (w - tw - ic) / 2;
+@@ -213,7 +213,7 @@ void draw_hint(const KApp *a)
+     if (held >= (int32_t)(K_BALLOON_HOLD_MS + K_BALLOON_OUT_MS)) return;
+     al = fade_al(shown, held, (int32_t)K_BALLOON_HOLD_MS);
+     cw = g_text_w(GF_S, cap) + 12; ww = g_text_w(GF_M, what); w2 = 8 + cw + 8 + ww + 12;
+-    x0 = (cv.w - w2) / 2; y = cv.h - MARGIN - 6 - h;
++    x0 = (CVW - w2) / 2; y = CVH - MARGIN - 6 - h;
+     pop_box(x0, y, w2, h, th.edge, al);
+     g_rrect(&cv, x0 + 6, y + 4, cw, h - 8, (h - 8) / 2, fa(k_mix(th.surf, th.text, 72), al));   /* the cushion: round at the ends */
+     g_text_box(&cv, x0 + 6, y + 4, cw, h - 8, GF_S, cap, fa(th.ink, al), 0);
+@@ -349,9 +349,9 @@ void draw_tip(const KApp *a)
+     if (held >= (int32_t)(K_TIP_MS + K_BALLOON_OUT_MS)) return;
+     al = fade_al(shown, held, (int32_t)K_TIP_MS);
+     w2 = ui_tip_w(a->tip_keys, a->tip_what);
+-    if (w2 > cv.w - 2 * MARGIN) w2 = cv.w - 2 * MARGIN;
++    if (w2 > CVW - 2 * MARGIN) w2 = CVW - 2 * MARGIN;
+     h = 6 + 16 + 4 + lh + 6 + (a->set_v[K_SET_HELP] ? 0 : sh + 3);   /* (Tips Off: not how to turn them off) */
+-    x0 = (cv.w - w2) / 2; y = LINE_Y + 4;   /* (at the top, under the header: the bottom of a page has its cards and strips) */
++    x0 = (CVW - w2) / 2; y = LINE_Y + 4;   /* (at the top, under the header: the bottom of a page has its cards and strips) */
+     pop_box(x0, y, w2, h, th.accent, al);
+     tip_keys(a->tip_keys, x0 + 10, y + 6, 1, al);
+     g_text(&cv, x0 + 12, y + 6 + 16 + 4, GF_M, a->tip_what, fa(th.text, al));
+@@ -391,12 +391,12 @@ static int dialog_keys(const char **no, const char **ok)
+ static void draw_dialog(const char *title, const char *sub, int danger)
+ {
+     const char *no, *ok;
+-    const int lh = g_text_h(GF_M), w = cv.w - 2 * MARGIN - 16 < 236 ? cv.w - 2 * MARGIN - 16 : 236, h = 8 + lh + (sub ? 4 + lh : 0) + 10 + 16 + 8;
+-    const int x = (cv.w - w) / 2, y = (cv.h - h) / 2 + 6, ky = y + h - 8 - 16;
++    const int lh = g_text_h(GF_M), w = CVW - 2 * MARGIN - 16 < 236 ? CVW - 2 * MARGIN - 16 : 236, h = 8 + lh + (sub ? 4 + lh : 0) + 10 + 16 + 8;
++    const int x = (CVW - w) / 2, y = (CVH - h) / 2 + 6, ky = y + h - 8 - 16;
+     const uint32_t okc = danger ? th.rec : th.accent;
+     int kx, kw;
+     if (!dialog_keys(&no, &ok)) return;
+-    g_rrect_a(&cv, 0, 0, cv.w, cv.h, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk */
++    g_rrect_a(&cv, 0, 0, CVW, CVH, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk */
+     g_rrect_frame(&cv, x, y, w, h, 10, danger ? th.rec : th.accent, th.surf);
+     g_text_box(&cv, x + 6, y + 8, w - 12, lh, GF_M, title, th.text, 0);
+     if (sub) g_text_box(&cv, x + 10, y + 12 + lh, w - 20, lh, GF_M, sub, danger ? th.rec : th.accent, 0);
+@@ -413,12 +413,12 @@ static void draw_dialog(const char *title, const char *sub, int danger)
+  * ratchet; the row SELECT holds lit), and at the foot [SAVE] Done. Drawn on every device: the web's screen too (its keys close it) */
+ static void draw_step_menu(const KApp *a)
+ {
+-    const int lh = g_text_h(GF_M), rh = lh + 6, w = cv.w - 2 * MARGIN - 16 < 236 ? cv.w - 2 * MARGIN - 16 : 236;
+-    const int h = 8 + lh + 6 + K_SMENU_ROWS * rh + 6 + 16 + 8, x = (cv.w - w) / 2, y = (cv.h - h) / 2 + 6, ky = y + h - 8 - 16;
++    const int lh = g_text_h(GF_M), rh = lh + 6, w = CVW - 2 * MARGIN - 16 < 236 ? CVW - 2 * MARGIN - 16 : 236;
++    const int h = 8 + lh + 6 + K_SMENU_ROWS * rh + 6 + 16 + 8, x = (CVW - w) / 2, y = (CVH - h) / 2 + 6, ky = y + h - 8 - 16;
+     const char *no, *ok = 0;
+     char t[24], v[16];
+     int r, kx;
+-    g_rrect_a(&cv, 0, 0, cv.w, cv.h, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk */
++    g_rrect_a(&cv, 0, 0, CVW, CVH, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk */
+     g_rrect_frame(&cv, x, y, w, h, 10, th.accent, th.surf);
+     snprintf(t, sizeof t, k_is_drum(a, a->track) ? "Step %d  lane %d" : "Step %d", (a->smenu_step & 15) + 1, (a->smenu_lane & 7) + 1);
+     g_text_box(&cv, x + 6, y + 8, w - 12, lh, GF_M, t, th.text, 0);
+@@ -473,12 +473,12 @@ int dialogs_drawn(void) { const char *n, *o; return dialog_keys(&n, &o); }
+ /* SAVE's question on a synth page (KApp.save_ask): overwrite the user preset in hand? SAVE again yes, HOME or anything else no (the dialog: draw_dialogs) */
+ void draw_save_ask(const KApp *a)
+ {
+-    const int w = cv.w - 2 * MARGIN - 24 < 220 ? cv.w - 2 * MARGIN - 24 : 220, h = key_name(K_KEY_SAVE) ? 78 : 58,   /* (no SAVE key drawn: shorter) */ x = (cv.w - w) / 2, y = (cv.h - h) / 2 + 6;
++    const int w = CVW - 2 * MARGIN - 24 < 220 ? CVW - 2 * MARGIN - 24 : 220, h = key_name(K_KEY_SAVE) ? 78 : 58,   /* (no SAVE key drawn: shorter) */ x = (CVW - w) / 2, y = (CVH - h) / 2 + 6;
+     const int lh = g_text_h(GF_M);
+     char l2[32];
+     if (!a->save_ask) return;
+     if (dialogs_drawn()) return;   /* (the dialog: draw_dialogs) */
+-    g_rrect_a(&cv, 0, 0, cv.w, cv.h, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk (flat: no shadow) */
++    g_rrect_a(&cv, 0, 0, CVW, CVH, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk (flat: no shadow) */
+     g_rrect_frame(&cv, x, y, w, h, 10, th.accent, th.surf);
+     g_text_box(&cv, x, y + 8, w, lh, GF_M, "Overwrite preset?", th.text, 0);
+     snprintf(l2, sizeof l2, "%s", a->preset_name[a->track]);
+@@ -500,8 +500,12 @@ static void hdr_part(int x, int y, int w, int h) { if (hdr_n < 16) hdr_box[hdr_n
+ #ifndef KREISEL_HDR_MUTES
+ #define KREISEL_HDR_MUTES 0
+ #endif
++#if K_ONLY_FM1
++enum { hdr_mutes = KREISEL_HDR_MUTES };
++#else
+ static int hdr_mutes = KREISEL_HDR_MUTES;
+ void ui_header_mutes(int v) { hdr_mutes = v; }   /* (the mockups' tool) */
++#endif
+ static int mute_chips(const KApp *a, int x, int cy)   /* A: returns the x after them */
+ {
+     int t;
+@@ -519,7 +523,7 @@ static int mute_chips(const KApp *a, int x, int cy)   /* A: returns the x after
+ }
+ static void mute_strip(const KApp *a)   /* B */
+ {
+-    const int n = K_TRACKS, g = 3, w = (cv.w - 2 * MARGIN - (n - 1) * g) / n, y = HEAD_H - 1;
++    const int n = K_TRACKS, g = 3, w = (CVW - 2 * MARGIN - (n - 1) * g) / n, y = HEAD_H - 1;
+     int t;
+     for (t = 0; t < n; t++) {
+         const int x = MARGIN + t * (w + g), muted = !k_track_audible(a, t), solo = a->solo >> t & 1;
+@@ -545,25 +549,12 @@ static uint32_t chip_colour(const KApp *a, uint32_t hue)
+ }
+ /* (MuckeFM) small glyphs drawn smooth: each pixel sampled 4 x 4 (in 1/8 px from the box's centre), its share of the shape its alpha */
+ static int sq(int v) { return v * v; }
+-static int in_reel(int px, int py, int R, uint32_t turn)   /* a tape reel: a disc with a whole rim, three windows and a hub hole cut out */
+-{
+-    const int r2 = sq(px) + sq(py), hr = R * 26 / 100, hd = R * 52 / 100;
+-    int k;
+-    if (r2 > sq(R) || r2 < sq(R * 12 / 100)) return 0;
+-    if (r2 > sq(R - R * 18 / 100)) return 1;   /* (the rim) */
+-    for (k = 0; k < 3; k++) {
+-        const uint32_t ph = turn + (uint32_t)k * 0x55555555u;
+-        const int hx = (g_isin(ph) * hd) >> 14, hy = -((g_isin(ph + 0x40000000u) * hd) >> 14);
+-        if (sq(px - hx) + sq(py - hy) < sq(hr)) return 0;
+-    }
+-    return 1;
+-}
+ static int in_rest(int px, int py, int R)   /* a resting track: the half rest of notation, a block sitting on a line */
+ {
+     if (py >= R * 14 / 100 && py <= R * 30 / 100 && px >= -R * 92 / 100 && px <= R * 92 / 100) return 1;   /* (the line) */
+     return py >= -R * 40 / 100 && py < R * 14 / 100 && px >= -R * 52 / 100 && px <= R * 52 / 100;   /* (the block on it) */
+ }
+-static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t turn)   /* kind 0: the reel, 1: the rest; d across, left edge x */
++static void rest_glyph(int x, int cy, int d, uint32_t col)   /* d across, left edge x */
+ {
+     const int R = d * 4 - 1, y0 = cy - d / 2;
+     int i, j, sx, sy;
+@@ -573,24 +564,19 @@ static void smooth_glyph(int x, int cy, int d, uint32_t col, int kind, uint32_t
+             for (sy = 1; sy < 8; sy += 2)
+                 for (sx = 1; sx < 8; sx += 2) {
+                     const int px = i * 8 + sx - d * 4, py = j * 8 + sy - d * 4;
+-                    n += kind ? in_rest(px, py, R) : in_reel(px, py, R, turn);
++                    n += in_rest(px, py, R);
+                 }
+             if (n) g_hline_a(&cv, x + i, y0 + j, 1, col, n * 255 / 16);
+         }
+ }
+-/* (MuckeFM) play and stop: a tape reel, turning (a turn in 1.6 s) or standing; d across, its left edge at x */
+-static void reel_glyph(int x, int cy, int d, uint32_t col, int spin)
+-{
+-    smooth_glyph(x, cy, d, col, 0, spin ? (uint32_t)((uint64_t)(now % 1600u) * 0x100000000ull / 1600u) : 0u);
+-}
+ #include "signs.h"
+ void ui_sign(int e, int x, int y, uint32_t col, int step)
+ {
+     static const uint8_t SW[8] = {0, 1, 2, 1, 0, 9, 10, 9}, FROM[5] = {0, 24, 8, 27, 16}, AL[4] = {0, 77, 158, 255};
+-    const int n = k_engine_sign(e);
++    const int n = e < 0 ? -1 : k_engine_sign(e);
+     int f = step < 0 ? 0 : step & 7, i, flip = 0;
+     if (n < 0) {   /* not one of ours: its name's first two letters, and a light running over four blocks, a beat a round */
+-        const char *s = k_engine_long_name(e);
++        const char *s = e < 0 ? "" : k_engine_long_name(e);   /* (none: the light alone) */
+         const char b[3] = {(char)(s[0] & 0x5F), (char)(s[0] ? s[1] & 0x5F : 0), 0};
+         g_pix8(&cv, x, y + 3, b, col, 1);
+         for (i = 0; i < 4; i++) g_hline_a(&cv, x + i * 4, y + 12, 3, col, step >= 0 && i == (f & 3) ? 255 : 77), g_hline_a(&cv, x + i * 4, y + 13, 3, col, step >= 0 && i == (f & 3) ? 255 : 77);
+@@ -612,7 +598,7 @@ static int pill_part(int x, int ty, int cy, const char *s, uint32_t col, int dra
+     const int rest = n > 0 && s[n - 1] == '-';
+     snprintf(b, sizeof b, "%.*s", (int)(rest ? n - 1 : n), s);
+     if (b[0]) x = draw ? g_text(&cv, x, ty, GF_S, b, col) : x + g_text_w(GF_S, b);
+-    if (rest) { if (b[0]) x += 1; if (draw) smooth_glyph(x, cy, HUSH_D, col, 1, 0); x += HUSH_D; }
++    if (rest) { if (b[0]) x += 1; if (draw) rest_glyph(x, cy, HUSH_D, col); x += HUSH_D; }
+     return x;
+ }
+ /* (MuckeFM) the pill after play (k_pill_pats): the track in hand's pattern and the next. Returns where it ends (x: nothing drawn) */
+@@ -620,7 +606,7 @@ static int pill_part(int x, int ty, int cy, const char *s, uint32_t col, int dra
+ static int draw_scene_pill(const KApp *a, int x, int cy, int up)
+ {
+     int waits, w;
+-    const int pd = cv.w <= 240 ? 4 : 6, g1 = cv.w <= 240 ? 3 : 4, g2 = cv.w <= 240 ? 2 : 3;   /* (a small screen: a little tighter, "1A > 2B" fits beside LIVE) */
++    const int pd = CVW <= 240 ? 4 : 6, g1 = CVW <= 240 ? 3 : 4, g2 = CVW <= 240 ? 2 : 3;   /* (a small screen: a little tighter, "1A > 2B" fits beside LIVE) */
+     char f[6], t[6];
+     const int ty = cy - g_text_h(GF_S) / 2 - up;
+     if (!k_pill_pats(a, f, t, &waits)) return x;
+@@ -639,7 +625,7 @@ int ui_header_busy(const KApp *a)   /* (MuckeFM) the pill moves: a scene waiting
+ {
+     return (a->scene_next >= 0 && a->playing) || (a->playing && (unsigned)a->track < K_TRACKS && a->pat_next[a->track]) || (a->scene_said_ms && now - a->scene_said_ms < SCENE_LIT_MS + 50u) || a->save_wait;
+ }
+-/* (MuckeFM) the live mode's tape reel: in the colour of the pitch the track in hand sounded last, low warm, high cold (red at C2 and
++/* (MuckeFM) the live mode's sign: in the colour of the pitch the track in hand sounded last, low warm, high cold (red at C2 and
+  * under, through orange, yellow, green, cyan, blue to purple at C6 and over); it glides to a new one over a few frames. Nothing sounded
+  * yet: the track's colour. (A wave over the whole bar was tried: it cost the FM-1 ~10 ms a frame, the screen stuttered) */
+ static uint32_t tone_hue(int pitch16)   /* the pitch in 16ths of a semitone */
+@@ -652,7 +638,7 @@ static uint32_t tone_hue(int pitch16)   /* the pitch in 16ths of a semitone */
+     i = p / 100;
+     return i >= 6 ? STOP[6] : k_mix(STOP[i], STOP[i + 1], p % 100);
+ }
+-static uint32_t live_reel(const KApp *a)
++static uint32_t live_hue(const KApp *a)
+ {
+     static int glide = -1;   /* the colour's pitch now, in 16ths of a semitone */
+     const int tone = (unsigned)a->track < K_TRACKS ? a->tone[a->track] : 0;
+@@ -703,8 +689,8 @@ void draw_header(const KApp *a)
+     const int pi = desk ? 18 : PICON;
+     int x = MARGIN, cy = desk ? (HEAD_H + 2) / 2 : HEAD_H / 2, w, d, right;
+     hdr_n = 0; hdr_tn = 0;
+-    g_vgrad(&cv, 0, 0, cv.w, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
+-    g_hline_a(&cv, 0, HEAD_H + 2, cv.w, 0x000000, 150);
++    g_vgrad(&cv, 0, 0, CVW, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
++    g_hline_a(&cv, 0, HEAD_H + 2, CVW, 0x000000, 150);
+     if (a->playing && (unsigned)a->track < K_TRACKS) {   /* (MuckeFM) playing: a line along the bar's foot in the track in hand's colour.
+                                                            * The song's chain playing: the steps of the scene that sounds (16 a bar, its
+                                                            * bars the audio's chain_left), filled up to the step that plays, a gap between
+@@ -715,16 +701,16 @@ void draw_header(const KApp *a)
+         int k;
+         if (a->chain_play && a->chain_left && bars) {
+             const int left = a->chain_left > bars ? bars : a->chain_left, done = (bars - left) * 16 + (a->step >= 0 ? a->step + 1 : 0);
+-            const int fill = cv.w * done / (bars * 16), gap = bars > 1 && cv.w / bars > 6 ? 2 : 0;
++            const int fill = CVW * done / (bars * 16), gap = bars > 1 && CVW / bars > 6 ? 2 : 0;
+             g_fill(&cv, 0, HEAD_H, fill, 2, fg);
+-            g_fill(&cv, fill, HEAD_H, cv.w - fill, 2, bgc);
+-            for (k = 1; k < bars && gap; k++) g_fill(&cv, cv.w * k / bars - gap, HEAD_H, gap, 2, k_mix(th.bg, 0xFFFFFF, 6));
++            g_fill(&cv, fill, HEAD_H, CVW - fill, 2, bgc);
++            for (k = 1; k < bars && gap; k++) g_fill(&cv, CVW * k / bars - gap, HEAD_H, gap, 2, k_mix(th.bg, 0xFFFFFF, 6));
+         } else {
+             int in, of;
+-            const int len = k_track_len(a, a->track), s = k_track_pos(a, a->track, &in, &of), gap = len > 1 && cv.w / len > 6 ? 2 : 0;
++            const int len = k_track_len(a, a->track), s = k_track_pos(a, a->track, &in, &of), gap = len > 1 && CVW / len > 6 ? 2 : 0;
+             if (len > 0 && s >= 0)
+                 for (k = 0; k < len; k++) {
+-                    const int x0 = cv.w * k / len, x1 = cv.w * (k + 1) / len - (k + 1 < len ? gap : 0);
++                    const int x0 = CVW * k / len, x1 = CVW * (k + 1) / len - (k + 1 < len ? gap : 0);
+                     g_fill(&cv, x0, HEAD_H, x1 - x0, 2, k <= s ? fg : bgc);
+                 }
+         }
+@@ -741,20 +727,19 @@ void draw_header(const KApp *a)
+     /* one gap between the parts of a group (HGAP): chip, play, record | tempo, beat, level | page, battery */
+ #define HGAP 8
+     x += 16 + HGAP;
+-    {   /* (MuckeFM) play and stop: a tape reel, turning while it plays, standing when stopped; green on a song (a chain), grey without one;
++    {   /* (MuckeFM) play and stop: the instrument's sign, moving while it plays, still when stopped; green on a song (a chain), grey without one;
+          * while the song plays (or a step of it loops) the chain's step after it, pulsing while it loops */
+         const int tw = desk ? 17 : 16, song = (a->playing && (a->chain_play || k_song_looping(a))) || (!a->playing && k_chain_len(a) > 0);
+-        const uint32_t tc = a->stage ? live_reel(a) : song ? th.accent : th.mid;
++        const uint32_t tc = a->stage ? live_hue(a) : song ? th.accent : th.mid;
+         int k;
+-        /* (0.8.37) the instrument's sign in its place, moving on the beat (an empty track: the reel). In corners: only this scene plays it here */
+-        if (k_track_empty(a, a->track) || k_track_missing(a, a->track)) reel_glyph(x, cy, tw, tc, a->playing);
+-        else ui_sign(a->sound[a->track], x, cy - 8, tc, a->playing ? a->step : -1);
++        /* (0.8.37) the instrument's sign in its place, moving on the beat (an empty track: the light alone). In corners: only this scene plays it here */
++        ui_sign(k_track_empty(a, a->track) || k_track_missing(a, a->track) ? -1 : a->sound[a->track], x, cy - 8, tc, a->playing ? a->step : -1);
+         if (a->snd_on[a->track]) for (k = 0; k < 4; k++) {
+             const int cx = x + (k & 1 ? 17 : -2), cyy = cy + (k & 2 ? 9 : -10);
+             g_fill(&cv, k & 1 ? cx - 2 : cx, cyy, 3, 1, th.text); g_fill(&cv, cx, k & 2 ? cyy - 2 : cyy, 1, 3, th.text);
+         }
+           /* (the live mode: the pitch's colour) */
+-        if (k_cue_count(a)) {   /* (MuckeFM) a live cue waits: a white dot at the reel's upper right, ringed dark (drawn with the reel) */
++        if (k_cue_count(a)) {   /* (MuckeFM) a live cue waits: a white dot at the sign's upper right, ringed dark */
+             g_rrect(&cv, x + tw - 5, cy - tw / 2 - 1, 6, 6, 3, th.bg);
+             g_rrect(&cv, x + tw - 4, cy - tw / 2, 4, 4, 2, 0xFFFFFF);
+         }
+@@ -763,7 +748,7 @@ void draw_header(const KApp *a)
+         if (a->playing && (a->chain_play || k_song_looping(a))) {
+             char sc[8];
+             uint32_t nc = th.text;
+-            if (cv.w <= 240) snprintf(sc, sizeof sc, "%d", a->chain_pos + 1);   /* (a small screen, the step alone: 3) */
++            if (CVW <= 240) snprintf(sc, sizeof sc, "%d", a->chain_pos + 1);   /* (a small screen, the step alone: 3) */
+             else snprintf(sc, sizeof sc, "%d-%d", a->chain_pos + 1, k_chain_len(a));   /* (3-10) */
+             if (!a->chain_play) { const uint32_t ph = now % 1000u, tri = ph < 500u ? ph : 1000u - ph; nc = k_mix(th.accent, th.bg, (int)(tri * 70u / 500u)); }
+             w = g_text(&cv, x + 3, cy - g_text_h(GF_S) / 2 - up, GF_S, sc, nc);
+@@ -790,15 +775,15 @@ void draw_header(const KApp *a)
+     w = g_text_w(GF_M, b);
+     {   /* the tempo with its four beat dots, and the output's meter: a pair, centred as a whole */
+         const int slim = !desk && ui_framed() && ui_page_framed(a);   /* (MuckeFM: the frame: no beat dots, the meter 5 wide: the title's room) */
+-        int dots = desk ? HGAP + 25 : slim ? 0 : HGAP + 10, gap = slim ? HGAP - 2 : HGAP, gw = !desk ? (slim ? 5 : METER_UP_W) : cv.w <= 240 ? 30 : 44;   /* (MuckeFM: a device: the meter upright, 7 wide) */   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
++        int dots = desk ? HGAP + 25 : slim ? 0 : HGAP + 10, gap = slim ? HGAP - 2 : HGAP, gw = !desk ? (slim ? 5 : METER_UP_W) : CVW <= 240 ? 30 : 44;   /* (MuckeFM: a device: the meter upright, 7 wide) */   /* (a desktop: the four dots in a row) */   /* (the meter: wider than the master's gauge it replaced, 2026-11-07; the FM-1's
+                                                  * shorter, for the preset's name) */
+         const int mk = (prof->input & K_IN_MOUSE) ? 26 : 0;   /* a desktop has no level knob of its own: one after the meter */
+-        int px = (cv.w - (w + dots + gap + gw + mk)) / 2, gx;
+-        if (a->lay & K_LAY_PAGE_TABS) px = cv.w - MARGIN - 60 - (w + dots + gap + gw + mk);   /* (the web's page tabs fill the rail's room: the tempo at the right) */
++        int px = (CVW - (w + dots + gap + gw + mk)) / 2, gx;
++        if (a->lay & K_LAY_PAGE_TABS) px = CVW - MARGIN - 60 - (w + dots + gap + gw + mk);   /* (the web's page tabs fill the rail's room: the tempo at the right) */
+         if (!(prof->input & K_IN_MOUSE)) {   /* a device: the tempo and the meter to the right, against the page's icon, so the preset's name
+                                          * has the room after play; a desktop keeps them centred */
+-            int rr = cv.w - MARGIN - 4;
+-            if (a->battery >= 0) rr = cv.w - MARGIN - BAT_UP_W - ((prof->input & K_IN_TOUCH) ? HGAP - 1 : BAT_GAP);   /* (MuckeFM: the slim battery) */
++            int rr = CVW - MARGIN - 4;
++            if (a->battery >= 0) rr = CVW - MARGIN - BAT_UP_W - ((prof->input & K_IN_TOUCH) ? HGAP - 1 : BAT_GAP);   /* (MuckeFM: the slim battery) */
+             if (prof->input & K_IN_TOUCH) rr -= pi + HGAP + 6;   /* (MuckeFM: the page icon only where it is a button; the FM-1 shows the page by its lit keys) */
+             else if (a->battery < 0) rr -= 6;   /* (with the battery: its own tight gap, BAT_GAP) */
+             if ((prof->input & K_IN_TOUCH) && k_tools_page(a) && !tools_rail(a)) rr -= HGAP + 4 + pi;
+@@ -806,7 +791,7 @@ void draw_header(const KApp *a)
+         }
+         if (px < left) px = left;   /* (the record circle, the song's disc and the scene's pill have their places; MuckeFM: K3's dot is the chip breathing) */
+         {   /* the track in hand's preset, after play (cut short with "..." where it is long) */
+-            const int sx = left > x ? left : x, avail = px - (cv.w <= 240 ? 8 : 14) - sx, small = cv.w <= 240; (void)small;
++            const int sx = left > x ? left : x, avail = px - (CVW <= 240 ? 8 : 14) - sx, small = CVW <= 240; (void)small;
+             header_preset = (KRect){0, 0, 0, 0};
+             if (ui_framed() && ui_page_framed(a)) header_title(a, sx, px - 8, cy - g_text_h(GF_S) / 2 - up);   /* (MuckeFM) the frame: the page, the instrument and its preset, here */
+             else if (avail > 22 && !(a->lay & K_LAY_PRESET_POP)) {   /* (the FM-1: a balloon instead) */
+@@ -863,10 +848,10 @@ void draw_header(const KApp *a)
+         }
+     } }
+     w = pi;
+-    right = cv.w - MARGIN - 4;
++    right = CVW - MARGIN - 4;
+     if (a->battery >= 0 && !desk) {   /* (MuckeFM) a device: a slim battery standing up, a 1 px case and its nub, filled from the bottom (0..4):
+                                      * low red, charging green */
+-        const int bw = BAT_UP_W, bh = 15, bx = cv.w - MARGIN - bw, by = cy - bh / 2 + 1;
++        const int bw = BAT_UP_W, bh = 15, bx = CVW - MARGIN - bw, by = cy - bh / 2 + 1;
+         const uint32_t line = a->charging ? th.ok : k_battery_low(a) ? th.rec : th.text;
+         const int inner = bh - 4, fill = a->battery >= 4 ? inner : inner * a->battery / 4;
+         g_fill(&cv, bx + 2, by - 2, bw - 4, 2, line);   /* the nub */
+@@ -877,7 +862,7 @@ void draw_header(const KApp *a)
+         right = bx - (HGAP - 1);
+     } else if (a->battery >= 0) {   /* the battery, top right: low is the warning colour */
+         GIcon bi = a->charging ? GI_BATTERY_CHARGING : (GIcon)(GI_BATTERY_0 + a->battery);
+-        int bx = cv.w - MARGIN - (BAT * 438 + 250) / 500;   /* the glyph's nub (x 438 of 500) at the margin */
++        int bx = CVW - MARGIN - (BAT * 438 + 250) / 500;   /* the glyph's nub (x 438 of 500) at the margin */
+         right = bx + BAT * 75 / 500;                         /* its left edge (x 75) */
+         uint32_t line = a->charging ? th.ok : k_battery_low(a) ? th.rec : th.text;   /* charging: the bolt is green */
+         g_icon2(&cv, bx, cy - BAT / 2, BAT, bi, k_mix(th.bg, a->charging ? th.text : line, 30), line);
+@@ -904,6 +889,6 @@ void draw_header(const KApp *a)
+             g_fill(&cv, r.x, r.y, r.w, 1, 0xFF0000); g_fill(&cv, r.x, r.y + r.h - 1, r.w, 1, 0xFF0000);
+             g_fill(&cv, r.x, r.y, 1, r.h, 0xFF0000); g_fill(&cv, r.x + r.w - 1, r.y, 1, r.h, 0xFF0000);
+         }
+-        g_fill(&cv, 0, cy, cv.w, 1, 0x00A0FF);
++        g_fill(&cv, 0, cy, CVW, 1, 0x00A0FF);
+     }
+ }
+diff --git a/src/ui/draw_input.c b/src/ui/draw_input.c
+index 8a5f7f3..10cd7cb 100644
+--- a/src/ui/draw_input.c
++++ b/src/ui/draw_input.c
+@@ -377,7 +377,7 @@ static void tp_show(int x)
+ {
+     const int w = 220, h = 132;
+     tp.open = 1; tp.drag = -1;
+-    tp.box = (KRect){(int16_t)(x + w > cv.w - 4 ? cv.w - 4 - w : x), (int16_t)(HEAD_H + 2), (int16_t)w, (int16_t)h};
++    tp.box = (KRect){(int16_t)(x + w > CVW - 4 ? CVW - 4 - w : x), (int16_t)(HEAD_H + 2), (int16_t)w, (int16_t)h};
+     tp.sl[0] = (KRect){(int16_t)(tp.box.x + 16), (int16_t)(tp.box.y + 50), (int16_t)(w - 32), 20};
+     tp.sl[1] = (KRect){(int16_t)(tp.box.x + 16), (int16_t)(tp.box.y + 100), (int16_t)(w - 32), 20};
+ }
+@@ -525,7 +525,7 @@ int ui_popup_click(KApp *a, int x, int y, uint32_t ms)
+ }
+ void draw_popup(void)
+ {
+-    const int pad = 4, rh = g_text_h(GF_S) + (ctx.n > 10 ? 3 : 8), sh = 7, maxh = cv.h - 8;
++    const int pad = 4, rh = g_text_h(GF_S) + (ctx.n > 10 ? 3 : 8), sh = 7, maxh = CVH - 8;
+     int i, w = 120, h = 2 * pad, x, y, cols = 1, col_h = 2 * pad, top;
+     if (!ctx.open) return;
+     for (i = 0; i < ctx.n; i++) {   /* (a long list: in columns, each as tall as the screen allows) */
+@@ -536,9 +536,9 @@ void draw_popup(void)
+         if (col_h > h) h = col_h;
+     }
+     x = ctx.x + 2; y = ctx.y + 2;
+-    if (x + w * cols > cv.w - 4) x = ctx.x - w * cols - 2;   /* (to the left of the pointer when there is no room at its right) */
++    if (x + w * cols > CVW - 4) x = ctx.x - w * cols - 2;   /* (to the left of the pointer when there is no room at its right) */
+     if (x < 4) x = 4;
+-    if (y + h > cv.h - 4) y = cv.h - 4 - h;
++    if (y + h > CVH - 4) y = CVH - 4 - h;
+     if (y < 4) y = 4;
+     ctx.box = (KRect){(int16_t)x, (int16_t)y, (int16_t)(w * cols), (int16_t)h};
+     g_shadow(&cv, x, y, w * cols, h, 7, 0, 3, 5, 0x000000, 50);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index d913b73..c7f3dcd 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -28,7 +28,11 @@
+  * shape of an envelope); the cards are its parameters, small. Everything is placed from the screen size, not from a
+  * device's knobs, so a narrower or wider profile just changes the grid. Panels and cards are flat: a SURF fill and a
+  * 1 px edge. */
++#if K_ONLY_FM1
++#define head_h 24
++#else
+ extern int head_h;   /* the header's height: 24, a desktop's 32 (thicker; ui_draw_init) */
++#endif
+ #define HEAD_H head_h
+ #define HEAD2_H 28      /* the second header (a line above it, a line under it): the engine and the preset, on the synth pages */
+ #define LINE_Y (HEAD_H + 3)   /* the line under the header (27); the content starts 3 below it, and ends 2 above the line over the cards */
+@@ -92,7 +96,17 @@ extern const KApp *hue_app;
+ extern uint32_t card_open[K_ITEM_SLOTS];
+ extern uint32_t now, last_now;
+ extern KFeel feel;
++#if K_ONLY_FM1   /* (0.8.37) the FM-1's own image: its screen and its controls are known as it is built, so what is for a mouse, a finger or a big screen falls away */
++static const char *const FM1_CAPS[K_KEY_ROLES] = {"K1", "K2", "K3", "K4", "SAVE", "HOME", "SAVE"};
++static const KProfile FM1_PROF = {"fm1", 240, 240, K_IN_KNOBS | K_IN_KEYS, 4, 4, 0, 0, 0.0f, K_FONT_BITMAP, FM1_CAPS, 0, 0};   /* (as profiles_gen.h has it) */
++#define prof (&FM1_PROF)
++#define CVW 240
++#define CVH 240
++#else
+ extern const KProfile *prof;
++#define CVW cv.w
++#define CVH cv.h
++#endif
+ extern int PW, PH;
+ extern KRect pic;
+ extern KRect cards_area;
+diff --git a/src/ui/draw_livefx.c b/src/ui/draw_livefx.c
+index bc893b8..1659c71 100644
+--- a/src/ui/draw_livefx.c
++++ b/src/ui/draw_livefx.c
+@@ -102,7 +102,7 @@ static int filt_gain(int k, int depth, int x, int x0, int w)
+ }
+ void ui_livefx_surface(const KApp *a, const KLiveView *v, int rise)
+ {
+-    const int hmax = cv.h - HEAD_H - 4, h = hmax < 142 ? hmax : 142, bx = 2, by = cv.h - 2 - h * rise / 256, bw = cv.w - 4;
++    const int hmax = CVH - HEAD_H - 4, h = hmax < 142 ? hmax : 142, bx = 2, by = CVH - 2 - h * rise / 256, bw = CVW - 4;
+     const int pad = 4, x0 = bx + pad, wd = bw - 2 * pad, ww = wd / 16;
+     const int wh = h >= 140 ? 28 : 24, kbh = 16, keys_y = by + h - pad - (kbh + 3 + wh), wy_keys = keys_y + kbh + 3;
+     const int ry = keys_y - 4 - 5, row_y = by + pad, wave_y = row_y + 16 + 3, wave_h = ry - 3 - wave_y, mid = wave_y + wave_h / 2, half = wave_h / 2 - 1;
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index c20af8b..7f0c652 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -543,7 +543,7 @@ static void pic_mixer_rows(KApp *a)
+ }
+ void pic_mixer(KApp *a)
+ {
+-    if (cv.w == 240 && cv.h == 240) {   /* the FM-1: on its side */
++    if (CVW == 240 && CVH == 240) {   /* the FM-1: on its side */
+         KRect keep = pic;
+         well(pic);
+         pic = (KRect){keep.x + 1, keep.y + 2, keep.w - 2, keep.h - 4};   /* (a thin inset: the numbers to the left edge) */
+@@ -552,7 +552,7 @@ void pic_mixer(KApp *a)
+         return;
+     }
+     KRect keep = pic;
+-    if (cv.w >= 600) { pic_mixer_wide(a); return; }   /* (the Switch: strips of their own width) */
++    if (CVW >= 600) { pic_mixer_wide(a); return; }   /* (the Switch: strips of their own width) */
+     well(pic);   /* a dark recess: the strips stand out of it */
+     pic = (KRect){keep.x + 3, keep.y + 2, keep.w - 6, keep.h - 4};
+     pic_mixer_strips(a);
+diff --git a/src/ui/draw_seq.c b/src/ui/draw_seq.c
+index fa5fed1..9315973 100644
+--- a/src/ui/draw_seq.c
++++ b/src/ui/draw_seq.c
+@@ -483,7 +483,7 @@ void pic_roll(KApp *a)
+  * more ("E-3+2"), a held note "|", a drum track the pieces of its lanes ("BD HH", "BD+2"), else "---". The track in hand's name
+  * filled in its colour, the beats' rows brighter, the playhead's row lit, the cursor a frame on the cell. */
+ static int rows_top;   /* the first row shown */
+-static int rows_sc(void) { return cv.w >= 600 ? 2 : 1; }   /* the tracker's text: the 8 x 8 pixel font (g_pix8: monospace), doubled on a big screen */
++static int rows_sc(void) { return CVW >= 600 ? 2 : 1; }   /* the tracker's text: the 8 x 8 pixel font (g_pix8: monospace), doubled on a big screen */
+ static void rows_text(int x, int y, const char *s, uint32_t col) { g_pix8(&cv, x, y, s, col, rows_sc()); }
+ static void rows_cell(const KApp *a, int t, int s, char *b, int n, int *on)
+ {
+diff --git a/src/ui/draw_sheets.c b/src/ui/draw_sheets.c
+index 2b78acd..9aa8475 100644
+--- a/src/ui/draw_sheets.c
++++ b/src/ui/draw_sheets.c
+@@ -255,7 +255,7 @@ void page_settings(const KApp *a)
+     /* (MuckeFM) on the frame: the sheet under the title SETTINGS (the tab its sub text), over the picture and the band, the footer at its
+      * foot; elsewhere a box over the page, as before */
+     const int framed = SHEET_FRAMED(), y0 = frame_title.y + frame_title.h;
+-    const int bx = framed ? 0 : MARGIN + 6, by = framed ? y0 : HEAD_H + 10, bw = framed ? cv.w : cv.w - 2 * (MARGIN + 6), room = framed ? frame_foot.y - y0 : cv.h - by - 8;
++    const int bx = framed ? 0 : MARGIN + 6, by = framed ? y0 : HEAD_H + 10, bw = framed ? CVW : CVW - 2 * (MARGIN + 6), room = framed ? frame_foot.y - y0 : CVH - by - 8;
+     const int tab = k_setting_tab(a->settings_sel), ix = bx + 8, iw = bw - 16, top = by + (framed ? 4 : 8) + 18 + (framed ? 4 : 6);
+     const uint32_t fill = framed ? th.bg : 0x0A0A0C, rim = k_mix(fill, th.text, 16), hi = k_mix(fill, th.text, 14);   /* black: the box, a faint rim, the row in hand a grey */
+     const uint32_t acc = framed ? track_hue(a->track) : th.accent;   /* (the values: on the frame in the track's colour) */
+@@ -271,7 +271,7 @@ void page_settings(const KApp *a)
+     if (bh > room || framed) bh = room;
+     if (framed) g_fill(&cv, bx, by, bw, bh, fill);   /* (the page's picture and band under it covered) */
+     else {
+-        g_rrect_a(&cv, 0, 0, cv.w, cv.h, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk (flat: no shadow) */
++        g_rrect_a(&cv, 0, 0, CVW, CVH, 0, 0x000000, MENU_VEIL);   /* the page behind it sunk (flat: no shadow) */
+         g_rrect_frame(&cv, bx, by, bw, bh, 10, rim, fill);
+     }
+     set_box = (KRect){bx, by, bw, bh};
+@@ -346,11 +346,11 @@ static int tools_open_h(const KApp *a, KTool t)   /* the open row's extra height
+ }
+ void page_tools(const KApp *a)
+ {
+-    const int wide = cv.w >= 320, n = k_tools_count(a), drum = k_is_drum(a, a->track), big = cv.h >= 300;
++    const int wide = CVW >= 320, n = k_tools_count(a), drum = k_is_drum(a, a->track), big = CVH >= 300;
+     const GFont f = big ? GF_M : GF_S;
+     const int rh = g_text_h(f) + (big ? 10 : 6), head = g_text_h(GF_S) + 6;
+     const int knobs = !(a->lay & (K_LAY_SHEET_CURSOR | K_LAY_SHEET_POINTER));   /* (the sheet's kind) */
+-    const int foot = a->tools_open && key_name(K_KEY_OK) && !rail.w && cv.w < 320 ? 20 + (knobs ? 22 : 0) : 0;   /* a device with keys for yes and
++    const int foot = a->tools_open && key_name(K_KEY_OK) && !rail.w && CVW < 320 ? 20 + (knobs ? 22 : 0) : 0;   /* a device with keys for yes and
+                                                  * no: what SAVE will do, at the foot (the keys alone said nothing); a
+                                                  * knobs device: the tool's values over it, each where its knob is */
+     const int acc = (prof->input & K_IN_MOUSE) && a->tools_open, ex = acc ? tools_open_h(a, k_tools_item(a, a->tools_sel)) : 0;
+@@ -361,7 +361,7 @@ void page_tools(const KApp *a)
+     else if (wide) { const int w = big ? RAIL_W : 118; b = (KRect){whole.x + whole.w - w, whole.y, w, whole.h}; }
+     else { const int h = head + 4 * (rh + 2) + 6 + foot; b = (KRect){whole.x, whole.y + whole.h - h, whole.w, h}; }
+     tools_box = b;
+-    if (!rail.w) g_rrect_a(&cv, 0, HEAD_H, cv.w, cv.h - HEAD_H, 0, 0x000000, TOOLS_VEIL);   /* over the page: the page sunk, still seen
++    if (!rail.w) g_rrect_a(&cv, 0, HEAD_H, CVW, CVH - HEAD_H, 0, 0x000000, TOOLS_VEIL);   /* over the page: the page sunk, still seen
+                                                  * (a tool tried on it shows), the header as it is (PLAY, the keys work under it);
+                                                  * flat, no shadow, its face a step lighter than the page */
+     g_rrect_frame(&cv, b.x, b.y, b.w, b.h, 7, rail.w ? k_mix(th.surf, th.text, 16) : k_mix(th.surf, th.text, 22), rail.w ? k_mix(th.bg, th.surf, 70) : th.surf);
+@@ -477,10 +477,10 @@ void page_tools(const KApp *a)
+     }
+     if ((a->lay & K_LAY_SHEET_CURSOR) && a->tools_open && a->tools_stage) {   /* a cursor's second box: the tool's values */
+         const KTool t = k_tools_item(a, a->tools_sel);
+-        const int nv = k_tool_vals(t, drum), lh = g_text_h(GF_S) + 7, bw = cv.w * 3 / 5 < 180 ? 180 : cv.w * 3 / 5 > 300 ? 300 : cv.w * 3 / 5;
+-        const int bh = 24 + nv * (lh + 2) + 26, bx = (cv.w - bw) / 2, by = HEAD_H + (cv.h - HEAD_H - bh) / 2;
++        const int nv = k_tool_vals(t, drum), lh = g_text_h(GF_S) + 7, bw = CVW * 3 / 5 < 180 ? 180 : CVW * 3 / 5 > 300 ? 300 : CVW * 3 / 5;
++        const int bh = 24 + nv * (lh + 2) + 26, bx = (CVW - bw) / 2, by = HEAD_H + (CVH - HEAD_H - bh) / 2;
+         int k;
+-        g_rrect_a(&cv, 0, HEAD_H, cv.w, cv.h - HEAD_H, 0, 0x000000, 90);
++        g_rrect_a(&cv, 0, HEAD_H, CVW, CVH - HEAD_H, 0, 0x000000, 90);
+         g_rrect_frame(&cv, bx, by, bw, bh, 7, k_mix(th.surf, th.text, 26), th.surf);
+         g_text(&cv, bx + 10, by + 5, GF_M, k_tool_name(t), th.text);
+         for (k = 0; k < nv; k++) {
+@@ -524,7 +524,7 @@ static void page_tiles(KApp *a)
+     const int n = k_menu_count(a), cols = n < 4 ? n : 4, cfg = a->menu_group == K_GROUP_ALL && K_SETTINGS > 0;
+     const int cell = cfg && SHEET_FRAMED() && n % cols;   /* (MuckeFM) on the frame: its title names the sheet, Config the tile after the pages */
+     const int rows = (n + cell + cols - 1) / cols, gap = 4, top = cell ? iy : iy + g_text_h(GF_S) + 8;
+-    const int tw = (iw - (cols - 1) * gap) / cols, big = cv.h >= 300;
++    const int tw = (iw - (cols - 1) * gap) / cols, big = CVH >= 300;
+     int i, th_ = (iy + ih - top - (rows - 1) * gap) / rows, isz = big ? 24 : ICON;
+     const GFont f = big ? GF_M : GF_S;
+     sheet_ground();
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index 1f61aac..4387122 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -43,10 +43,10 @@ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot)
+     static struct { uint32_t edge, face; gpix_t bg; int r; gpix_t px[23 * 25]; } kc[4];
+     static int knext;
+     gpix_t bg = 0;
+-    int flat = cv.s <= 1 && x0 >= 0 && y0 >= 0 && x0 + w <= cv.w && y0 + h <= cv.h && w * h <= 23 * 25, k, j, i;   /* (a scaled canvas: drawn) */
++    int flat = cv.s <= 1 && x0 >= 0 && y0 >= 0 && x0 + w <= CVW && y0 + h <= CVH && w * h <= 23 * 25, k, j, i;   /* (a scaled canvas: drawn) */
+     if (flat) {
+-        bg = cv.px[y0 * cv.w + x0];
+-        for (j = 0; j < h && flat; j++) for (i = 0; i < w; i++) if (cv.px[(y0 + j) * cv.w + x0 + i] != bg) { flat = 0; break; }
++        bg = cv.px[y0 * CVW + x0];
++        for (j = 0; j < h && flat; j++) for (i = 0; i < w; i++) if (cv.px[(y0 + j) * CVW + x0 + i] != bg) { flat = 0; break; }
+     }
+ #ifdef G_RECORD
+     flat = 0;   /* (the shapes are wanted: tools/ui_sketch, nothing copied) */
+@@ -54,7 +54,7 @@ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot)
+     ui_knob_stat[0]++; ui_knob_stat[1] += flat;
+     for (k = 0; flat && k < 4; k++)
+         if (kc[k].r == r && kc[k].edge == edge && kc[k].face == face && kc[k].bg == bg) {
+-            for (j = 0; j < h; j++) memcpy(&cv.px[(y0 + j) * cv.w + x0], &kc[k].px[j * w], (size_t)w * sizeof(gpix_t));
++            for (j = 0; j < h; j++) memcpy(&cv.px[(y0 + j) * CVW + x0], &kc[k].px[j * w], (size_t)w * sizeof(gpix_t));
+             ui_knob_stat[2]++;
+             break;
+         }
+@@ -65,7 +65,7 @@ void ui_knob(int cx, int cy, int pct, int bip, int lit, int hot)
+         if (flat) {   /* kept for the next on this ground */
+             k = knext; knext = (knext + 1) & 3;
+             kc[k].r = r; kc[k].edge = edge; kc[k].face = face; kc[k].bg = bg;
+-            for (j = 0; j < h; j++) memcpy(&kc[k].px[j * w], &cv.px[(y0 + j) * cv.w + x0], (size_t)w * sizeof(gpix_t));
++            for (j = 0; j < h; j++) memcpy(&kc[k].px[j * w], &cv.px[(y0 + j) * CVW + x0], (size_t)w * sizeof(gpix_t));
+         }
+     }
+     if (ui_mark) ui_mark(25);
+@@ -318,14 +318,14 @@ static void sk_wave(KApp *a, int i, int x, int ly, int y, const char *label, int
+ /* the frame every synth page shares on 240 x 240: the preset over a panel in its wooden frame */
+ int sk_geom(void)
+ {
+-    if (cv.w == 240 && cv.h == 240) {   /* the FM-1: as hand-laid (header C, sk_c: the bar 17 down and 30 tall) */
++    if (CVW == 240 && CVH == 240) {   /* the FM-1: as hand-laid (header C, sk_c: the bar 17 down and 30 tall) */
+         sg_x0 = 33; sg_cw = 56; sg_y0 = 49; sg_rp = 52; sg_kd = 27; sg_wd = 16; sg_wh = 34; sg_ww = 48; sg_mid = 16; sg_lane_h = 26;
+         sg_bar_y = sk_c ? 17 : 27; sg_bar_h = sk_c ? 30 : 20; sg_fm1 = 1;
+         sk_cw = 56; sk_kr = 10; sk_gap = 1; sk_side = 0;
+         return 1;
+     }
+ #ifndef KREISEL_BITMAP_FONT
+-    if (cv.w >= 300 && cv.w <= 400 && cv.h >= 160 && cv.h <= 240 && !(prof->input & K_IN_MOUSE)) {   /* a 320-wide screen (the Zero's, the
++    if (CVW >= 300 && CVW <= 400 && CVH >= 160 && CVH <= 240 && !(prof->input & K_IN_MOUSE)) {   /* a 320-wide screen (the Zero's, the
+                                                  * H700's): four columns across, three rows in the height under the bar */
+         const int tall = whole.h >= 190;
+         sg_fm1 = 0;
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index 2d96c0d..6c15af1 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -149,7 +149,7 @@ static void song_lanes(KApp *a, KRect w, int framed)
+  * soloed), the rest faint. No words. A device with a pointer: SONG shows it docked at its foot (draw_strip_at). */
+ KRect strip_sq[16], strip_bk[11];   /* (a tap on one: ui_touch) */
+ static const uint8_t BLACK_GAP[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};   /* the white key each black key follows (F# G# A# C# D# ...) */
+-int strip_h(void) { return cv.w >= 400 ? 64 : 52; }
++int strip_h(void) { return CVW >= 400 ? 64 : 52; }
+ void draw_strip_at(const KApp *a, KRect box)
+ {
+     const int pad = 4, x0 = box.x + pad, wd = box.w - 2 * pad, ww = wd / 16, bh = (box.h - 3 * pad) * 2 / 5, wh = box.h - 3 * pad - bh;
+@@ -274,7 +274,7 @@ static void draw_tools_strip(const KApp *a, KRect box)
+  * again and any other key do (0.8.33: it stands when HOME is let go); under it a line each, the other control as what it is (a key square, a knob round with its mark) and what they do */
+ #define HOME_ROWS 7
+ #define HOME_HEAD 35   /* its head: HOME's key, two lines beside it */
+-static int home_pitch(void) { const int p = (cv.h - LINE_Y - 6 - HOME_HEAD - 7) / HOME_ROWS; return p > 32 ? 32 : p; }
++static int home_pitch(void) { const int p = (CVH - LINE_Y - 6 - HOME_HEAD - 7) / HOME_ROWS; return p > 32 ? 32 : p; }
+ static int home_strip_h(void) { return HOME_HEAD + 7 + HOME_ROWS * home_pitch(); }
+ static void home_cap(int x, int y, int w, int h, const char *t, int knob, uint32_t c)
+ {
+@@ -283,20 +283,35 @@ static void home_cap(int x, int y, int w, int h, const char *t, int knob, uint32
+     if (knob) { g_rrect(&cv, x + 5, m - 5, 10, 10, 5, th.ink); g_rrect(&cv, x + 6, m - 4, 8, 8, 4, c); g_fill(&cv, x + 9, m - 4, 2, 4, th.ink); }
+     g_text_box(&cv, x + (knob ? 14 : 0), y, w - (knob ? 16 : 0), h, f, t, th.ink, 0);
+ }
+-static void draw_home_strip(KRect box)
++static void draw_home_strip(const KApp *a, KRect box)
+ {
+     static const char *const CAP[HOME_ROWS] = {"ARP", "GLO", "REC", "SELECT", "PRESETS", "K1-K4", "FX"},   /* (the keys, then the knobs; the last without HOME: FX held + a white key) */
+         *const DOES[HOME_ROWS] = {"Song Dice", "live mode", "undo", "change track", "octave", "reset a value", "punch-in FX"};
+     const int p = home_pitch(), ch = p > 22 ? 18 : p > 17 ? 16 : p - 2, f = ch > 16 ? GF_M : GF_S, w = g_text_w(f, "PRESETS") + 24, x = box.x + 8;
+     int k, y = box.y + (HOME_HEAD - ch) / 2;
++    const uint8_t *q;
++    const int n = k_tips_here(a, &q), v = a->home_list - 2;
+     g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
+     home_cap(x, y, w, ch, "HOME", 0, th.accent);
+     g_text(&cv, x + w + 5, y + (ch - g_text_h(f)) / 2, f, "+", th.text);
+     for (k = 0; k < 2; k++) {
+-        static const char *const S[2] = {"again: settings", "other key: close"};
+-        g_text(&cv, box.x + box.w - 8 - g_text_w(GF_S, S[k]), box.y + HOME_HEAD / 2 + (k ? 1 : -g_text_h(GF_S)), GF_S, S[k], k ? th.mid : th.text);
++        char b[24];
++        if (!k) snprintf(b, sizeof b, "again: settings");
++        else if (v >= 0) snprintf(b, sizeof b, "this page %d/%d", v + 1, (n + K_HOME_TIPS - 1) / K_HOME_TIPS);
++        else snprintf(b, sizeof b, !n ? "other key: close" : a->home_list ? "SELECT: this page" : "let go: more");   /* (held, SELECT is the track's) */
++        g_text(&cv, box.x + box.w - 8 - g_text_w(GF_S, b), box.y + HOME_HEAD / 2 + (k ? 1 : -g_text_h(GF_S)), GF_S, b, k ? th.mid : th.text);
+     }
+     g_fill(&cv, x, box.y + HOME_HEAD, box.w - 16, 1, k_mix(th.surf, th.text, 16));
++    if (v >= 0) {   /* (0.8.37) the page's shortcuts: the keys, under them what they do */
++        const int ph = (box.h - HOME_HEAD - 6) / K_HOME_TIPS;
++        for (k = 0; k < K_HOME_TIPS && v * K_HOME_TIPS + k < n; k++) {
++            const KTip s = k_tip(q[v * K_HOME_TIPS + k]);
++            y = box.y + HOME_HEAD + 3 + k * ph;
++            g_text(&cv, x, y, GF_S, s.keys, th.accent);
++            g_text(&cv, x, y + g_text_h(GF_S) - 1, g_text_w(GF_M, s.what) > box.w - 16 ? GF_S : GF_M, s.what, th.text);
++        }
++        return;
++    }
+     for (k = 0; k < HOME_ROWS; k++) {
+         const int fx = k == HOME_ROWS - 1;
+         y = box.y + HOME_HEAD + 2 + k * p + (p - ch) / 2 + 2 * fx;
+@@ -309,11 +324,11 @@ static void draw_home_strip(KRect box)
+ void draw_strip(const KApp *a)
+ {
+     {   const int hr = k_strip_rise(a, now) ? 0 : k_home_strip_rise(a, now), hh = home_strip_h();
+-        if (hr) { draw_home_strip((KRect){(int16_t)2, (int16_t)(cv.h - 2 - hh * hr / 256), (int16_t)(cv.w - 4), (int16_t)hh}); return; }
++        if (hr) { draw_home_strip(a, (KRect){(int16_t)2, (int16_t)(CVH - 2 - hh * hr / 256), (int16_t)(CVW - 4), (int16_t)hh}); return; }
+     }
+     const int rise = k_strip_rise(a, now), h = a->group_held == K_GROUP_GLO ? strip_h() : tools_strip_h();
+     if (rise && a->group_held == K_GROUP_FX) { draw_live_surface(a, rise); return; }   /* FX held: Live FX's surface (draw_livefx.c) */
+-    if (rise && a->group_held != K_GROUP_GLO) { draw_tools_strip(a, (KRect){(int16_t)2, (int16_t)(cv.h - 2 - h * rise / 256), (int16_t)(cv.w - 4), (int16_t)h}); return; }
++    if (rise && a->group_held != K_GROUP_GLO) { draw_tools_strip(a, (KRect){(int16_t)2, (int16_t)(CVH - 2 - h * rise / 256), (int16_t)(CVW - 4), (int16_t)h}); return; }
+     int i;
+     if (!rise) {   /* (down: no squares to tap, but SONG's docked ones) */
+         if (!strip_docked) { for (i = 0; i < 16; i++) strip_sq[i].w = 0; for (i = 0; i < 11; i++) strip_bk[i].w = 0; }
+@@ -321,5 +336,5 @@ void draw_strip(const KApp *a)
+         return;
+     }
+     strip_docked = 0;
+-    draw_strip_at(a, (KRect){(int16_t)2, (int16_t)(cv.h - 2 - h * rise / 256), (int16_t)(cv.w - 4), (int16_t)h});
++    draw_strip_at(a, (KRect){(int16_t)2, (int16_t)(CVH - 2 - h * rise / 256), (int16_t)(CVW - 4), (int16_t)h});
+ }
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 0f9a537..88ac5b4 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -397,7 +397,7 @@ static void plug_widget(KApp *a, const KWidget *w, KRect cell, int mode)   /* mo
+         memset(&q, 0, sizeof q);
+         q.g.size = sizeof(KDraw); q.g.version = K_DRAW_VERSION; q.g.w = (int16_t)r.w; q.g.h = (int16_t)r.h;
+         q.g.step = -1;   /* (version 4: pic_live sets it for an engine's picture) */
+-        q.g.screen = (uint8_t)k_screen_kind(cv.w, cv.h); q.g.lit = (uint8_t)lo; q.g.text_h = (int16_t)g_text_h(GF_S);
++        q.g.screen = (uint8_t)k_screen_kind(CVW, CVH); q.g.lit = (uint8_t)lo; q.g.text_h = (int16_t)g_text_h(GF_S);
+         q.g.fill = pic_fill; q.g.line = pic_line; q.g.text = pic_text; q.g.text_w = pic_text_w; q.g.scope = pic_scope; q.g.host = &q;
+         q.g.curve = pic_curve;   /* (version 5) */
+         q.g.row = (int8_t)(fx || all ? -1 : row);   /* (MuckeFM, version 3) the row the knobs hold, the drum's lane in hand */
+@@ -501,7 +501,7 @@ static void plug_pair_web(KApp *a, const KLayout *L, const KLayout *E, KRect roo
+ }
+ int plugin_layout_view(KApp *a)
+ {
+-    const int t = a->track, edit = a->page == K_PAGE_EDIT, scr = k_screen_kind(cv.w, cv.h);
++    const int t = a->track, edit = a->page == K_PAGE_EDIT, scr = k_screen_kind(CVW, CVH);
+     const KLayout *L, *E;
+     const KEngine *en;
+     KRect p = pic, area;
+@@ -756,7 +756,7 @@ void sound_framed(KApp *a)
+     char wb[48] = "";
+     int wk = 2, chained, ly;
+     if (!k_track_missing(a, t)) {
+-        const int scr = k_screen_kind(cv.w, cv.h);
++        const int scr = k_screen_kind(CVW, CVH);
+         if (!edit && k_is_drum(a, t)) L = k_plugin_layout(a->sound[t], K_LPAGE_DRUM, scr);   /* (a drum's: its lane page, as plugin_layout_view) */
+         if (!L) L = k_plugin_layout(a->sound[t], edit ? K_LPAGE_EDIT : K_LPAGE_SOUND, scr);
+     }
+@@ -821,7 +821,7 @@ void pic_synth_vanilla(KApp *a)
+             if (i >= nitems) break;
+             k_set_bounds(a, K_NODE_PARAM, i, cr);
+             synth_control(a, edit ? K_PAGE_EDIT : K_PAGE_SOUND, i, cr,
+-                                 on || vector, hot, vector && cv.h <= 200);
++                                 on || vector, hot, vector && CVH <= 200);
+             /* Instrument pages keep both knob rows legible; the compact
+              * handheld control saves one text line so no ring is clipped. */
+         }
+diff --git a/src/ui/draw_wide.c b/src/ui/draw_wide.c
+index ed1258d..7189297 100644
+--- a/src/ui/draw_wide.c
++++ b/src/ui/draw_wide.c
+@@ -693,7 +693,7 @@ int synth_view_korgan_wide(KApp *a)
+     wide_head(a, K_PAGE_SOUND, row, 0, k_engine_at(a->sound[a->track]), a->track);
+     g_rrect_frame(&cv, wx + 7, y0, ww, y1 - y0, 5, 0x0B0806, KO_WELL);
+     g_hline_a(&cv, wx + 10, y0 + 1, ww - 6, 0x000000, 120);
+-    const int low = cv.h < 180;   /* (the Zero's 320 x 170) */
++    const int low = CVH < 180;   /* (the Zero's 320 x 170) */
+     ko_pitch = low ? 8 : KO_PITCH;
+     for (k = 0; k < 9; k++) ko_drawbar(a, 3 + k, wx + 7 + 4 + 8 + k * sp, y0 + 3 + (y1 - y0 - 1 - ko_bar_h()) / 2, 1);   /* (105 tall; 97) */
+     ko_pitch = KO_PITCH;
+@@ -772,12 +772,12 @@ int wide_panel_view(KApp *a)
+     const int n = pg == K_PAGE_LFO || pg == K_PAGE_ENV1 ? k_page_count(a, pg) : pg == K_PAGE_EDIT ? (mx ? 0 : en->nparams - en->page2) : (mx ? 0 : en->page2);
+     /* grid: the Zero's short screen (170), SOUND and EDIT: every engine as one even grid, four across and three down, each cell
+      * its label over its knob with the value beside it (mockup A: the engines' own views were too crowded there) */
+-    const int grid = cv.h < 180 && (pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && !drum_track(a) && !mx &&
+-                     !(pg == K_PAGE_SOUND && en->uid == K_UID('K', 'O', 'G', 'N') && cv.w == 320 && cv.h == 170);   /* (ORGAN's SOUND: its panel, 2026-11-24) */
++    const int grid = CVH < 180 && (pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && !drum_track(a) && !mx &&
++                     !(pg == K_PAGE_SOUND && en->uid == K_UID('K', 'O', 'G', 'N') && CVW == 320 && CVH == 170);   /* (ORGAN's SOUND: its panel, 2026-11-24) */
+     const int pitch = grid ? 38 : 56, vis = grid ? 3 : whole.h - 39 >= 3 * pitch - 8 ? 3 : 2;   /* (the rows in sight: three where the screen is tall, the H700's) */
+     const int rows = (n + 3) / 4, r0 = row + vis > rows ? (rows - vis < 0 ? 0 : rows - vis) : row;
+     int k, c, pk;
+-    if (cv.w < 300 || cv.w > 400 || cv.h > 240 || (pg != K_PAGE_SOUND && pg != K_PAGE_EDIT && pg != K_PAGE_LFO && !(pg == K_PAGE_ENV1 && drum_track(a)))) return 0;
++    if (CVW < 300 || CVW > 400 || CVH > 240 || (pg != K_PAGE_SOUND && pg != K_PAGE_EDIT && pg != K_PAGE_LFO && !(pg == K_PAGE_ENV1 && drum_track(a)))) return 0;
+     if ((pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && en->uid == K_UID('K', 'V', 'E', 'C'))
+         return 0; /* both VECTOR pages share the larger, labelled host XY preview */
+     if (pg == K_PAGE_SOUND && en->uid == K_UID('K', 'O', 'G', 'N') && !mx && !grid)
+@@ -853,9 +853,9 @@ int wide_panel_view(KApp *a)
+         return 1;
+     }
+     if (pk == 7) pk = 0;   /* (the kit's: the knobs as they were) */
+-    sk_cw = pk ? 42 : 62; sk_kr = cv.h < 180 ? 7 : 8; sk_gap = cv.h < 180 ? 3 : 4;
++    sk_cw = pk ? 42 : 62; sk_kr = CVH < 180 ? 7 : 8; sk_gap = CVH < 180 ? 3 : 4;
+     for (k = 0; k < vis && r0 + k < rows; k++) {
+-        const int sh = cv.h < 180;   /* (a shorter screen, the Zero's 170: smaller knobs, nearer their labels, the rows closer) */
++        const int sh = CVH < 180;   /* (a shorter screen, the Zero's 170: smaller knobs, nearer their labels, the rows closer) */
+         const int r = r0 + k, ly = wy + 32 - sh + k * (pitch - 4 * sh), ky = ly + 25 - sh, lit = r == row || pg == K_PAGE_SOUND || pg == K_PAGE_EDIT;
+         const int kx0 = pk == 4 ? wx + 104 : pk ? wx + 134 : wx + 26, kw = pk == 4 ? whole.w - 110 : pk ? whole.w - 142 : 0;
+         char num[4];
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 50d79de..0a110c8 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -500,10 +500,12 @@ int main(void){
+     }
+     {   /* (MuckeFM 0.8.33) HOME held: its list, however long; let go it stands. HOME again: the settings; any other control: away, and it does nothing else */
+         static const KAction OTHER[8]={{K_ACT_KEY,3,1,0},{K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,0},{K_ACT_PLAY,0,0,0},{K_ACT_REC,0,0,0},{K_ACT_SAVE,0,0,0},
+-                                       {K_ACT_KNOB_TURN,0,1,0},{K_ACT_SELECT_DELTA,1,0,0},{K_ACT_OCTAVE_DELTA,1,1,0}};
++                                       {K_ACT_KNOB_TURN,0,1,0},{K_ACT_SOUND_DELTA,1,0,0},{K_ACT_OCTAVE_DELTA,1,1,0}};
+         static KApp h,was;int k,pg;
+         for(k=0;k<12;k++){
+             k_init(&h);k_open_page(&h,K_PAGE_FX);if(k==11)k_stage(&h,1);pg=h.page;
++            if(!k){const uint8_t *q;int n=(k_tips_here(&h,&q)+K_HOME_TIPS-1)/K_HOME_TIPS,i;static KApp s;s=h;act(&s,K_ACT_HOME_DOWN,0,0,1000);k_tick(&s,1500);act(&s,K_ACT_HOME_UP,0,0,1600);   /* (0.8.37) SELECT: the page's shortcuts, stopping at both ends */
++                assert(n>0&&s.home_list==1);for(i=0;i<9;i++)act(&s,K_ACT_SELECT_DELTA,1,0,1700+i);assert(s.home_list==1+n&&s.page==h.page&&s.track==h.track);for(i=0;i<9;i++)act(&s,K_ACT_SELECT_DELTA,-1,0,1800+i);assert(s.home_list==1);act(&s,K_ACT_KEY,3,1,1900);assert(!s.home_list);}
+             act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,1500);assert(k_home_strip_rise(&h,1500)==256);k_tick(&h,9000);assert(!h.settings_open&&k_home_strip_rise(&h,9000)==256);
+             act(&h,K_ACT_HOME_UP,0,0,9100);k_tick(&h,60000);assert(h.home_list&&!h.home_held&&(int)h.page==pg&&!h.settings_open&&k_home_strip_rise(&h,60000)==256);
+             act(&h,K_ACT_MASTER_DELTA,1,0,60010);act(&h,K_ACT_KEY,3,0,60020);act(&h,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,60030);assert(h.home_list);   /* the pot, a release: it stands */
+diff --git a/tests/scene_sound_test.c b/tests/scene_sound_test.c
+index eef9987..4a565e5 100644
+--- a/tests/scene_sound_test.c
++++ b/tests/scene_sound_test.c
+@@ -70,6 +70,27 @@ int main(void)
+     a.clock_ms += 5000; act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); i = a.sound[1]; act(K_ACT_TYPE_DELTA, 1, 0); assert(a.sound[1] == i); act(K_ACT_TYPE_DELTA, 1, 0); assert(a.sound[1] != i); act(K_ACT_TYPE_DELTA, -1, 0); assert(a.sound[1] == i); act(K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0);
+     /* a value on a step a note is held over is saved; past its end it is not */
+     { static KApp c; int l; k_init(&c); k_track_engine(&c, 1, e1); assert(k_roll_add(&c, 1, 0, 0, 48, 8, 100) >= 0 && k_lock_set(&c, 1, 5, 0, 0, 40) && k_lock_set(&c, 1, 12, 0, 0, 40)); l = (int)k_song_save(&c, f2, sizeof f2); k_init(&b); assert(k_song_load(&b, f2, (size_t)l) == K_SONG_OK && k_lock_find(&b, 1, 5, 0, 0) >= 0 && k_lock_find(&b, 1, 12, 0, 0) < 0); }
++    /* undo does not reach the other instrument: neither a value nor a sound tool */
++    assert(k_song_load(&a, f1, n) == K_SONG_OK); a.track = 1; a.set_v[K_SET_KEYS] = 1; k_scene_apply(&a, 0); k_open_page(&a, K_PAGE_LFO); a.clock_ms += 5000; act(K_ACT_PARAM_DELTA, 0, 5); k_scene_apply(&a, 1); i = a.params[1][K_PAGE_LFO][0]; (void)k_hist_undo(&a); assert(a.params[1][K_PAGE_LFO][0] == i);
++    k_scene_apply(&a, 0); (void)k_seq_tool(&a, K_TOOL_SN_INIT, 0, 0); k_scene_apply(&a, 1); (void)k_hist_undo(&a); assert(a.sound[1] == e2);
++    /* a scene's copy (GLO + SAVE), a track switched on in it, the scenes cleared and back: the instruments go along */
++    memset(a.chain, 0, sizeof a.chain); a.chain[0].scene = a.chain[1].scene = 1; a.chain[0].bars = a.chain[1].bars = 1; k_scene_apply(&a, 1); assert(k_step_own(&a, 1) >= 0 && a.snd_on[1] == 1 && a.sound[1] == e2);
++    k_scene_apply(&a, 0); k_track_toggle(&a, 1, a.clock_ms); k_scene_apply(&a, 1); k_scene_apply(&a, 0); assert(a.snd_on[1] == 1); k_track_toggle(&a, 1, a.clock_ms); assert(!a.snd_on[1] && a.sound[1] == e1);
++    k_scene_apply(&a, 1); assert(k_scene_sound(&a, 1, 1) == 1); (void)k_seq_tool(&a, K_TOOL_SC_CLEAR, 1, 0); assert(!a.snd_on[1] && !a.scene_snd[1][1]); (void)k_hist_undo(&a); assert(k_scene_sound(&a, 1, 1) == 1); k_scene_apply(&a, 1); assert(a.sound[1] == e2);
++    /* no drums in one scene's place */
++    k_track_engine(&a, 1, k_engine_find(K_UID('D','R','U','M'))); assert(a.sound[1] == e2);
++    /* a value a cue holds for some bars: put back on the instrument it was made on */
++    { KCueChange c = {K_CUE_PARAM, 1, K_PAGE_LFO, 0, 99, 0}; int own, gst; k_scene_apply(&a, 1); gst = a.params[1][K_PAGE_LFO][0]; k_scene_apply(&a, 0); own = a.params[1][K_PAGE_LFO][0]; assert(own != 99 && gst != 99 && k_cue_add(&a, K_CUE_NOW, 0, &c, 1, 4) > 0);
++      if (a.params[1][K_PAGE_LFO][0] != 99) k_tick(&a, a.clock_ms += 20); assert(a.params[1][K_PAGE_LFO][0] == 99); k_scene_apply(&a, 1); assert(a.params[1][K_PAGE_LFO][0] == gst); k_scene_apply(&a, 0); assert(a.params[1][K_PAGE_LFO][0] == own); }
++    /* values on steps made on the other instrument come back as they were, whatever the track's own takes */
++    { static KApp c; const KEngine *g2 = k_engine_at(e2); int q; size_t l; assert(k_song_load(&a, f1, n) == K_SONG_OK); k_scene_apply(&a, 1); k_track_engine(&a, 1, e2); a.n_locks = 0; assert(k_roll_add(&a, 1, 1, 0, 50, 4, 100) >= 0);
++      for (q = 0; q < g2->nparams; q++) assert(k_lock_set(&a, 1, 16, 0, q, k_param_clamp(&g2->edit[q], 127))); l = k_song_save(&a, f2, sizeof f2); k_init(&c); assert(k_song_load(&c, f2, l) == K_SONG_OK);
++      for (q = 0; q < g2->nparams; q++) { const int z = k_lock_find(&c, 1, 16, 0, q); assert(z >= 0 && c.locks[z].v == k_param_clamp(&g2->edit[q], 127)); } }
++    /* an instrument that is not here: the track's own plays, and it is written back as it was read */
++    { static KApp c; static uint8_t f3[1 << 16]; size_t l, m2, q; memcpy(f2, f1, n); for (q = 0; q + 4 < n && memcmp(f2 + q, "GSND", 4); q++) {} assert(q + 4 < n); f2[q + 7] ^= 0x55; f2[q + 8] ^= 0x55;
++      { unsigned cr = 0xFFFF; size_t z; int y; for (z = 0; z < n - 2; z++) { cr ^= (unsigned)f2[z] << 8; for (y = 0; y < 8; y++) cr = cr & 0x8000 ? (cr << 1 ^ 0x1021) & 0xFFFF : cr << 1 & 0xFFFF; } f2[n - 2] = (uint8_t)cr; f2[n - 1] = (uint8_t)(cr >> 8); } l = n; k_init(&c); assert(l && k_song_load(&c, f2, l) == K_SONG_OK); k_scene_apply(&c, 1); assert(!c.snd_on[1] && c.sound[1] == e1); m2 = k_song_save(&c, f3, sizeof f3);
++      for (m = 0; m + 4 < m2 && memcmp(f3 + m, "GSND", 4); m++) {} assert(m + 4 < m2 && !memcmp(f3 + m, f2 + q, 6u + f2[q + 4])); }
++    assert(k_song_load(&a, f1, n) == K_SONG_OK); a.track = 1;
+     /* on the beat: launched and in the chain, the app near or far behind; the first note as loud as when nothing changes */
+     memset(a.chain, 0, sizeof a.chain); a.chain[0].scene = 0; a.chain[0].bars = 1; a.chain[1].scene = 1; a.chain[1].bars = 2;
+     for (i = 0; i < 4; i++) { x = beat(1, i & 1, i & 2 ? 230 : 25); a.scene_snd[1][1] = 0; k_scene_apply(&a, 0); a.sound[1] = e2; { KSnd s = a.snd[K_TRACKS]; k_sound_values(&s, a.params[1]); }
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 68a7811..f76761b 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -128,9 +128,10 @@ static void test_drum(void)
+ }
+ static void test_locks_play(void)
+ {
+-    const int k = 3;
++    int k = 3;
+     int base;
+     fresh();
++    while (k_param_clamp(&k_engine_at(app.sound[0])->edit[k], app.params[0][K_PAGE_SOUND][4 + k] + 7) != app.params[0][K_PAGE_SOUND][4 + k] + 7) k++;   /* (a value with room: the sound keeps to its range) */
+     k_roll_add(&app, 0, 0, 0, 60, 1, 100);
+     k_roll_add(&app, 0, 0, 1, 60, 1, 100);
+     base = app.params[0][K_PAGE_SOUND][4 + k];
