@@ -319,4 +319,4 @@ ENV opens an instrument's own envelopes; the sound itself in the envelope pictur
 A sign for every instrument, moving on the beat; another instrument on a track in a scene; HOME's list shows the page's shortcuts; step values on held notes are saved.
 - GitHub release v0.8.37 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `097ff9165debadb076979f66b4dac9dc966ec57f7037c8b0e9d8e227ae223024`.
-- Resource hub: no comment posted yet.
+- Resource hub: comment posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8031472725
