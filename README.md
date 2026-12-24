@@ -94,7 +94,7 @@ one back.
 ## Beside the FM-1
 
 - **[Companion](https://marcvannuffel.github.io/MuckeFM/companion/)**: a page for your phone or computer. It shows help for the page
-  you are on, records, masters and shares your takes, and backs up your songs. The FM-1 shows its QR code when it starts.
+  you are on, records your takes, masters them (also towards a song you like: Match) and shares them, and backs up your songs. The FM-1 shows its QR code when it starts.
 - **[Archiv](https://marcvannuffel.github.io/MuckeFM/archiv/)**: your songs and sounds, kept in the browser.
 - **[MCP server](mcp/README.md)**: Claude reads and edits the song on your FM-1. *"Track 2 Stier rolling in F, 132 BPM, keep it in
   slot 4."*

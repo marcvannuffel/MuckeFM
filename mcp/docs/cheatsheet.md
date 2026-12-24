@@ -45,7 +45,7 @@ SAVE yes · store
 HOME no · back
 HOME + SAVE quick save
 HOME + REC undo
-HOME long, HOME settings
+HOME long, HOME settings · SELECT this page's keys
 ### Scenes & songhold GLO
 GLO + white launch scene
 GLO + empty keep as scene
