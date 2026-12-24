@@ -333,11 +333,11 @@ Letters that can be read on the device: HOME's list, the settings, pink and viol
 The Companion's and the Archiv's masters no longer break up on loud songs; the firmware as 0.8.38.
 - GitHub release v0.8.39 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `141ce12acd0fb7d82b10c7136cc1ddc09b50d280b1f15496afd6ead912706efd`.
-- Resource hub: no comment posted yet.
+- Resource hub: comment for 0.8.38 to 0.8.40 and the films posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8033246090
 
 ## 0.8.40 (2026-12-24)
 
 The Companion's Match: a master towards a song you like; the firmware as 0.8.38.
 - GitHub release v0.8.40 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `4fddd9611aef31e1fd4eba6bfbe02ef29d1c486704f73d79bc3652b443f84746`.
-- Resource hub: no comment posted yet.
+- Resource hub: comment for 0.8.38 to 0.8.40 and the films posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8033246090
