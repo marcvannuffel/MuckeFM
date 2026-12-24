@@ -98,9 +98,9 @@ function takeRow(t) {   // a recording from the Companion: its master, a format,
   const fsel = document.createElement("select"); Object.keys(FORMATS).forEach((f) => { const o = document.createElement("option"); o.value = o.textContent = f; fsel.append(o); }); fsel.value = t.f || "MP3 320";
   fsel.onchange = () => { t.f = fsel.value; takes.patch(t.id, { f: t.f }); };
   let full = null; const pcm = async () => full || (full = await takes.get(t.id));   // (the audio: loaded when wanted)
-  const out = async () => { status(`Mastering ${t.m || "Club"}…`); const b = await master(await pcm(), t.m || "Club"); status(`Encoding ${fsel.value}…`); const e = await encode(b, fsel.value); status(""); return { name: `${t.name} (${t.m || "Club"}).${e.ext}`, blob: e.blob, b }; };
+  const out = async () => { status(`Mastering ${t.m || "Club"}…`); const b = await master(await pcm(), t.m || "Club", t.ref); status(`Encoding ${fsel.value}…`); const e = await encode(b, fsel.value); status(""); return { name: `${t.name} (${t.m || "Club"}).${e.ext}`, blob: e.blob, b }; };
   const b = (txt, f, hot) => { const x = document.createElement("button"); x.textContent = txt; if (hot) x.className = "hot"; x.onclick = f; acts.append(x); return x; };
-  b("Listen", async () => { try { status(`Mastering ${t.m || "Club"}…`); const bb = await master(await pcm(), t.m || "Club"); if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(bb)); status(""); au.play().catch(() => {}); } catch (e) { status(e.message, "bad"); } });
+  b("Listen", async () => { try { status(`Mastering ${t.m || "Club"}…`); const bb = await master(await pcm(), t.m || "Club", t.ref); if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(wav(bb)); status(""); au.play().catch(() => {}); } catch (e) { status(e.message, "bad"); } });
   acts.append(fsel);
   b("Share", async () => { let o; try { o = await out(); } catch (e) { status(e.message, "bad"); return; } const r = await shareAudio(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "Downloaded (this browser can't share files here)." : "", "ok"); }, true);
   b("Download", async () => { let o; try { o = await out(); } catch (e) { status(e.message, "bad"); return; } dlAudio(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); });

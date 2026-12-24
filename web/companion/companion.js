@@ -7,7 +7,7 @@ import { UsbRec, crumb, lastCrumb } from "./usbrec.js";
 import { takes, files, migrateCompanion } from "../lib/store.js";
 import { onWant, onFree } from "../lib/handoff.js";
 import { SLOTS, listSlots, pull, push, zip, fileName, fileInfo } from "./transfer.js";
-import { MASTERS, FORMATS, master, wav, encode, share, download, wave } from "../lib/audio.js";
+import { MODES, FORMATS, master, reference, wav, encode, share, download, wave } from "../lib/audio.js";
 
 const $ = (id) => document.getElementById(id);
 /* the steps as tabs (1 connect, 2 Jetzt, 3 rec, 4 share, 5 songs, 6 claude; #songs etc. opens one); what happens moves on by itself */
@@ -367,6 +367,12 @@ $("stop").onclick = () => stopRec();
 
 /* ---------- takes: in the site's store, filed under the song they were made with; a master, a format, share ---------- */
 async function addTake(t) { await takes.add(t); drawTakes(); }
+function askFile() {   // the device's own picker: a song, or nothing
+  return new Promise((ok) => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = "audio/*,.mp3,.wav,.flac,.m4a,.ogg";
+    i.onchange = () => ok(i.files[0] || null); i.addEventListener("cancel", () => ok(null)); i.click();
+  });
+}
 async function drawTakes() {
   const all = (await takes.list()).reverse(), ul = $("takes");   // (without their audio: each loaded when mastered)
   ul.innerHTML = all.length ? "" : '<li class="note">No takes yet. Press PLAY on the FM-1 (auto) or ● Rec.</li>';
@@ -375,7 +381,8 @@ async function drawTakes() {
     li.innerHTML = `<span class="name"></span><small></small><canvas></canvas>
       <div class="row"><button class="hot big" data-a="play">▶ Listen</button></div>
       <p class="note">RAW = as recorded, no mastering. Switch while it plays: it goes on at the same spot – before / after.</p>
-      <div class="seg m">${Object.keys(MASTERS).map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
+      <div class="seg m">${MODES.map((k) => `<button data-m="${k}"${k === (t.m || "Club") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
+      <p class="note ref" hidden><span></span> <button>Other song</button></p>
       <audio controls preload="none"></audio>
       <div class="seg f" style="margin-bottom:.5rem">${Object.keys(FORMATS).map((k) => `<button data-f="${k}"${k === (t.f || "MP3 320") ? ' class="sel"' : ""}>${k}</button>`).join("")}</div>
       <div class="row"><button class="hot" data-a="share">Share</button><button data-a="dl">Download</button><button data-a="del">Delete</button></div>`;
@@ -384,13 +391,23 @@ async function drawTakes() {
     const au = li.querySelector("audio"), cv = li.querySelector("canvas");
     let cur = null, full = null;
     const made = {};   // (each master made once for this take: its buffer and its URL, so A/B switching is instant)
+    const line = () => { const p = li.querySelector(".ref"); p.hidden = t.m !== "Match" || !t.ref; if (t.ref) p.querySelector("span").textContent = `Towards “${t.ref.name}”.`; };
+    line();
+    const pick = async () => {   // Match: a song from this device, measured here; what was measured is kept for the next take, the song is not
+      const f = await askFile(); if (!f) return false;
+      status(`Measuring “${f.name}”…`); const r = await reference(f);
+      try { localStorage.setItem("muckefm-match", JSON.stringify(r)); } catch { /* (full, private: for this take only) */ }
+      if (made.Match) { URL.revokeObjectURL(made.Match.url); delete made.Match; }
+      t.ref = r; return true;
+    };
     const go = async (m) => {
+      if (m === "Match" && !t.ref) { try { t.ref = JSON.parse(localStorage.getItem("muckefm-match")); } catch { t.ref = null; } if (!t.ref && !(await pick())) { status("Match goes by a song you like: tap it again and pick one from this device. It is not uploaded.", ""); return; } }
       if (!full) full = await takes.get(t.id);
       au.hidden = false;
       li.querySelectorAll(".m button").forEach((b) => b.classList.toggle("sel", b.dataset.m === m));
       if (!made[m]) {
         status(m === "Raw" ? "Raw take…" : `Mastering: ${m}…`);
-        const b = await master(full, m);
+        const b = await master(full, m, t.ref);
         made[m] = { b, url: URL.createObjectURL(wav(b)) };
       }
       const playing = !au.paused, pos = au.currentTime || 0;   // (switching while it plays: the same spot, playing on)
@@ -398,8 +415,8 @@ async function drawTakes() {
       au.src = made[m].url; wave(cv, cur.b);
       if (pos) au.addEventListener("loadedmetadata", () => { au.currentTime = Math.min(pos, au.duration || pos); }, { once: true });
       if (playing) au.play().catch(() => {});
-      status(m === "Raw" ? "RAW: as recorded, no mastering." : `${m}: mastered. Compare with RAW.`, "ok");
-      t.m = m; takes.patch(t.id, { m });
+      status(m === "Raw" ? "RAW: as recorded, no mastering." : m === "Match" ? `Match: towards “${t.ref.name}”. Compare with RAW.` : `${m}: mastered. Compare with RAW.`, "ok");
+      t.m = m; line(); takes.patch(t.id, m === "Match" ? { m, ref: t.ref } : { m });
     };
     const pb = li.querySelector('[data-a="play"]');
     au.addEventListener("play", () => { pb.textContent = "❚❚ Pause"; });
@@ -415,6 +432,7 @@ async function drawTakes() {
       return { name: `${t.name} (${cur.m}).${e.ext}`, blob: e.blob };
     };
     li.querySelector(".m").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.m).catch((e) => status("Master failed: " + e.message, "bad")); };
+    li.querySelector(".ref button").onclick = async () => { try { if (await pick()) await go("Match"); } catch (e) { status(e.message, "bad"); } };
     li.querySelector(".f").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; t.f = b.dataset.f; takes.patch(t.id, { f: t.f }); li.querySelectorAll(".f button").forEach((x) => x.classList.toggle("sel", x === b)); };
     li.querySelector('[data-a="share"]').onclick = async () => { try { const o = await out(); const r = await share(o.name, o.blob); status(r === 1 ? "Shared." : r === 0 ? "This browser can't share files here: downloaded instead." : "", "ok"); } catch (e) { status(e.message, "bad"); } };
     li.querySelector('[data-a="dl"]').onclick = async () => { try { const o = await out(); download(o.name, o.blob); status(`${o.name} downloaded.`, "ok"); } catch (e) { status(e.message, "bad"); } };
