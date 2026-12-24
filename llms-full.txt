@@ -444,6 +444,10 @@ Standard*). A switch makes the FM-1 drop off USB for a second; the Companion con
    ■ Stop by hand. Up to 20 minutes.
 3. Tab 4: ▶ Listen, tap RAW (no mastering) or CLUB / WARM / CLEAR while it plays to compare at the same spot; MP3 320, MP3 192 or
    WAV; Share or Download. Takes stay in this browser and appear in the Archiv under their song.
+4. **MATCH** goes by a song you like: tap it, pick a song from your device (MP3, WAV ...). The Companion measures its tone, loudness, density and
+   width and takes your take most of the way there, gently: 6 dB at most in any part of the sound, and never louder than stays clean. The song is
+   not uploaded and not kept, only what was measured. *Other song* picks another; the last one is there for the next take. A song in the same
+   style works best.
 
 After each take a line says which way it recorded and whether anything was lost (holes, the FM-1's USB counters).
 
