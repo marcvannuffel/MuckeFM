@@ -30,7 +30,7 @@ chain, and effects you punch in while it plays. Built on [Fune](https://github.c
 **[User guide](https://marcvannuffel.github.io/MuckeFM/guide/)** ·
 [Cheatsheet](https://marcvannuffel.github.io/MuckeFM/cheatsheet.html) ·
 [Releases](https://github.com/marcvannuffel/MuckeFM/releases) ·
-[Video](docs/hub/tour.mp4)
+Two songs from raw to mastered: [HOCHOFEN, techno](https://marcvannuffel.github.io/MuckeFM/films/hochofen.mp4) · [PATINA, trip hop](https://marcvannuffel.github.io/MuckeFM/films/patina.mp4) · [the demo songs](docs/hub/tour.mp4)
 
 > **Alpha.** It is played on real FM-1s, but things still change. Back up your songs before an update. You install it at your own
 > risk; [M-VAVE's own firmware](https://www.m-vave.com/download.html) can be put back at any time.
