@@ -36,6 +36,7 @@ step + a later step note length
 step long step menu
 SEQ + white N N steps long
 ALGORITHM pattern A–H
+GLO + PRESETS its own sound
 PRESETS tracker: the column
 SEQ + REC clear · + PRESETS Groove
 SEQ + ALGORITHM speed 1x–1/8

@@ -159,6 +159,8 @@ A **scene** is what every track plays at once: a pattern (A–D) or a rest. Ther
   loops until you launch another.
 - (MuckeFM 0.8.37) **GLO held + ALGORITHM**: another instrument for the track in hand in the scene sounding, taken on the bar (the first detent only
   shows it); the other scenes keep the track's own. An instrument is on a track once: its sound the same in every scene that plays it there.
+- (MuckeFM 0.8.41) **GLO held + PRESETS**: a sound of its own for the pattern in hand, the same instrument's, a drum's lanes too: the track's, then the ones
+  its patterns have, then a new one, a copy of what sounds. It comes with the pattern on the bar; a scene's other instrument goes before it.
 - **GLO held + an empty white key** keeps what plays now in that scene (the balloon: *Scene 5*). A used scene is never
   overwritten from the keys: use SONG's *Store*.
 - (MuckeFM) **A scene keeps Live FX.** Lock one or more Live FX (FX held, a white key tapped twice: Duck, High, Roll …), then keep
