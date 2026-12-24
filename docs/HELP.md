@@ -276,7 +276,8 @@ Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the gui
      the envelopes, the amp …); the stage the knobs set now is lit in the track's colour;
    - bottom left the **preset**: its name, *INIT* when there is none (a fresh instrument), a `*` after it when it was changed;
    - bottom right the **lit stage's name** (*FILTER*, *DRIVE*, *FILTER + ENV*) with **row dots**: one a row of four values, the
-     filled one the row in hand, rings the others. SELECT goes to the next row.
+     filled one the row in hand, rings the others. SELECT goes to the next row; so does the page's own button pressed
+     again (SEL, EDIT, ENV, LFO, FX; after the last row the first, since 0.8.42). ENV's dots count all its rows, ENV 2's too.
    ENV shows where the envelope goes at the foot, right (*PITCH*, *FILTER*, no arrow), and the segments' times inside the graph.
    Oscillator waves are drawn without frames. Pages without a chain keep pills over the picture for their rows (a bus: *Reverb* and
    *Sends*; SCL: *Scale* and *Length*; Kiesel's lanes *BD … RS*); Mutter's five rows are a small **map** (a line a row, a bar a value).
@@ -570,7 +571,7 @@ LFO nor the envelopes reach the effects themselves (inserts, buses); the LFO's *
 
 On all five the LFO runs free across the notes: a sequence of short notes or drum hits gets a new LFO value on every step, so a
 filter sweep moves across the whole pattern (Fune's own engines restart it at PHS when a note comes after silence). Where an
-instrument has no ENV 1, the ENV key opens its own envelopes (since 0.8.36), then ENV 2, then the first again, and the screen says which:
+instrument has no ENV 1, the ENV key (and SELECT) goes through its own envelopes, then ENV 2's two rows, and the screen says which:
 Stier the filter's (SEL's second row), the loudness (EDIT's second row); Mutter the loudness (SEL's row *Env*), the filter's decay FDCY
 (*Filter*), the pitch's decay VDCY (*Tone*). They are the same rows SEL and EDIT show; the light stays on ENV. Kiesel: ENV 2 directly, each
 sound's length is its DCAY. ENV 2 is an extra on top, and does nothing until AMT and LVL are turned.

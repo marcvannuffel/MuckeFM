@@ -18,7 +18,7 @@ written for the FM-1 first. The computer, the Cardputer Zero and handhelds with 
 | SELECT (encoder) | moves through rows; held HOME + SELECT changes the track |
 | ALGORITHM (encoder) | the engine on a synth page, the effect on FX, the pattern A–D on a sequencer page |
 | PRESETS (encoder) | the next or previous preset of the track in hand |
-| Page buttons | SEQ, GLO, HOME, SEL (sound), EDIT, ENV, LFO, FX, ARP: a press opens the family's first page, the next press its next page |
+| Page buttons | SEQ, GLO, HOME, SEL (sound), EDIT, ENV, LFO, FX, ARP: a press opens the family's first page, the next press its next page; SEL, EDIT, ENV, LFO and FX: the next row, as SELECT |
 | PLAY, REC | play (from the bar's first step) / stop; HOME held + PLAY plays on from where it stopped; arm recording |
 | OCT+ / OCT- | (MuckeFM 0.8.12) the next or previous track, round. The octave: the last black key held + OCT (or HOME + OCT, HOME + PRESETS); where the keys are steps, the note a new step gets (C4 at first) moves too |
 | SAVE | save, load, name and erase songs; on a synth page, overwrite the preset in hand; when something asks, OK |
