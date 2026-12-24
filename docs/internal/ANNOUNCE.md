@@ -341,3 +341,10 @@ The Companion's Match: a master towards a song you like; the firmware as 0.8.38.
 - GitHub release v0.8.40 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `4fddd9611aef31e1fd4eba6bfbe02ef29d1c486704f73d79bc3652b443f84746`.
 - Resource hub: comment for 0.8.38 to 0.8.40 and the films posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8033246090
+
+## 0.8.41 (2026-12-24)
+
+A sound of its own for a pattern (GLO + PRESETS).
+- GitHub release v0.8.41 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `5e8bd8a82a2456deba229c0c832832692fcfb3b75bfef78c3ec8376771db29fb`.
+- Resource hub: no comment posted yet.

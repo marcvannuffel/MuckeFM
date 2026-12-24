@@ -1,0 +1,948 @@
+From ba5db3fe9ee41e360ab1f5333b61f703819442c1 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:12:32 +0100
+Subject: [PATCH 289/290] A sound of its own for a pattern: GLO + PRESETS, a
+ drum's lanes too, taken on the bar
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt             |   4 ++
+ src/kreisel.c              |  30 ++++++----
+ src/kreisel.h              |  18 ++++--
+ src/kreisel_audio.c        |  54 +++++++++++------
+ src/kreisel_audio.h        |   3 +-
+ src/kreisel_dice.c         |   2 +-
+ src/kreisel_frame.c        |  12 +++-
+ src/kreisel_scene.c        | 103 ++++++++++++++++++++++++++++---
+ src/kreisel_seqtool.c      |  21 +++----
+ src/kreisel_song.c         |  48 ++++++++++++---
+ src/ui/draw_header.c       |   5 +-
+ src/ui/draw_song.c         |   4 +-
+ tests/pattern_sound_test.c | 120 +++++++++++++++++++++++++++++++++++++
+ 13 files changed, 359 insertions(+), 65 deletions(-)
+ create mode 100644 tests/pattern_sound_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 044940c..972764c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -289,6 +289,10 @@ add_test(NAME kreisel_lfo_free_test COMMAND kreisel_lfo_free_test)
+ add_executable(kreisel_scene_sound_test tests/scene_sound_test.c)   # (0.8.37) a scene's own instrument on a track
+ target_link_libraries(kreisel_scene_sound_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_scene_sound_test COMMAND kreisel_scene_sound_test)
++add_executable(kreisel_pattern_sound_test tests/pattern_sound_test.c)   # (0.8.41) a pattern's own sound, a drum's lanes too
++target_include_directories(kreisel_pattern_sound_test PRIVATE sdk)
++target_link_libraries(kreisel_pattern_sound_test PRIVATE kreisel_core m)
++add_test(NAME kreisel_pattern_sound_test COMMAND kreisel_pattern_sound_test)
+ add_executable(kreisel_hint_test tests/hint_test.c)   # what it says when something is not heard; GLO + a black key switches the track in the scene
+ target_link_libraries(kreisel_hint_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_hint_test COMMAND kreisel_hint_test)
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1444bfc..b80a749 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -63,6 +63,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+     X(T_HOME_PLAY,"HOME + PLAY","play on where it stopped") \
+     X(T_HOME_SAVE,"HOME + SAVE","save the song in its place") \
+     X(T_GLO_ALGORITHM,"GLO + ALGORITHM","another instrument here") \
++    X(T_GLO_PRESETS,"GLO + PRESETS","own sound for this pattern") \
+     X(T_HOME_K1_K4,"HOME + K1-K4","a value to its default") \
+     X(T_FX_WHITE_KEY,"FX + white key","live FX, tap twice: lock") \
+     X(T_HOME_HELD_HOME,"HOME held: HOME","settings (Tips)") \
+@@ -131,14 +132,14 @@ enum{TIP_TEXTS(TIP_ID) T_COUNT};
+ static const char TIP_ALL[]=TIP_TEXTS(TIP_TEXT);
+ static const uint8_t TIP_HOME[]={T_HOME_ARP,T_HOME_SELECT,T_GLO_BLACK_KEY_1_4,T_GLO_BLACK_KEY_6_9,T_HOME_GLO,T_HOME_SEQ,
+     T_HOME_REC,T_HOME_PLAY,T_HOME_SAVE,T_HOME_K1_K4,T_FX_WHITE_KEY,T_HOME_HELD_HOME,T_STEP_HELD_LONG};
+-static const uint8_t TIP_STEP[]={T_SEQ_WHITE_KEY,T_STEP_OTHER_STEP,T_STEP_OTHER_STEP_2X,T_STEP_K1_K4,T_STEP_PRESETS,
++static const uint8_t TIP_STEP[]={T_SEQ_WHITE_KEY,T_GLO_PRESETS,T_STEP_OTHER_STEP,T_STEP_OTHER_STEP_2X,T_STEP_K1_K4,T_STEP_PRESETS,
+     T_STEP_HOME_K1_K4,T_SEQ_SELECT,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG,T_LAST_BLACK_KEY,T_SEQ_REC,T_SEQ_PRESETS,T_SEQ_ALGORITHM};
+-static const uint8_t TIP_DRUM[]={T_BLACK_KEY,T_SEQ_BLACK_KEY,T_STEP_K1_K4,T_SEQ_SELECT,T_STEP_PRESETS,T_SEQ_WHITE_KEY};
++static const uint8_t TIP_DRUM[]={T_BLACK_KEY,T_GLO_PRESETS,T_SEQ_BLACK_KEY,T_STEP_K1_K4,T_SEQ_SELECT,T_STEP_PRESETS,T_SEQ_WHITE_KEY};
+ static const uint8_t TIP_ROLL[]={T_K3_LEN,T_SEQ_SELECT,T_HOME_REC,T_LAST_BLACK_KEY_2,T_REC_STOPPED_KEYS,T_PRESETS,
+     T_THE_SAME_KEY_AGAIN};
+ static const uint8_t TIP_SONG[]={T_GLO_WHITE_KEY,T_GLO_EMPTY_WHITE_KEY,T_GLO_ALGORITHM,T_GLO_SELECT,T_REC_WHITE_KEYS,T_K3_K4,T_THE_END_K3_K4,
+     T_LAST_BLACK_KEY_3,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG};
+-static const uint8_t TIP_SOUND[]={T_SELECT,T_ALGORITHM,T_SEL_ALGORITHM,T_PRESETS_2,T_SEL_SELECT,T_SAVE_SAVE,T_EDIT};
++static const uint8_t TIP_SOUND[]={T_SELECT,T_GLO_PRESETS,T_ALGORITHM,T_SEL_ALGORITHM,T_PRESETS_2,T_SEL_SELECT,T_SAVE_SAVE,T_EDIT};
+ static const uint8_t TIP_EDIT[]={T_HOME_K1_K4,T_EDIT_SELECT,T_SAVE_SAVE};
+ static const uint8_t TIP_ENV[]={T_HOME_K1_K4,T_SAVE_SAVE};
+ static const uint8_t TIP_FX[]={T_ALGORITHM_2,T_PRESETS_3,T_K4,T_FX_WHITE_KEY,T_FX_WHITE_KEY_16};
+@@ -1051,7 +1052,7 @@ int k_pattern_ask(KApp *a, int t, int p)
+     if ((unsigned)t >= K_TRACKS) return 0;
+     p = clamp(p, 0, K_PAT_M);
+     if (!a->playing || a->count_in) {   /* stopped: at once (a hand's change: the track's rest lifted) */
+-        const int rested = a->rest >> t & 1, ch = k_pattern_set(a, t, p);
++        const int rested = a->rest >> t & 1, ch = k_pattern_hand(a, t, p);
+         a->pat_next[t] = 0;
+         k_scene_hand(a, t);
+         return ch || rested;
+@@ -2681,7 +2682,7 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+  * following when it is the track in hand (PRESETS: a preset of another engine) */
+ void k_track_engine(KApp *a,int t,int e) {
+     const int old=a->sound[t];
+-    if(t<0||t>=K_TRACKS||e<0||e>=k_engine_count()||e==old||(a->snd_on[t]&&k_engine_at(e)->drum))return;   /* (0.8.37: no drums in one scene's place) */
++    if(t<0||t>=K_TRACKS||e<0||e>=k_engine_count()||e==old||!k_sound_fits(a,t,e))return;   /* (0.8.37: no drums in one scene's place) */
+     k_hist_forget_sound(a,t);   /* (D7: the old engine's values are not this one's) */
+     a->sound[t]=e;engine_switch(a,t,old);
+     if(t==a->track)seq_follow(a);
+@@ -2713,9 +2714,9 @@ static void engine_go(KApp *a,int d,int bin,uint32_t ms) {   /* bin: 1 the bin,
+     const int old=a->sound[a->track],cnt=k_engine_count(),strict=bin==2;
+     if(strict)bin=0;
+     if(!d)return;
+-    for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin&&!(a->snd_on[a->track]&&k_engine_at(e)->drum))list[n++]=e;}
++    for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if((k_engine_source(e)==K_SRC_MUCKEFM)!=bin&&k_sound_fits(a,a->track,e))list[n++]=e;}
+     if(!n&&strict)return;   /* (0.8.5) ALGORITHM with none of ours: nothing */
+-    if(strict)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if(k_engine_source(e)!=K_SRC_MUCKEFM&&!(a->snd_on[a->track]&&k_engine_at(e)->drum))list[n++]=e;}
++    if(strict)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++){e=k_engine_by_rank(r);if(k_engine_source(e)!=K_SRC_MUCKEFM&&k_sound_fits(a,a->track,e))list[n++]=e;}
+         /* (0.8.6) ALGORITHM: ours, then the rest (Fune's engines, other plugins) after them, round; SEL held + ALGORITHM the rest only */
+     if(!n)for(r=0;r<cnt&&n<(int)(sizeof list/sizeof list[0]);r++)list[n++]=k_engine_by_rank(r);   /* (a touch, a D-pad on the engine's bar: every engine) */
+     if(!n)return;
+@@ -2738,6 +2739,13 @@ static void scene_engine(KApp *a,int d,uint32_t ms) {
+     }
+     k_balloon_show(&a->balloon,K_BALLOON_SOUND,ms);   /* (over the instrument's own; no scene, a drum track: the screen says it) */
+ }
++/* (0.8.41) GLO held + PRESETS: a sound of its own for the pattern in hand, of the track's instrument: the track's, the ones its patterns have, then a
++ * new one, a copy of what sounds; the first detent only shows */
++static void pat_sound(KApp *a,int d,uint32_t ms) {
++    const int seen=a->balloon.kind==K_BALLOON_PATSND&&k_balloon_active(&a->balloon,ms);
++    if(seen&&!k_pat_sound_turn(a,a->track,d)){k_balloon_show(&a->balloon,K_BALLOON_LOCKS_FULL,ms);a->balloon.in_ms=ms;return;}
++    k_balloon_show(&a->balloon,K_BALLOON_PATSND,ms);
++}
+ static void dispatch(KApp *a,KAction e);
+ /* the tools' list over STEP, DRUM and ROLL (kreisel_seqtool.c): SELECT (or up / down) the row, a knob its
+  * values; a tool with values is tried on the track as they turn (heard and seen at once), SAVE / ACCEPT keeps it, HOME / BACK
+@@ -2781,7 +2789,7 @@ static void tools_do(KApp *a){   /* SAVE / ACCEPT: the row's tool kept (tried al
+         const int d=clamp(a->tool_x[t],0,K_PAT_M),tr=a->track;
+         if(d!=(a->pattern[tr]&K_PAT_M)){
+             if(a->playing&&!a->count_in)a->chain_play=0;
+-            (void)k_pattern_set(a,tr,d);a->pat_next[tr]=0;k_scene_hand(a,tr);
++            (void)k_pattern_hand(a,tr,d);a->pat_next[tr]=0;k_scene_hand(a,tr);
+             k_balloon_show(&a->balloon,K_BALLOON_PATTERN,a->clock_ms);
+         }
+     }
+@@ -3140,8 +3148,8 @@ static void dispatch(KApp *a,KAction e) {
+         if(e.b&&e.a>=0&&e.a<K_STEPS&&e.a<K_SCENES){const int len=k_chain_len(a);if(k_chain_insert(a,len,e.a,4))song_focus(a,len);}
+         return;
+     }
+-    if(e.type==K_ACT_TYPE_DELTA && e.a && a->group_held==K_GROUP_GLO && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->tools_open){
+-        a->group_combo=1;scene_engine(a,e.a,e.time_ms);return;
++    if((e.type==K_ACT_TYPE_DELTA||e.type==K_ACT_SOUND_DELTA) && e.a && a->group_held==K_GROUP_GLO && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->tools_open){
++        a->group_combo=1;(e.type==K_ACT_SOUND_DELTA?pat_sound:scene_engine)(a,e.a,e.time_ms);return;
+     }
+     if(e.type==K_ACT_TYPE_DELTA && e.a && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open &&
+        !a->save_open && !a->save_ask && !a->name_open){
+@@ -3488,7 +3496,7 @@ static void dispatch(KApp *a,KAction e) {
+             else{int t;uint8_t w[K_TRACKS];a->stop_step=(int8_t)(a->step>=0?(a->step+1)%K_STEPS:0);a->beat=-1;a->step=-1;a->chain_play=0;
+                 memcpy(w,a->pat_next,sizeof w);   /* stopped: what waited is taken now, the scene first (as the bar takes them) */
+                 if(a->scene_next>=0)k_scene_apply(a,a->scene_next);
+-                for(t=0;t<K_TRACKS;t++)if(w[t]){k_pattern_set(a,t,w[t]-1);a->pat_next[t]=0;k_scene_hand(a,t);}}
++                for(t=0;t<K_TRACKS;t++)if(w[t]){k_pattern_hand(a,t,w[t]-1);a->pat_next[t]=0;k_scene_hand(a,t);}}
+             if(a->chain_play){memset(a->pat_next,0,sizeof a->pat_next);a->scene_next=-1;}
+             break;
+         case K_ACT_TRACK_DELTA:a->track=wrap(a->track+e.a,K_TRACKS);seq_follow(a);roll_aim(a);break;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 542eb4d..8141fb9 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -134,7 +134,7 @@ typedef struct { uint8_t id, track, page, idx, view; } KParamRef;   /* a value:
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV, K_BALLOON_SOUND } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV, K_BALLOON_SOUND, K_BALLOON_PATSND } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -283,7 +283,8 @@ typedef struct {
+ 
+ #define K_GUESTS 8
+ #define K_SND_N 52
+-typedef struct { int8_t sound, factory, slot; uint8_t dirty, owner; char name[K_NAME_LEN + 1]; int8_t v[K_SND_N]; } KSnd;   /* (0.8.37) a track's sound, kept: its engine, its values, ENV, LFO; owner: a guest's track + 1 (0 free) */
++typedef struct { int8_t sound, factory, slot; uint8_t dirty, owner; char name[K_NAME_LEN + 1]; int8_t v[K_SND_N], kit[K_LANES][K_LANE_VALS]; } KSnd;   /* (0.8.37) a track's sound, kept: its engine, its values, ENV, LFO, (0.8.41) a drum's lanes;
++                                        * owner: a guest's track + 1 (0 free); (0.8.41) a pattern's own sound: its track + 1 + K_TRACKS */
+ typedef struct KApp {
+     KPage page;
+     int playing;
+@@ -399,8 +400,9 @@ typedef struct KApp {
+      * rest are the guests; scene_snd: each scene's cells, 0 the track's own, else a guest (1 ..); snd_on: what params holds now. The inserts stay
+      * the track's. Not on drum tracks (their steps are lanes, not notes) */
+     KSnd snd[K_TRACKS + K_GUESTS];
+-    struct { uint8_t n, b[7 + K_ENGINE_PARAMS * 3 + K_SND_N - K_ENGINE_PARAMS]; } snd_gone[K_GUESTS];   /* a guest whose instrument is not here, as the song had it (written back) */
++    struct { uint8_t n, b[7 + K_ENGINE_PARAMS * 3 + K_SND_N - K_ENGINE_PARAMS + 1 + K_LANES * K_LANE_VALS]; } snd_gone[K_GUESTS];   /* a guest whose instrument is not here, as the song had it (written back) */
+     uint8_t scene_snd[K_SCENES][K_TRACKS], snd_on[K_TRACKS];
++    uint8_t pat_snd[K_TRACKS][K_PATTERNS];   /* (0.8.41) a pattern's own sound: 0 the track's, else a place in snd as a guest's (a scene's own instrument goes before it) */
+     uint32_t snd_ms;        /* the track in hand changed its instrument then: a knob still turning does nothing until it has rested */
+     KSceneFx scene_fx[K_SCENES];   /* (MuckeFM) each scene's Live FX (kreisel_live.h), locked while it sounds */
+     uint8_t rest;           /* bit t: track t rests (a scene's): its sequence silent, its mute untouched; a pattern changed by hand lifts it */
+@@ -704,9 +706,17 @@ int k_step_own(KApp *app, int t);             /* (MuckeFM) GLO + SAVE: the song'
+ int k_scene_sound(const KApp *app, int s, int t);   /* (0.8.37) what scene s gives track t: 0 its own sound, else the guest */
+ int k_sound_swap(KApp *app, int t, int id);         /* the bare exchange (a song's save, there and back): 1 done */
+ void k_sound_to(KApp *app, int t, int id);          /* that sound into the track's values, the one there kept */
++int k_sound_kit(int e);                             /* (0.8.41) a drum's values a lane (0: no drum) */
+ int k_sound_place(int n, int *page);               /* where a kept sound's value n belongs: its page and (returned) its place there */
+ void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]);   /* a kept sound's values, on their pages */
+-int k_sound_refs(const KApp *app, int id);          /* the scenes that play that guest */
++int k_sound_refs(const KApp *app, int id);          /* the scenes (0.8.41: and the patterns) that play that guest */
++int k_pat_sound(const KApp *app, int t, int p);     /* (0.8.41) pattern p's own sound on track t: 0 the track's */
++int k_sound_no(const KApp *app, int t, int id);     /* a sound's number on its track: 1 the track's own, 2 .. the patterns'; 0 a scene's own instrument */
++int k_sound_next(const KApp *app, int t, int p, int s, int on);   /* what sounds once pattern p plays: scene s's where it is that scene's, else the pattern's; on: what sounds now */
++int k_pattern_hand(KApp *app, int t, int p);        /* k_pattern_set with its sound */
++int k_sound_fits(const KApp *app, int t, int e);    /* engine e may stand where the track's sound in hand stands */
++int k_pat_sound_turn(KApp *app, int t, int d);      /* GLO + PRESETS: the pattern in hand to the track's next sound, after the last a copy of its own; 0 no room, -1 a scene's own instrument plays */
++int k_sound_twin(const KApp *app, int t);           /* the pattern's own sound in hand is still as another of the track's */
+ int k_scene_engine(const KApp *app, int s, int t);  /* the engine scene s plays on track t (s -1: the track's own) */
+ int k_sound_pick(KApp *app, int t, int e);          /* the scene sounding plays engine e on track t: the track's own, that track's guest, or a new one (0: no room).
+                                                      * An instrument is on a track once: its sound the same in every scene that plays it there */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 8dae4f2..735ec31 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -459,7 +459,7 @@ static void lfx_merge(KAudio *a, int step)
+     }
+ }
+ /* a track's sound as the engines read it: its engine and its values (P: the track's pages, or a kept sound's) */
+-K_SMALL static void snd_values(KAudio *a, const KApp *p, int t, int sound, const KVal (*P)[K_MAX_PARAMS], int16_t *tp, KLfoTo *lx, uint16_t *len_, uint32_t *inc_)
++K_SMALL static void snd_values(KAudio *a, const KApp *p, int t, int sound, const KVal (*P)[K_MAX_PARAMS], int16_t *tp, KLfoTo *lx, uint16_t *len_, uint32_t *inc_, uint8_t *dp)
+ {
+     int i;
+     /* PHASE has two dedicated ADSRs: ENV1 is DCW, ENV2 is DCA.
+@@ -547,8 +547,8 @@ K_SMALL static void snd_values(KAudio *a, const KApp *p, int t, int sound, const
+         for(i = 0; i < K_LANE_VALS && sound != K_SOUND_FALLBACK && i < k_plugin_lane_params(sound); ++i) tp[P_E0 + i] = a->lane_p[t][0][i];   /* (an outside
+                                      * drum: lane 1's outside its voices, in its block and post hooks; a voice has its lane's) */
+     } else {
+-        for(i = 0; i < 4; ++i) a->dp[t][i] = (uint8_t)bound(P[K_PAGE_SOUND][4 + 10 + i], 0, 127);   /* the kit: TUNE DCAY CRSH HUMN (its first ten are the lanes') */
+-        a->dp[t][4] = (uint8_t)bound(P[K_PAGE_LFO][8], 0, 8);   /* the LFO's lane: 0 all */
++        for(i = 0; i < 4; ++i) dp[i] = (uint8_t)bound(P[K_PAGE_SOUND][4 + 10 + i], 0, 127);   /* the kit: TUNE DCAY CRSH HUMN (its first ten are the lanes') */
++        dp[4] = (uint8_t)bound(P[K_PAGE_LFO][8], 0, 8);   /* the LFO's lane: 0 all */
+     }
+ }
+ /* (0.8.37) the scene that comes at the next bar: its instruments made ready, for the render takes them on the beat (snd_take) */
+@@ -559,21 +559,27 @@ K_SMALL static void snd_next(KAudio *a, const KApp *p)
+     if(a->chain_on && !a->chain_end) { if(q >= K_CHAIN || !a->chain[q].bars) q = a->chain_loop ? 0 : -1; if(q >= 0) s = a->chain[q].scene; }
+     else if(a->chain_join) s = a->chain[a->chain_pos].scene;
+     else if(a->scene_wait) s = a->scene_wait - 1;
+-    a->nx_scene = 0;
+-    if(!k_scene_used(p, s)) return;
++    a->nx_scene = a->nx_pat = 0;
++    if(!k_scene_used(p, s)) s = -1;
+     for(t = 0; t < K_TRACKS; t++) {
+-        const int id = k_scene_sound(p, s, t);
++        const int w = a->chain_on || a->chain_join ? 0 : a->pat_next[t];   /* (0.8.41) a pattern asked for comes after the scene, with its own sound */
++        int id = s >= 0 && p->scene[s][t] < K_PATTERNS ? k_scene_sound(p, s, t) : p->snd_on[t], k, l;
+         KSndNext *n = &a->nx[t];
+         n->on = 0;
+-        if(id == p->snd_on[t] || p->scene[s][t] >= K_PATTERNS) continue;
++        if(w) id = k_sound_next(p, t, w - 1, s >= 0 ? s : p->scene_now, id);
++        if(id == p->snd_on[t]) continue;
+         k_sound_values(&p->snd[id ? K_TRACKS + id - 1 : t], P);
+-        n->sound = (uint8_t)p->snd[id ? K_TRACKS + id - 1 : t].sound; n->on = 1; a->nx_scene = (uint8_t)(s + 1);
+-        snd_values(a, p, t, n->sound, (const KVal (*)[K_MAX_PARAMS])P, n->tp, &n->lx, &n->len, &n->inc);
++        n->sound = (uint8_t)p->snd[id ? K_TRACKS + id - 1 : t].sound; n->on = 1;
++        if(w) a->nx_pat = 1; else a->nx_scene = (uint8_t)(s + 1);
++        snd_values(a, p, t, n->sound, (const KVal (*)[K_MAX_PARAMS])P, n->tp, &n->lx, &n->len, &n->inc, n->dp);
++        n->m = (uint8_t)k_sound_kit(n->sound);
++        for(l = 0; l < K_LANES; l++) for(k = 0; k < n->m; k++) n->kit[l][k] = p->snd[id ? K_TRACKS + id - 1 : t].kit[l][k];
++        if(!is_drum(n->sound)) for(k = 0; k < n->m; k++) n->tp[P_E0 + k] = n->kit[0][k];
+     }
+ }
+ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+ {
+-    int t, s, i, lane, held;
++    int t, s, i, lane, held, w;
+     int want = p->playing != 0;
+     bind(a);
+     a->m_drv = (uint8_t)bound(p->params[0][K_PAGE_MASTER][0], 0, 100);   /* (MuckeFM 0.8.12) MASTER, the song's */
+@@ -628,8 +634,9 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+             a->bus_set |= (uint8_t)(1u << i);
+         }
+     }
+-    if(a->scene_gen == p->scene_seen && a->frame - a->nx_at > 2048u) a->nx_took = 0;
+-    if(a->nx_took && a->nx_bar == a->bar_n && !a->chain_on && !a->chain_join && !a->scene_wait) a->nx_took = 0;   /* (the launch taken back in the last moment) */
++    for(t = w = 0; t < K_TRACKS; t++) w |= a->pat_done[t] | p->pat_next[t] << 8;
++    if(a->scene_gen == p->scene_seen && a->frame - a->nx_at > 2048u && !(w & 255)) a->nx_took = 0;
++    if(a->nx_took && a->nx_bar == a->bar_n && !a->chain_on && !a->chain_join && !a->scene_wait && !w) a->nx_took = 0;   /* (the launch taken back in the last moment) */
+     held = a->scene_gen != p->scene_seen;   /* a scene begun at a bar the app has not followed yet */
+     if(held || a->chain_on || p->scene_next < 0 || p->scene_next >= K_SCENES) a->scene_wait = 0;   /* (taken, not again) */
+     else { memcpy(a->scene_cells, p->scene[p->scene_next], sizeof a->scene_cells); a->scene_wait = (uint8_t)(p->scene_next + 1); }
+@@ -681,13 +688,13 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+             const int m = sound == K_SOUND_FALLBACK ? 0 : k_plugin_lane_params(sound);   /* an outside drum: its values each lane */
+             for(lane = 0; lane < K_LANES; ++lane) {
+                 for(s = 0; s < K_PATTERNS; ++s) a->lane_on[t][s][lane] = k_lanes(p, t, s)[lane];
+-                for(s = 0; s < K_LANE_VALS; ++s)
++                for(s = 0; s < K_LANE_VALS && !kept; ++s)
+                     a->lane_p[t][lane][s] = (int16_t)(s < m ? k_lane_val(p, t, lane, s) : bound(p->lane_p[t][lane][s], 0, !s ? K_DRUM_PIECES - 1 : s >= K_LANE_ENV ? 100 : 127));
+             }
+         }
+         if(!kept) {
+             uint16_t len; uint32_t inc;
+-            snd_values(a, p, t, sound, p->params[t], tp, &a->lx[t], &len, &inc);
++            snd_values(a, p, t, sound, p->params[t], tp, &a->lx[t], &len, &inc, a->dp[t]);
+             trk[t].lfo_len = len; trk[t].lfo_inc = inc;
+             if(!is_drum(sound)) a->eng_req[t] = (uint8_t)sound;
+         }
+@@ -883,7 +890,7 @@ K_SMALL void k_audio_song_follow(const KAudio *a, KApp *p)
+         const uint8_t d = a->pat_done[t];
+         if(!d) continue;
+         if(p->pat_next[t] == d) p->pat_next[t] = 0;
+-        if(k_pattern_set(p, t, d - 1) && t == p->track) k_balloon_show(&p->balloon, K_BALLOON_PATTERN, p->clock_ms);
++        if(k_pattern_hand(p, t, d - 1) && t == p->track) k_balloon_show(&p->balloon, K_BALLOON_PATTERN, p->clock_ms);
+         if(p->rest >> t & 1 || p->scene_now >= 0) {   /* (by hand: its rest lifted; what sounds no longer the scene: what has sounded ends there) */
+             k_scene_hand(p, t);
+             if(p->scene_now < 0 && p->hist_open) { k_hist_bars(p, a->bar_n ? a->bar_n - 1u : 0u); p->hist_open = 0; }
+@@ -1911,19 +1918,32 @@ int k_audio_master_q12(const KAudio *a) { return a->master_q12; }
+  * (Loop) or the end (nothing more is played; k_audio_song_follow stops the transport). Else a scene launched, every track together */
+ static void snd_take(KAudio *a, int now)   /* (0.8.37) the next scene's instruments: a few blocks before the bar, so the old voices have faded; now: at it, no time for that */
+ {
+-    int t; uint32_t i;
++    int t, left = 0; uint32_t i;
+     for(t = 0; t < K_TRACKS; t++) if(a->nx[t].on) {
+         const KSndNext *n = &a->nx[t];
++        if(n->sound == a->sound[t]) {   /* (0.8.41) the same instrument, another sound of it: its values on the bar, what rings goes on */
++            int l, k;
++            if(!now) { left = 1; continue; }
++            memcpy(a->tp[t], n->tp, sizeof a->tp[t]); a->lx[t] = n->lx; trk[t].lfo_len = n->len; trk[t].lfo_inc = n->inc;
++            if(is_drum(n->sound)) memcpy(a->dp[t], n->dp, sizeof n->dp);
++            for(l = 0; l < K_LANES; l++) for(k = 0; k < n->m; k++) a->lane_p[t][l][k] = n->kit[l][k];
++            a->nx_took |= (uint8_t)(1u << t); a->nx[t].on = 0;
++            continue;
++        }
+         release_track(a, t);
+         memset(a->arp_live[t], 0, sizeof a->arp_live[t]); memset(a->arp_seq[t], 0, sizeof a->arp_seq[t]);
+         a->sound[t] = a->eng_req[t] = n->sound; memcpy(a->tp[t], n->tp, sizeof a->tp[t]); a->lx[t] = n->lx; trk[t].lfo_len = n->len; trk[t].lfo_inc = n->inc;
+         a->nx_took |= (uint8_t)(1u << t);
+         if(now) { for(i = 0; i < NVOICE; i++) { voice_t *v = &trk[t].v[i]; v->active = v->gate = 0; v->stage = 0; v->env = v->env_out = 0; } engine_take(&trk[t], t, n->sound); trk[t].xf_on = 0; }
++        a->nx[t].on = 0;
+     }
+-    a->nx_scene = 0; a->nx_at = (uint32_t)a->frame; a->nx_bar = a->bar_n;
++    if(!left) a->nx_scene = a->nx_pat = 0;
++    a->nx_at = (uint32_t)a->frame; a->nx_bar = a->bar_n;
+ }
+ static int snd_due(const KAudio *a)   /* the coming bar brings the scene made ready */
+ {
++    int t;
++    if(a->nx_pat && !a->chain_on) for(t = 0; t < K_TRACKS; t++) if(a->nx[t].on && a->pat_next[t]) return 1;
+     return a->nx_scene && (a->chain_on ? !a->chain_end && (a->chain_first || a->chain_left <= 1) : a->chain_join || a->scene_wait);
+ }
+ K_SMALL static void song_bar(KAudio *a)
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 8440edf..f12ee32 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -63,7 +63,7 @@ typedef struct {
+ } KDrumVoice;
+ 
+ typedef struct { int8_t to, amt; int16_t lo, hi; int32_t v; } KLfoTo;
+-typedef struct { int16_t tp[K_AUDIO_NP]; KLfoTo lx; uint32_t inc; uint16_t len; uint8_t on, sound; } KSndNext;
++typedef struct { int16_t tp[K_AUDIO_NP]; KLfoTo lx; uint32_t inc; uint16_t len; uint8_t on, sound, m, dp[5]; int8_t kit[K_LANES][K_LANE_VALS]; } KSndNext;   /* (0.8.41) m: a drum's values a lane, kit; dp: DRUM's */
+ typedef struct {
+     uint32_t rate;
+     uint64_t frame;                    /* total rendered sample frames */
+@@ -163,6 +163,7 @@ typedef struct {
+ 
+     /* --- the host (kreisel_audio.c) --- */
+     KSndNext nx[K_TRACKS];            /* (0.8.37) the next scene's instruments, ready (k_audio_sync), taken just before its bar */
++    uint8_t nx_pat;                   /* (0.8.41) a pattern asked for brings a sound of its own */
+     uint8_t nx_scene, nx_took;        /* that scene + 1 (0 none); the tracks whose sound was taken and the app has not followed yet */
+     uint32_t nx_bar;                  /* the bar it was taken in (bar_n) */
+     uint32_t nx_at;                   /* when (frame) */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index ecce076..6784fe4 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -774,7 +774,7 @@ static void blank(KApp *a)   /* nothing: no notes, no scenes, plain tracks (hist
+     a->hist_mute = 1;
+     a->n_locks = a->n_hitx = 0; a->lock_gen++;
+     a->mute = a->solo = a->rest = 0; memset(a->lane_mute, 0, sizeof a->lane_mute);
+-    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->snd, 0, sizeof a->snd); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
++    memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->pat_snd, 0, sizeof a->pat_snd); memset(a->snd, 0, sizeof a->snd); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
+     memset(a->pat_next, 0, sizeof a->pat_next); memset(a->chance, 0, sizeof a->chance); memset(a->lane_lv, 0, sizeof a->lane_lv);
+     for (t = 0; t < K_TRACKS; t++) { k_track_defaults(a, t); for (p = 0; p < K_PATTERNS; p++) { k_pattern_set(a, t, p); k_roll_fill(a, t, p, 0, 60); } k_pattern_set(a, t, 0); }
+ }
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 062d3f9..d2ca0d1 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -225,7 +225,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SOUND: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SOUND: case K_BALLOON_PATSND: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -252,6 +252,16 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+         else snprintf(buf, n, "Scene %d: %s, its own", s, k_engine_long_name(a->sound[t]));
+         return 1;
+     }
++    case K_BALLOON_PATSND: {   /* (0.8.41) GLO + PRESETS */
++        const int t = a->track, no = k_sound_no(a, t, a->snd_on[t]), p = 'A' + (a->pattern[t] & K_PAT_M);
++        const char *nm = k_engine_long_name(a->sound[t]);
++        const int w = (int)strcspn(nm, " ");   /* (its first word: a status holds 24) */
++        if (k_track_missing(a, t) || k_track_empty(a, t)) snprintf(buf, n, "No instrument here");
++        else if (!no) snprintf(buf, n, "%.*s: this scene only", w > 8 ? 8 : w, nm);
++        else if (no == 1) snprintf(buf, n, "%c: %.*s, the track's", p, w > 8 ? 8 : w, nm);
++        else snprintf(buf, n, "%c: %.*s %d%s", p, w > 8 ? 8 : w, nm, no, k_sound_twin(a, t) ? ", a copy" : "");
++        return 1;
++    }
+     case K_BALLOON_ENV: { const char *w = 0; if (!k_env_stop(a, &w)) return 0; snprintf(buf, n, "%s", w); return 1; }   /* (0.8.36) which of its envelopes the ENV key opened */
+     case K_BALLOON_NEEDS: {   /* (0.8.35) a value turned that is not heard as things stand */
+         KParamProps p;
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 9c89f98..a6c3b72 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -4,6 +4,10 @@
+  * from GLO + a white key; the chain (the song) of scenes and their bars, played by PLAY on SONG; what has sounded since PLAY, which SONG's
+  * tool Take makes the chain. Launching while playing waits for the next bar (KApp.scene_next, taken by the audio: kreisel_audio.c). */
+ #include "kreisel.h"
++#include "kreisel_engine.h"
++#include "kreisel_plugin.h"
++#include "kreisel_save.h"
++#include "kreisel_song.h"
+ #include <string.h>
+ #include <stdio.h>
+ 
+@@ -17,11 +21,24 @@ static void walk(KSnd *s, KVal (*p)[K_MAX_PARAMS], int in)
+     int i, k, n = 0;
+     for (i = 0; i < 5; i++) for (k = SND[i].from; k < SND[i].from + SND[i].n; k++, n++) if (in) s->v[n] = (int8_t)p[SND[i].page][k]; else p[SND[i].page][k] = s->v[n];
+ }
++/* (0.8.41) a drum's values by lane: the built-in DRUM's, or an outside drum's */
++static int is_kit(int e) { return e >= 0 && k_engine_uid(e) == K_UID('D', 'R', 'U', 'M'); }
++int k_sound_kit(int e) { return e < 0 ? 0 : is_kit(e) ? K_LANE_VALS : k_plugin_lane_params(e); }
++static void kit(KApp *a, int t, KSnd *s, int in)
++{
++    const int m = k_sound_kit(s->sound), own = is_kit(s->sound);
++    int l, k;
++    for (l = 0; l < K_LANES; l++) for (k = 0; k < m; k++) {
++        if (in) s->kit[l][k] = (int8_t)(own ? a->lane_p[t][l][k] : k_lane_val(a, t, l, k));
++        else if (own) a->lane_p[t][l][k] = s->kit[l][k]; else a->plug_lane[t][l][k] = s->kit[l][k];
++    }
++    if (!in && m && !own) a->plug_lane_uid[t] = k_engine_uid(s->sound);
++}
+ static void keep(KApp *a, int t, int id)
+ {
+     KSnd *s = kept(a, t, id);
+     s->sound = (int8_t)a->sound[t]; s->factory = a->factory[t]; s->slot = a->preset_slot[t]; s->dirty = a->preset_dirty[t]; memcpy(s->name, a->preset_name[t], sizeof s->name);
+-    walk(s, a->params[t], 1);
++    walk(s, a->params[t], 1); if (!k_track_missing(a, t)) kit(a, t, s, 1);
+ }
+ int k_sound_place(int n, int *page)
+ {
+@@ -31,18 +48,42 @@ int k_sound_place(int n, int *page)
+     return SND[i].from + n;
+ }
+ void k_sound_values(const KSnd *s, KVal (*p)[K_MAX_PARAMS]) { walk((KSnd *)s, p, 0); }
++static int engine_of(const KApp *a, int t, int id) { return id == a->snd_on[t] ? a->sound[t] : a->snd[id ? K_TRACKS + id - 1 : t].sound; }
++/* (0.8.41) a pattern's own sound: on a drum track the same drum only (its steps are that one's lanes), elsewhere anything that plays notes */
++static int pat_fits(const KApp *a, int t, int e) { const int own = engine_of(a, t, 0); return e >= 0 && own >= 0 && (k_engine_at(own)->drum ? e == own : !k_engine_at(e)->drum); }
++static int pats(const KApp *a, int t, int id) { return id > 0 && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].owner == t + 1 + K_TRACKS; }
++int k_pat_sound(const KApp *a, int t, int p)
++{
++    const int id = (unsigned)p < K_PATTERNS ? a->pat_snd[t][p] : 0;
++    return pats(a, t, id) && !k_track_missing(a, t) && pat_fits(a, t, engine_of(a, t, id)) ? id : 0;
++}
+ int k_scene_sound(const KApp *a, int s, int t)
+ {
+     const int id = (unsigned)s < K_SCENES ? a->scene_snd[s][t] : 0;
+-    return id && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].owner == t + 1 && a->snd[K_TRACKS + id - 1].sound >= 0 && !k_track_missing(a, t) && !k_is_drum(a, t) ? id : 0;
++    if (id && id <= K_GUESTS && a->snd[K_TRACKS + id - 1].owner == t + 1 && a->snd[K_TRACKS + id - 1].sound >= 0 && !k_track_missing(a, t) && !k_engine_at(engine_of(a, t, 0))->drum) return id;
++    return (unsigned)s < K_SCENES ? k_pat_sound(a, t, a->scene[s][t]) : 0;
+ }
++int k_sound_next(const KApp *a, int t, int p, int s, int on)
++{
++    int id;
++    if (s >= 0 && a->scene[s][t] == p) return k_scene_sound(a, s, t);
++    id = k_pat_sound(a, t, p);
++    return id ? id : pats(a, t, on) ? 0 : on;
++}
++int k_pattern_hand(KApp *a, int t, int p)
++{
++    if ((unsigned)t >= K_TRACKS) return 0;
++    k_sound_to(a, t, k_sound_next(a, t, clampi(p, 0, K_PAT_M), a->scene_now, a->snd_on[t]));
++    return k_pattern_set(a, t, p);
++}
++int k_sound_fits(const KApp *a, int t, int e) { return !a->snd_on[t] || (pats(a, t, a->snd_on[t]) ? pat_fits(a, t, e) : !k_engine_at(e)->drum); }
+ int k_sound_swap(KApp *a, int t, int id)
+ {
+     const KSnd *s = kept(a, t, id);
+     if (id == a->snd_on[t] || s->sound < 0) return 0;
+     keep(a, t, a->snd_on[t]);
+     a->sound[t] = s->sound; a->factory[t] = s->factory; a->preset_slot[t] = s->slot; a->preset_dirty[t] = s->dirty; memcpy(a->preset_name[t], s->name, sizeof s->name);
+-    k_sound_values(s, a->params[t]);
++    k_sound_values(s, a->params[t]); kit(a, t, kept(a, t, id), 0);
+     a->snd_on[t] = (uint8_t)id;
+     return 1;
+ }
+@@ -57,9 +98,9 @@ int k_sound_refs(const KApp *a, int id)   /* the scenes that play guest id */
+ {
+     int s, t, n = 0;
+     for (s = 0; s < K_SCENES; s++) for (t = 0; t < K_TRACKS; t++) n += a->scene_snd[s][t] == id && k_scene_used(a, s);
++    for (s = 0; s < K_PATTERNS; s++) for (t = 0; t < K_TRACKS; t++) n += a->pat_snd[t][s] == id;
+     return n;
+ }
+-static int engine_of(const KApp *a, int t, int id) { return id == a->snd_on[t] ? a->sound[t] : a->snd[id ? K_TRACKS + id - 1 : t].sound; }
+ int k_scene_engine(const KApp *a, int s, int t) { return engine_of(a, t, k_scene_sound(a, s, t)); }
+ int k_sound_pick(KApp *a, int t, int e)
+ {
+@@ -88,7 +129,52 @@ int k_sound_pick(KApp *a, int t, int e)
+             return 1;
+         }
+     }
+-    k_sound_to(a, t, g); a->scene_snd[s][t] = (uint8_t)g;
++    a->scene_snd[s][t] = (uint8_t)g; k_sound_to(a, t, g ? g : k_pat_sound(a, t, a->pattern[t] & K_PAT_M));
++    return 1;
++}
++int k_sound_no(const KApp *a, int t, int id)
++{
++    int g, n = 1;
++    if (id && !pats(a, t, id)) return 0;
++    for (g = 1; g <= id; g++) n += pats(a, t, g);
++    return n;
++}
++static int same(const KSnd *x, const KSnd *y) { return x->sound == y->sound && !memcmp(x->v, y->v, sizeof x->v) && (!k_sound_kit(x->sound) || !memcmp(x->kit, y->kit, sizeof x->kit)); }
++int k_sound_twin(const KApp *a, int t)
++{
++    const int on = a->snd_on[t];
++    int g;
++    if (!pats(a, t, on)) return 0;
++    keep((KApp *)a, t, on);   /* (what is in hand, as it is now) */
++    for (g = 0; g <= K_GUESTS; g++) if (g != on && (!g || pats(a, t, g)) && same(kept((KApp *)a, t, g), kept((KApp *)a, t, on))) return 1;
++    return 0;
++}
++int k_pat_sound_turn(KApp *a, int t, int d)
++{
++    const int p = a->pattern[t] & K_PAT_M, on = a->snd_on[t];
++    int g, k, to = -1, twin;
++    if (k_track_missing(a, t) || k_track_empty(a, t) || (on && !pats(a, t, on))) return -1;
++    twin = k_sound_twin(a, t);
++    if (d < 0) { if (!on) return 1; for (g = on - 1; g > 0 && !(pats(a, t, g) && pat_fits(a, t, engine_of(a, t, g))); g--) {} to = g; }
++    else for (g = on + 1; g <= K_GUESTS && to < 0; g++) if (pats(a, t, g) && pat_fits(a, t, engine_of(a, t, g))) to = g;
++    if (to < 0) {   /* past the last: a new one, a copy of what sounds (one not shaped yet: that is the new one) */
++        const uint8_t was = a->pat_snd[t][p];
++        if (twin) return 1;
++        for (g = 1; g <= K_GUESTS; g++) {
++            for (k = 0; k < K_TRACKS && a->snd_on[k] != g; k++) {}
++            if (k == K_TRACKS && (!a->snd[K_TRACKS + g - 1].owner || !k_sound_refs(a, g))) break;
++        }
++        if (g > K_GUESTS) return 0;
++        k_cue_sound_out(a, t); k_hist_forget_swap(a, t); a->snap_on = 0;
++        keep(a, t, on); a->snd_on[t] = (uint8_t)g; keep(a, t, g);
++        a->snd_gone[g - 1].n = 0; a->snd[K_TRACKS + g - 1].owner = (uint8_t)(t + 1 + K_TRACKS); a->pat_snd[t][p] = (uint8_t)g;
++        if (!k_song_print(a, k_save_scratch(), K_SAVE_BUF)) {   /* (the song would not fit its slot any more) */
++            a->snd[K_TRACKS + g - 1].owner = 0; a->snd_on[t] = (uint8_t)on; a->pat_snd[t][p] = was; return 0;
++        }
++        return 1;
++    }
++    k_sound_to(a, t, to); a->pat_snd[t][p] = (uint8_t)to;
++    if (twin && !k_sound_refs(a, on)) a->snd[K_TRACKS + on - 1].owner = 0;   /* (a copy never shaped, let go) */
+     return 1;
+ }
+ int k_scene_used(const KApp *a, int s)
+@@ -102,7 +188,7 @@ int k_scene_store(KApp *a, int s)
+ {
+     int t;
+     if ((unsigned)s >= K_SCENES) return 0;
+-    memcpy(a->scene_snd[s], a->snd_on, sizeof a->snd_on);
++    for (t = 0; t < K_TRACKS; t++) a->scene_snd[s][t] = pats(a, t, a->snd_on[t]) ? 0 : a->snd_on[t];   /* (0.8.41: a pattern's own comes with it) */
+     for (t = 0; t < K_TRACKS; t++)   /* (MuckeFM: a muted track rests in it: the device's way to a rest) */
+         a->scene[s][t] = (uint8_t)(((a->rest | a->mute) >> t & 1) ? K_SCENE_REST : a->pattern[t] & K_PAT_M);
+     a->rest |= a->mute; a->mute = 0;   /* (MuckeFM: and the mute becomes that rest, so the scene is what sounds: the next scene or a pattern
+@@ -153,6 +239,7 @@ void k_scene_find(KApp *a)
+         for (int t = 0; t < K_TRACKS; t++) if (!(a->rest >> t & 1)) (void)k_sound_swap(a, t, k_scene_sound(a, s, t));
+         a->scene_now = (int8_t)s;
+     }
++    if (a->scene_now < 0) for (int t = 0; t < K_TRACKS; t++) (void)k_sound_swap(a, t, k_pat_sound(a, t, a->pattern[t] & K_PAT_M));
+ }
+ void k_scene_hand(KApp *a, int t)
+ {
+@@ -468,7 +555,7 @@ void k_pat_wipe(KApp *a, int t, int q)   /* (0.8.18) pattern q of track t emptie
+ {
+     int i;
+     for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && (a->roll[t][i].at >> 4) == q) a->roll[t][i].len = 0;
+-    a->steps[t][q] = 0; a->chance[t][q] = 0;
++    a->steps[t][q] = 0; a->chance[t][q] = 0; a->pat_snd[t][q] = 0;
+     if (k_is_drum(a, t)) { memset(k_lanes_mut(a, t, q), 0, sizeof a->lane_on[t]); memset(a->lane_lv[t][q], 0, sizeof a->lane_lv[t][q]); }
+     k_pat_fx_drop(a, t, q);
+ }
+@@ -486,7 +573,7 @@ void k_pat_copy(KApp *a, int t, int p, int q)   /* (0.8.18: one copy of it, GLO
+         const uint16_t *from = k_lanes(a, t, p);
+         for (i = 0; i < K_LANES; i++) { to[i] = from[i]; a->lane_lv[t][q][i][0] = a->lane_lv[t][p][i][0]; a->lane_lv[t][q][i][1] = a->lane_lv[t][p][i][1]; }
+     }
+-    a->chance[t][q] = a->chance[t][p];
++    a->chance[t][q] = a->chance[t][p]; a->pat_snd[t][q] = a->pat_snd[t][p];   /* (0.8.41: its sound too) */
+     for (i = 0, s = a->n_locks; i < s; i++) {   /* (the pools: those that fit) */
+         const KLock k = a->locks[i];
+         if (k.track == t && (k.at >> 4) == p) (void)k_lock_set(a, t, q << 4 | (k.at & 15), k.lane, k.k, k.v);
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 941b651..b5b21aa 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -430,13 +430,13 @@ static int preset_back(KApp *a, int t, int swap) {
+ }
+ /* (MuckeFM 0.8.18) what Duplicate replaces beside notes, lanes and chances: the pattern's strengths, locks and timing, in undo_preset's bytes
+  * (a pattern of more than 72 locks: the first 72 come back) */
+-typedef struct { uint16_t lv[K_LANES][2]; uint8_t nl, nh; KLock l[72]; KHitX h[K_HITX]; } PatX;
++typedef struct { uint16_t lv[K_LANES][2]; uint8_t nl, nh, snd; KLock l[72]; KHitX h[K_HITX]; } PatX;
+ typedef char patx_fits[sizeof(PatX) <= sizeof ((KApp *)0)->undo_preset ? 1 : -1];
+ static PatX px_now, px_was;   /* (off the stack) */
+ static void patx_take(const KApp *a, int t, int q, PatX *x) {
+     int i;
+     memset(x, 0, sizeof *x);
+-    memcpy(x->lv, a->lane_lv[t][q], sizeof x->lv);
++    memcpy(x->lv, a->lane_lv[t][q], sizeof x->lv); x->snd = a->pat_snd[t][q];
+     for (i = 0; i < a->n_locks && x->nl < 72; i++) if (a->locks[i].track == t && (a->locks[i].at >> 4) == q) x->l[x->nl++] = a->locks[i];
+     for (i = 0; i < a->n_hitx; i++) if (a->hitx[i].track == t && (a->hitx[i].at >> 4) == q) x->h[x->nh++] = a->hitx[i];
+ }
+@@ -445,7 +445,7 @@ static void patx_swap(KApp *a, int t, int q) {
+     patx_take(a, t, q, &px_now);
+     memcpy(&px_was, a->undo_preset, sizeof px_was);
+     k_pat_fx_drop(a, t, q);
+-    memcpy(a->lane_lv[t][q], px_was.lv, sizeof px_was.lv);
++    memcpy(a->lane_lv[t][q], px_was.lv, sizeof px_was.lv); a->pat_snd[t][q] = px_was.snd;
+     for (i = 0; i < px_was.nl; i++) (void)k_lock_set(a, t, px_was.l[i].at, px_was.l[i].lane, px_was.l[i].k, px_was.l[i].v);
+     for (i = 0; i < px_was.nh && a->n_hitx < K_HITX; i++) a->hitx[a->n_hitx++] = px_was.h[i];
+     memcpy(a->undo_preset, &px_now, sizeof px_now);
+@@ -467,7 +467,7 @@ static int put_back(KApp *a, int swap) {
+         if (a->undo_all) { int q; for (q = 0; q < K_PATTERNS; q++) { const uint64_t w = a->chance[t][q]; a->chance[t][q] = a->undo_chances[q]; if (swap) a->undo_chances[q] = w; } }
+         if (a->undo_dup) {   /* (0.8.18: a copy undone: what was there back, the track on the one it was made from) */
+             patx_swap(a, t, a->undo_dup - 1);
+-            if (a->pattern[t] == a->undo_dup - 1) { (void)k_pattern_set(a, t, a->undo_from); a->pat_next[t] = 0; k_scene_hand(a, t); }
++            if (a->pattern[t] == a->undo_dup - 1) { (void)k_pattern_hand(a, t, a->undo_from); a->pat_next[t] = 0; k_scene_hand(a, t); }
+         }
+         rebits(a, t);
+     } return 1;
+@@ -484,7 +484,7 @@ static int put_back(KApp *a, int swap) {
+             for (k = 0; k < K_TRACKS; k++) if (a->undo_sc_to[k] < K_PATTERNS) {
+                 any = 1;
+                 if (!a->undo_sc_in) { k_pat_copy(a, k, a->undo_sc_from[k], a->undo_sc_to[k]); continue; }
+-                if (a->pattern[k] == a->undo_sc_to[k]) { (void)k_pattern_set(a, k, a->undo_sc_from[k]); a->pat_next[k] = 0; }
++                if (a->pattern[k] == a->undo_sc_to[k]) { (void)k_pattern_hand(a, k, a->undo_sc_from[k]); a->pat_next[k] = 0; }
+                 k_pat_wipe(a, k, a->undo_sc_to[k]);
+             }
+             if (any) a->undo_sc_in = (uint8_t)!a->undo_sc_in; }
+@@ -553,7 +553,7 @@ static int page_tool(KApp *a, KTool tool, int x, int y) {   /* SONG, SOUND, MIXE
+     case K_TOOL_SC_CLEAR:   /* x 0 the chain, 1 the chain and the scenes */
+         keep_kind(a, 2, t);
+         memset(a->chain, 0, sizeof a->chain);
+-        if (x) { int k; for (k = 0; k < K_TRACKS; k++) k_sound_to(a, k, 0); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1; }
++        if (x) { int k; for (k = 0; k < K_TRACKS; k++) k_sound_to(a, k, k_pat_sound(a, k, a->pattern[k] & K_PAT_M)); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1; }
+         return 1;
+     case K_TOOL_SN_INIT: case K_TOOL_SN_RANDOM: {
+         const KEngine *e = k_engine_at(a->sound[t]);
+@@ -673,14 +673,14 @@ static struct {   /* (MuckeFM) what the song was before Groove made one (HOME +
+     uint16_t steps[K_TRACKS][K_PATTERNS], lane_on[K_TRACKS][K_LANES], lane_pat[K_TRACKS][K_PATTERNS][K_LANES];
+     KNote roll[K_TRACKS][K_ROLL_NOTES];
+     uint64_t chance[K_TRACKS][K_PATTERNS];
+-    uint8_t scene[K_SCENES][K_TRACKS], snd[K_SCENES][K_TRACKS], chain_loop;
++    uint8_t scene[K_SCENES][K_TRACKS], snd[K_SCENES][K_TRACKS], psnd[K_TRACKS][K_PATTERNS], chain_loop;
+     KChainEntry chain[K_CHAIN];
+     KVal bpm, swing;
+ } song_was;
+ static void song_keep(KApp *a) {
+     memcpy(song_was.steps, a->steps, sizeof a->steps); memcpy(song_was.lane_on, a->lane_on, sizeof a->lane_on);
+     memcpy(song_was.lane_pat, a->lane_pat, sizeof a->lane_pat); memcpy(song_was.roll, a->roll, sizeof a->roll);
+-    memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene); memcpy(song_was.snd, a->scene_snd, sizeof a->scene_snd);
++    memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene); memcpy(song_was.snd, a->scene_snd, sizeof a->scene_snd); memcpy(song_was.psnd, a->pat_snd, sizeof a->pat_snd);
+     memcpy(song_was.chain, a->chain, sizeof a->chain); song_was.chain_loop = a->chain_loop; song_was.bpm = a->bpm; song_was.swing = a->swing;
+     memcpy(song_was.pattern, a->pattern, sizeof song_was.pattern);
+ }
+@@ -689,7 +689,8 @@ int k_song_back(KApp *a) {   /* (MuckeFM) the song before Groove's Song, if noth
+     memcpy(a->pattern, song_was.pattern, sizeof song_was.pattern);
+     memcpy(a->steps, song_was.steps, sizeof a->steps); memcpy(a->lane_on, song_was.lane_on, sizeof a->lane_on);
+     memcpy(a->lane_pat, song_was.lane_pat, sizeof a->lane_pat); memcpy(a->roll, song_was.roll, sizeof a->roll);
+-    memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene); memcpy(a->scene_snd, song_was.snd, sizeof a->scene_snd);
++    memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene); memcpy(a->scene_snd, song_was.snd, sizeof a->scene_snd); memcpy(a->pat_snd, song_was.psnd, sizeof a->pat_snd);
++    { int u; for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, k_pat_sound(a, u, a->pattern[u] & K_PAT_M)); }
+     memcpy(a->chain, song_was.chain, sizeof a->chain); a->chain_loop = song_was.chain_loop; a->bpm = song_was.bpm; a->swing = song_was.swing;
+     song_ok = 0;
+     return 1;
+@@ -704,7 +705,7 @@ static int groove(KApp *a, int t, int p, int style, int what) {
+     for (u = 0; u < K_TRACKS; u++) if (!k_track_missing(a, u)) for (q = 0; q < 4; q++) k_dice_groove(a, u, q, style, q);
+     for (q = 0; q < K_SCENES; q++) for (u = 0; u < K_TRACKS; u++) a->scene[q][u] = q < 4 ? (uint8_t)q : K_SCENE_FREE;
+     for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, 0);
+-    memset(a->scene_snd, 0, sizeof a->scene_snd);
++    memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->pat_snd, 0, sizeof a->pat_snd);   /* (a new song: the tracks' own sounds) */
+     {   static const uint8_t CH[][2] = {{0, 8}, {1, 16}, {2, 8}, {3, 4}, {1, 16}, {0, 8}};
+         memset(a->chain, 0, sizeof a->chain);
+         for (q = 0; q < 6; q++) { a->chain[q].scene = CH[q][0]; a->chain[q].bars = CH[q][1]; }
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 41da5c1..d17a0f6 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -584,14 +584,16 @@ static void load_trak_to(KApp *a, int t, const uint8_t *p, size_t len, int whole
+         }
+     }
+ }
+-/* (0.8.37) GSND: a scene's own instrument: its number, id, version, values (as TRAK's), then ENV 1, ENV 2, ENV DEST, LFO. SSND: which
+- * scene plays which, a nibble a track. An older firmware skips both: every scene the track's own sound */
++/* (0.8.37) GSND: a scene's own instrument: its number, id, version, values (as TRAK's), then ENV 1, ENV 2, ENV DEST, LFO; (0.8.41) a drum's: how
++ * many values a lane, the lanes. SSND: which scene plays which, a nibble a track; (0.8.41) PSND: which pattern (a track's eight, then the next's).
++ * An older firmware skips them: the track's own sound */
+ #define SND_HOST (K_SND_N - K_ENGINE_PARAMS)
+ static void wsounds(W *w, const KApp *a)
+ {
+-    int g, i, any = 0;
++    int g, i, l, any = 0;
+     for (g = 0; g < K_GUESTS; g++) if (k_sound_refs(a, g + 1)) {
+         const KSnd *s = &a->snd[K_TRACKS + g];
++        const int m = k_sound_kit(s->sound);
+         const KEngine *e = k_engine_at(s->sound);
+         any = 1;
+         if (s->sound < 0) {   /* (not here: as it was read) */
+@@ -599,29 +601,45 @@ static void wsounds(W *w, const KApp *a)
+             for (i = 1; i < a->snd_gone[g].n; i++) w8(w, a->snd_gone[g].b[i]);
+             continue;
+         }
+-        wtag(w, TAG('G', 'S', 'N', 'D')); w16(w, (unsigned)(7 + e->nparams * 3 + SND_HOST));
++        wtag(w, TAG('G', 'S', 'N', 'D')); w16(w, (unsigned)(7 + e->nparams * 3 + SND_HOST + (m ? 1 + K_LANES * m : 0)));
+         w8(w, (unsigned)g); w32(w, e->uid); w8(w, k_plugin_at(s->sound)->version); w8(w, e->nparams);
+         for (i = 0; i < e->nparams; i++) { w16(w, k_param_id(e->edit[i].label)); wbias(w, s->v[i]); }
+         for (i = 0; i < SND_HOST; i++) wbias(w, s->v[K_ENGINE_PARAMS + i]);
++        if (m) w8(w, (unsigned)m);
++        for (l = 0; l < K_LANES; l++) for (i = 0; i < m; i++) wbias(w, s->kit[l][i]);
+     }
+     if (!any) return;
+     wtag(w, TAG('S', 'S', 'N', 'D')); w16(w, K_SCENES * K_TRACKS / 2);
+     for (i = 0; i < K_SCENES * K_TRACKS; i += 2) w8(w, a->scene_snd[i / K_TRACKS][i % K_TRACKS] | (unsigned)a->scene_snd[i / K_TRACKS][i % K_TRACKS + 1] << 4);
++    for (i = any = 0; i < K_TRACKS * K_PATTERNS; i++) any |= a->pat_snd[i / K_PATTERNS][i % K_PATTERNS];
++    if (!any) return;
++    wtag(w, TAG('P', 'S', 'N', 'D')); w16(w, K_TRACKS * K_PATTERNS / 2);
++    for (i = 0; i < K_TRACKS * K_PATTERNS; i += 2) w8(w, a->pat_snd[i / K_PATTERNS][i % K_PATTERNS] | (unsigned)a->pat_snd[i / K_PATTERNS][i % K_PATTERNS + 1] << 4);
+ }
+ static void load_gsnd(KApp *a, const uint8_t *p, size_t len)
+ {
+     KSnd *s;
+     const KEngine *e;
+-    int i, k, x, n, to;
++    int i, k, l, x, n, to, m;
++    const uint8_t *q;
+     if (len < 7 || p[0] >= K_GUESTS || p[6] > K_ENGINE_PARAMS || len < 7u + p[6] * 3u + SND_HOST) return;
+     s = &a->snd[K_TRACKS + p[0]]; n = p[6];
++    q = p + 7 + n * 3 + SND_HOST; m = (size_t)(q - p) < len ? q[0] : 0;   /* (0.8.41: a drum's lanes) */
++    if (m > K_LANE_VALS || (size_t)(q - p) + 1u + (size_t)(K_LANES * m) > len) m = 0;
+     memset(s, 0, sizeof *s); s->factory = s->slot = -1; s->owner = 0xFF;   /* (whose: SSND says) */
+     x = k_engine_find(song_uid(r32(p + 1)));
+-    s->sound = (int8_t)(x < 0 || k_engine_at(x)->drum || p[5] > k_plugin_at(x)->version ? -1 : x);   /* (not here: the track's own plays) */
+-    if (s->sound < 0) { a->snd_gone[p[0]].n = (uint8_t)(7 + n * 3 + SND_HOST); memcpy(a->snd_gone[p[0]].b, p, a->snd_gone[p[0]].n); return; }
++    s->sound = (int8_t)(x < 0 || (k_engine_at(x)->drum && !m) || p[5] > k_plugin_at(x)->version ? -1 : x);   /* (not here: the track's own plays) */
++    if (s->sound < 0) { a->snd_gone[p[0]].n = (uint8_t)(7 + n * 3 + SND_HOST + (m ? 1 + K_LANES * m : 0)); memcpy(a->snd_gone[p[0]].b, p, a->snd_gone[p[0]].n); return; }
+     e = k_engine_at(x);
+     for (i = 0; i < e->nparams; i++) s->v[i] = (int8_t)e->edit[i].def;
+     for (i = 0; i < SND_HOST; i++) { int pg; const int j = k_sound_place(K_ENGINE_PARAMS + i, &pg); s->v[K_ENGINE_PARAMS + i] = (int8_t)pclamp((KPage)pg, j, unbias(p[7 + n * 3 + i])); }
++    {   /* the lanes: each value by its id, as the track's (DRUM's by its place); one the file has not: the sound's */
++        const int have = k_sound_kit(x), own = e->uid == K_UID('D', 'R', 'U', 'M');
++        for (l = 0; l < K_LANES; l++) for (i = 0; i < have; i++) {
++            for (k = own ? i : 0; !own && k < n && k < m && k_param_id(e->edit[i].label) != (uint16_t)r16(p + 7 + 3 * k); k++) {}
++            s->kit[l][i] = (int8_t)(k < m && k < (own ? K_LANE_VALS : n) ? own ? clampi(unbias(q[1 + l * m + k]), 0, !i ? K_DRUM_PIECES - 1 : i >= K_LANE_ENV ? 100 : 127) : k_param_clamp(&e->edit[i], unbias(q[1 + l * m + k])) : own ? 0 : e->edit[i].def);
++        }
++    }
+     to = s->v[K_SND_N - 16 + K_LFO_TO] - K_LFO_TO_ENG;
+     for (k = 0; k < n; k++) for (i = 0; i < e->nparams; i++) if (k_param_id(e->edit[i].label) == (uint16_t)r16(p + 7 + 3 * k)) {
+         s->v[i] = (int8_t)k_param_clamp(&e->edit[i], unbias(p[9 + 3 * k]));
+@@ -634,10 +652,21 @@ static void load_ssnd(KApp *a, const uint8_t *d)
+     for (q = 0; q < K_SCENES * K_TRACKS; q++) {
+         const int g = d[q / 2] >> (q & 1) * 4 & 15, t = q % K_TRACKS;
+         KSnd *s = g && g <= K_GUESTS ? &a->snd[K_TRACKS + g - 1] : 0;
++        if (s && s->sound >= 0 && k_engine_at(s->sound)->drum) s = 0;   /* (a pattern's only) */
+         if (s && s->owner == 0xFF) s->owner = (uint8_t)(t + 1);
+         a->scene_snd[q / K_TRACKS][t] = (uint8_t)(s && s->owner == t + 1 ? g : 0);   /* (a guest that was not read, another track's: the track's own) */
+     }
+ }
++static void load_psnd(KApp *a, const uint8_t *d)
++{
++    int q;
++    for (q = 0; q < K_TRACKS * K_PATTERNS; q++) {
++        const int g = d[q / 2] >> (q & 1) * 4 & 15, t = q / K_PATTERNS, o = t + 1 + K_TRACKS;
++        KSnd *s = g && g <= K_GUESTS ? &a->snd[K_TRACKS + g - 1] : 0;
++        if (s && s->owner == 0xFF) s->owner = (uint8_t)o;
++        a->pat_snd[t][q % K_PATTERNS] = (uint8_t)(s && s->owner == o ? g : 0);
++    }
++}
+ static void load_trak(KApp *a, const uint8_t *p, size_t len) { if (len >= 9 && p[0] < K_TRACKS) load_trak_to(a, p[0], p, len, 1); }
+ /* ROL2 (format 2): as ROLL, a note's bit 7 saying a byte of its timing follows */
+ static void load_rol2(KApp *a, const uint8_t *p, size_t len)
+@@ -710,7 +739,7 @@ static void load_lock(KApp *a, const uint8_t *p, size_t len)
+ {
+     size_t q;
+     int other = 0;   /* (0.8.37) the tracks another instrument plays on in a scene: a value may be its, not the track's own's */
+-    for (q = 0; q < K_GUESTS; q++) { const int o = a->snd[K_TRACKS + q].owner; if (o && o <= K_TRACKS) other |= 1 << (o - 1); }
++    for (q = 0; q < K_GUESTS; q++) { const int o = a->snd[K_TRACKS + q].owner; if (o && o <= K_TRACKS) other |= 1 << (o - 1); else if (o && o <= 2 * K_TRACKS && a->snd[K_TRACKS + q].sound != a->sound[o - 1 - K_TRACKS]) other |= 1 << (o - 1 - K_TRACKS); }
+     for (q = 0; q + 4 <= len && a->n_locks < K_LOCKS; q += 4) {
+         const int at = p[q], t = p[q + 1] >> 4, lane = p[q + 1] & 7, code = p[q + 2];
+         int k = -1, i;
+@@ -984,6 +1013,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+             if (1 + nn * 2 < len) a->chain_loop = d[1 + nn * 2] ? 1 : 0;
+         } else if (tag == TAG('G', 'S', 'N', 'D')) load_gsnd(a, d, len);
+         else if (tag == TAG('S', 'S', 'N', 'D') && len >= K_SCENES * K_TRACKS / 2) load_ssnd(a, d);
++        else if (tag == TAG('P', 'S', 'N', 'D') && len >= K_TRACKS * K_PATTERNS / 2) load_psnd(a, d);
+         else if (tag == TAG('T', 'R', 'A', 'K')) load_trak(a, d, len);   /* (the old song's SCNS and SONG: skipped) */
+         else if (tag == TAG('S', 'T', 'E', 'P')) load_step(a, d, len);
+         else if (tag == TAG('R', 'O', 'L', 'L')) load_roll(a, d, len);
+@@ -1122,7 +1152,7 @@ int k_song_sound_load(KApp *a, int t, const uint8_t *buf, size_t n, int from)
+             e = k_engine_find(song_uid(r32(buf + pos + CH_HDR + 1)));
+             if (e >= 0 && buf[pos + CH_HDR + 5] > k_plugin_at(e)->version) e = -1;
+         }
+-    if (e < 0 || (a->snd_on[t] && k_engine_at(e)->drum)) return K_SONG_ERR_ENGINE;   /* (no drums in one scene's place) */
++    if (e < 0 || !k_sound_fits(a, t, e)) return K_SONG_ERR_ENGINE;   /* (no drums in one scene's place) */
+     if (e != a->sound[t] || k_track_missing(a, t)) k_track_engine(a, t, e); else k_hist_forget_sound(a, t);
+     for (i = 0; i < NPAGES; i++) if (sound_mask() >> i & 1u)
+         for (j = 0; j < pcount(PAGES[i].page); j++) a->params[t][PAGES[i].page][j] = pdef(PAGES[i].page, j);
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 806102a..763749b 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -739,7 +739,10 @@ void draw_header(const KApp *a)
+         int k;
+         /* (0.8.37) the instrument's sign in its place, moving on the beat (an empty track: the light alone). In corners: only this scene plays it here */
+         ui_sign(k_track_empty(a, a->track) || k_track_missing(a, a->track) ? -1 : a->sound[a->track], x, cy - 8, tc, a->playing ? a->step : -1);
+-        if (a->snd_on[a->track]) for (k = 0; k < 4; k++) {
++        {   const int no = k_sound_no(a, a->track, a->snd_on[a->track]);   /* (0.8.41) the pattern's own sound: its number on the sign */
++            if (no > 1) { char nb[2] = {(char)('0' + no), 0}; g_rrect(&cv, x + 8, cy - 3, 11, 13, 3, th.bg); g_rrect(&cv, x + 9, cy - 2, 9, 11, 2, 0xFFFFFF); g_text_box(&cv, x + 9, cy - 2, 9, 11, GF_S, nb, 0x101010, 0); }
++        }
++        if (!k_sound_no(a, a->track, a->snd_on[a->track])) for (k = 0; k < 4; k++) {
+             const int cx = x + (k & 1 ? 17 : -2), cyy = cy + (k & 2 ? 9 : -10);
+             g_fill(&cv, k & 1 ? cx - 2 : cx, cyy, 3, 1, th.text); g_fill(&cv, cx, k & 2 ? cyy - 2 : cyy, 1, 3, th.text);
+         }
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index e4ca2b3..5e631c5 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -107,9 +107,9 @@ static void song_lanes(KApp *a, KRect w, int framed)
+                 g_fill(&cv, x0, y + 2, 3, lh - 4, face);   /* the same pattern beside it: that side square, */
+             if (c + 1 < end && c + 1 < len && a->chain[c + 1].scene < K_SCENES && a->scene[a->chain[c + 1].scene][r] == pat)
+                 g_fill(&cv, x1 - 3, y + 2, 3, lh - 4, face);   /* a run reads (--|--) */
+-            b[0] = (char)('A' + pat); b[1] = 0;
++            {   const int no = k_sound_no(a, r, k_scene_sound(a, s, r)); b[0] = (char)('A' + pat); b[1] = (char)(no > 1 ? '0' + no : 0); b[2] = 0; }   /* (0.8.41) B2: with its second sound */
+             g_text(&cv, x0 + 3, y + 2, GF_S, b, lit ? th.ink : k_mix(hue, 0xFFFFFF, 70));
+-            if (k_scene_sound(a, s, r)) {   /* another there: its sign, not the notes */
++            if (!k_sound_no(a, r, k_scene_sound(a, s, r))) {   /* another there: its sign, not the notes */
+                 ui_sign(k_scene_engine(a, s, r), x1 - 17, y + lh - 18, lit ? th.ink : 0xFFFFFF, playing && c == a->chain_pos ? a->step : -1);
+                 continue;
+             }
+diff --git a/tests/pattern_sound_test.c b/tests/pattern_sound_test.c
+new file mode 100644
+index 0000000..bdb17a7
+--- /dev/null
++++ b/tests/pattern_sound_test.c
+@@ -0,0 +1,120 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* A pattern's own sound (0.8.41): the same instrument thin in A and fat in B, by hand, in scenes, in the chain and saved; a drum's lanes too */
++#undef NDEBUG
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include "kreisel_engine.h"
++#include "kreisel_frame.h"
++#include "kreisel_plugin.h"
++#include "kreisel_save.h"
++#include "kreisel_song.h"
++#include "kreisel_sdk.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++static KApp a, b, c;
++static KAudio au;
++static uint8_t f1[1 << 16], f2[1 << 16];
++static float o[2 * 16];
++static void act(KActionType t, int x, int y) { a.clock_ms += 10; k_dispatch(&a, (KAction){t, x, y, a.clock_ms}); }
++static void block(int follow) { k_audio_sync(&au, &a); k_audio_render(&au, o, 16); if (follow) k_audio_song_follow(&au, &a); }
++static void turn(int d) { act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); act(K_ACT_SOUND_DELTA, d, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0); }
++static const char *said(void) { static KFrame f; k_frame(&a, &f); return f.status; }
++static int pk, own;   /* a value with room to turn; the drum is the built-in one */
++#define V(t) a.params[t][K_PAGE_SOUND][4 + pk]
++static void kit_on(track_t *t, voice_t *v) { (void)t; v->ph[0] = 0; }
++static void kit_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m) { uint32_t i; for (i = 0; i < n; i++) { out[i] += voice_amp(mulq15(sine_i(v->ph[0]), t->p[P_E0] * 258), m, i); v->ph[0] += m->inc; } }
++static const engine_t KIT_DSP = {.name = "PKIT", .note_on = kit_on, .render = kit_render};
++static KEngine KIT = {.name = "PKIT", .uid = K_UID('p','k','i','t'), .page_title = {"HIT", "MORE", ""}, .nparams = 5, .page2 = 4, .drum = 1, .lanes = {"BD","SD","CH","OH","CP","LT","HT","RS"}, .macro = {0, 1, 2, 3},
++    .edit = {{"LVL", KF_PCT, 0, 127, 100, 0, 0}, {"PIT", KF_INT, -24, 24, 0, 0, "st"}, {"TWO", KF_PCT, 0, 100, 50, 0, 0}, {"TRE", KF_PCT, 0, 100, 50, 0, 0}, {"FOR", KF_PCT, 0, 100, 50, 0, 0}}};
++static const KPlugin PKIT = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &KIT, &KIT_DSP, FS, 0, 4, 0};
++static int lane(const KApp *x, int l) { return own ? x->lane_p[0][l][2] : k_lane_val(x, 0, l, 2); }
++static void lane_set(int l, int v) { a.cur_lane[0] = l; if (own) a.lane_p[0][l][2] = (KVal)v; else { const int was = a.track; a.track = 0; *k_param_at(&a, k_param_ref(&a, K_PAGE_SOUND, 2)) = (KVal)v; a.track = was; } assert(lane(&a, l) == v); }
++/* the sound's first value as the audio has it when the pattern's first step has been played; the app follows every so many blocks */
++static void bars(int t, int want_a, int want_b, int every, int drum)
++{
++    long k = 0; int seen = 0, last = -1;
++    while (seen < 3 && k < 900000) {
++        block(k++ % every == 0);
++        if (au.current_step == 0 && au.bar_n != (uint32_t)last) {
++            const int pat = au.play_pat[t], v = drum ? au.lane_p[t][0][2] : au.tp[t][P_E0 + pk];
++            last = (int)au.bar_n; if (v != (pat ? want_b : want_a)) printf("bar %d pattern %d: %d\n", last, pat, v);
++            assert(v == (pat ? want_b : want_a)); seen += pat;
++        }
++    }
++    assert(seen == 3);
++}
++static void all(int dr)
++{
++    int e1, e2, i, t; size_t n, m;
++    memset(&a, 0, sizeof a); memset(&b, 0, sizeof b);
++    k_init(&a); k_set_shown(&a, 4); a.set_v[K_SET_KEYS] = 1;
++    e1 = k_engine_find(K_UID('K','A','N','L')); e2 = k_engine_find(K_UID('K','T','R','I')); assert(e1 >= 0 && e2 >= 0 && dr >= 0);
++    for (pk = 0; k_engine_at(e1)->edit[pk].min > 0 || k_engine_at(e1)->edit[pk].max < 100; pk++) {}
++    k_track_engine(&a, 0, dr); for (i = 1; i < 4; i++) k_track_engine(&a, i, e1);
++    for (i = 0; i < 2; i++) { assert(k_roll_add(&a, 1, i, 0, 48, 4, 110) >= 0); k_lanes_mut(&a, 0, i)[0] = 0x1111; }
++    a.track = 1; V(1) = 5; a.params[1][K_PAGE_LFO][0] = 11; a.params[1][K_PAGE_FX][1] = 33;
++    /* the first detent shows, the next gives B a copy; shaping it leaves A alone; the inserts stay the track's */
++    k_pattern_ask(&a, 1, 1); turn(1); assert(!a.snd_on[1] && !strncmp(said(), "B: ", 3) && strstr(said(), ", the track's")); turn(1); assert(a.snd_on[1] && V(1) == 5 && strstr(said(), " 2, a copy"));
++    turn(1); assert(k_sound_no(&a, 1, a.snd_on[1]) == 2);   /* (not shaped: no third) */
++    V(1) = 9; a.params[1][K_PAGE_LFO][0] = 77; assert(!strstr(said(), "a copy"));
++    k_pattern_ask(&a, 1, 0); assert(V(1) == 5 && a.params[1][K_PAGE_LFO][0] == 11 && !a.snd_on[1]); V(1) = 6;
++    k_pattern_ask(&a, 1, 1); assert(V(1) == 9 && a.params[1][K_PAGE_LFO][0] == 77 && a.params[1][K_PAGE_FX][1] == 33);
++    k_pattern_ask(&a, 1, 2); assert(V(1) == 6 && !a.snd_on[1]);   /* C: the track's */
++    /* C takes B's; back again */
++    a.clock_ms += 5000; turn(1); turn(1); assert(V(1) == 9 && a.pat_snd[1][2] == a.pat_snd[1][1]); turn(-1); assert(V(1) == 6 && !a.pat_snd[1][2]);
++    /* a drum: by lane */
++    a.track = 0; lane_set(0, 20); lane_set(3, 40); k_pattern_ask(&a, 0, 1); a.clock_ms += 5000; turn(1); turn(1); assert(a.snd_on[0] && lane(&a, 0) == 20); lane_set(0, 90);
++    k_pattern_ask(&a, 0, 0); assert(lane(&a, 0) == 20 && lane(&a, 3) == 40); k_pattern_ask(&a, 0, 1); assert(lane(&a, 0) == 90 && lane(&a, 3) == 40);
++    k_track_engine(&a, 0, e1); assert(a.sound[0] == dr);   /* (its steps are that drum's: no other instrument in one pattern) */
++    /* scenes: the sound comes with the pattern, a scene is not tied to it */
++    for (t = 0; t < 2; t++) k_pattern_ask(&a, t, 0); assert(k_scene_store(&a, 0)); for (t = 0; t < 2; t++) k_pattern_ask(&a, t, 1); assert(k_scene_store(&a, 1) && !a.scene_snd[1][0] && !a.scene_snd[1][1]);
++    k_scene_apply(&a, 0); assert(V(1) == 6 && lane(&a, 0) == 20 && a.scene_now == 0); k_scene_apply(&a, 1); assert(V(1) == 9 && lane(&a, 0) == 90 && a.scene_now == 1);
++    /* a scene's own instrument goes before it, and gives way again */
++    a.track = 1; assert(k_sound_pick(&a, 1, e2) && a.sound[1] == e2 && k_sound_no(&a, 1, a.snd_on[1]) == 0); a.clock_ms += 5000; turn(1); turn(1); assert(a.sound[1] == e2 && strstr(said(), ": this scene only"));
++    k_scene_apply(&a, 0); assert(a.sound[1] == e1 && V(1) == 6); k_scene_apply(&a, 1); assert(a.sound[1] == e2); assert(k_sound_pick(&a, 1, e1) && V(1) == 9 && a.sound[1] == e1 && a.scene_now == 1);
++    /* saved from either scene the same, and back; the slot is not outgrown */
++    n = k_song_save(&a, f1, sizeof f1); assert(n && n < K_SAVE_BUF); k_scene_apply(&a, 0); m = k_song_print(&a, f2, sizeof f2); k_scene_apply(&a, 1); assert(k_song_print(&a, f1, sizeof f1) == m && !memcmp(f1, f2, m));
++    n = k_song_save(&a, f1, sizeof f1); k_init(&b); assert(k_song_load(&b, f1, n) == K_SONG_OK && b.params[1][K_PAGE_SOUND][4 + pk] == 9 && lane(&b, 0) == 90 && b.scene_now == 1);
++    k_scene_apply(&b, 0); assert(b.params[1][K_PAGE_SOUND][4 + pk] == 6 && lane(&b, 0) == 20 && lane(&b, 3) == 40 && b.params[1][K_PAGE_LFO][0] == 11); k_scene_apply(&b, 1); assert(b.params[1][K_PAGE_LFO][0] == 77);
++    assert(k_song_save(&b, f2, sizeof f2) == n && !memcmp(f1, f2, n));
++    memset(a.scene, K_SCENE_FREE, sizeof a.scene); a.scene_now = -1; m = k_song_save(&a, f2, sizeof f2); k_init(&b); assert(k_song_load(&b, f2, m) == K_SONG_OK && b.scene_now < 0 && b.params[1][K_PAGE_SOUND][4 + pk] == 9 && lane(&b, 0) == 90);   /* no scene: the pattern's still */
++    /* Duplicate takes the sound along, undo gives the old one back; GLO + SAVE's copy too */
++    assert(k_song_load(&a, f1, n) == K_SONG_OK); a.track = 1; k_pattern_ask(&a, 1, 1); assert(k_seq_tool(&a, K_TOOL_DUP, 4, 0) && a.pat_snd[1][4] == a.pat_snd[1][1]); (void)k_hist_undo(&a); assert(!a.pat_snd[1][4] && V(1) == 9);
++    /* only the pattern's own: ALGORITHM on a track's own to a drum lets the notes' ones rest, back they are there */
++    k_pattern_ask(&a, 1, 0); k_track_engine(&a, 1, dr); assert(!k_pat_sound(&a, 1, 1)); k_track_engine(&a, 1, e1); assert(k_pat_sound(&a, 1, 1)); k_pattern_ask(&a, 1, 1); assert(V(1) == 9);
++    /* eight at most; refused, nothing lost */
++    assert(k_song_load(&a, f1, n) == K_SONG_OK); a.track = 1;
++    for (i = 2, t = 0; i < K_PATTERNS; i++) { k_pattern_ask(&a, 1, i); while (k_pat_sound_turn(&a, 1, 1) > 0 && !k_sound_twin(&a, 1)) {} if (k_sound_twin(&a, 1)) V(1) = (KVal)(20 + i); else t++; }
++    k_pattern_ask(&a, 2, 1); a.track = 2; for (i = 0; i < 4 && k_pat_sound_turn(&a, 2, 1) > 0; i++) a.params[2][K_PAGE_SOUND][4 + pk] = (KVal)(30 + i);
++    assert(i < 4 || t); k_pattern_ask(&a, 1, 1); assert(V(1) == 9); assert(k_song_save(&a, f2, sizeof f2));
++    /* on the beat, the app near or far behind: in the chain, launched, and a pattern asked for alone */
++    for (i = 0; i < 2; i++) {
++        const int every = i ? 230 : 25;
++        assert(k_song_load(&a, f1, n) == K_SONG_OK); a.bpm = 240; memset(a.chain, 0, sizeof a.chain); a.chain[0].scene = 0; a.chain[1].scene = 1; a.chain[0].bars = a.chain[1].bars = 1; a.chain_loop = 1; k_scene_apply(&a, 0); a.playing = 0;
++        k_audio_init(&au, 44100); k_audio_sync(&au, &a); a.scene_seen = au.scene_gen; k_open_page(&a, K_PAGE_SONG); a.chain_pos = 0; act(K_ACT_PLAY, 0, 0); assert(a.chain_play);
++        bars(1, 6, 9, every, 0); bars(0, 20, 90, every, 1); act(K_ACT_PLAY, 0, 0); block(1);
++        k_scene_apply(&a, 0); k_audio_init(&au, 44100); k_audio_sync(&au, &a); a.scene_seen = au.scene_gen; k_open_page(&a, K_PAGE_STEP); act(K_ACT_PLAY, 0, 0); assert(!a.chain_play);
++        for (t = 0; t < 400; t++) block(1);
++        k_pattern_ask(&a, 1, 1); k_pattern_ask(&a, 0, 1); bars(1, 6, 9, every, 0); assert(a.pattern[1] == 1 && V(1) == 9 && lane(&a, 0) == 90); bars(0, 20, 90, every, 1);
++        k_pattern_ask(&a, 1, 0); for (t = 0; t < 200000 && a.pattern[1]; t++) block(t % every == 0); block(1); assert(V(1) == 6 && au.tp[1][P_E0 + pk] == 6);
++        act(K_ACT_PLAY, 0, 0); block(1);
++    }
++    /* the instrument is not here: the track's own plays, the sound is written back as it was read, its lanes too */
++    {   size_t q, z, w; unsigned cr = 0xFFFF; int y;
++        memcpy(f2, f1, n); for (q = 0; q + 4 < n && (memcmp(f2 + q, "GSND", 4) || memcmp(f2 + q + 7, f2 + q + 7, 1)); q++) {} assert(q + 4 < n);
++        for (z = q; z + 4 < n; z++) if (!memcmp(f2 + z, "GSND", 4) && f2[z + 4] + 256 * f2[z + 5] > 100) q = z;   /* (the drum's: the long one) */
++        f2[q + 7] ^= 0x55; f2[q + 8] ^= 0x55;
++        for (z = 0; z < n - 2; z++) { cr ^= (unsigned)f2[z] << 8; for (y = 0; y < 8; y++) cr = cr & 0x8000 ? (cr << 1 ^ 0x1021) & 0xFFFF : cr << 1 & 0xFFFF; }
++        f2[n - 2] = (uint8_t)cr; f2[n - 1] = (uint8_t)(cr >> 8);
++        k_init(&c); assert(k_song_load(&c, f2, n) == K_SONG_OK); w = k_song_save(&c, f1, sizeof f1); for (z = 0; z + 4 < w && (memcmp(f1 + z, "GSND", 4) || f1[z + 6] != f2[q + 6]); z++) {}
++        assert(z + 4 < w && !memcmp(f1 + z, f2 + q, 6u + f2[q + 4] + 256u * f2[q + 5])); }
++    printf("pattern sounds ok, a song with two: %zu bytes, KApp %zu, KAudio %zu\n", n, sizeof a, sizeof au);
++}
++int main(void)
++{
++    const int kit = k_plugin_register(&PKIT);
++    assert(kit >= 0); own = 1; all(k_engine_find(K_UID('D','R','U','M'))); own = 0; all(kit);
++    return 0;
++}
