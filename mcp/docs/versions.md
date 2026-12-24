@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.38 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000838`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.39 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000839`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.39** (2026-12-24): the Companion's and the Archiv's masters (Clear, Warm, Club) no longer break up on loud songs. The firmware is 0.8.38's.
 - **0.8.38** (2026-12-24): letters that can be read on the device: the shortcuts large, the settings' values white, pink and violet text lighter.
 - **0.8.37** (2026-12-24): a sign for every instrument in the top line and on SONG, moving on the beat; another instrument on a track in a scene
   (GLO held + ALGORITHM); HOME's list shows the page's shortcuts; step values on held notes are saved; 8.7 KB of flash and 7.6 KB of RAM free.

@@ -327,3 +327,10 @@ Letters that can be read on the device: HOME's list, the settings, pink and viol
 - GitHub release v0.8.38 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `95f2afa19215883a784227fb617a646c8edf8d9c39c13701619a805610d885b2`.
 - Resource hub: no comment (a small one; goes into the next).
+
+## 0.8.39 (2026-12-24)
+
+The Companion's and the Archiv's masters no longer break up on loud songs; the firmware as 0.8.38.
+- GitHub release v0.8.39 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `141ce12acd0fb7d82b10c7136cc1ddc09b50d280b1f15496afd6ead912706efd`.
+- Resource hub: no comment posted yet.

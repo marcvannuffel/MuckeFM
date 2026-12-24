@@ -51,27 +51,23 @@ export function glue(L, R, sr, thr, ratio) {
   }
 }
 // a sample's true peak, near enough: itself and three places on the curve to the next one
-function peaks(L, R) {
-  const n = L.length, P = new Float32Array(n);
-  for (const x of [L, R]) for (let i = 0; i < n; i++) {
-    const a = i ? x[i - 1] : 0, b = x[i], c = i + 1 < n ? x[i + 1] : 0, d = i + 2 < n ? x[i + 2] : 0; let m = Math.abs(b);
-    for (const f of [0.25, 0.5, 0.75]) { const v = Math.abs(b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))); if (v > m) m = v; }
-    if (m > P[i]) P[i] = m;
-  }
-  return P;
+function peak(x, i, n) {
+  const a = i ? x[i - 1] : 0, b = x[i], c = i + 1 < n ? x[i + 1] : 0, d = i + 2 < n ? x[i + 2] : 0; let m = Math.abs(b);
+  for (let f = 0.25; f < 1; f += 0.25) { const v = Math.abs(b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))); if (v > m) m = v; }
+  return m;
 }
 // the limiter: it sees a peak 8 ms before it comes, holds 25 ms (longer than a bass note's swing: no buzz on kick and bass), lets go over 150 ms.
 // Nothing comes out over the ceiling, and nothing is moved in time
 export function limit(L, R, sr, gain, ceil) {
-  const n = L.length, A = Math.max(1, Math.round(0.008 * sr)), H = Math.round(0.025 * sr), re = 1 - Math.exp(-1 / (0.15 * sr)), P = peaks(L, R), G = new Float32Array(n), q = new Int32Array(n);
-  let h = 0, t = 0, k = 0, e = 1;
-  for (let i = 0; i < n; i++) {   // the lowest gain asked for from H before to A after
-    for (; k < n && k <= i + A; k++) { while (t > h && P[q[t - 1]] <= P[k]) t--; q[t++] = k; }
-    while (q[h] < i - H) h++;
-    const need = Math.min(1, ceil / (P[q[h]] * gain + 1e-9)); e = need < e ? need : e + re * (need - e); G[i] = e;
+  const n = L.length, A = Math.max(1, Math.round(0.008 * sr)), H = Math.round(0.025 * sr), re = 1 - Math.exp(-1 / (0.15 * sr)), M = 8191, P = new Float32Array(M + 1), q = new Int32Array(M + 1);   // (rings: a take of 20 minutes needs no more room than a short one)
+  let h = 0, t = 0, k = 0, e = 1, s = A; const hist = new Float32Array(A).fill(1);
+  for (let i = 0; i < n; i++) {   // the lowest gain asked for from H before to A after; eased in over those 8 ms
+    for (; k < n && k <= i + A; k++) { const p = P[k & M] = Math.max(peak(L, k, n), peak(R, k, n)); while (t > h && P[q[(t - 1) & M] & M] <= p) t--; q[t++ & M] = k; }
+    while (q[h & M] < i - H) h++;
+    const need = Math.min(1, ceil / (P[q[h & M] & M] * gain + 1e-9)), o = i % A; e = need < e ? need : e + re * (need - e);
+    s += e - hist[o]; hist[o] = e;
+    const g = gain * Math.min(s / A, 1); L[i] *= g; R[i] *= g;
   }
-  let s = A; const hist = new Float32Array(A).fill(1);   // eased in over those 8 ms
-  for (let i = 0; i < n; i++) { const o = i % A; s += G[i] - hist[o]; hist[o] = G[i]; const g = gain * Math.min(s / A, 1); L[i] *= g; R[i] *= g; }
 }
 export async function loudness(b) {   // an estimate of integrated loudness (K-weighting by two filters, 400 ms blocks, gated)
   const oc = new OfflineAudioContext(2, b.length, b.sampleRate), s = oc.createBufferSource(); s.buffer = b;
