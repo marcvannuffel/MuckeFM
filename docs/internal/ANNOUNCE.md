@@ -348,3 +348,10 @@ A sound of its own for a pattern (GLO + PRESETS).
 - GitHub release v0.8.41 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `5e8bd8a82a2456deba229c0c832832692fcfb3b75bfef78c3ec8376771db29fb`.
 - Resource hub: comment posted 2026-12-24, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8040995457
+
+## 0.8.42 (2026-12-24)
+
+The page buttons turn the rows; ENV is one line of rows.
+- GitHub release v0.8.42 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `396f21ab9e53c66ada4da2435e46bbb1f2139e38e52201d1e7956113510a5c9a`.
+- Resource hub: no comment posted yet.

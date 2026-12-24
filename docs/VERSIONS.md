@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.41 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000841`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.42 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000842`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.42** (2026-12-24): ENV pressed again and SELECT walk the same rows; SEL, EDIT, LFO and FX pressed again go to the next row.
 - **0.8.41** (2026-12-24): a sound of its own for a pattern (GLO + PRESETS), drum tracks too.
 - **0.8.40** (2026-12-24): the Companion's Match, a master towards a song you like. The firmware is 0.8.38's.
 - **0.8.39** (2026-12-24): the Companion's and the Archiv's masters (Clear, Warm, Club) no longer break up on loud songs. The firmware is 0.8.38's.
