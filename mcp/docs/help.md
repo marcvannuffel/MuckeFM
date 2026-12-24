@@ -70,7 +70,7 @@ Not tried by us; follow their instructions.
   then FX 2 and its second row. ALGORITHM puts an effect into the slot of the row you are on; **PRESETS** turns through that effect's
   presets (3 or 4 each: DIST *Warm, Crunch, Hard*, DLY *Slap, 1/8, Dotted, Dub*, REV *Room, Hall, Plate, Big*, AMP *Clean, Crunch,
   Lead* ...), its values and its MIX set, the name shown.
-- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, the tape reel at the top
+- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, the sign at the top
   takes the colour of the pitch the track in hand plays (low warm red, high cool violet), and its first tip says how to leave it.
 - **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under
   its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
@@ -108,7 +108,8 @@ Not tried by us; follow their instructions.
   copy a pattern first to change one of them alone.
 - **Eight patterns a track (A–H)**: ALGORITHM on a sequencer page goes A to H. A scene picks one of the eight for each track, or a rest.
   A song with patterns E–H still opens on an older MuckeFM: E–H are not there (their tracks rest in the scenes that used them).
-- **The top line while a song plays**: after the track's number a tape reel stands for play and stop: it turns while the FM-1 plays and
+- **The top line while a song plays**: after the track's number the instrument's sign (Kiesel a rock, Stier a bull, Mutter a nut, Mops a pug, Nebel fog; since 0.8.37; Fune's
+  engines two letters, *RE* for Retro; an empty track a tape reel) stands for play and stop: it moves on the beat while the FM-1 plays and
   stands still when stopped; green when a song (a song chain) is there, grey without one. While the song plays its chain's step stands after
   it (*3*); while one step loops (GLO + OCT, then PLAY) its number pulses. Then a small pill: the scene that sounds with the pattern the
   track in hand plays there, and what comes, *2A › 3B* (a rest sign after the number, the half rest of notation, a little block on a line: the track
@@ -220,10 +221,13 @@ Not tried by us; follow their instructions.
   no notes; ALGORITHM picks a track's instrument (SEL + ALGORITHM Fune's engines). Notes entered on an Empty track sound once it has one.
   Power-on brings back the song you were working on (the slot it was loaded from or saved in), as last saved; a new one comes back
   blank. What was not saved is gone: HOME + SAVE before switching off.
-- **Another instrument in a scene** (since 0.8.37): a scene sounds, hold GLO and turn ALGORITHM: the track in hand gets another of our instruments
-  there (*Scene 3: Nebel*), with its first sound; shape it as any other, PRESETS steps through its sounds. Turned back to the start: *the track's own*.
-  It comes in right on the bar. The other scenes keep the track's own sound, a scene kept or copied from it has it too; up to eight in a song, saved
-  with it. The inserts, level and sends stay the track's. Not on drum tracks (Kiesel, Drum: their steps are lanes, not notes).
+- **Another instrument in a scene** (since 0.8.37): a scene sounds, hold GLO and turn ALGORITHM. The first click only shows what plays here; the next ones
+  choose: any instrument that plays notes, ours and Fune's. *Scene 3: Nebel, else Stier*: Nebel in this scene, Stier in the others. Turned back to
+  the track's own: *Scene 3: Stier, its own*. It comes in right on the bar. The sign at the top then stands in white corners, and on SONG the scene's
+  cell carries the other instrument's sign.
+  **An instrument is on a track once**: shape Nebel in scene 3 and it changes in every scene and pattern where that track plays Nebel. On another track
+  it is another one (the same sound there: save it as a preset, load it there). Up to eight such instruments in a song, saved with it. The inserts,
+  level and sends stay the track's. Not on drum tracks (Kiesel, Drum: their steps are lanes, not notes).
   **Turned live?** What you change belongs to the instrument that plays: it is there again when that one comes back (SAVE keeps it for good). A knob you
   are still turning as the scene changes does nothing until it has rested a moment, so your hand never bends the new one by accident.
   An older firmware plays such a song with the track's own instrument in every scene.
@@ -246,7 +250,7 @@ Not tried by us; follow their instructions.
 
 Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the guide has a picture with each part marked):
 
-1. **The top line**, one line: the track's number in its colour, the tape reel (play and stop, the song's step), the scene pill
+1. **The top line**, one line: the track's number in its colour, the instrument's sign (play and stop, the song's step), the scene pill
    (*2A › 3B*), then the page's words: on SEL, EDIT, ENV and LFO **only the instrument** (*Stier*; the lit page button says which page),
    elsewhere a short subtitle (*Insert 1*, *Levels*, *Scale*, *Reverb*, a pattern's letter); SAVE, the settings, PAGES and the live
    mode keep their name. Left of the tempo, small **stacked bars** where a page button has two or three pages (SEQ: ROLL, STEP, the
@@ -622,8 +626,8 @@ scenes, slots and the MIDI clock, keep templates and back up, and answer these q
 
 ### Changing the live song by talking to Claude (cues)
 
-While a song plays, tell Claude what should happen, and when: the FM-1 makes the change itself on the beat (a white dot at the tape
-reel while something waits). Examples:
+While a song plays, tell Claude what should happen, and when: the FM-1 makes the change itself on the beat (a white dot at the instrument's
+sign while something waits). Examples:
 
 - *"Make the bass duller and the drums harder at the next bar, for two bars"*: both change together at the next bar and go back two
   bars later.
