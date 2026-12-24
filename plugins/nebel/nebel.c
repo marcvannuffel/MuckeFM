@@ -39,7 +39,7 @@
 
 /* (MuckeFM 0.8.0) the order of the frame's rows: SEL the filter, the contour, the ensemble; EDIT the oscillators, their mix
  * (songs and presets find a value by its label: a new order loads them as they were; edit[] is written by these names) */
-enum { N_BRIT, N_KTRK, N_FENV, N_LOW, N_ATK, N_DCY, N_SUS, N_REL, N_ENS, N_RATE, N_MODE, N_VEL,
+enum { N_BRIT, N_LOW, N_FENV, N_KTRK, N_ATK, N_DCY, N_SUS, N_REL, N_ENS, N_RATE, N_MODE, N_VEL,
        N_OCT, N_WAV2, N_INTV, N_DTUN, N_LV2, N_SUB, N_PWM, N_DRFT, N_N };
 #define P(k) (t->p[P_E0 + (k)])
 #define NB_ONE (1 << 24)
@@ -453,7 +453,7 @@ static const KPluginExt NEBEL_EXT = {
     NEBEL_PRESETS, (uint8_t)(sizeof NEBEL_PRESETS / sizeof NEBEL_PRESETS[0]), "Nebel", 0, nb_live,
 };
 
-static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 15, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
+static const KPlugin NEBEL = {sizeof(KPlugin), K_PLUGIN_ABI, 16, K_PLUG_SYNTH, &NEBEL_DESC, &NEBEL_DSP,
                               FS, 8, 19, 0, 0, &NEBEL_EXT};
 /* ram: the drift's generator, the host pointer (the ensemble's 1052 bytes are the part's memory, the host's). cost: fm1-emu
  * (measure/nebel.txt, chords held on ROLL): six voices and the ensemble ~30.7 k instructions a block at the defaults (>= 96 us),

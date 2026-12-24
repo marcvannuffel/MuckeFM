@@ -21,8 +21,8 @@ Die Velocity skaliert ausserdem die Lautstärke (über Fune).
 | SEL 1 Osc | FRQ1 | EG1 | FRQ2 | EG2 |
 | SEL 2 Tone | VDCY (VCO-EG-Decay) | FM | SYNC | SEQP (Sequencer-Tonhöhe auf VCO 1+2 / aus / VCO 2) |
 | SEL 3 Mix | WAVE | LV1 | LV2 | NOIS |
-| SEL 4 Filter | CUT | RES | MODE (LP/HP) | FDCY |
-| SEL 5 Env | VEG | NMOD | ATK (Fast/Slow) | ADCY |
+| SEL 4 Filter | CUT | RES | VEG | FDCY |
+| SEL 5 Env | MODE (LP/HP) | NMOD | ATK (Fast/Slow) | ADCY |
 
 Live-Modus (Makros): CUT, VEG, FM, ADCY.
 

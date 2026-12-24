@@ -19,6 +19,7 @@ static const char *const UID[] = {"mutr", "mops", "nebl", "stir", "kies"};
 static uint8_t buf[1 << 17];
 static KApp app;
 
+#define PLACE(u, en) ((u) ? 1 : (en)->nparams - 4)   /* (Mutter's VEG, Nebel's KTRK: moved in 0.8.36) */
 static int engine_of(const char *u) { return k_engine_find(K_UID(u[0], u[1], u[2], u[3])); }
 static int value_for(const KParamDesc *d, int i) { const int span = d->max - d->min + 1; return d->min + (i * 37 + 11) % (span > 0 ? span : 1); }
 static int lock_for(const KParamDesc *d, int i) { const int span = d->max - d->min + 1; return d->min + (i * 53 + 5) % (span > 0 ? span : 1); }
@@ -65,6 +66,11 @@ static int save(const char *dir)
             for (l = 0; l < K_LANES; l++) app.plug_lane[0][l][i] = value_for(&en->edit[i], i + l);
             if (!k_lock_set(&app, 0, 0, 0, i, lock_for(&en->edit[i], i))) { printf("FAIL save: lock %s %d\n", UID[u], i); return 1; }
         }
+        app.params[0][K_PAGE_LFO][K_LFO_TO] = (KVal)(K_LFO_TO_ENG + PLACE(u, en));   /* (what names a value by its place: the LFO's target, a MIDI CC) */
+        if (!en->drum) (void)k_cc_map_set(&app, 0, 20, K_PAGE_SOUND, PLACE(u, en));
+        snprintf(path, sizeof path, "%s/%s.place", dir, UID[u]);
+        if (!(t = fopen(path, "w"))) return 1;
+        fprintf(t, "%s\n", en->edit[PLACE(u, en)].label); fclose(t);
         snprintf(path, sizeof path, "%s/%s.txt", dir, UID[u]);
         if (!(t = fopen(path, "w"))) return 1;
         for (i = 0; i < en->nparams; i++) fprintf(t, "%s %d %d\n", en->edit[i].label, value_of(&app, i), lock_of(&app, i));
@@ -100,6 +106,14 @@ static int load(const char *dir)
             if (pass) k_track_engine(&app, 0, e);
             if (!n || (pass ? k_preset_load(&app, 0, buf, n) : k_song_load(&app, buf, n)) != K_SONG_OK || app.sound[0] != e) {
                 printf("FAIL %s: %s not loaded\n", UID[u], path); bad++; continue;
+            }
+            snprintf(path, sizeof path, "%s/%s.place", dir, UID[u]);
+            if ((t = fopen(path, "r"))) {
+                const int to = app.params[0][K_PAGE_LFO][K_LFO_TO] - K_LFO_TO_ENG; int pg = -1, idx = -1;
+                if (fscanf(t, "%31s", lab) != 1) lab[0] = 0;
+                fclose(t);
+                if (to < 0 || strcmp(en->edit[to].label, lab)) { printf("FAIL %s: the LFO goes to %s, was %s\n", UID[u], to < 0 ? "-" : en->edit[to].label, lab); bad++; }
+                if (!pass && !en->drum && (!k_cc_target(&app, 0, 20, &pg, &idx) || strcmp(en->edit[idx + (pg == K_PAGE_EDIT ? en->page2 : 0)].label, lab))) { printf("FAIL %s: CC 20 no longer on %s\n", UID[u], lab); bad++; }
             }
             snprintf(path, sizeof path, "%s/%s.txt", dir, UID[u]);
             if (!(t = fopen(path, "r"))) return 1;

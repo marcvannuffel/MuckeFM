@@ -29,7 +29,7 @@
 /* (MuckeFM 0.8.0) the order of the frame's rows, all on SEL: the VCOs, their tone, the mix, the filter, the envelopes (songs and
  * presets find a value by its label: a new order loads them as they were; edit[] is written by these names) */
 enum { D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_VDCY, D_FM, D_SYNC, D_SEQP, D_WAVE, D_LV1, D_LV2, D_NOIS,
-       D_CUT, D_RES, D_MODE, D_FDCY, D_VEG, D_NMOD, D_ATK, D_ADCY, D_N };
+       D_CUT, D_RES, D_VEG, D_FDCY, D_MODE, D_NMOD, D_ATK, D_ADCY, D_N };   /* (Mutter 21: the filter envelope's depth beside its decay, K3 as on the others) */
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
 #define DFAM_ATK (1 << 30)               /* in s[3]: the VCA's attack runs */
@@ -243,7 +243,7 @@ static const KEngine DFAM_DESC = {
  * pitch with their envelope (FRQ, EG, VDCY), the VCO envelope's fall (VDCY; SYNC said), the mixer's levels, the filter's curve
  * (CUT RES MODE), the VCA's hit (ATK ADCY) */
 static const KWidget DF_SQ_SOUND_W[] = {MFM_PICW(0), MFM_ROW("Osc", 2, D_FRQ1), MFM_ROW("Tone", 3, D_VDCY), MFM_ROW("Mix", 4, D_WAVE),
-                                        MFM_ROW("Filter", 5, D_CUT), MFM_ROW("Env", 6, D_VEG)};
+                                        MFM_ROW("Filter", 5, D_CUT), MFM_ROW("Env", 6, D_MODE)};
 /* a VCO's wave across the picture around mid, its pitch falling from frq + eg with the VCO envelope (vdcy) */
 static void df_chirp(MfmPen *p, int sq, int frq, int eg, int vdcy, int mid, int amp)
 {
@@ -284,14 +284,13 @@ static void df_draw(const KDraw *g, int id, const int16_t *v, int n)
         mfm_bars_live(&p, 4, L, NM, 1);   /* (0.8.10) as loud as each sounds now (the VCA's hit) */
         mfm_wave(&p, v[D_WAVE] == 1 || v[D_WAVE] == 3 ? MFM_SQR : MFM_TRI, 2, 40, 210, 72, 14, 128, K_COL_ACCENT);
         mfm_wave(&p, v[D_WAVE] >= 2 ? MFM_SQR : MFM_TRI, 2, 40, 210, 38, 14, 128, K_COL_ACCENT);
-    } else if (row == 3) {   /* the filter; dotted where its envelope (VEG) opens it, its decay (FDCY) a number */
+    } else if (row == 3) {   /* the filter; dotted where its envelope (VEG) opens it */
         mfm_filter(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), v[D_MODE] == 1, 0);
         if (v[D_MODE] == 1) mfm_word(&p, "HP");
         else if (v[D_VEG] > 0) {
             mfm_filter_mod(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);
             mfm_filter_live(&p, mfm_pct(v[D_CUT], 127), mfm_pct(v[D_RES], 127), mfm_pct(v[D_VEG], 127) * 6 / 10, 0);   /* (0.8.10) where its envelope has it now */
         }
-        mfm_tag(&p, 1, "DCY", mfm_pct(v[D_FDCY], 127), "%", 0);
     } else {   /* the level's envelope; dotted the filter's (VEG high, FDCY long), ragged by the noise on the cutoff (NMOD) */
         const int h = mfm_pct(v[D_VEG] < 0 ? -v[D_VEG] : v[D_VEG], 127), f = 228 + v[D_FDCY] * 26 / 127, nm = mfm_pct(v[D_NMOD], 127);
         int k, e = 256;
@@ -330,7 +329,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, mfm_attach, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter", 0, df_live,
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 20, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 21, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM + MFM_SM_RAM, 80, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
                                        * keys, the engine picked with its Seq Bass sound, checked on the screen): ~22.6 k instructions a
                                        * block, >= 71 us (Mutter 13 and 14 alike); declared 80 (a lower bound: room). (The ~11.5 k of before was an older image) */
