@@ -355,3 +355,10 @@ The page buttons turn the rows; ENV is one line of rows.
 - GitHub release v0.8.42 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `396f21ab9e53c66ada4da2435e46bbb1f2139e38e52201d1e7956113510a5c9a`.
 - Resource hub: no comment posted yet.
+
+## 0.8.43 (2026-12-25)
+
+A drum lane on its own way: FX, BUS1, BUS2 a lane; FX for one hit.
+- GitHub release v0.8.43 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `603d081dca005d173a4ed229e3afa6652d1b847471109a9e5edaf6da9cf81792`.
+- Resource hub: no comment posted yet.
