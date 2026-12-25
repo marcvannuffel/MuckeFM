@@ -146,6 +146,11 @@ Not tried by us; follow their instructions.
   new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **One step into the reverb** (0.8.31): on STEP or DRUM hold a step and turn PRESETS (0.8.32): the knobs are now the mixer's for this step, K1 level, K2 pan, K3 what it alone sends to the reverb and K4 to the delay; PRESETS the other way: the sound's again. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
+- **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT (Drum: EDIT twice), a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
+  alone, *Dry* past them; K2 *BUS1* and K3 *BUS2* what this lane alone sends to the reverb and the delay. The picture shows all eight. *FX 1 alone* does not exist: what leaves FX 1 is one signal. So
+  the effect for a single lane goes into FX 1 and the others on *Dry* or *2*. The lane's sends leave before the inserts (the track's B1 and B2 after them) and are not touched by *LOWS*, nor is a lane on *2* or *Dry*.
+  They are the track's, for every pattern, and saved with the song; an older firmware plays it without them.
+- **One hit through the effects, or past them** (0.8.43): on DRUM hold a step and turn PRESETS two clicks: K2 *FX* for this hit of the lane in hand, *1+2*, *2* or *Dry*; HOME + K2: the lane's again.
 - **Other effects by the dice** (0.8.31), in any song: the FX page's tools (hold FX + turn SELECT), *Dice*: K1 the style, K2 this track or all of them; ALGORITHM rolls again, heard at once, SAVE keeps
   it, Undo brings the old ones back. The rules are Song Dice's: the genre's effects, drums and bass with *LOWS* on *Dry*, no reverb on the bass, never more than the FM-1 can run.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
@@ -526,7 +531,7 @@ Their rows of four (SELECT walks them; the most used first):
 | Mops | Filter (CUT EMPH CONT KTRK), Contour (FATK FDCY FSUS GLID), Mixer (LV2 LV3 NOIS MOD) | Osc 1+2 (OCT1 WAV1 OCT2 WAV2), Osc 3 (DET2 OCT3 WAV3 DET3) |
 | Stier | Filter (CUT EMPH CAMT KTRK), Filt Env (FATK FDCY FSUS REL), VCO (OCT INTV BEAT BAL) | Drive (WAVE DRV GLID LVL), Amp Env (LATK LDCY LSUS VEL) |
 | Nebel | Filter (BRIT LOW FENV KTRK), Env (ATK DCY SUS REL), Ensemble (ENS RATE MODE VEL) | Osc (OCT WAV2 INTV DTUN), Mix (LV2 SUB PWM DRFT) |
-| Kiesel | the lanes as pills, then Tone (TONE DCAY CHAR TUNE), Level (LVL DENS) | – |
+| Kiesel | the lanes as pills, then Tone (TONE DCAY CHAR TUNE), Level (LVL DENS) | the lane's way out (FX BUS1 BUS2) |
 
 Since 0.8.5 (this order): songs, presets and step locks keep their values (they find a value by its name); a track's own MIDI
 CCs set before 0.8.5 on Mutter, Mops, Nebel or Stier point elsewhere: set them again (MIDI learn or `fm1_midi_setup`).
