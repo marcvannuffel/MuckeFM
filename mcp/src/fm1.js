@@ -3,7 +3,6 @@
 // The FM-1 over its USB serial console (the same commands the Archiv and the Companion use: fm1_console.c), through Fune's
 // transfer.js and fm1_plugins.js (vendor/, unchanged). One connection, opened when first needed, reopened when the cable was out.
 import { SerialPort } from "serialport";
-import { Readable, Writable } from "node:stream";
 import { Console, listSlots, pull, push, crc32, fileInfo } from "../vendor/transfer/transfer.js";
 import * as P from "../vendor/fm1_plugins.js";
 
@@ -18,10 +17,28 @@ export function webPort(path) {
     async open() {
       sp = new SerialPort({ path, baudRate: 115200, autoOpen: false });
       await new Promise((ok, no) => sp.open((e) => (e ? no(e) : ok())));
-      this.readable = Readable.toWeb(sp);
-      this.writable = Writable.toWeb(sp);
+      // the streams by hand, not Readable.toWeb / Writable.toWeb on the one duplex: on Windows that read side ended at once
+      // (the console "lost" right after opening COM3, 2026-12-14). Data while nobody reads waits in the stream's queue
+      let ended = false;
+      this.readable = new ReadableStream({
+        start(c) {
+          sp.on("data", (d) => { if (!ended) c.enqueue(new Uint8Array(d)); });
+          const end = () => { if (!ended) { ended = true; try { c.close(); } catch (_) {} } };
+          sp.on("close", (e) => { if (e) console.error(`muckefm: ${path} closed: ${e.message}`); end(); });   // (stderr: the host's log)
+          sp.on("error", (e) => { console.error(`muckefm: ${path}: ${e.message}`); end(); });
+        },
+        cancel() { ended = true; },
+      });
+      this.writable = new WritableStream({
+        write(chunk) { return new Promise((ok, no) => sp.write(Buffer.from(chunk), (e) => (e ? no(e) : sp.drain(() => ok())))); },
+      });
     },
-    async setSignals({ dataTerminalReady }) { await new Promise((ok) => sp.set({ dtr: !!dataTerminalReady }, () => ok())); },
+    // DTR (the FM-1 speaks only while it is up). On Windows the port opens with DTR up already, and setting it again there
+    // left the handle invalid (writes failed "GetOverlappedResult: Invalid handle", 2026-12-14): set only elsewhere
+    async setSignals({ dataTerminalReady }) {
+      if (process.platform === "win32" && dataTerminalReady) return;
+      await new Promise((ok) => sp.set({ dtr: !!dataTerminalReady }, (e) => { if (e) console.error(`muckefm: ${path}: DTR: ${e.message}`); ok(); }));
+    },
     async close() { if (sp && sp.isOpen) await new Promise((ok) => sp.close(() => ok())); },
   };
 }
