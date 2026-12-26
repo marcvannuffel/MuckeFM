@@ -26,7 +26,7 @@ async function tool() {
   return fn;
 }
 
-export const PAGES = ["sound", "edit", "env1", "env2", "lfo", "arp", "scale", "fx", "mixer", "clock"];
+export const PAGES = ["sound", "edit", "env1", "env2", "lfo", "arp", "scale", "fx", "mixer", "clock", "bus1", "bus2"];
 const LOAD_ERR = { 1: "not a song file", 2: "damaged (checksum)", 3: "a newer format", 4: "too short" };
 const err = (msg) => Object.assign(new Error(msg), { user: true });
 

@@ -75,6 +75,7 @@ const out = Object.entries(names).map(([f, name]) => { const k = P.parseKpl(read
 writeFileSync(process.argv[1] + "/plugins/versions.json", JSON.stringify(out, null, 1) + "\n");
 console.log("plugins/versions.json: " + out.map((x) => x.name + " v" + x.version).join(", "));
 ' /m/site
+sh "$ROOT/mcp/build-songtool.sh" >/dev/null 2>&1 || { echo "mcp/build-songtool.sh failed" >&2; exit 1; }   # (the MCP server's song core: the firmware's own, or it drops what it does not know from a song)
 inbox node mcp/sync-docs.mjs >/dev/null   # (the MCP server's docs, from the same sources)
 # the MCP server as a Claude Desktop extension (the Companion's tab 6 links it), after the docs above
 sh "$ROOT/tools/build-mcpb.sh" >/dev/null

@@ -182,12 +182,23 @@ static int page_of(const char *name)
     for (i = 0; i < (int)(sizeof PAGE_NAME / sizeof PAGE_NAME[0]); i++) if (!strcmp(PAGE_NAME[i], name)) return i;
     return -1;
 }
+/* how many places page pg of the track in hand has (MuckeFM 0.8.43: a drum's EDIT ends in its lane's way out, FX BUS1 BUS2, on a row of
+ * its own: skip says a place between the engine's own values and that row) */
+static int places(int pg)
+{
+    const int n = pg == K_PAGE_MIXER || pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2 ? 4 : k_page_count(&app, (KPage)pg);
+    return pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 ? k_lane_row(&app) + 3 : n;
+}
+static int skip(int pg, int i) { return pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 && i < k_lane_row(&app) && i >= k_page_count(&app, K_PAGE_EDIT); }
 /* a value's card name; the ones a page shows without a card name get one here (the mixer's strip, an insert's effect and mix) */
 static const char *label_of(int pg, int i, const KParamProps *pr)
 {
     static const char *const MIX[4] = {"LEVEL", "PAN", "SEND1", "SEND2"};
     static const char *const FXN[2][2] = {{"FX1", "MIX1"}, {"FX2", "MIX2"}};
+    static const char *const BUS[2][4] = {{"SIZE", "DCY", "TONE", "RTN"}, {"TIME", "FB", "TONE", "RTN"}}, *const WAY[3] = {"FX", "BUS1", "BUS2"};
+    if (pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 && i >= k_lane_row(&app)) return WAY[(i - k_lane_row(&app)) % 3];
     if (pr->d.label && pr->d.label[0]) return pr->d.label;
+    if ((pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2) && i >= 0 && i < 4) return BUS[pg == K_PAGE_BUS2][i];   /* (the reverb, the delay) */
     if (pg == K_PAGE_MIXER && i >= 0 && i < 4) return MIX[i];
     if (pg == K_PAGE_ENV1 && i >= 0 && i < 4) { static const char *const ENV[4] = {"ATK", "DCY", "SUS", "REL"}; return ENV[i]; }   /* (MuckeFM: ENV 1's A D S R) */
     if (pg == K_PAGE_FX && i < 8 && (i % 4 == 0 || i % 4 == 3)) return FXN[i / 4][i % 4 == 3];
@@ -204,7 +215,7 @@ EMSCRIPTEN_KEEPALIVE const char *st_params(int t, const char *page, int lane)
     if (!track_ok(t) || pg < 0) { o("{\"error\":\"no such track or page\"}"); return out; }
     app.track = t;
     if (lane >= 0 && lane < K_LANES) app.cur_lane[t] = lane;
-    n = pg == K_PAGE_MIXER ? 4 : k_page_count(&app, (KPage)pg);   /* (the mixer's strip: level, pan, the two sends) */
+    n = places(pg);   /* (the mixer's strip: level, pan, the two sends) */
     o("[");
     for (i = 0; i < n; i++) {
         const KParamRef r = k_param_ref(&app, (KPage)pg, i);
@@ -212,14 +223,18 @@ EMSCRIPTEN_KEEPALIVE const char *st_params(int t, const char *page, int lane)
         const KVal *v;
         int k;
         const char *lab;
-        if (!k_param_props(&app, r, &pr) || ((pr.flags & K_PF_NOSET) && pr.d.fmt != KF_FXTYPE) || !(lab = label_of(pg, i, &pr))) continue;
+        if (skip(pg, i) || !k_param_props(&app, r, &pr) || ((pr.flags & K_PF_NOSET) && pr.d.fmt != KF_FXTYPE) || !(lab = label_of(pg, i, &pr))) continue;
         v = k_param_at(&app, r);
         o("%s{\"i\":%d,\"label\":", first ? "" : ",", i); ostr(lab);
         if (k_tip_full(pr.d.label)) { o(",\"full\":"); ostr(k_tip_full(pr.d.label)); }
         o(",\"value\":%d,\"min\":%d,\"max\":%d,\"default\":%d", v ? *v : 0, pr.lo, pr.hi, pr.reset);
+        if (pr.d.fmt == KF_FXDIV) {   /* (a note division: what the value stands for) */
+            static const char *const DIV[16] = {"1/32", "1/16T", "1/32D", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/1T", "1/2D", "1/1"};
+            o(",\"is\":"); ostr(DIV[k_fx_div_index(v ? *v : 0)]);
+        }
         if (pr.d.fmt == KF_ENUM && pr.d.names) {
             o(",\"names\":[");
-            for (k = 0; pr.d.names[k]; k++) { o(k ? "," : ""); ostr(pr.d.names[k]); }
+            for (k = 0; k <= pr.hi && pr.d.names[k]; k++) { o(k ? "," : ""); ostr(pr.d.names[k]); }
             o("]");
         } else if (pr.d.fmt == KF_FXTYPE) {
             o(",\"names\":[");
@@ -241,12 +256,12 @@ EMSCRIPTEN_KEEPALIVE int st_set(int t, const char *page, int lane, const char *l
     if (!track_ok(t) || pg < 0) return 0;
     app.track = t;
     if (lane >= 0 && lane < K_LANES) app.cur_lane[t] = lane;
-    n = pg == K_PAGE_MIXER ? 4 : k_page_count(&app, (KPage)pg);
+    n = places(pg);
     for (i = 0; i < n; i++) {
         const KParamRef r = k_param_ref(&app, (KPage)pg, i);
         KParamProps pr;
         const char *lab;
-        if (!k_param_props(&app, r, &pr) || !(lab = label_of(pg, i, &pr)) || strcmp(lab, label)) continue;
+        if (skip(pg, i) || !k_param_props(&app, r, &pr) || !(lab = label_of(pg, i, &pr)) || strcmp(lab, label)) continue;
         if (pr.d.fmt == KF_FXTYPE) {   /* an insert's effect: chosen outright, its values at their defaults */
             KVal *at = k_param_at(&app, r);
             if (!at || v < 0 || v > k_effect_count()) return 0;

@@ -161,6 +161,22 @@ r = await call("fm1_help", { question: "wie kann ich einen track solo hören" })
 check(!r.err && /GLO \+ black key 6–9/.test(r.t), "help: solo, from our docs");
 r = await call("fm1_help", { question: "back to the original firmware" });
 check(!r.err && /M-UPGRADE/.test(r.t), "help: the stock firmware");
+// the styles: every genre and way in the guide, every drum row one the song tool takes, every preset named one there is
+const guide = readFileSync(new URL("../docs/production.md", import.meta.url), "utf8"), ways = [...guide.matchAll(/^### (.+?): (.+)$/gm)];
+check(ways.length === 36 && !/undefined|NaN|<!--/.test(guide), `styles: ${ways.length} ways`);
+{
+  const t = await S.open(null); t.setEngine(1, "Kiesel"); let rows = 0, bad = [];
+  for (const m of guide.matchAll(/always\): `(\{.*?\})`/g)) { const l = JSON.parse(m[1]); t.lanes(1, "A", l); rows++; const got = t.describe(true).tracks[0].patterns.A, names = ["BD", "B2", "SD", "S2", "CH", "OH", "LT", "RS"]; for (const [k, v] of Object.entries(l)) if (got[names.indexOf(k)] !== v) bad.push(`${k} ${v} ${got[names.indexOf(k)]}`); }
+  check(rows === 36 && !bad.length, `styles: ${rows} drum patterns go in and come back ${bad.slice(0, 2)}`);
+}
+for (const [q, want] of [["dub techno", "Dub"], ["Drum & Bass", "DnB"], ["psytrance", "Goa"], ["trip-hop", "Trip Hop"], ["a dark Berlin techno track", "Techno"], ["one drop", "Dub"], ["liquid", "DnB"], ["lofi hip hop", "Trip Hop"], ["deep house", "Prog"], ["minimal techno", "Techno"], ["jungle", "Jungle"]]) {
+  r = await call("fm1_style", { style: q });
+  check(!r.err && r.t.startsWith(`## ${want}\n`) && /Building a song/.test(r.t), `style: ${q} is ${want}'s`);
+}
+r = await call("fm1_style", { style: "polka" });
+check(!r.err && /No style "polka"/.test(r.t) && /Techno \(Berlin, Acid, Detroit, Broken\)/.test(r.t), "style: an unknown one, said so with the list");
+r = await call("fm1_new_song", { changes: [{ op: "engine", track: 1, engine: "Kiesel" }, { op: "preset", track: 1, preset: "Techno" }, { op: "engine", track: 2, engine: "Stier" }, { op: "preset", track: 2, preset: "Rumble" }, { op: "set", track: 1, page: "edit", label: "FX", value: "Dry", lane: "BD" }] });
+check(!r.err && /Stier "RUMBLE"/i.test(r.t), "a factory preset in a new song");
 r = await call("fm1_help", { question: "qqqzzz xxyywv" });
 check(!r.err && /Nothing in MuckeFM's docs matches/.test(r.t), "help: nothing found, said so");
 r = await call("fm1_help");

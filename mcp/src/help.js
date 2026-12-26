@@ -5,7 +5,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 
 export const DOCS = { "help.md": "MuckeFM help (questions people ask)", "cheatsheet.md": "Cheatsheet: every key and combination",
-  "manual.md": "The manual (FM-1)", "instruments.md": "The instruments' notes (German)", "versions.md": "Versions" };
+  "manual.md": "The manual (FM-1)", "instruments.md": "The instruments' notes (German)", "versions.md": "Versions",
+  "production.md": "Making music: how the styles are built (fm1_style)" };
 const dir = new URL("../docs/", import.meta.url);
 export const docText = (name) => readFileSync(new URL(name, dir), "utf8");
 
@@ -13,7 +14,7 @@ let SECTIONS = null;
 export function sections() {
   if (SECTIONS) return SECTIONS;
   SECTIONS = [];
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "production.md")) {   // (keys and pages only; the styles: style())
     let title = DOCS[f] || f, body = [];
     const push = () => { const t = body.join("\n").trim(); if (t.length > 40) SECTIONS.push({ doc: f, title, text: t }); };
     for (const line of docText(f).split("\n")) {
@@ -51,6 +52,24 @@ export function search(question, n = 4) {
     return { ...s, score };
   }).filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
   return scored.slice(0, n);
+}
+
+// the styles' guide (docs/PRODUCTION.md): what holds for every song, and the genre asked for by its name, a way's, or a word people use for it
+const ALIAS = { "Techno": "industrial minimal hypnotic rave-techno", "DnB": "d&b dnb drum&bass drumnbass neurofunk liquid", "Prog": "progressive house trance deephouse melodic", "Goa": "psy psytrance goatrance fullon trance-goa",
+  "Dub": "dubtechno reggae steppers skank", "Jungle": "breakbeat amen breakcore", "Ambient": "drone chillout downtempo", "Balearic": "disco nudisco lounge", "Trip Hop": "triphop hiphop lofi downbeat" };
+let GUIDE = null;
+export function style(asked) {
+  if (!GUIDE) {
+    const parts = docText("production.md").replace(/\r\n/g, "\n").split(/\n(?=## )/).slice(1).map((t) => ({ name: /^## (.*)/.exec(t)[1].trim(), text: t.trim() }));
+    GUIDE = { base: parts[0].text, genres: parts.filter((p) => ALIAS[p.name]).map((p) => ({ ...p, ways: [...p.text.matchAll(/^### .*?: (.*)$/gm)].map((m) => m[1]) })) };
+  }
+  const list = GUIDE.genres.map((g) => `${g.name} (${g.ways.join(", ")})`).join("; ");
+  const flat = (s) => s.toLowerCase().replace(/drum\s*(and|n|'n'|&|und)\s*bass/g, "dnb").replace(/[^a-z0-9&]/g, ""), q = flat(asked || "");
+  if (!q) return { base: GUIDE.base, list, genre: null };
+  // a genre's own name first, then a way's, then the other words; the longest that is in what was asked wins ("dub techno" is Dub's)
+  const cand = GUIDE.genres.flatMap((g) => [flat(g.name), ...g.ways.map(flat), ...ALIAS[g.name].split(" ").map(flat)].map((w) => ({ g, w })));
+  const hit = cand.filter((c) => q.includes(c.w)).sort((a, b) => b.w.length - a.w.length)[0] || (q.length > 2 && cand.find((c) => c.w.startsWith(q)));
+  return { base: GUIDE.base, list, genre: hit ? hit.g : null };
 }
 
 // what the FM-1 shows (stat's page=N:NAME, live) to the sections about it

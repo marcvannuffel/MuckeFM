@@ -47,6 +47,16 @@ check(d.scenes.find((x) => x.scene === 8)?.tracks === "GF--", `scene 8 ${JSON.st
 check(d.tracks[0].patterns.A[1] === "X...X...X...X...", "Kiesel A untouched: " + d.tracks[0].patterns.A.join(" "));
 check(d.tracks[2].length === 5, "track 3 five steps");
 check(d.scenes.some((x) => x.scene === 7 && x.tracks === "BBA-") && d.chain.length === 2 && !d.chain_loop, "scene 7, chain of 2, not looping");
+// a song with what 0.8.41 to 0.8.43 added (a pattern's own sound, a lane's way out, a hit's): not a byte of it lost by reading and
+// writing it. When this fails after the firmware learnt something new: mcp/build-songtool.sh
+const lw = new Uint8Array(readFileSync(new URL("./lane-way.krs", import.meta.url)));
+s = await S.open(lw);
+check(Buffer.compare(Buffer.from(s.bytes()), Buffer.from(lw)) === 0, "a song of 0.8.43 through the song tool: the same bytes");
+const val = (ps, l) => ps.find((x) => x.label === l)?.value;
+check(val(s.params(1, "edit", "BD"), "FX") === 2 && val(s.params(1, "edit", 3), "BUS1") === 40 && val(s.params(1, "edit", 3), "BUS2") === 33, "a lane's way out, read");
+s.set(1, "edit", "FX", "2", "BD"); s.set(1, "edit", "BUS2", 60, 2); s.set(1, "bus2", "TIME", 50); s.set(1, "bus1", "SIZE", 70);
+s = await S.open(s.bytes());
+check(val(s.params(1, "edit", 2), "BUS2") === 60 && val(s.params(1, "bus1"), "SIZE") === 70 && s.params(1, "bus2").find((x) => x.label === "TIME").is === "1/8D", "a lane's send, the reverb and the delay, set");
 const empty = await S.open(null);
 check(empty.describe().tracks.length === 4, "the empty song");
 console.log(fails ? `${fails} failed` : "all passed");

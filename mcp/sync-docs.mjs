@@ -3,6 +3,7 @@
 // true on the FM-1: the sections for a computer, the handhelds and Ableton Link left out), the cheatsheet as text, the instruments.
 //   node mcp/sync-docs.mjs      (needs build/fune-src: tools/fune-src.sh)
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { styles } from "./style_table.mjs";
 const R = new URL("../", import.meta.url), at = (p) => new URL(p, R), out = (n, t) => writeFileSync(new URL(`docs/${n}`, import.meta.url), t);
 
 out("help.md", readFileSync(at("docs/HELP.md"), "utf8"));
@@ -20,6 +21,11 @@ const text = html.replace(/<h1[^>]*>/g, "\n# ").replace(/<h2[^>]*>/g, "\n## ").r
   .replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&[a-z]+;/g, "").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 out("cheatsheet.md", "# Cheatsheet (MuckeFM)\n" + text.slice(text.indexOf("\n")) + "\n");
+
+// how the styles are built: docs/PRODUCTION.md, with Song Dice's own table in its places
+const st = await styles(readFileSync(at("build/fune-src/src/kreisel_dice.c"), "utf8"));
+out("production.md", readFileSync(at("docs/PRODUCTION.md"), "utf8").replace(/\r\n/g, "\n").replace(/<!-- ways (.+?) -->/g, (_, g) => { if (!st[g]) throw new Error(`no style ${g}`); const t = st[g]; delete st[g]; return t; }));
+if (Object.keys(st).length) throw new Error(`docs/PRODUCTION.md lacks ${Object.keys(st).join(", ")}`);
 
 // the instruments' own notes (German)
 const ins = ["dfam", "taurus", "plaits", "mops", "nebel"].filter((p) => existsSync(at(`plugins/${p}/README.md`)))

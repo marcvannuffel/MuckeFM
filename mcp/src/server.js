@@ -35,9 +35,10 @@ const CHANGE = z.discriminatedUnion("op", [
   z.object({ op: z.literal("tempo"), bpm: z.number().int().min(40).max(240).optional(), swing: z.number().int().min(0).max(100).optional() }),
   z.object({ op: z.literal("name"), name: z.string().describe("the song's name: A-Z 0-9 space - . , 10 at most") }),
   z.object({ op: z.literal("engine"), track, engine: z.string().describe("an engine's name from fm1_instruments (Kiesel, Stier, Mutter, Mops, Nebel, or one of Fune's)") }),
+  z.object({ op: z.literal("preset"), track, preset: z.string().describe("a factory preset of the track's engine, by name (a part of it will do)") }),
   z.object({ op: z.literal("set"), track, page: z.enum(S.PAGES), label: z.string().describe("the value's card name as fm1_get_sound lists it (CUT, EMPH, LEVEL, FX1 ...)"),
     value: z.union([z.number(), z.string()]).describe("a number in its range, or one of its names (Saw, DLY, On ...)"),
-    lane: z.union([z.number(), z.string()]).optional().describe("a drum track's lane (BD, SD, CH ... or 1..8): its own sound values") }),
+    lane: z.union([z.number(), z.string()]).optional().describe("a drum track's lane (BD, SD, CH ... or 1..8): its own sound values, and on page edit its way out: FX (1+2, 2, Dry), BUS1, BUS2") }),
   z.object({ op: z.literal("track_name"), track, name: z.string() }),
   z.object({ op: z.literal("notes"), track, pattern, replace: z.boolean().default(true),
     notes: z.array(z.object({ step: z.number().int().min(1).max(16), note: z.union([z.string(), z.number()]).describe('"C3", "F#2", or MIDI (C4 = 60)'),
@@ -58,6 +59,7 @@ function apply(song, changes) {
         case "tempo": song.setTempo(c.bpm, c.swing); break;
         case "name": song.setName(c.name); break;
         case "engine": song.setEngine(c.track, c.engine); break;
+        case "preset": song.setPreset(c.track, c.preset); break;
         case "set": song.set(c.track, c.page, c.label, c.value, c.lane); break;
         case "track_name": song.setTrackName(c.track, c.name); break;
         case "notes": song.notes(c.track, c.pattern, c.notes, c.replace); break;
@@ -89,7 +91,8 @@ export function makeServer(fm1 = new FM1()) {
       "fm1_edit_song changes what the FM-1 plays now; it is kept only when saved to a slot (save_to). Never overwrite a used slot unless the user said so. " +
       "MuckeFM's own instruments: Mutter (DFAM-style drum voice), Stier (bass), Kiesel (drum kit), Mops (mono synth, the ladder filter), Nebel (pads). " +
       "For any question about using the FM-1 with MuckeFM (keys, combinations, pages, installing, recording, the Companion, the Archiv, MIDI, versions) " +
-      "call fm1_help first and answer from it, in the user's language; do not guess controls from other firmwares or from Fune's computer version.",
+      "call fm1_help first and answer from it, in the user's language; do not guess controls from other firmwares or from Fune's computer version. " +
+      "Before you write or rework a song, beat, bass line or arrangement, call fm1_style with the genre: tempos, drum lanes ready to use, bass, chords, sounds, form, mix.",
   });
 
   server.registerTool("fm1_help", { title: "How do I …? (MuckeFM's docs)", description: "Answers from MuckeFM's own documentation (help, cheatsheet, manual, instruments, versions): the sections that match the question. Without a question: what the page the FM-1 shows now does. Use it for every how-to question.",
@@ -104,6 +107,13 @@ export function makeServer(fm1 = new FM1()) {
       try { st = await fm1.status(); } catch (e) { return text("No question, and the FM-1 is not connected (" + e.message + "). Ask a question, e.g. \"how do I solo a track\"."); }
       const a = H.aboutPage(st);
       return text(`The FM-1 shows: ${a.page} (track ${st.track}${st.song ? `, song ${st.song}` : ""}).\n\n` + fmt(a.sections));
+    }));
+  server.registerTool("fm1_style", { title: "How a style is made", description: "MuckeFM's guide to making music on the FM-1: how to build a song (drums, bass, harmony, form, mix) and, for a genre, its tempos, swing, scale, drum lanes as fm1_edit_song takes them, bass and chord steps, fitting factory presets, sends. Call it before writing or reworking a song, a beat or an arrangement. Without a style: the general part and the list. Needs no FM-1.",
+    inputSchema: { style: z.string().optional().describe("a genre or one of its ways, in the user's words: techno, acid, DnB, liquid, prog, goa, psytrance, dub techno, one drop, jungle, ambient, balearic, trip hop ...") } },
+    tool(async ({ style }) => {
+      const g = H.style(style);
+      if (g.genre) return text(`${g.genre.text}\n\n${g.base}`);
+      return text(`${style && style.trim() ? `No style "${style}" in the guide: take the nearest of these, or build it from the general part and say so.\n` : ""}Styles: ${g.list}.\n\n${g.base}`);
     }));
   for (const [name, title] of Object.entries(H.DOCS))
     server.registerResource(name.replace(".md", ""), `muckefm://docs/${name}`, { title, mimeType: "text/markdown" }, async (uri) => ({ contents: [{ uri: uri.href, text: H.docText(name) }] }));
@@ -129,7 +139,7 @@ export function makeServer(fm1 = new FM1()) {
     inputSchema: { source, patterns: z.boolean().default(false).describe("include every pattern's notes and lanes") } },
     tool(async ({ source, patterns }) => { const s = await S.open(await readBytes(source)); const d = s.describe(patterns); return text(patterns ? d : summary(d)); }));
 
-  server.registerTool("fm1_get_sound", { title: "A track's values", description: "The values of one page of a track (sound, edit, env1, env2, lfo, arp, scale, fx, mixer, clock): each card name, value, range and names. Use these names with fm1_edit_song's set.",
+  server.registerTool("fm1_get_sound", { title: "A track's values", description: "The values of one page of a track (sound, edit, env1, env2, lfo, arp, scale, fx, mixer, clock; bus1 the reverb, bus2 the delay, the song's): each card name, value, range and names. Use these names with fm1_edit_song's set.",
     inputSchema: { track, page: z.enum(S.PAGES), lane: z.union([z.number(), z.string()]).optional().describe("a drum track's lane (BD, SD ...): its sound"), source } },
     tool(async ({ track, page, lane, source }) => text((await S.open(await readBytes(source))).params(track, page, lane))));
 
@@ -152,7 +162,7 @@ export function makeServer(fm1 = new FM1()) {
     return out.join(" ") + "\n" + summary(song.describe());
   }
 
-  server.registerTool("fm1_edit_song", { title: "Change the song", description: "Changes to a song, in order (tempo, name, engine, set a value by its card name, notes, drum lanes, clear, length, scene, chain, start_pattern), then loaded into the FM-1. Starts from what the FM-1 has now (or a slot). save_to keeps it in a slot. Nothing changes when a change fails.",
+  server.registerTool("fm1_edit_song", { title: "Change the song", description: "Changes to a song, in order (tempo, name, engine, a factory preset, set a value by its card name, notes, drum lanes, clear, length, scene, chain, start_pattern), then loaded into the FM-1. Starts from what the FM-1 has now (or a slot). save_to keeps it in a slot. Nothing changes when a change fails.",
     inputSchema: { changes: z.array(CHANGE).min(1), source, save_to: slot.optional(), overwrite: z.boolean().default(false).describe("save over a used slot (only when the user said so)") } },
     tool(async ({ changes, source, save_to, overwrite }) => {
       const song = await S.open(await readBytes(source));

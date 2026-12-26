@@ -44,11 +44,12 @@ Restart Claude Desktop. Then ask, for example, *"What is on my FM-1?"*
 | Tool | Does |
 | --- | --- |
 | `fm1_help` | answers how-to questions from MuckeFM's own docs (help, cheatsheet, manual, instruments, versions); without a question: what the page the FM-1 shows now does |
+| `fm1_style` | how a style is made: tempos, drum lanes ready to use, bass, chords, presets, form, mix, for nine genres with four ways each (`docs/PRODUCTION.md`, the steps from Song Dice) |
 | `fm1_status` | connected?, the firmware, song, slot, playing, page and track in hand |
 | `fm1_instruments` | the engines a song can use (lane names of the drum kits), and which MuckeFM instruments are on the FM-1 |
 | `fm1_read_song` | a song (what the FM-1 has now, or a slot): tracks, engines, lengths, scenes, chain; with every pattern's notes or lanes |
-| `fm1_get_sound` | one page of a track (sound, edit, env1, env2, lfo, arp, scale, fx, mixer, clock): every value by its card name, range and choices |
-| `fm1_edit_song` | changes in order: tempo, name, engine, any value by its card name, notes, drum lanes, clear, length, scene, chain. Loaded into the FM-1 at once; kept in a slot with `save_to` |
+| `fm1_get_sound` | one page of a track (sound, edit, env1, env2, lfo, arp, scale, fx, mixer, clock; bus1 the reverb, bus2 the delay): every value by its card name, range and choices |
+| `fm1_edit_song` | changes in order: tempo, name, engine, factory preset, any value by its card name, notes, drum lanes, clear, length, scene, chain. Loaded into the FM-1 at once; kept in a slot with `save_to` |
 | `fm1_new_song` | a new song, from empty or from one of your templates |
 | `fm1_slots`, `fm1_load_slot`, `fm1_save_slot` | the six song slots |
 | `fm1_play` | start, stop |
@@ -68,7 +69,7 @@ Safety:
 - A used slot is never written unless you said so (`overwrite`).
 - It warns when a song uses an instrument that is not on the FM-1.
 
-The docs are also there as MCP resources (`muckefm://docs/help.md`, `cheatsheet.md`, `manual.md`, `instruments.md`, `versions.md`).
+The docs are also there as MCP resources (`muckefm://docs/help.md`, `cheatsheet.md`, `manual.md`, `instruments.md`, `versions.md`, `production.md`).
 Only what is true on the FM-1: the manual's sections for a computer, the handhelds and Ableton Link are left out. So you can simply
 ask *"How do I solo a track?"* or *"What can I do on this page?"*.
 
