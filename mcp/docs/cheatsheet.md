@@ -2,7 +2,7 @@
 
 # Mucke FM / Cheatsheetthe full guide marcvannuffel.github.io /MuckeFM/guide
 ← back
-Rather watch it? The how-to films, a minute each →
+Rather watch it? First steps, in a minute → · all how-to films →
  Two kinds of keys filled: hold it. outlined: press it. So HOME + SAVE means: hold HOME, press SAVE.
  Four tracks Each track has one instrument. OCT− and OCT+ go to the track before and the next one.
  A button opens a page SEL opens the sound, SEQ the steps. The same button again goes on to its next page or row. HOME is the way back to the mixer.
