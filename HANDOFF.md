@@ -47,7 +47,7 @@ docker run --rm -v "$PWD:/work" -w /work/build/fune-src muckefm/dev cmake -S . -
 | `web/` | Quellen der Website: `companion/`, `archiv/`, `install/instruments.js`, `index.html`, `demo/` |
 | `site/` | gebaute Website (aus `tools/build-web.sh`), wird nach gh-pages kopiert |
 | `mcp/` | MCP-Server (Claude steuert das FM-1 über die Konsole), siehe `mcp/README.md` |
-| `tools/demo/*.c` | die Demo-Songs (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter) als Code; `tools/make-demo.sh` |
+| `tools/demo/*.c` | die Demo-Songs (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter, Keller, Rauch) als Code; `tools/make-demo.sh` |
 | `tools/fm1-emu` + `patches/fm1-emu/` | Emulator; unser Patch: Host nimmt UAC 1/2, Vendor-Bulk-Stream auf, liest BOS + WebUSB-URL |
 | `docs/HELP.md` | Benutzerhilfe (Companion), `docs/RELEASE-0.7.0.md` Release-Text, `docs/VERSIONS.md` |
 | `build/fune-src/docs/MANUAL.md` | Handbuch der Firmware |
@@ -132,8 +132,8 @@ soll beim Einstecken einen Hinweis zeigen (unter Windows nie gesehen). Android-C
 - 27 Genre-Presets (Stier, Mutter, Mops, Nebel).
 - Tipps pro Seite (Einstellungen → Display → Tips; seit 0.8.5 ab Werk aus; keine Fusszeile mehr: mit Tips On zeigen die Seiten ihre Tasten als kurzen Status über dem Knopfband, z. B. FX «ALGORITHM picks the effect»).
 - Die LFO-Seite zeigt die echte Kurve; Scope-Fenster als Einstellung.
-- Acht Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite).
-- Die App im Browser (`app/`, die Play-Taste auf dem Firmware Hub) hat oben alle acht Demo-Songs als Knöpfe, unten die Links zu Installer, Companion und MCP; Prüfung `tools/check/webapp_songs.sh`.
+- Zehn Demo-Songs (`tools/demo/`, `lane()` in `demo_common.h` setzt Kiesel-Lanes): Licht, Rost, Brecher, Spirale, Beton (vierte Fassung), Nachtzug (dritte), Mucke Acid (zweite), Vier Mütter (zweite), Keller (dritte) und Rauch (27.12.; im Installer angeboten, nicht vorausgewählt; nicht in der App im Browser).
+- Die App im Browser (`app/`, die Play-Taste auf dem Firmware Hub) hat oben acht Demo-Songs (ohne Keller und Rauch) als Knöpfe, unten die Links zu Installer, Companion und MCP; Prüfung `tools/check/webapp_songs.sh`.
 - Navigation oben in Companion, Archiv und Installer (Website, Installer, Companion, Archiv, Cheatsheet, GitHub).
 
 ## 6. Offen / nächste Schritte

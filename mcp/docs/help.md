@@ -13,7 +13,7 @@ four steps below it, one by one:
    priority (where room is short, other plugins are switched off and erased). Where room is left, three from Fune's catalog that suit
    MuckeFM: Acid (a 303), Macro (eight models after Plaits: stabs, chords, FM, noise), Vector (moving wavetable pads). The installer restarts the FM-1 itself when it needs to (firmware 0.1.0 from 13 Dec on;
    an older one asks you to switch it off and on, then Install again).
-3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, Nachtzug, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
+3. **First songs**: Licht, Rost, Brecher, Spirale, Beton, Vier Mütter, Keller, Rauch, Nachtzug, only MuckeFM's instruments: listen, pick, and each goes into a free song slot;
    the first is loaded: press PLAY. A song the FM-1 already has stays as it is (your changes in it kept); tick **Replace the ones the
    FM-1 already has with the originals** to put them over again as they ship (since 0.8.10). Your own songs are never touched.
 4. **The Companion** opens and connects by itself.
@@ -493,7 +493,7 @@ inputs); the Companion stream does not.
 
 The Companion's tab 5 lists the FM-1's six song slots: Pull keeps one in this browser, Load plays it on the FM-1. Songs kept here
 go back with "→ FM-1" into a slot of your choice (asks before replacing one); Share, Delete; "Back up all songs" downloads a zip;
-"Add the demo sets" brings Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid and Vier Mütter. On connecting, the Companion says in one box whether the firmware
+"Add the demo sets" brings Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter, Keller and Rauch. On connecting, the Companion says in one box whether the firmware
 and the five instruments are current (with the way to the installer when not); a big banner when the instruments are missing
 (*Add the instruments*) or old (*Update*, naming which and from what to what, *Mops 8 → 9*).
 
@@ -507,7 +507,7 @@ page may reach this computer (the server listens on 127.0.0.1:7466 only, and let
 ## Archiv (presets, and everything at once)
 
 https://marcvannuffel.github.io/MuckeFM/archiv/: the FM-1's six song slots and 24 preset slots; pull, push (also while it plays:
-written at the stop), back up all as a zip, the demo sets (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter). Everything stays in this browser;
+written at the stop), back up all as a zip, the demo sets (Licht, Rost, Brecher, Spirale, Beton, Nachtzug, Mucke Acid, Vier Mütter, Keller, Rauch). Everything stays in this browser;
 Share or Download to keep it elsewhere (Drive, OneDrive ...). On connecting it says when a newer firmware or instrument is out.
 
 Only one page or program can use the FM-1's console at a time: close the Archiv, Companion or installer tab before another. Claude
@@ -611,6 +611,11 @@ SYNC *LV2*; MASTER's SPD SC MIX *DRIV*; the LFO's PHS *SYNC*. A drum track has n
   resonance screaming on one note; Mutter metal in sixteenths, swelling and falling. A break, a build, two drops.
 - **Nachtzug**: techno, F minor, 130 BPM: Kiesel, Stier (rolling bass), Mutter (7-step metal), Nebel (pad). Intro, groove, main, a 4-bar
   break (no kick, by design), a build with a snare roll, back to main; it loops.
+- **Keller** (27 Dec): techno from the cellar, E minor, 125 BPM. Kiesel the kick, a soft hat, a shaker and tuned wood and skin in the bass's gaps,
+  Stier the dub bass, Mutter a struck pipe in twelve steps against the sixteen, Nebel a wide pad at a quarter of the speed that gives way to the
+  kick (DUCK). A break with a chord a bar, a build, the drop. The film How-to 02 (Play live) is played on it.
+- **Rauch** (27 Dec): smoky trip hop, D minor, 80 BPM, swung. Kiesel a dusty break with the snare a touch late, Stier the bass, Mops a rough
+  reed voice, breath and all, Nebel slow strings under a record's crackle. Eight scenes. The film How-to 03 (Loop to song) is made of it.
 - **Mucke Acid**: A minor, 128 BPM: Kiesel, Mops (the acid line), Mutter, Stier.
 - **Vier Mütter** (written anew, 16 Dec; 4 MUETTER on the FM-1): four friends with their djembes at the lake, 112 BPM, swung. Four times Mutter:
   the deep drum, its strokes left to ring or damped, two djembes that answer each other (one in twelve steps against the sixteen), and a solo

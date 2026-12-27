@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     g.params[NEBL][K_PAGE_MIXER][1] = 42; g.params[NEBL][K_PAGE_MIXER][2] = 58;                                       /* the chords: deep in the room */
     g.params[KIES][K_PAGE_MIXER][2] = 12;
     for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 78; g.params[t][K_PAGE_BUS1][1] = 76; g.params[t][K_PAGE_BUS1][2] = 40; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 52; }
-    for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* the channel strip */
+    for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = 16; g.params[t][K_PAGE_FX][7] = 100; }   /* the channel strip */
 
     /* the drums: A kick and hats, B full (the clap, the open hats), C the build */
     hits(0, B2, "X...X...X...X...");  hits(0, CH, "o.x.o.x.o.x.o.x.");  hits(0, OH, "..x...x...x...x.");

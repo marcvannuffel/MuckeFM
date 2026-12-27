@@ -110,3 +110,10 @@ Fläche und dem Metall, Metall und Fläche im Raum und im Echo, die Kick vorn, d
 - **Beton:** Mutter *Hard Kick* (FRQ1 0, die Percussion wie geschrieben), Stier *Fat Saw* als Rumble, Intro 2 Takte, der Mix neu
   (die Drums vorn bei −12,5 dB statt −9, das Rumble ~6 dB darunter, Acid und Fläche hörbar). Szenen-FX: Duck auf Kick + Rumble,
   Main und Main 2, Fade im Build, ein Takt Stottern vor Main 2. 79 Takte (ersetzt durch die vierte Fassung, oben).
+
+## Keller und Rauch (27.12.2026)
+
+- **Keller:** Techno, e-Moll, 125 BPM, 103 Takte (`tools/demo/keller_demo.c`). Kiesel mit gestimmtem Holz und Fell in den Lücken des Basses, Stier als Dub-Bass,
+  Mutter ein geschlagenes Rohr in zwölf Schritten, Nebel die Fläche (SPD 1/4, DUCK von Spur 1). Song im Film How-to 02.
+- **Rauch:** Trip Hop, d-Moll, 80 BPM, Swing, 60 Takte (`tools/demo/rauch_demo.c`). Kiesel ein staubiger Break, Stier der Bass, Mops eine rauchige
+  Rohrblatt-Stimme, Nebel die Streicher (Tremolo, Knistern). Song im Film How-to 03.

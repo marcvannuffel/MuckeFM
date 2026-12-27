@@ -80,7 +80,7 @@ int main(int argc, char **argv)
     g.params[MUTR][K_PAGE_MIXER][1] = 64; g.params[MUTR][K_PAGE_MIXER][2] = 22; g.params[MUTR][K_PAGE_MIXER][3] = 14;
     g.params[DRUM][K_PAGE_MIXER][2] = 8;
     for (t = 0; t < K_TRACKS; t++) { g.params[t][K_PAGE_BUS1][0] = 62; g.params[t][K_PAGE_BUS1][1] = 66; g.params[t][K_PAGE_BUS1][2] = 36; g.params[t][K_PAGE_BUS2][0] = 50; g.params[t][K_PAGE_BUS2][1] = 48; }
-    for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = K_FX_TYPES - 1; g.params[t][K_PAGE_FX][7] = 100; }   /* KANAL, the channel strip, built in: insert 2 */
+    for (t = 0; t < 4; t++) { g.params[t][K_PAGE_FX][4] = 16; g.params[t][K_PAGE_FX][7] = 100; }   /* KANAL, the channel strip, built in: insert 2 */
 
     /* the drums ('X' strong, 'o' soft) */
     hits(0, BD, "X...X...X...X...");  hits(0, CH, "o.X.o.X.o.X.o.X.");

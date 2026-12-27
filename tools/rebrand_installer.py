@@ -44,6 +44,8 @@ for a, b in [
          ("spirale", "Spirale", "SPIRALE", 1, "modular, progressive goa, 142 BPM: a rolling bass, twelve steps against sixteen"),
          ("mucke-hard", "Beton", "BETON", 1, "hard industrial techno, 146 BPM: a driven kick, the rumble running through"),
          ("vier-muetter", "Vier Mütter", "4 MUETTER", 0, "four djembes at the lake, 112 BPM: a solo that is never the same twice"),
+         ("keller", "Keller", "KELLER", 0, "techno, 125 BPM: a dub bass that comes and goes, tuned wood, a wide pad"),
+         ("rauch", "Rauch", "RAUCH", 0, "smoky trip hop, 80 BPM: a dusty break, a reed voice, slow strings"),
          ("mucke-techno", "Nachtzug", "NACHTZUG", 0, "techno, 130 BPM: a fat kick, a full rolling bass, a pad, the pump")]) +
      '    </div>\n'
      '    <p class="songfresh"><label><input type="checkbox" id="fresh"> Replace the ones the FM-1 already has with the originals (changes of yours in them are lost; your own songs stay)</label></p>\n'

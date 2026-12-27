@@ -30,14 +30,14 @@ chain, and effects you punch in while it plays. Built on [Fune](https://github.c
 **[User guide](https://marcvannuffel.github.io/MuckeFM/guide/)** ·
 [Cheatsheet](https://marcvannuffel.github.io/MuckeFM/cheatsheet.html) ·
 [Releases](https://github.com/marcvannuffel/MuckeFM/releases) ·
-Two songs from raw to mastered: [HOCHOFEN, techno](https://marcvannuffel.github.io/MuckeFM/films/hochofen.mp4) · [PATINA, trip hop](https://marcvannuffel.github.io/MuckeFM/films/patina.mp4) · [the demo songs](docs/hub/tour.mp4)
+Two songs from raw to mastered: [HOCHOFEN, techno](https://marcvannuffel.github.io/MuckeFM/films/hochofen.mp4) · [PATINA, trip hop](https://marcvannuffel.github.io/MuckeFM/films/patina.mp4) · how-to films, a minute each: [play live](https://marcvannuffel.github.io/MuckeFM/films/how-to-02-live.mp4), [loop to song](https://marcvannuffel.github.io/MuckeFM/films/how-to-03-song.mp4) · [the demo songs](docs/hub/tour.mp4)
 
 > **Alpha.** It is played on real FM-1s, but things still change. Back up your songs before an update. You install it at your own
 > risk; [M-VAVE's own firmware](https://www.m-vave.com/download.html) can be put back at any time.
 
 ## Hear it: the demo songs
 
-Eight songs of our own, played by these five instruments alone. They come with the firmware: pick them in the installer, or add them in the
+Ten songs of our own, played by these five instruments alone. They come with the firmware: pick them in the installer, or add them in the
 Companion.
 
 | Song | Style | Listen |
@@ -49,10 +49,12 @@ Companion.
 | **Beton** | hard industrial techno, 146 BPM: a driven kick, the rumble running through | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-hard.mp3) |
 | **Vier Mütter** | four djembes at the lake, 112 BPM: four times Mutter | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/vier-muetter.mp3) |
 | **Nachtzug** | techno, 130 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-techno.mp3) |
+| **Keller** | techno, 125 BPM: a dub bass that comes and goes, tuned wood, a wide pad | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/keller.mp3) |
+| **Rauch** | smoky trip hop, 80 BPM: a dusty break, a reed voice, slow strings | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/rauch.mp3) |
 | **Mucke Acid** | acid, 128 BPM | [mp3](https://marcvannuffel.github.io/MuckeFM/demo-set/mucke-acid.mp3) |
 
 All of them on one page: [listen on the website](https://marcvannuffel.github.io/MuckeFM/#sets). Or
-[play them yourself in the browser](https://marcvannuffel.github.io/MuckeFM/app/): one click each.
+[play most of them yourself in the browser](https://marcvannuffel.github.io/MuckeFM/app/): one click each.
 
 ## What it does
 
