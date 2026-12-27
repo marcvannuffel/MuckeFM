@@ -2,6 +2,7 @@
 
 # Mucke FM / Cheatsheetthe full guide marcvannuffel.github.io /MuckeFM/guide
 ← back
+Rather watch it? The how-to films, a minute each →
  Two kinds of keys filled: hold it. outlined: press it. So HOME + SAVE means: hold HOME, press SAVE.
  Four tracks Each track has one instrument. OCT− and OCT+ go to the track before and the next one.
  A button opens a page SEL opens the sound, SEQ the steps. The same button again goes on to its next page or row. HOME is the way back to the mixer.
@@ -107,7 +108,7 @@ Next track: OCT+. Give it a bass: SEL, ALGORITHM. Then REC, PLAY and play.
 Keep it as scene 1: GLO + white 1.
 Change something. Keep it as scene 2: GLO + white 2.
 Put them in a row: GLO, REC, then white 1, 2, 1 … and REC again.
-PLAY plays your song. HOME + SAVE keeps it.guide → your first song
+PLAY plays your song. HOME + SAVE keeps it.guide → your first song · film → loop to song
 ### BChange one place in a song
 Press GLO, then PLAY. Stop where you want to change something.
 GLO + OCT− or OCT+ goes to exactly that place.
@@ -119,7 +120,7 @@ PLAY, then hold FX and a white key: the effect lasts as long as you hold the key
 Tap the white key twice: it stays on. Tap once more: off.
 FX + black 1–5: how fast. FX + black 6–11: on which tracks.
 FX + K1–K4: depth, speed, colour, mix.
-Keep them in a scene: GLO + empty white.guide → live fx
+Keep them in a scene: GLO + empty white.guide → live fx · film → play live
 ### DTools: let the FM-1 do it
 Hold a page button, for example SEQ, and turn SELECT: a list of tools for this page.
 Choose one: fill, random, duplicate …
@@ -136,7 +137,7 @@ New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chor
 Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
 Another genre: white 8–16. Another kind of the same genre: PRESETS.
 Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.
-SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice
+SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice · film → song dice
 ### FEdit the song with the keys
 GLO, then black 11: now the keys edit the song. The same again: back to the knobs.
 white 9–16: choose a place in the song. black 9 black 10: eight places back, on.
