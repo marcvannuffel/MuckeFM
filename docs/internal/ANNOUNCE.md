@@ -362,3 +362,10 @@ A drum lane on its own way: FX, BUS1, BUS2 a lane; FX for one hit.
 - GitHub release v0.8.43 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `603d081dca005d173a4ed229e3afa6652d1b847471109a9e5edaf6da9cf81792`.
 - Resource hub: one comment for 0.8.42 and 0.8.43 posted 2026-12-25, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8060244303
+
+## 0.8.44 (2026-12-28)
+
+What the how-to films taught: DUCK on the kick alone, PRESETS keeps the effects, steady swing, Stier's levels, two new sounds.
+- GitHub release v0.8.44 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `354bbce322edc117ab3cf9c6218b6152179a62d09311f514ced6acbe5f934fed`.
+- Resource hub: no comment posted yet.

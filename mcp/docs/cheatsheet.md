@@ -52,7 +52,7 @@ black 11 + OCT± play an octave lower, higher
 ALGORITHM choose the effect
 PRESETS its ready-made settings
 SELECT to the second effect of the track
-DUCK an effect: the track gets quieter each time another one plays. K1 says which
+DUCK an effect: the track gets quieter each time another one plays. K1 says which; Kick: only the bass drum
 NO CPU too many effects at once. Each knob is one of them: turn one to the left, it is off
 GLO four times MASTER, a compressor for the whole song. K3 on a track: everything gives way to it. SELECT: an equaliser
 ### Steps first press SEQ
@@ -165,7 +165,7 @@ VCO-EG → pitch
 - live: CUT · VEG · FM · ADCY
 SEQ + white 8 = 8 steps like the original. Or 16, or 5 / 7 against the others (demo VIER MÜTTER: 8/7/6/5).
 Every step its own pitch (SEQP) and velocity. Velocity drives height and decay of all three EGs.
-SEQP Aus (off): fixed pitch, pure drum. 2: only VCO 2 follows the steps.
+SEQP Off: fixed pitch, pure drum. 2: only VCO 2 follows the steps.
 RES past ~80 % self-oscillates. NMOD: noise shakes the cutoff.
 ### Stier mono bass · pedal synth
 VCO1VCO2INTV BEATBAL

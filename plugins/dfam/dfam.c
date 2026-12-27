@@ -199,7 +199,7 @@ static const engine_t DFAM_DSP = {
     .mem = sizeof(MfmSmooth),   /* (Mutter 14) the part's smoothed CUT RES VEG (mfm_smooth.h) */
 };
 
-static const char *const SEQP_N[] = {"1+2", "Aus", "2", 0};
+static const char *const SEQP_N[] = {"1+2", "Off", "2", 0};
 static const char *const WAVE_N[] = {"T/T", "S/T", "T/S", "S/S", 0};   /* VCO 1 / VCO 2: triangle or square */
 static const char *const MODE_N[] = {"LP", "HP", 0};
 static const char *const ATK_N[] = {"Fast", "Slow", 0};
@@ -329,7 +329,7 @@ static const KPluginExt DFAM_EXT = {
     sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, mfm_attach, DF_LAYOUTS, (uint8_t)(sizeof DF_LAYOUTS / sizeof DF_LAYOUTS[0]), df_draw,
     DFAM_PRESETS, (uint8_t)(sizeof DFAM_PRESETS / sizeof DFAM_PRESETS[0]), "Mutter", 0, df_live,
 };
-static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 21, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
+static const KPlugin DFAM = {sizeof(KPlugin), K_PLUGIN_ABI, 22, K_PLUG_SYNTH, &DFAM_DESC, &DFAM_DSP,
                              FS, MFM_DRIFT_RAM + MFM_SM_RAM, 80, 0, 0, &DFAM_EXT};   /* fm1-emu (2026-12-19, measure-plugin.sh's
                                        * keys, the engine picked with its Seq Bass sound, checked on the screen): ~22.6 k instructions a
                                        * block, >= 71 us (Mutter 13 and 14 alike); declared 80 (a lower bound: room). (The ~11.5 k of before was an older image) */
