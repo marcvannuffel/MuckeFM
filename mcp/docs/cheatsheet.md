@@ -17,7 +17,7 @@ Rather watch it? First steps, in a minute → · all how-to films →
  HOME mixerSAVE save, loadARP arp, scaleSEQ steps, notesPLAY start, stopREC record
  1 2 3 4 5 6 7 8 9 10 11
  1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
-White 1–16 are the 16 steps of a pattern, or notes: HOME + SEQ changes between the two. With GLO held they are the scenes. Black 1–11 play notes, or the sounds of a drum kit. With GLO held 1–4 are the tracks.
+White 1–16 are the 16 steps of a pattern, or notes: black 11, the last one, changes between the two (HOME + SEQ too). With GLO held they are the scenes. Black 1–11 play notes, or the sounds of a drum kit. With GLO held 1–4 are the tracks.
 ### What the screen tells you
  Top left the track’s number and the sign of its instrument. The number breathes: not saved yet
  2A › 3B scene 2 plays now, this track plays its pattern A. Next comes scene 3 with pattern B
@@ -73,7 +73,7 @@ GLO + PRESETS this pattern gets a sound of its own
 GLO + empty white keep what plays now as a scene
 GLO + used white play that scene
 GLO + black 1–4 track 1–4 off or on in this scene
-GLO + black 6–9 hear only track 1–4, again: all
+GLO + black 6–9 solo: hear track 1–4 alone and tune it, the song stays as it is. Again: all tracks
 GLO + ALGORITHM another instrument, in this scene only
 ### Song first press GLO: scenes in a row, left to right
 REC, white … add scenes in the order you press them. REC again: done
