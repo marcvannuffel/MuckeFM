@@ -2,113 +2,151 @@
 
 # Mucke FM / Cheatsheetthe full guide marcvannuffel.github.io /MuckeFM/guide
 ← back
- MASTERvolume
- SELECTrows · steps
- PRESETSnext sound
- ALGORITHMinstrument
- OCT−trackOCT+track
- K1value 1K2value 2K3value 3K4value 4
- FXeffectsSELsoundENVenvelopesLFOmovementEDITmore soundGLOsong
- HOMEmixerSAVEsongsARParp · scaleSEQstepsPLAYstart · stopRECrecord
- 1234567891011
- 12345678910111213141516
-black 1–11 notes, drum lanes, mutes; 11 is the last black key · white 1–16 steps, notes, scenes
-### Play & recordany page
-PLAY start · stop
-REC + PLAY record notes
-REC on, turn a knob: kept
-SEQ + PLAY tap tempo
-HOME + PLAY continue
-### Soundpress SEL
-ALGORITHM instrument · SEL + ALGORITHM the bin
-PRESETS preset
-K1–K4 the 4 values · SELECT next row (the dots)
-HOME + K value to default
-FX effects · PRESETS its presets
-black 11 + OCT± octave
-GLO 4× MASTER: compressor · SC a track = pump · SELECT EQ
-FX: DUCK = give way to a track
-NO CPU: knob left = that effect MIX 0
-### Stepspress SEQ
-white step on · off
-step + K lock a value
-step + a later step note length
-step long step menu
-SEQ + white N N steps long
-ALGORITHM pattern A–H
-GLO + PRESETS its own sound
-PRESETS tracker: the column
-SEQ + REC clear · + PRESETS Groove
-SEQ + ALGORITHM speed 1x–1/8
-SEQ + SELECT Duplicate: pattern copy
-### Save & undopress SAVE
-SAVE yes · store
-HOME no · back
-HOME + SAVE quick save
+ Two kinds of keys filled: hold it. outlined: press it. So HOME + SAVE means: hold HOME, press SAVE.
+ Four tracks Each track has one instrument. OCT− and OCT+ go to the track before and the next one.
+ A button opens a page SEL opens the sound, SEQ the steps. The same button again goes on to its next page or row. HOME is the way back to the mixer.
+ Four knobs, four values The screen shows four values at the bottom. K1–K4 turn them, left to right. SELECT brings the next four.
+ MASTER volume
+ SELECT next four values
+ PRESETS next sound
+ ALGORITHM next instrument
+ OCT− track beforeOCT+ next track
+ K1 1st valueK2 2nd valueK3 3rd valueK4 4th value
+ FX effectsSEL soundENV envelopesLFO movementEDIT more soundGLO scenes, song
+ HOME mixerSAVE save, loadARP arp, scaleSEQ steps, notesPLAY start, stopREC record
+ 1 2 3 4 5 6 7 8 9 10 11
+ 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+White 1–16 are the 16 steps of a pattern, or notes: HOME + SEQ changes between the two. With GLO held they are the scenes. Black 1–11 play notes, or the sounds of a drum kit. With GLO held 1–4 are the tracks.
+### What the screen tells you
+ Top left the track’s number and the sign of its instrument. The number breathes: not saved yet
+ 2A › 3B scene 2 plays now, this track plays its pattern A. Next comes scene 3 with pattern B
+ Small bars, top right this button has more pages: press it again
+ Thin line under the top while the song plays: the time until the next scene
+ Bottom left the name of the sound. A star * after it: you changed it
+ Dots, bottom right more rows of values: SELECT goes there
+ Icons at the right edge the way of the sound. The lit one is what the knobs change now
+ White dot at the top a change prepared by Claude is waiting
+### Play and record works on every page
+PLAY start, stop
+HOME + PLAY go on from where it stopped
+REC, PLAY record what you play on the keys
+REC, turn a knob the knob’s movement is recorded too
+SEQ + PLAY tap the tempo: press PLAY in time
+HOME + SELECT another track, the page stays
+### Save and undo works on every page
+HOME + SAVE save the song at once
+SAVE the list of songs: save, load, new. Asked something: SAVE is yes, HOME is no
 HOME + REC undo
-HOME long, HOME settings · SELECT this page's keys
-### Scenes & songhold GLO
-GLO + white launch scene
-GLO + empty keep as scene
-GLO + black track off/on · solo
-GLO + ALGORITHM instrument here
-GLO + OCT± song step
-GLO + PLAY song from here
-GLO + SAVE own pattern
-SONG: K3 track · K4 its pattern · REC + white adds scenes · end: K3 scene again, K4 + patterns
-SONG: black 11 edit by keys → F
-HOME + ARP Song Dice → E
-### Livein: HOME + GLO · out: HOME
-white scenes
-black 1–4 mute (song stays)
-black 5–8 pick track
-K1–K4 macros
-FX + white live FX
-REC snapshot · back
+HOME, then HOME settings: hold HOME until a list shows, let go, press HOME
+HOME, then SELECT the same list: turn SELECT for the shortcuts of this page
+### Sound first press SEL
+ALGORITHM next instrument
+SEL + ALGORITHM only Fune’s instruments and other plugins
+PRESETS next ready-made sound
+K1–K4 change the four values on the screen
+SELECT the next four values (dots at the bottom right show where you are)
+HOME + K1–K4 this value back to normal
+black 11 + OCT± play an octave lower, higher
+### Effects first press FX
+ALGORITHM choose the effect
+PRESETS its ready-made settings
+SELECT to the second effect of the track
+DUCK an effect: the track gets quieter each time another one plays. K1 says which
+NO CPU too many effects at once. Each knob is one of them: turn one to the left, it is off
+GLO four times MASTER, a compressor for the whole song. K3 on a track: everything gives way to it. SELECT: an equaliser
+### Steps first press SEQ
+white 1–16 a step on or off
+step + K1–K4 another sound value for this step only
+step + later step a longer note, up to there
+step, wait a menu for this step
+SEQ + white length of the pattern: white 8 is 8 steps
+SEQ + ALGORITHM speed of the track, normal to 1/8
+SEQ page 3 the tracker, all tracks as a table: PRESETS goes to the next track
+### Patterns first press SEQ
+ALGORITHM choose one of the track’s eight patterns, A to H
+SEQ + SELECT to Duplicate: copy the pattern, SAVE does it
+SEQ + PRESETS Groove: the FM-1 writes a new pattern
+SEQ + REC empty the pattern
+GLO + PRESETS this pattern gets a sound of its own
+### Scenes a scene remembers which pattern each track plays
+GLO + empty white keep what plays now as a scene
+GLO + used white play that scene
+GLO + black 1–4 track 1–4 off or on in this scene
+GLO + black 6–9 hear only track 1–4, again: all
+GLO + ALGORITHM another instrument, in this scene only
+### Song first press GLO: scenes in a row, left to right
+REC, white … add scenes in the order you press them. REC again: done
+SELECT choose a scene in the row
+K1 K2 which scene, how many bars
+K3 K4 a track, and its pattern in that scene
+at the end K3 adds the last scene again, K4 with copies of its patterns
+GLO + OCT− OCT+ the scene before, the next one, from any page
+GLO + PLAY play the song from there
+GLO + SAVE a pattern of its own for this place in the song
+black 11 edit the song with the keys: see F
+### Live mode to start: hold HOME, press GLO. To leave: HOME
+white 1–16 play a scene
+black 1–4 mute track 1–4. The song stays as it is
+black 5–8 choose track 1–4
+K1–K4 the four main values of its sound
+FX + white 1–16 an effect while you hold it: see C
+REC remember the sound. REC again: back to it
+### The other pages press the button
+HOME the mixer. SELECT the track, K1 loudness, K2 left or right, K3 reverb, K4 delay
+EDIT more values of the instrument
+ENV how a note starts and fades away
+LFO a value that moves up and down by itself
+ARP a held chord plays note by note
+ARP twice SCALE: the keys play only notes that fit
+HOME + ARP Song Dice, a whole song for you: see E
 ### AYour first song
-New: SAVE → an empty slot → New (or HOME held → System → Clear all): tracks empty, SEL, then ALGORITHM: an instrument each
-Track 1, the drums: SEQ, white keys = the beat
-OCT+ track 2 · SEQ · REC + PLAY, play a bass
-GLO + empty white = scene 1 · change it, keep scene 2
-GLO = SONG: K1 scene, K2 bars, K3/K4 a track's pattern · PLAY · SAVEguide → your first song
-### BEdit the song
-Listen: SONG page, PLAY · stop where to change
-GLO + OCT± to that step
-Only this step? GLO + SAVE = its own pattern
-PLAY loops it: change it, REC into it
-GLO + PLAY the song goes on · HOME + SAVEguide → edit a song
-### CLive FX
-PLAY · hold FX + white 1–16 = an effect while held
-Tap twice = locked · tap once more = off
-FX + black 1–5 rate · black 6–11 which tracks
-FX + K1–K4 depth · rate · colour · mix
-Keep them: GLO + empty white = a scene with themguide → live fx
-### DA page's tools
-Hold a page key, e.g. SEQ
-Turn SELECT: pick a tool (fill, euclid, random …)
-K1–K4 set it, heard at once
-SAVE do it · HOME cancel
-Changed your mind: HOME + REC undoguide → tools, dice and undo
-### ESong Dice: a whole song
-HOME + ARP · white 1–9 the genre, again = on
-Tap a beat (left low, right high): it goes round · tap over it to change it
-Whistle a melody on the keys · 3 keys together = a chord
-In 2 and 3: black 11 = on · black 10 = clear · OCT− a step back
-black 11 another song · PRESETS way · black 6 back · 8 effects · EDIT
-Effects of one: hold FX + black 1–4 track · white 1–7 part
-black 1–4 only drums · bass · voice · chords anew
-white 1 from the top · white 1–7 intro main voice break build drop outro · white 8–16 another genre
-SAVE next free slot (full: white 1–6, twice) · HOME the old song backguide → song dice
-### FEdit the song by keys
-GLO = SONG · black 11: the keys edit (again: the knobs)
-white 9–16 the step · black 9 black 10 eight steps back · on
-black 1–4 the track · again = off or on in this scene
-white 1–8 its pattern A–H
-black 5 bars 1 2 4 8 16 · black 6 black 8 scene down · up
-black 7 a new step at the end
-Knobs there: K1 bars · K2 track · K3 pattern · K4 scene
-Lights: track still · step breathes · pattern blinksguide → the song by keys
-Dark key: hold it. Light key: press it. · top line: track · sign · scene · instrument (sound pages) · sub-page bars · tempo · sound pages: the chain at the right, the stage lit, preset bottom left (* changed), row dots bottom right · a turned knob glows · statuses just above the knobs · tips (a page's keys as a status): settings › display › tips · the line under the top line: the time to the next scene · a white dot at the reel: a cue from Claude waits · below: the instruments
+An empty song: SAVE, turn SELECT to an empty place, choose New.
+Give the track an instrument: SEL, then turn ALGORITHM. Track 1: the drums, Kiesel.
+Tap a beat: SEQ, then the white keys.
+Next track: OCT+. Give it a bass: SEL, ALGORITHM. Then REC, PLAY and play.
+Keep it as scene 1: GLO + white 1.
+Change something. Keep it as scene 2: GLO + white 2.
+Put them in a row: GLO, REC, then white 1, 2, 1 … and REC again.
+PLAY plays your song. HOME + SAVE keeps it.guide → your first song
+### BChange one place in a song
+Press GLO, then PLAY. Stop where you want to change something.
+GLO + OCT− or OCT+ goes to exactly that place.
+Change only this place, not the others with the same scene: GLO + SAVE.
+PLAY repeats just this place. Change it, or record into it with REC.
+GLO + PLAY: the song goes on. HOME + SAVE keeps it.guide → edit a song
+### CLive FX: effects while it plays
+PLAY, then hold FX and a white key: the effect lasts as long as you hold the key.
+Tap the white key twice: it stays on. Tap once more: off.
+FX + black 1–5: how fast. FX + black 6–11: on which tracks.
+FX + K1–K4: depth, speed, colour, mix.
+Keep them in a scene: GLO + empty white.guide → live fx
+### DTools: let the FM-1 do it
+Hold a page button, for example SEQ, and turn SELECT: a list of tools for this page.
+Choose one: fill, random, duplicate …
+Set it with K1–K4. You hear it at once.
+SAVE does it. HOME cancels.
+Not good after all? HOME + REC undoes it.guide → tools, dice and undo
+### ESong Dice: a whole song for you
+HOME + ARP opens it. white 1–9 chooses the genre, the same key again goes on.
+Tap a beat: left is low, right is high. It repeats, tap over it to change it. black 11 goes on.
+Play a melody on the keys. Three keys together are a chord. black 11 goes on.
+Wrong? black 10 empties it, OCT− goes a step back.
+Now the song plays. black 11 makes another one, black 6 brings the last one back.
+New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chords.
+Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
+Another genre: white 8–16. Another kind of the same genre: PRESETS.
+Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.
+SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice
+### FEdit the song with the keys
+GLO, then black 11: now the keys edit the song. The same again: back to the knobs.
+white 9–16: choose a place in the song. black 9 black 10: eight places back, on.
+black 1–4: choose a track. The same key again: this track off or on in the scene.
+white 1–8: the pattern this track plays, A to H.
+black 5: how many bars: 1, 2, 4, 8, 16.
+black 6 black 8: the scene before, the next one.
+black 7: add a place at the end.
+The knobs here: K1 bars, K2 track, K3 pattern, K4 scene.
+The lights: the track is steady, the place breathes, the pattern blinks.guide → the song by keys
 made with ❤️ in Zürich for Berlin – they’re too busy dancing, sleeping and eating to build this themselves 😂 · MUCKE FM, live firmware for the M-VAVE FM-1, built on Fune.
 # Mucke FM / Cheatsheet 2 · Instruments↑ page 1
 ### Mutter perc synth · 2 VCO + ladder
