@@ -222,6 +222,8 @@ Not tried by us; follow their instructions.
 - **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four
   bars while the drums play on. The notes, locks and ratchets stretch with it; a slowed pattern starts at step 1 in the bar it begins in.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
+- **One note of a chord** (0.8.49): on ROLL, not recording, the key of a note on the step in the box selects that note (SELECT walks through them too). K2 its
+  pitch, K3 its length, K4 its velocity; the others stay. Any other key only plays.
 - **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the
   step in the box and the box moves on. SELECT moves the box (a rest), OCT- / OCT+ the octave. REC again ends it.
   Since 0.8.8: a note's key again on its step takes it away (on a chord only that note). Held, the note is as long as the key was held
@@ -260,7 +262,7 @@ Not tried by us; follow their instructions.
 - **A rest in a scene**: GLO + black key 1–4 while the scene sounds (since 0.8.35). A track muted in the live mode when you keep a scene
   (GLO + an empty white key, or SONG's *Store*) rests in it too, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
-- **Tap a step** (0.8.47): an empty step goes on. A step that is on is *selected*, its key breathes; tap it again and it is off. So a step is never switched off
+- **Tap a step** (0.8.47): an empty step goes on. A step that is on is *selected*, its key breathes; tap it again and it is off, once more and it is back, a chord with all its notes (0.8.49; a key played in between: that note instead). So a step is never switched off
   only because you want to change it.
 - **The values of a step** (0.8.47; the step menu): hold its key a moment, on every page whose keys are steps (not ROLL).
   A box opens and stays. SELECT shows the next four values; HOME + K: that value the track's again; HOME, SAVE or any step's key: done.

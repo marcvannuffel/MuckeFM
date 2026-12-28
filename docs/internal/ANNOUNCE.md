@@ -397,3 +397,10 @@ The step menu opens by a long press everywhere again; SELECT walks through it; t
 - GitHub release v0.8.48 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `f8cef5e23f904a5c1282c1226afa8c68eaacc2471ed5443c5e28a3a50f28df0a`.
 - Resource hub: no comment yet (0.8.46 and 0.8.47 neither).
+
+## 0.8.49 (2026-12-28)
+
+A chord step switched off and on comes back whole; on ROLL a note's key selects it.
+- GitHub release v0.8.49 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `db23f83bc60facc53ac73edfabf400a3db1008ec76f998e15c7f3c1526c2bea0`.
+- Resource hub: no comment yet (0.8.46 to 0.8.48 neither).

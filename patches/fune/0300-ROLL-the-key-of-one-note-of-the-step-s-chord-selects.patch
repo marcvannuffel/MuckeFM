@@ -1,0 +1,47 @@
+From 0539b0a24e53a7d5b0375119cf95cab6357bfe89 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 03:49:04 +0100
+Subject: [PATCH 300/300] ROLL: the key of one note of the step's chord selects
+ that note
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 4 ++++
+ tests/core_test.c | 9 +++++++++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index d4a93b5..a806ab5 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2796,6 +2796,10 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+                                                  * an arp's track: the notes it plays go out (the audio's), not the key's
+                                                  * (its off still goes: an extra off is harmless) */
+         if(a->recording&&!counting_in(a))rec_note(a,t,a->key_note[id],vel);   /* (not while a bar is counted in) */
++        else if(a->page==K_PAGE_ROLL&&!a->recording){   /* (0.8.49) a note of the step in hand: that one selected, K2-K4 its pitch, length, velocity */
++            int i;
++            for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==(uint8_t)(a->pattern[t]<<4|(a->cur[t]&15))&&a->roll[t][i].note==n){k_roll_select(a,t,i);break;}
++        }
+     }
+     layout(a);
+     {int i;for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_STEP&&a->focus[i].index==a->cur[t]){a->focused=i;break;}}
+diff --git a/tests/core_test.c b/tests/core_test.c
+index f2e4787..cd87abd 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1052,6 +1052,15 @@ int main(void){
+ #undef HAS
+ #undef COUNT
+         }
++        {   /* (0.8.49) ROLL: the key of one note of the step's chord selects that note, the knobs change it alone; a key of none of them, or one while recording: only played */
++            int lo, mid, hi, j, sel; k_init(&s); s.set_v[K_SET_KEYS] = 0; s.track = 0; memset(s.roll[0], 0, sizeof s.roll[0]); s.steps[0][0] = 0; k_open_page(&s, K_PAGE_ROLL);
++            lo = k_key_pitch(&s, 2); mid = k_key_pitch(&s, 4); hi = k_key_pitch(&s, 6); assert(lo < mid && mid < hi);
++            k_roll_add(&s, 0, 0, 4, lo, 1, 100); k_roll_add(&s, 0, 0, 4, mid, 1, 100); k_roll_add(&s, 0, 0, 4, hi, 1, 100); k_roll_add(&s, 0, 0, 8, mid, 1, 100); s.cur[0] = 4;
++            TAP(4); sel = s.rsel[0]; assert(sel >= 0 && s.roll[0][sel].note == mid && s.roll[0][sel].at == 4 && s.cur[0] == 4);
++            act(&s, K_ACT_PARAM_DELTA, 3, -20, ms += 20); act(&s, K_ACT_PARAM_DELTA, 2, 1, ms += 20);
++            for (j = 0; j < K_ROLL_NOTES; j++) if (s.roll[0][j].len) assert(j == sel ? s.roll[0][j].vel < 100 && s.roll[0][j].len == 2 : s.roll[0][j].vel == 100 && s.roll[0][j].len == 1);
++            TAP(6); assert(s.roll[0][s.rsel[0]].note == hi); sel = s.rsel[0]; TAP(9); assert(s.rsel[0] == sel && k_roll_count(&s, 0, 0, 4) == 3);   /* not of the chord: nothing selected, nothing written */
++        }
+ #undef TAP
+ #undef NOTE_AT
+     }
