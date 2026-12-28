@@ -146,7 +146,8 @@ Not tried by us; follow their instructions.
 - **OCT+ / OCT-** (since 0.8.12): the next or previous **track**, round. **The octave**: hold the last black key (the one that
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
   dialog or the tools OCT alone stays the octave. The octave moves the keys, and where the white keys are steps also the note a
-  new step gets (the steps already there stay). On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
+  new step gets (the steps already there stay). **The note of a new step** (0.8.46): what you touched last. Play a black key and the
+  steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
 - **One step into the reverb** (0.8.31): on STEP or DRUM hold a step and turn PRESETS (0.8.32): the knobs are now the mixer's for this step, K1 level, K2 pan, K3 what it alone sends to the reverb and K4 to the delay; PRESETS the other way: the sound's again. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
 - **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT (Drum: EDIT twice), a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
@@ -215,6 +216,9 @@ Not tried by us; follow their instructions.
   later, up to a triplet's swing at 100 %).
 - **A clean low end under effects** (0.8.30): ARP twice (SCALE), second row, K3 *LOWS*: *Dry* keeps what is under some 160 Hz out of the track's effects and out of the
   reverb and the delay, so the kick or the bass stays clean and strong while the rest gets the dirt; *FX* (the start) sends all of it through, as before. Song Dice sets *Dry* on the drums and the bass.
+- **The lights of the steps** (0.8.46): a step that is set stands still in full light; the quarters (1, 5, 9, 13) without a step breathe faintly, to count by.
+- **The whole track higher or lower** (0.8.46): **SEQ held + OCT+ / OCT-**: every note of the track in hand, in all its patterns, a semitone up or down a press; the
+  screen says how far (*Notes +3*), HOME + REC takes all of it back. One pattern alone: SEQ + SELECT to *Transpose*. Not on a drum track.
 - **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four
   bars while the drums play on. The notes, locks and ratchets stretch with it; a slowed pattern starts at step 1 in the bar it begins in.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
