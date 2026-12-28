@@ -1,0 +1,257 @@
+From 6e1572ad1b4db532ab12bc42663bad093b2e23f5 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 02:23:24 +0100
+Subject: [PATCH 296/297] The breathing lights: a level's part goes to the scan
+ (no 20 ms steps in turn), higher and quicker, one breath for all
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c                    | 30 ++++++++-----------
+ src/kreisel.h                                 |  1 +
+ src/kreisel_scene.c                           | 14 ++++-----
+ tests/core_test.c                             |  2 +-
+ tests/step_test.c                             | 16 +++++-----
+ .../felucca-bsp/boards/fm1/fm1_input.h        | 16 ++++++----
+ .../felucca-bsp/boards/smk37/fm1_input.h      |  1 +
+ 7 files changed, 40 insertions(+), 40 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 79b7063..ef9ebdb 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -995,8 +995,6 @@ static int group_of_page(KPage p)
+ static int16_t led_probe = -1;              /* the console's `ledx`: a place lit, column << 3 | row bit (-1 none) */
+ #define LV_IDLE_MS 20000u
+ #define LV_FLOOR 4u                         /* of 64: below it (~5 %) an LED is off, not a flickering trickle of PWM */
+-#define LV_SOFT (3u * 128u)                 /* (MuckeFM 0.8.22) 1.5 /64, x 256: the last black key's pulse goes on down to here, past LV_FLOOR: it moves
+-                                             * through the slow levels in ~0.1 s, too short to be seen as a flicker, and does not jump out */
+ #define LV_BREATH_MS 4096u                  /* a breath (a power of 2) */
+ static uint16_t lv_cur[41];                 /* each LED's level, x 256 */
+ /* the power-on wave: the panel lit from the top down, a row at a time, each row up at once and fading out:
+@@ -1090,13 +1088,9 @@ static void leds_update(uint32_t now)
+     const int save = wave_on || k_asks(&app) || (btn_down & (1u << MB_SAVE)) ? -1 : k_save_pulse(&app);   /* (0.8.34) */
+     if (app.dice.on == K_DICE_ROLL && save >= 0 && !app.dice.pick && !(btn_down & (1u << MB_EDIT))) aim[MB_EDIT] = (uint8_t)(10 + save * 54 / 16384);   /* (EDIT breathes with SAVE) */
+     uint32_t flip_i = 99u;   /* (its LED) */
+-    uint32_t mark = LV_FULL / 8u;   /* (0.8.46) the beats' marks where no step is set: a faint breath, 6 .. 9 /64 in four seconds, less than the last black key's; a step set stands still, full */
+-    if (!leds) {   /* (its part under a level carried on, as the pulse below; DIM: still, at the floor) */
+-        static uint32_t part;
+-        const uint32_t x = now & (LV_BREATH_MS - 1u);
+-        mark = 6u * 256u + (x < LV_BREATH_MS / 2u ? x : LV_BREATH_MS - 1u - x) * 3u / 8u + part;
+-        part = mark & 255u; mark >>= 8;
+-    }
++    /* (0.8.46) the beats' marks where no step is set breathe faintly, 6 .. 13 /64, less than the last black key; a step set stands still, full */
++    const int up = wave_on || leds ? -1 : k_breath(&app), mark = up < 0 ? -1 : 6 * 256 + up * 7 / 16;
++    uint32_t marks = 0;   /* (their keys) */
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+         if (id == K_KEY_FLIP && flip >= 0) flip_i = 14u + i;
+@@ -1106,7 +1100,8 @@ static void leds_update(uint32_t now)
+             aim[14u + i] = (uint8_t)(id == focus || id == focus_end ? LV_FULL : k_key_lit(&app, id) ? LV_FULL / 4u : 0u);
+         else if (drum && id < K_STEPS) {
+             const int on = k_key_lit(&app, id);
+-            aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL : (id & 3) == 0 ? mark : 0u);   /* (0.8.46: before 75 % and 25 %, which looked alike) */
++            aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL : (id & 3) == 0 ? LV_FULL / 8u : 0u);
++            if (!on && (id & 3) == 0 && !k_key_playing(&app, id)) marks |= 1u << i;   /* (0.8.46: before 75 % and 25 %, which looked alike) */
+         } else if (k_key_lit(&app, id))
+             aim[14u + i] = LV_FULL;
+         else if (k_key_scale(&app, id))   /* SCL's QNT on: the scale's keys dim, its root brighter (2026-11-21) */
+@@ -1130,17 +1125,16 @@ static void leds_update(uint32_t now)
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
+-            const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : -1;
+-            if (soft >= 0) {   /* (MuckeFM 0.8.22) the pulse: its part under a level carried to the next step (20 ms), so it glides */
+-                static uint32_t parts[3];
+-                uint32_t *const part = &parts[i == flip_i ? 0 : i == MB_HOME ? 1 : 2], p = (uint32_t)soft;
+-                uint32_t v = leds ? p / 3u : p;
+-                v = v < LV_SOFT ? 0u : v + *part;
+-                *part = v & 255u;
+-                fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)((v >> 8 > LV_FULL ? LV_FULL : v >> 8) | FM1_ANIM_GLOW);
++            const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : i >= 14u && (marks >> (i - 14u) & 1u) ? mark : -1;
++            if (soft >= 0) {   /* a breath, x 256: its part under a level goes to the scan (fm1_led_fr), so it glides */
++                uint32_t v = leds ? (uint32_t)soft / 2u : (uint32_t)soft;
++                v = v > LV_FULL << 8 ? LV_FULL << 8 : v;
++                fm1_led_fr[i] = (uint8_t)v;
++                fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(v >> 8 | FM1_ANIM_GLOW);
+                 continue;
+             }
+             if (lv < LV_FLOOR) lv = 0;   /* (the lowest levels flicker, a lit frame now and then: from ~5 % down they are off) */
++            fm1_led_fr[i] = 0;
+             fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(lv | FM1_ANIM_GLOW); }   /* (the glow under all: the panel found in the dark) */
+     }
+ }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 5013d60..45338ed 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -753,6 +753,7 @@ int k_track_light(const KApp *app, int t);   /* (0.8.34) 0..64: how loud track t
+ int k_glo_key_level(const KApp *app, int id);
+ int k_save_pulse(const KApp *app);                     /* (0.8.34) SAVE's: a diced song in no slot yet */
+ int k_home_pulse(const KApp *app);                     /* (0.8.32) HOME's, the same way */
++int k_breath(const KApp *app);   /* (0.8.47) what every breathing light goes by, 0..4096, -1: nothing breathes now */
+ int k_flip_pulse(const KApp *app);                     /* (0.8.22) the last black key's pulse, 0..64 x 256; -1 none */
+ /* REC's LED as the undo has it: K11 HOME held with an undo there: blinking (0.3 s on, 0.3 s off:
+  * press REC to undo); K5 dim (16 of 64) while the last recording pass can be undone; -1 none (the panel's own: lit while armed) */
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 69fef86..04835d2 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -368,9 +368,9 @@ int k_chain_take(KApp *a)
+  * goes from off up and down again, dim in the first view, brighter in the second; -1 where it switches nothing (a drum track but on SONG, the live mode, a sheet) */
+ /* (0.8.46) the lowest level of what breathes, x 256: an LED at n of 64 is lit n * 910 / 64 times a second; under some 80 that is seen as a flicker (it went down to 1.5: 21) */
+ #define K_BREATH_LOW (6 * 256)
+-static int breath(const KApp *a)   /* a smoothstep up and down in two seconds, 0..4096: slow at both ends; -1 in the live mode and over a sheet */
++int k_breath(const KApp *a)   /* a smoothstep up and down in 1.4 seconds (0.8.47; it was two), 0..4096: slow at both ends; -1 in the live mode and over a sheet */
+ {
+-    const int w = (int)(a->clock_ms % 2000u), x = (w < 1000 ? w : 2000 - w) * 1024 / 1000;
++    const int w = (int)(a->clock_ms % 1400u), x = (w < 700 ? w : 1400 - w) * 1024 / 700;
+     if (a->stage || a->menu_open || a->smenu_open || a->settings_open || a->save_open || a->save_ask || a->name_open || a->tools_open) return -1;
+     return x * x * (3072 - 2 * x) >> 18;
+ }
+@@ -378,27 +378,27 @@ static int breath(const KApp *a)   /* a smoothstep up and down in two seconds, 0
+  * a third up to full; -1: its light as it was (held, the live mode, a sheet, Song Dice) */
+ int k_home_pulse(const KApp *a)
+ {
+-    const int up = breath(a);
++    const int up = k_breath(a);
+     if (a->dice.on && (a->dice.sure || a->dice.pick)) return k_save_pulse(a);   /* (0.8.34: Song Dice asks: both blink) */
+     if (up < 0 || a->home_held || a->dice.on) return -1;
+-    return K_IS_HOME(a->page) || a->page == K_PAGE_MIXER ? 22 * 256 + up * 42 / 16 : K_BREATH_LOW + up / 2;
++    return K_IS_HOME(a->page) || a->page == K_PAGE_MIXER ? 22 * 256 + up * 42 / 16 : K_BREATH_LOW + up * 10 / 16;
+ }
+ /* (0.8.34) SAVE's, x 256: a song of Song Dice's that is in no slot yet breathes, from off to full (rolled, and after its EDIT until it is saved);
+  * what it asks blinks, as a yes or no does; -1: its light as it was */
+ int k_save_pulse(const KApp *a)
+ {
+     const KDice *d = &a->dice;
+-    const int up = breath(a);
++    const int up = k_breath(a);
+     if (up < 0 || (d->on ? d->on != K_DICE_ROLL || d->go == 3 || k_dice_rolling(a) : !d->loose || a->song_from)) return -1;
+     if (d->on && (d->sure || d->pick)) return (a->clock_ms / 300u) & 1u ? 0 : 64 * 256;
+     return K_BREATH_LOW + up * 58 / 16;
+ }
+ static int flip_fine(const KApp *a)   /* (x 256) */
+ {
+-    const int song = a->page == K_PAGE_SONG, up = breath(a);
++    const int song = a->page == K_PAGE_SONG, up = k_breath(a);
+     if (up < 0 || (!song && k_is_drum(a, a->track))) return -1;
+     if (a->flip_held) return 64 * 256;
+-    return K_BREATH_LOW + up * ((song ? a->song_keys : !k_keys_are_steps(a)) ? 18 : 6) / 16;   /* (up to 24 of 64, the first view to 12) */
++    return K_BREATH_LOW + up * ((song ? a->song_keys : !k_keys_are_steps(a)) ? 22 : 10) / 16;   /* (up to 28 of 64, the first view to 16) */
+ }
+ static int flip_level(const KApp *a) { const int v = flip_fine(a); return v < 0 ? v : v >> 8; }
+ /* (MuckeFM 0.8.22) that pulse in finer steps (x 256) for the FM-1's lights, while it is what the key shows; else -1 */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 113ec8d..42d0d29 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -29,7 +29,7 @@ int main(void){
+      q.set_v[K_SET_HELP]=1;q.clock_ms=90000;k_open_page(&q,K_PAGE_FX);assert(!k_tip_active(&q,90000));}   /* Help Off: none */
+     {KApp q;int i,v,lo=99999,hi=0;k_init(&q);   /* (MuckeFM 0.8.32) HOME's light breathes: lit on its page, dim elsewhere; not held, not in the live mode, not over a sheet */
+      k_open_page(&q,K_PAGE_MIXER);for(i=0;i<2000;i+=20){q.clock_ms=i;v=k_home_pulse(&q);if(v<lo)lo=v;if(v>hi)hi=v;}assert(lo>=20*256&&hi>=63*256&&hi<=64*256);
+-     k_open_page(&q,K_PAGE_SOUND);for(hi=i=0;i<2000;i+=20){q.clock_ms=i;v=k_home_pulse(&q);assert(v>=0);if(v>hi)hi=v;}assert(hi>=13*256&&hi<=14*256);
++     k_open_page(&q,K_PAGE_SOUND);for(hi=i=0;i<2000;i+=20){q.clock_ms=i;v=k_home_pulse(&q);assert(v>=0);if(v>hi)hi=v;}assert(hi>=15*256&&hi<=16*256);
+      q.home_held=1;assert(k_home_pulse(&q)<0);q.home_held=0;q.settings_open=1;assert(k_home_pulse(&q)<0);q.settings_open=0;k_stage(&q,1);assert(k_home_pulse(&q)<0);}
+     {KApp q;k_init(&q);q.set_v[K_SET_HELP]=1;   /* (MuckeFM 0.8.32) Tips Off: still said at the start and on HOME, that HOME held has a list; not once it was seen */
+      k_tick(&q,100);assert(k_tip_active(&q,100)&&!strcmp(q.tip_keys,"HOME held"));k_tick(&q,9000);assert(!k_tip_active(&q,9000));
+diff --git a/tests/step_test.c b/tests/step_test.c
+index a6903b2..49c7b23 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -847,8 +847,8 @@ static void test_song_end_dup(void)
+ static void flip_range(KApp *k, int lo, int hi)
+ {
+     k->clock_ms = 0; assert(k_glo_key_level(k, K_KEY_FLIP) == lo);
+-    k->clock_ms = 500; { const int m = k_glo_key_level(k, K_KEY_FLIP); assert(lo == hi ? m == lo : m > lo && m < hi); }
+-    k->clock_ms = 1000; assert(k_glo_key_level(k, K_KEY_FLIP) == hi);
++    k->clock_ms = 350; { const int m = k_glo_key_level(k, K_KEY_FLIP); assert(lo == hi ? m == lo : m > lo && m < hi); }
++    k->clock_ms = 700; assert(k_glo_key_level(k, K_KEY_FLIP) == hi);
+     k->clock_ms = 0;
+ }
+ static void test_flip_light(void)
+@@ -858,17 +858,17 @@ static void test_flip_light(void)
+     int i, v, was;
+ #define FLIP() do { k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 100, 0}); assert(k_glo_key_level(k, K_KEY_FLIP) == 64); k_dispatch(k, (KAction){K_ACT_KEY, K_KEY_FLIP, 0, 0}); } while (0)
+     k_init(k); k->track = 0; k->sound[1] = K_ENGINE_COUNT - 1; k->set_v[K_SET_KEYS] = 0;
+-    k_open_page(k, K_PAGE_STEP); flip_range(k, 6, 12);
+-    FLIP(); assert(k->page == K_PAGE_ROLL); flip_range(k, 6, 24);
+-    k_open_page(k, K_PAGE_FX); flip_range(k, 6, 12); FLIP(); flip_range(k, 6, 24); FLIP();
+-    k_open_page(k, K_PAGE_SONG); flip_range(k, 6, 12); FLIP(); assert(k->song_keys); flip_range(k, 6, 24);
++    k_open_page(k, K_PAGE_STEP); flip_range(k, 6, 16);
++    FLIP(); assert(k->page == K_PAGE_ROLL); flip_range(k, 6, 28);
++    k_open_page(k, K_PAGE_FX); flip_range(k, 6, 16); FLIP(); flip_range(k, 6, 28); FLIP();
++    k_open_page(k, K_PAGE_SONG); flip_range(k, 6, 16); FLIP(); assert(k->song_keys); flip_range(k, 6, 28);
+     for (was = 6 * 256, i = 0; i <= 2000; i += 20) {   /* (0.8.22: no jump from one look at it to the next, the smallest at the dark end) */
+         k->clock_ms = (uint32_t)i; v = k_flip_pulse(k);
+         assert(v >= 0 && v - was <= 256 && was - v <= 256 && (v > 512 || (v - was < 200 && was - v < 200))); was = v;
+     }
+-    k->group_held = K_GROUP_GLO; flip_range(k, 0, 0); k->clock_ms = 1000; assert(k_flip_pulse(k) == -1); k->group_held = -1;   /* (GLO held: the scenes, nothing to switch) */
++    k->group_held = K_GROUP_GLO; flip_range(k, 0, 0); k->clock_ms = 700; assert(k_flip_pulse(k) == -1); k->group_held = -1;   /* (GLO held: the scenes, nothing to switch) */
+     k->track = 1; k_open_page(k, K_PAGE_DRUM); flip_range(k, -1, -1);   /* (a drum track: always its steps) */
+-    k_open_page(k, K_PAGE_SONG); flip_range(k, 6, 12);   /* (but SONG has its keys there too) */
++    k_open_page(k, K_PAGE_SONG); flip_range(k, 6, 16);   /* (but SONG has its keys there too) */
+     k->track = 0; k->settings_open = 1; flip_range(k, -1, -1);
+ #undef FLIP
+ }
+diff --git a/third_party/felucca-bsp/boards/fm1/fm1_input.h b/third_party/felucca-bsp/boards/fm1/fm1_input.h
+index 695d0ed..1187b73 100644
+--- a/third_party/felucca-bsp/boards/fm1/fm1_input.h
++++ b/third_party/felucca-bsp/boards/fm1/fm1_input.h
+@@ -597,11 +597,15 @@ static void fm1__breath_frame(void)               /* (a new frame, before column
+  * (0..64 | FM1_ANIM_GLOW, written by the main loop at any time: a byte each) as the sweep draws its own, endless, and a key or
+  * a button down does not end it. So the UI can fade any LED (a press flashing out, a breath while idle) */
+ static volatile uint8_t fm1_led_lv[FM1_NKEY];
++/* MuckeFM (0.8.47): what a level has under it, /256 of a step, into the same sigma-delta: a slow breath glides at the scan's own rate. (Two steps taken in
++ * turn by the main loop, 20 ms each, were a flicker of 10 to 25 Hz, 15 % deep at the dark end) */
++static volatile uint8_t fm1_led_fr[FM1_NKEY];
+ /* Kreisel (2026-11-15): LEDs with no key under them (PLAY's green one), lit as a lit LED in the levels'
+  * frames: fm1_led_extra[col], packed row bits as fm1_led */
+ static volatile uint8_t fm1_led_extra[FM1_NCOL];
+ static uint16_t fm1__an_f;
+-static uint8_t fm1__an_glow, fm1__an_idle, fm1__an_cb[FM1_NKEY], fm1__an_acc[FM1_NKEY];   /* each LED: column << 3 | row,
++static uint8_t fm1__an_glow, fm1__an_idle, fm1__an_cb[FM1_NKEY];
++static uint16_t fm1__an_acc[FM1_NKEY];   /* each LED: column << 3 | row,
+                                                                                             * its sigma-delta */
+ static __attribute__((noinline)) void fm1__anim_frame(void)
+ {
+@@ -616,15 +620,15 @@ static __attribute__((noinline)) void fm1__anim_frame(void)
+     }
+     for (i = 0; i < FM1_NKEY; i++) {
+         uint32_t q = idle == 2u ? fm1_led_lv[i] : idle ? fm1_idle_level(f, i, fm1__an_glow) : fm1_anim_level(f, i, fm1__an_glow);
+-        uint32_t cb = fm1__an_cb[i], a = fm1__an_acc[i] + (q & 0x7Fu);
++        uint32_t cb = fm1__an_cb[i], a = fm1__an_acc[i] + ((q & 0x7Fu) << 8) + (idle == 2u ? fm1_led_fr[i] : 0u);
+         uint32_t m = 1u << (cb & 7u);
+-        if (a >= FM1_ANIM_FULL) {                  /* lit frames: q of 64, a first order sigma-delta each */
+-            a -= FM1_ANIM_FULL;
++        if (a >= FM1_ANIM_FULL << 8) {             /* lit frames: q of 64, a first order sigma-delta each */
++            a -= FM1_ANIM_FULL << 8;
+             l[cb >> 3] |= (uint8_t)m;
+         }
+         if (q & FM1_ANIM_GLOW)
+             d[cb >> 3] |= (uint8_t)m;
+-        fm1__an_acc[i] = (uint8_t)a;
++        fm1__an_acc[i] = (uint16_t)a;
+     }
+     if (idle == 1u)                                /* (endless: the frame wraps; the UI's levels have no frames) */
+         f = (f + 1u) & (FM1_IDLE_FRAMES - 1u);
+@@ -649,7 +653,7 @@ static void fm1__anim_begin(uint32_t glow, uint32_t idle)
+                 if (FM1_KEYMAP[r][c] == (int8_t)i)
+                     fm1__an_cb[i] = (uint8_t)(c << 3 | r);
+     for (i = 0; i < FM1_NKEY; i++)
+-        fm1__an_acc[i] = FM1_ANIM_FULL / 2u;
++        fm1__an_acc[i] = FM1_ANIM_FULL << 7;
+     for (c = 0; c < FM1_NCOL; c++)
+         fm1_led[c] = fm1_led_dim[c] = fm1_led_breath[c] = fm1_led_mid[c] = 0;
+     fm1__an_glow = glow != 0u;
+diff --git a/third_party/felucca-bsp/boards/smk37/fm1_input.h b/third_party/felucca-bsp/boards/smk37/fm1_input.h
+index f4d5f1b..e07e4fb 100644
+--- a/third_party/felucca-bsp/boards/smk37/fm1_input.h
++++ b/third_party/felucca-bsp/boards/smk37/fm1_input.h
+@@ -127,6 +127,7 @@ static volatile struct {
+     uint16_t pad_base[SMK_NPAD];
+     int16_t master_steps;               /* K1's detents (the MASTER pot takes them) */
+ } smk_in;
++static volatile uint8_t fm1_led_fr[FM1_NKEY];   /* (MuckeFM 0.8.47) under a level, /256: the FM-1's scan alone takes it in */
+ static volatile uint8_t fm1_led_lv[FM1_NKEY];   /* each FM-1 LED's level (the main loop's): 0..64 | FM1_ANIM_GLOW */
+ static volatile uint8_t smk_led_x[SMK_NLED];    /* the LEDs of the buttons the FM-1 has not, by SMK LED number: 0..64 */
+ static volatile uint32_t smk_btn_led[SMK_NLED]; /* (diagnostics) frames each LED was lit */

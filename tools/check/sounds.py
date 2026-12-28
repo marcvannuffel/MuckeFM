@@ -34,7 +34,7 @@ def home():   # HOME's mixer without a tip or a balloon: the picture, its names
 def steps():
     d.press("SEL", after=200)
     s = [d.leds() for _ in range(5) if not d.wait(40)]
-    return [k for k in range(1, 17) if sorted(x[f"W{k}"] for x in s)[2] > 0.02]
+    return [k for k in range(1, 17) if sorted(x[f"W{k}"] for x in s)[2] > 0.04]   # (over the beats' faint breath)
 
 
 def sounds(row):
@@ -59,7 +59,8 @@ check("HOME + REC: the old sound back", home() == was)
 sounds(0)
 allt = home(); d.lcd_png(f"{out}/2_all.png")
 check("all tracks: every one changed", all(a != b for a, b in zip(was, allt)), str([a != b for a, b in zip(was, allt)]))
-check("the steps and the tempo as they were", steps() == st and d.lcd_hash(x=95, y=2, w=50, h=20) == bpm)
+now = steps()
+check("the steps and the tempo as they were", now == st and d.lcd_hash(x=95, y=2, w=50, h=20) == bpm, f"{now}")
 d.press("SEQ", after=200); d.press("SAVE", after=200); d.turn("SELECT", 1)
 row = lambda: d.lcd_hash(x=40, y=82, w=100, h=12)   # (slot 2's name)
 old = row(); d.press("SAVE", after=200); d.press("SAVE", after=300); d.lcd_png(f"{out}/3_over.png")

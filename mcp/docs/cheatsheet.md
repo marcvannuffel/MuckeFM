@@ -56,10 +56,10 @@ DUCK an effect: the track gets quieter each time another one plays. K1 says whic
 NO CPU too many effects at once. Each knob is one of them: turn one to the left, it is off
 GLO four times MASTER, a compressor for the whole song. K3 on a track: everything gives way to it. SELECT: an equaliser
 ### Steps first press SEQ
-white 1–16 a step on or off
+white 1–16 an empty step: on. One that is on: selected; tap it again: off
 step + K1–K4 another sound value for this step only
 step + later step a longer note, up to there
-step, wait a menu for this step
+SELECT the values of the selected step, four at a time. On other pages hold the step. HOME: done
 SEQ + white length of the pattern: white 8 is 8 steps
 SEQ + ALGORITHM speed of the track, normal to 1/8
 SEQ + OCT- OCT+ all its notes a semitone lower, higher

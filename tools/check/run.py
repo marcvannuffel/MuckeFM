@@ -33,7 +33,7 @@ def boot(flash="flash.bin"):
     return d
 
 
-def b11(d):   # the last black key breathes (two seconds): its brightest; up to 24 of 64 while the white keys are notes, 12 while they are steps
+def b11(d):   # the last black key breathes (two seconds): its brightest; up to 28 of 64 while the white keys are notes, 16 while they are steps
     m = 0
     for _ in range(22):
         d.wait(100); m = max(m, d.leds()["B11"])
@@ -61,7 +61,9 @@ for k in ("W2", "W6", "W10", "W14"):
     d.press(k)
 check("STEP: W2 W6 W10 W14 light up", set(d.lit("W")) - set(before) >= {2, 6, 10, 14}, f"before {before}, now {d.lit('W')}")
 d.press("W6")
-check("STEP: W6 again turns it off", 6 not in d.lit("W"), d.lit("W"))
+check("STEP: W6 tapped again is selected, still on", 6 in d.lit("W"), d.lit("W"))
+d.press("W6")
+check("STEP: and once more: off", 6 not in d.lit("W"), d.lit("W"))
 d.press("W6")
 shot(d, "step_four")
 
@@ -77,7 +79,7 @@ if 2 not in d.lit("W"):
 PATTERN = set(d.lit("W"))
 
 # --- the step menu: a long hold --------------------------------------------------------------------------------------
-d.hold("W10", after=1500); shot(d, "step_menu_w10"); d.release("W10", after=200)
+d.press("W10"); d.turn("SELECT", 1, after=300); shot(d, "step_menu_w10")   # (0.8.47: on STEP by SELECT)
 shot(d, "step_menu_after_release")
 d.press("SAVE"); shot(d, "step_menu_closed")
 check("W10 still on after the step menu", 10 in d.lit("W"), d.lit("W"))
@@ -105,13 +107,13 @@ w_before = d.lit("W")
 d.hold("HOME", after=80); d.press("SEQ"); shot(d, "home_seq_balloon"); d.release("HOME", after=300)
 b11_notes = b11(d)
 d.peak(); d.press("W8", ms=300, after=100); p_notes = d.peak()
-check("HOME + SEQ: B11 lit while the white keys play notes", b11_notes > 0.025, f"B11 {b11_notes:.2f}")
+check("HOME + SEQ: B11 lit while the white keys play notes", b11_notes > 0.032, f"B11 {b11_notes:.2f}")
 check("keys as notes: a white key plays", p_notes > 200, f"peak {p_notes}")
 d.hold("HOME", after=80); d.press("SEQ"); shot(d, "home_seq_back"); d.release("HOME", after=300)
-v = b11(d); check("HOME + SEQ again: B11 dim (keys are steps)", v < 0.025, f"B11 {v:.3f}")
+v = b11(d); check("HOME + SEQ again: B11 dim (keys are steps)", v < 0.032, f"B11 {v:.3f}")
 check("SEL page, keys as steps: the steps are shown", set(d.lit("W")) == PATTERN, d.lit("W"))
 d.press("B11"); shot(d, "b11_on_sel")
-v = b11(d); check("B11 on SEL flips to notes", v > 0.025, f"B11 {v:.3f}")
+v = b11(d); check("B11 on SEL flips to notes", v > 0.032, f"B11 {v:.3f}")
 d.press("B11")
 
 # --- ARP ----------------------------------------------------------------------------------------------------------------

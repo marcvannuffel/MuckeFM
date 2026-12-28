@@ -383,3 +383,10 @@ A new step gets the note touched last; SEQ + OCT moves the track; calmer lights;
 - GitHub release v0.8.46 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `74b550e1c81dbdf41ef6bafae5d6d04d7ada4083bb2b1d63386ef9417d44b0a9`.
 - Resource hub: no comment yet.
+
+## 0.8.47 (2026-12-28)
+
+A tap selects a step; SELECT walks through all its values; calmer breathing lights.
+- GitHub release v0.8.47 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `53c2de6a75551465f4743ff471f9526f2562ddbba66bb1b5678eb7c692ab2a11`.
+- Resource hub: no comment yet (0.8.46 neither).

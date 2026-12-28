@@ -147,7 +147,7 @@ Not tried by us; follow their instructions.
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
   dialog or the tools OCT alone stays the octave. The octave moves the keys, and where the white keys are steps also the note a
   new step gets (the steps already there stay). **The note of a new step** (0.8.46): what you touched last. Play a black key and the
-  steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + SELECT: that step a little earlier or later; + ALGORITHM: its ratchet.
+  steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + ALGORITHM: its ratchet; + SELECT: all its values.
 - **One step into the reverb** (0.8.31): on STEP or DRUM hold a step and turn PRESETS (0.8.32): the knobs are now the mixer's for this step, K1 level, K2 pan, K3 what it alone sends to the reverb and K4 to the delay; PRESETS the other way: the sound's again. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
 - **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT (Drum: EDIT twice), a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
@@ -260,11 +260,13 @@ Not tried by us; follow their instructions.
 - **A rest in a scene**: GLO + black key 1–4 while the scene sounds (since 0.8.35). A track muted in the live mode when you keep a scene
   (GLO + an empty white key, or SONG's *Store*) rests in it too, and its mute becomes that rest.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
-- **The step menu**: hold a step's key a moment without turning anything – a box for that step opens, on every page whose keys are steps (not ROLL) and in the
-  web app: K1 its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), K2 its velocity (drums: the
-  strength), K3 its length (the longest of a chord; *max*: none of its notes can be longer), K4 its ratchet (2x–4x). Another step's key sets the
-  length up to it, an earlier one round the pattern's end; the menu stays. SAVE, HOME or the step's own key closes it. (Synth tracks: on a
-  drum track there is no length, and any step key closes it.)
+- **Tap a step** (0.8.47): an empty step goes on. A step that is on is *selected*, its key breathes; tap it again and it is off. So a step is never switched off
+  only because you want to change it.
+- **The values of a step** (0.8.47; the step menu): on STEP or DRUM select it, then turn SELECT; on the other pages whose keys are steps (not ROLL) hold its key a moment.
+  A box opens and stays. SELECT shows the next four values, on STEP and DRUM back past the first it closes; another step's key: that step; HOME or SAVE: done.
+  First *PROB* its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), *VEL* its velocity (drums: the strength), *LEN* its length
+  (the longest of a chord; *max*: none of its notes can be longer), *RTCH* its ratchet (2x–4x); then *TIME*, a little earlier or later; then every value of the
+  instrument for this step alone, and its level, pan, reverb and delay. Bright: the step's own; dim: the track's.
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
   While the step is held the knob band shows its values: the locked ones bright, the others dim.
 - **The tracker** (SEQ, its third page; a drum track: the second): all four tracks as a table, a row per step. SELECT moves the row,
@@ -315,11 +317,11 @@ Lime is only for play and Live FX; everything else is drawn in the track's colou
 **Off out of the box** (also after the update). To have them: settings (hold HOME, then HOME again) → Display → **Tips: On**. Then:
 
 - each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + ALGORITHM* Fune's engines; STEP:
-  *step + other step* the note's length, *a step held long* its menu; HOME: *GLO + black key* mute and solo ...), the next one each
+  *step + other step* the note's length, *SELECT* the selected step's values; HOME: *GLO + black key* mute and solo ...), the next one each
   time, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it fades away. The keys are drawn as
   what they are: a **button** square, a **knob** round, a **piano key** white or black (a step is a white key);
 - the pages' key hints show as a status: FX *ALGORITHM picks the effect*, the tracker *PRESETS picks the column*, a held step
-  *K1-4 lock step · SELECT nudge*, and the drum lanes' hint.
+  *K1-4 lock step · SELECT more*, and the drum lanes' hint.
 
 With Tips Off none of these show; statuses and questions always do. Every tip says at its foot how to switch them off again
 (*Tips off: HOME held > Tips*).
