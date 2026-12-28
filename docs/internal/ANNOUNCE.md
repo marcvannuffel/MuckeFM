@@ -410,4 +410,4 @@ A chord step switched off and on comes back whole; on ROLL a note's key selects 
 Steps and notes, one behaviour: a tap switches, a hold edits, the last black key deletes, playing writes only with REC. How-to film 21, Steps and notes.
 - GitHub release v0.8.50 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `dc3a43bd9d7a2d93e347db125c06998073c9504ce9e535d0cd61285d67ef8ff3`.
-- Resource hub: no comment yet (0.8.46 to 0.8.49 neither); draft build/dice/hub50.md.
+- Resource hub: comment posted 2026-12-28 (covers 0.8.46 to 0.8.50).
