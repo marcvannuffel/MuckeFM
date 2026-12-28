@@ -1,0 +1,106 @@
+From 9c7eeaff9d90abf18cafc1100d8fa515c8aee2da Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 11:14:27 +0100
+Subject: [PATCH 309/310] ROLL: the pattern's notes on their keys, the brighter
+ the sooner their turn comes; playing too
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c |  4 +++-
+ src/kreisel.c              | 26 ++++++++++++++++++++------
+ src/kreisel.h              |  1 +
+ tests/core_test.c          | 10 ++++++++++
+ 4 files changed, 34 insertions(+), 7 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index e4e3cf0..c6b8a40 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1106,7 +1106,9 @@ static void leds_update(uint32_t now)
+             aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL : (id & 3) == 0 ? LV_FULL / 8u : 0u);
+             if (!on && ((id & 3) == 0 || id == picked || (kept_s >> id & 1u)) && !k_key_playing(&app, id)) { marks |= 1u << i; kept |= (kept_s >> id & 1u) << i; }
+             if (on && id == picked && !k_key_playing(&app, id)) pick = 1u << i;   /* (0.8.46: before 75 % and 25 %, which looked alike) */
+-        } else if (k_key_lit(&app, id))
++        } else if (k_roll_key_level(&app, id) > 0)   /* (0.8.51) */
++            aim[14u + i] = (uint8_t)k_roll_key_level(&app, id);
++        else if (k_key_lit(&app, id))
+             aim[14u + i] = LV_FULL;
+         else if (k_key_scale(&app, id))   /* SCL's QNT on: the scale's keys dim, its root brighter (2026-11-21) */
+             aim[14u + i] = (uint8_t)(k_key_scale(&app, id) == 2 ? LV_FULL / 3u : LV_FULL / 8u);
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 7a00ef3..5057f8f 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -801,12 +801,7 @@ int k_key_lit(const KApp *a, int i) {
+         while (n > lo + 26) n -= 12;
+         return k_key_pitch(a, i) == n;
+     }
+-    if (a->page == K_PAGE_ROLL) {   /* the keys that play the note of the step in hand (while stopped) */
+-        int c = a->cur[t];
+-        if (a->playing) return 0;
+-        { int k; for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len && a->roll[t][k].at == (uint8_t)(a->pattern[t] << 4 | c) && k_key_pitch(a, i) == a->roll[t][k].note) return 1; }
+-        return 0;
+-    }
++    if (a->page == K_PAGE_ROLL) return k_roll_key_level(a, i) == 64;   /* the notes of the step in the box; playing, those sounding */
+     if (k_is_drum(a, t) && i >= K_STEPS && a->group_held == K_GROUP_PATTERN)   /* SEQ held: the lanes sounding lit, the muted dark */
+         return i - K_STEPS < K_LANES && !((a->lane_mute[t] >> (i - K_STEPS)) & 1);
+     if (k_is_drum(a, t)) return i < K_STEPS ? (a->lane_on[t][a->cur_lane[t]] >> i) & 1 : i - K_STEPS == a->cur_lane[t];   /* a drum track: the lane in hand's steps, and its black key */
+@@ -816,6 +811,25 @@ int k_key_lit(const KApp *a, int i) {
+     if (a->page == K_PAGE_DRUM) return (a->lane_on[t][a->cur_lane[t]] >> i) & 1;
+     return 0;
+ }
++/* (0.8.51) ROLL: every note of the pattern is on its key, the brighter the sooner its turn comes: 64 the step in the box (playing: what sounds now),
++ * then down a note at a time, round the track's end; 0 no such note, -1 not ROLL's keys (a drum track, the arp's own note) */
++int k_roll_key_level(const KApp *a, int id) {
++    static const uint8_t LV[5] = {34, 22, 14, 10, 7};
++    const int t = a->track, p = a->pattern[t] & K_PAT_M, now = k_track_step(a, t), from = now < 0 ? a->cur[t] & 15 : now, len = k_track_len(a, t), key = k_key_pitch(a, id);
++    int i, d, best = 99, rank = 0;
++    if (a->page != K_PAGE_ROLL || a->stage || k_is_drum(a, t) || a->params[t][K_PAGE_ARP][0]) return -1;
++    if (id == K_KEY_FLIP) return -1;
++    for (i = 0; i < K_ROLL_NOTES; i++) {
++        const KNote *n = &a->roll[t][i];
++        if (!n->len || n->note != key || n->at >> 4 != p) continue;
++        d = (n->at & 15) == from ? 0 : (n->at & 15) >= len ? 99 : now >= 0 && k_note_in_to(a, t, n->at & 15, from) < n->len ? 0 : k_note_in_to(a, t, from, n->at & 15);
++        if (d < best) best = d;
++    }
++    if (best == 99) return 0;
++    if (!best) return 64;
++    for (d = 1; d < best; d++) rank += a->steps[t][p] >> (from + d) % len & 1;
++    return LV[rank > 4 ? 4 : rank];
++}
+ /* the track or its engine changed: SEQ goes to the view that suits the track (a drum track has lanes, not notes) */
+ static void layout(KApp *a);
+ static int page_rows(const KApp *a,KPage pg);
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 9d429e9..e2215df 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -1056,6 +1056,7 @@ int k_factory_check(char *bad, int len);               /* (tests) the words of t
+ int k_step_focus(const KApp *app);   /* (MuckeFM) the step being edited (held, or its menu up), -1 none: the white keys show it alone */
+ int k_step_focus_end(const KApp *app);   /* (MuckeFM 0.8.11) the last step its longest note sounds on (itself when one step long; round the end), -1 none */
+ int k_key_lit(const KApp *app, int id);     /* key i of the bed is lit: step i of the page in hand (STEP, or the lane in hand on DRUM) */
++int k_roll_key_level(const KApp *app, int id);   /* (0.8.51) ROLL: how bright key id is, 0..64, the notes of the pattern in the order they come; -1 not ROLL's */
+ int k_key_playing(const KApp *app, int id);   /* key i is the step playing where the white keys are steps (a drum track, Keys: Steps), at the track's own length */
+ int k_page_rowed(KPage page);              /* SELECT steps the page a row of cards at a time (the mixer, the synth, the inserts) */
+ int k_lane_row(const KApp *app);   /* (0.8.43) a drum track: EDIT's item where its lane's FX BUS1 BUS2 begin (its last row); -1 none */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 68d910a..5bc7694 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1078,6 +1078,16 @@ int main(void){
+             memset(s.roll[1], 0, sizeof s.roll[1]); act(&s, K_ACT_OCTAVE_DELTA, 1, 1, ms += 20); assert(s.track == 1 && s.octave == -2);   /* no notes: stays */
+             act(&s, K_ACT_OCTAVE_DELTA, -1, 1, ms += 20); k_open_page(&s, K_PAGE_HOME); s.octave = 1; TAP(26); assert(!k_keys_are_steps(&s) && s.page == K_PAGE_HOME && s.octave == -2);   /* HOME: the white keys turned to notes */
+         }
++        {   /* (0.8.51) ROLL: the pattern's notes on their keys, the brighter the sooner: the box's full, then a note at a time, round the end; playing from the step playing, a note that rings full */
++            int L[6], u; k_init(&s); s.set_v[K_SET_KEYS] = 0; s.track = 0; memset(s.roll[0], 0, sizeof s.roll[0]); s.steps[0][0] = 0; k_open_page(&s, K_PAGE_ROLL); s.octave = 0;
++#define LVS() for (u = 0; u < 6; u++) L[u] = k_roll_key_level(&s, u)
++            for (u = 0; u < 4; u++) k_roll_add(&s, 0, 0, u * 4, k_key_pitch(&s, u), u == 2 ? 3 : 1, 100);
++            s.cur[0] = 0; LVS(); assert(L[0] == 64 && L[1] < 64 && L[1] > L[2] && L[2] > L[3] && L[3] > 0 && !L[4] && k_key_lit(&s, 0) && !k_key_lit(&s, 1));
++            s.cur[0] = 6; LVS(); assert(L[2] < 64 && L[2] > L[3] && L[3] > L[0] && L[0] > L[1] && L[1] > 0);   /* the box on an empty step: none full, the next one first */
++            s.playing = 1; s.cur[0] = 0; s.step = 8; LVS(); assert(L[2] == 64 && L[3] > L[0] && L[0] > L[1]); s.step = 10; LVS(); assert(L[2] == 64); s.step = 11; LVS(); assert(L[3] > L[0] && L[1] > L[2] && L[2] > 0);
++            s.playing = 0; s.step = -1; k_open_page(&s, K_PAGE_STEP); assert(k_roll_key_level(&s, 0) == -1);
++#undef LVS
++        }
+         {   /* (0.8.49) ROLL: the key of one note of the step's chord selects that note, the knobs change it alone; a key of none of them, or one while recording: only played */
+             int lo, mid, hi, j, sel; k_init(&s); s.set_v[K_SET_KEYS] = 0; s.track = 0; memset(s.roll[0], 0, sizeof s.roll[0]); s.steps[0][0] = 0; k_open_page(&s, K_PAGE_ROLL);
+             lo = k_key_pitch(&s, 2); mid = k_key_pitch(&s, 4); hi = k_key_pitch(&s, 6); assert(lo < mid && mid < hi);

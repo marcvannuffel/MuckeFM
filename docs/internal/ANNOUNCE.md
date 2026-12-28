@@ -411,3 +411,10 @@ Steps and notes, one behaviour: a tap switches, a hold edits, the last black key
 - GitHub release v0.8.50 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `dc3a43bd9d7a2d93e347db125c06998073c9504ce9e535d0cd61285d67ef8ff3`.
 - Resource hub: comment posted 2026-12-28 (covers 0.8.46 to 0.8.50).
+
+## 0.8.51 (2026-12-28)
+
+The piano roll's keys show the pattern; the line under the header shows the steps on every page; copied patterns fixed.
+- GitHub release v0.8.51 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `180fcd1ed4b324a28cf0666afa47493d29065199e54e9239322760b619725590`.
+- Resource hub: no comment yet.

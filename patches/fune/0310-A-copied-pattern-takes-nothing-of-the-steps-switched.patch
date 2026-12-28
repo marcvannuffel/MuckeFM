@@ -1,0 +1,153 @@
+From de2a573de09cef9b08283542c4c54d07be586c7e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 11:21:30 +0100
+Subject: [PATCH 310/310] A copied pattern takes nothing of the steps switched
+ off, one written over forgets its own; the line under the header shows the
+ steps and the one in hand, stopped too; strcmp and strcpy small
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_rt.c | 13 +++++++++++++
+ src/kreisel_scene.c      |  8 ++++----
+ src/kreisel_step.c       |  6 ++++--
+ src/ui/draw_header.c     | 10 +++++-----
+ tests/step_test.c        | 11 +++++++++++
+ 5 files changed, 37 insertions(+), 11 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_rt.c b/platforms/fm1hw/fm1_rt.c
+index 0befda9..200637f 100644
+--- a/platforms/fm1hw/fm1_rt.c
++++ b/platforms/fm1hw/fm1_rt.c
+@@ -91,3 +91,16 @@ int atoi(const char *s) { return (int)strtol(s, 0, 10); }
+ static struct _reent rt_reent;
+ struct _reent *_impure_ptr = &rt_reent;
+ struct _reent *const _global_impure_ptr = &rt_reent;
++
++/* (MuckeFM 0.8.51) newlib's go a word at a time and unrolled, 270 bytes; what is compared and copied here is a name now and then */
++int strcmp(const char *a, const char *b)
++{
++    while (*a && *a == *b) a++, b++;
++    return (unsigned char)*a - (unsigned char)*b;
++}
++char *strcpy(char *d, const char *s)
++{
++    char *p = d;
++    while ((*p++ = *s++)) {}
++    return d;
++}
+diff --git a/src/kreisel_scene.c b/src/kreisel_scene.c
+index 04835d2..43ee26f 100644
+--- a/src/kreisel_scene.c
++++ b/src/kreisel_scene.c
+@@ -572,7 +572,7 @@ void k_pat_wipe(KApp *a, int t, int q)   /* (0.8.18) pattern q of track t emptie
+     if (k_is_drum(a, t)) { memset(k_lanes_mut(a, t, q), 0, sizeof a->lane_on[t]); memset(a->lane_lv[t][q], 0, sizeof a->lane_lv[t][q]); }
+     k_pat_fx_drop(a, t, q);
+ }
+-void k_pat_copy(KApp *a, int t, int p, int q)   /* (0.8.18: one copy of it, GLO + SAVE's, Duplicate's and SONG's) pattern p whole onto q */
++void k_pat_copy(KApp *a, int t, int p, int q)   /* (0.8.18: one copy of it, GLO + SAVE's, Duplicate's and SONG's) pattern p whole onto q (0.8.51: a step switched off as an empty one) */
+ {
+     int i, s;
+     if (p == q) return;
+@@ -584,16 +584,16 @@ void k_pat_copy(KApp *a, int t, int p, int q)   /* (0.8.18: one copy of it, GLO
+     if (k_is_drum(a, t)) {
+         uint16_t *to = k_lanes_mut(a, t, q);
+         const uint16_t *from = k_lanes(a, t, p);
+-        for (i = 0; i < K_LANES; i++) { to[i] = from[i]; a->lane_lv[t][q][i][0] = a->lane_lv[t][p][i][0]; a->lane_lv[t][q][i][1] = a->lane_lv[t][p][i][1]; }
++        for (i = 0; i < K_LANES; i++) { to[i] = from[i]; for (s = 0; s < 2; s++) a->lane_lv[t][q][i][s] = a->lane_lv[t][p][i][s] & from[i]; }
+     }
+     a->chance[t][q] = a->chance[t][p]; a->pat_snd[t][q] = a->pat_snd[t][p];   /* (0.8.41: its sound too) */
+     for (i = 0, s = a->n_locks; i < s; i++) {   /* (the pools: those that fit) */
+         const KLock k = a->locks[i];
+-        if (k.track == t && (k.at >> 4) == p) (void)k_lock_set(a, t, q << 4 | (k.at & 15), k.lane, k.k, k.v);
++        if (k.track == t && (k.at >> 4) == p && !k_step_off(a, t, k.at, k.lane)) (void)k_lock_set(a, t, q << 4 | (k.at & 15), k.lane, k.k, k.v);
+     }
+     for (i = 0, s = a->n_hitx; i < s && a->n_hitx < K_HITX; i++) {
+         const KHitX h = a->hitx[i];
+-        if (h.track == t && (h.at >> 4) == p) a->hitx[a->n_hitx++] = (KHitX){h.track, (uint8_t)(q << 4 | (h.at & 15)), h.lane, h.fx};
++        if (h.track == t && (h.at >> 4) == p && !k_step_off(a, t, h.at, h.lane)) a->hitx[a->n_hitx++] = (KHitX){h.track, (uint8_t)(q << 4 | (h.at & 15)), h.lane, h.fx};
+     }
+ }
+ int k_step_own(KApp *a, int t)
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index f6ba705..edd0615 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -154,9 +154,11 @@ void k_step_forget(KApp *a, int t, int at, int lane)
+     if ((i = hitx_find(a, t, at, lane)) >= 0) a->hitx[i] = a->hitx[--a->n_hitx];
+     if (k_is_drum(a, t)) k_lane_strength_set(a, t, at >> 4, lane, at & 15, 1);
+ }
+-void k_pat_fx_drop(KApp *a, int t, int q)   /* (MuckeFM 0.8.18) pattern q of track t: its locks and its hits' timing gone */
++void k_pat_fx_drop(KApp *a, int t, int q)   /* (MuckeFM 0.8.18) pattern q of track t: its locks and its hits' timing gone (0.8.51: what its steps switched off kept, too) */
+ {
+-    int i;
++    int i, k = 0;
++    for (i = 0; i < a->n_off; i++) if (a->off_t[i] != t || a->off[i].at >> 4 != q) { a->off_t[k] = a->off_t[i]; a->off[k++] = a->off[i]; }
++    a->n_off = (uint8_t)k;
+     for (i = a->n_locks - 1; i >= 0; i--) if (a->locks[i].track == t && (a->locks[i].at >> 4) == q) lock_drop(a, i);
+     for (i = a->n_hitx - 1; i >= 0; i--) if (a->hitx[i].track == t && (a->hitx[i].at >> 4) == q) a->hitx[i] = a->hitx[--a->n_hitx];
+ }
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index 55357df..0560e23 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -701,15 +701,16 @@ void draw_header(const KApp *a)
+     hdr_n = 0; hdr_tn = 0;
+     g_vgrad(&cv, 0, 0, CVW, HEAD_H + 2, k_mix(th.bg, 0xFFFFFF, 9), k_mix(th.bg, 0xFFFFFF, 3));   /* the bar: a step lighter than the ground, a dark line under it */
+     g_hline_a(&cv, 0, HEAD_H + 2, CVW, 0x000000, 150);
+-    if (a->playing && (unsigned)a->track < K_TRACKS) {   /* (MuckeFM) playing: a line along the bar's foot in the track in hand's colour.
++    if (a->playing || (!a->stage && CVW == 240 && CVH == 240)) {   /* (MuckeFM) a line along the bar's foot in the track in hand's colour, on every page. Playing:
+                                                            * The song's chain playing: the steps of the scene that sounds (16 a bar, its
+                                                            * bars the audio's chain_left), filled up to the step that plays, a gap between
+                                                            * its bars: the empty rest, the time to the next scene. Else the steps of the
+-                                                           * track's pattern (16, or its length), a piece each */
++                                                           * track's pattern (16, or its length), a piece each. (0.8.51) Stopped: its steps
++                                                           * that are set; the step in hand white, playing or not (not in the live mode) */
+         const int bars = a->chain_pos >= 0 && a->chain_pos < K_CHAIN ? a->chain[a->chain_pos].bars : 0;
+         const uint32_t fg = track_hue(a->track), bgc = k_mix(th.bg, 0xFFFFFF, 14);
+         int k;
+-        if (a->chain_play && a->chain_left && bars) {
++        if (a->playing && a->chain_play && a->chain_left && bars) {
+             const int left = a->chain_left > bars ? bars : a->chain_left, done = (bars - left) * 16 + (a->step >= 0 ? a->step + 1 : 0);
+             const int fill = CVW * done / (bars * 16), gap = bars > 1 && CVW / bars > 6 ? 2 : 0;
+             g_fill(&cv, 0, HEAD_H, fill, 2, fg);
+@@ -718,10 +719,9 @@ void draw_header(const KApp *a)
+         } else {
+             int in, of;
+             const int len = k_track_len(a, a->track), s = k_track_pos(a, a->track, &in, &of), gap = len > 1 && CVW / len > 6 ? 2 : 0;
+-            if (len > 0 && s >= 0)
+                 for (k = 0; k < len; k++) {
+                     const int x0 = CVW * k / len, x1 = CVW * (k + 1) / len - (k + 1 < len ? gap : 0);
+-                    g_fill(&cv, x0, HEAD_H, x1 - x0, 2, k <= s ? fg : bgc);
++                    g_fill(&cv, x0, HEAD_H, x1 - x0, 2, k == (a->cur[a->track] & 15) && !a->stage ? th.text : (a->playing ? k <= s : k_step_on(a, a->track, k)) ? fg : bgc);
+                 }
+         }
+     }
+diff --git a/tests/step_test.c b/tests/step_test.c
+index ebf1533..b1f10a2 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -135,6 +135,16 @@ static void test_drum(void)
+         assert(app.n_off == K_OFF && n == K_OFF && k_lane_strength(&app, 1, 0, 0, 0) == 1 && k_lane_strength(&app, 1, 0, 2, 15) == 2);
+     }
+ }
++/* (0.8.51) a pattern copied (Duplicate, GLO + SAVE, SONG's K4): a step switched off is an empty one there, none of its values come along; the pattern written over forgets its own */
++static void test_off_copy(void)
++{
++    fresh(); app.track = 0; k_roll_add(&app, 0, 0, 0, 60, 8, 100); k_roll_add(&app, 0, 0, 4, 64, 1, 100);
++    assert(k_lock_set(&app, 0, 0, 0, K_LOCK_LEVEL, 30) && k_lock_set(&app, 0, 4, 0, K_LOCK_LEVEL, 20)); k_step_key_toggle(&app, 0, 4);
++    k_pat_copy(&app, 0, 0, 2); assert(k_locks_at(&app, 0, 2 << 4, 0) == 1 && k_locks_at(&app, 0, 2 << 4 | 4, 0) == 0 && k_locks_at(&app, 0, 4, 0) == 1 && k_steps_kept(&app) == 1u << 4);
++    k_step_key_toggle(&app, 0, 4); assert(k_locks_at(&app, 0, 4, 0) == 1 && k_step_sounds(&app, 0, 4, 0)); k_step_key_toggle(&app, 0, 4); k_pat_copy(&app, 0, 2, 0); assert(app.n_off == 0 && !k_steps_kept(&app) && k_locks_at(&app, 0, 4, 0) == 0);
++    fresh(); app.track = 1; app.cur_lane[1] = 2; k_lane_step_set(&app, 1, 2, 4, 1); k_lane_step_set(&app, 1, 2, 8, 1); k_step_fx_set(&app, 1, 4, 2, K_FX_MAKE(1, 2)); k_lane_strength_set(&app, 1, 0, 2, 4, 2); k_lane_strength_set(&app, 1, 0, 2, 8, 2); k_lane_step_set(&app, 1, 2, 4, 0);
++    k_pat_copy(&app, 1, 0, 3); assert(k_lane_strength(&app, 1, 3, 2, 4) == 1 && k_lane_strength(&app, 1, 3, 2, 8) == 2 && app.n_hitx == 1);
++}
+ /* (0.8.50) a synth's step switched off under a note that rings over it: its locks are not heard, are not saved, and come back with it; what REC wrote of a knob on an
+  * empty step stays heard, also when a new note is put there */
+ static void test_off_locks(void)
+@@ -982,6 +992,7 @@ int main(void)
+     test_flip_light();
+     test_roll_time();
+     test_timing();
++    test_off_copy();
+     test_off_locks();
+     test_drum();
+     test_locks_play();
