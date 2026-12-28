@@ -63,6 +63,9 @@ Not tried by us; follow their instructions.
   a track *T1 .. T4* (the whole mix pumps on that track, the kick's usually), K4 MIX. The picture draws the curve, or the pump over a beat; since 0.8.15 a bar at its right shows live how far the mix is held down.
   Since 0.8.14 SELECT: a second row, an **EQ** before the compressor: K1 LOW, K2 MID, K3 HIGH, K4 FILT (a DJ filter: under 50
   low-pass, over it high-pass). All at 50: nothing runs. Since 0.8.17 the picture of that row draws the EQ's curve.
+- **Evened instruments (0.8.45)**: in a song begun with *New* the instruments are about equally loud at the same LEVEL (Nebel 8 dB up, Fune's synths
+  and other plugins 8 dB down), and a Kiesel hit set to *Weak* is really soft (5 to 8 dB under *Normal*). Songs made before, and Song Dice's, sound as
+  they did.
 - **DUCK** (since 0.8.13; since 0.8.17 it starts as Duck on track 1; since 0.8.44 SRC has *Kick* after T4: the bass drums alone, no hat and no snare), an effect for a track's FX slot: the track gives way while another track sounds. K1 SRC the track it
   listens to, K2 REL how fast it comes back, K3 MODE *Duck* or *Gate* (the track sounds only while the source does: a gate cut by a
   rhythm), K4 how deep. Presets *Pump*, *Soft*, *Gate*. Since 0.8.15 its picture shows live, as a bar, how far the track is held down. On the bass or the pads with SRC on the drums: room for the kick.

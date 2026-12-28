@@ -1,0 +1,186 @@
+From 985abb7ce52ec99da0b29837ddf5eb283aa918e7 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 00:59:00 +0100
+Subject: [PATCH 294/294] 0.8.45: a new song's instruments evened, Weak really
+ weak
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c       |  3 ++-
+ src/kreisel.h       |  1 +
+ src/kreisel_audio.c | 13 +++++++++++--
+ src/kreisel_audio.h |  1 +
+ src/kreisel_dice.c  |  2 +-
+ src/kreisel_song.c  |  2 ++
+ tests/step_test.c   | 25 +++++++++++++++++++++++++
+ 7 files changed, 43 insertions(+), 4 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 0d82601..6c9aa92 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -678,10 +678,11 @@ static void strip_kanal(KApp *a) {   /* the channel strip KANAL in the second in
+     int t;
+     for (t = 0; t < K_TRACKS; t++) if (!a->params[t][K_PAGE_FX][4]) { a->params[t][K_PAGE_FX][4] = (KVal)K_FX_KANAL; a->params[t][K_PAGE_FX][7] = 100; }
+ }
+-void k_strip_defaults(KApp *a) { own_tracks(a); strip_kanal(a); }   /* (MuckeFM) no song kept at power-on: our own instruments (own_tracks), the strip */
++void k_strip_defaults(KApp *a) { a->lv2 = 1; own_tracks(a); strip_kanal(a); }   /* (MuckeFM) no song kept at power-on: our own instruments (own_tracks), the strip */
+ /* (MuckeFM 0.8.12) New and Clear all: a blank song, every track Empty (no instrument, no preset, no notes), no effect (no KANAL either) */
+ static void song_blank(KApp *a) {
+     int t;
++    a->lv2 = 1;
+     memset(a->roll, 0, sizeof a->roll);
+     for (t = 0; t < K_TRACKS; t++) { memset(&a->missing[t], 0, sizeof a->missing[t]); a->missing[t].uid = K_UID_EMPTY; }
+ }
+diff --git a/src/kreisel.h b/src/kreisel.h
+index e1d589d..38c09cc 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -392,6 +392,7 @@ typedef struct KApp {
+      * plays the track's values, params[t][K_PAGE_SOUND][4 + k]); taken over, from the track's values, as the values of another
+      * drum are first reached (kreisel_param.c lane_claim). A missing plugin's are kept as they were read (its id), and saved back */
+     KVal plug_lane[K_TRACKS][K_LANES][K_LANE_VALS];
++    uint8_t lv2;   /* (0.8.45) a song begun with evened instruments: Nebel up, Fune's synths down, a drum's Weak really weak (0: an older song, as it always sounded) */
+     KVal lane_out[K_TRACKS][K_LANES][3];   /* (0.8.43) where a drum's lane goes: its FX (0 both inserts, 1 the second alone, 2 past them), its own sends to BUS 1, BUS 2 (before the inserts) */
+     uint32_t plug_lane_uid[K_TRACKS];
+     /* scenes and the chain (kreisel_scene.c) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index db21d3e..ae628af 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -587,6 +587,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+     a->m_mix = (uint8_t)bound(p->params[0][K_PAGE_MASTER][3], 0, 100);
+     for(s = 0; s < 4; s++) a->m_eq[s] = (uint8_t)bound(p->params[0][K_PAGE_MASTER][4 + s], 0, 100);   /* (0.8.14) the EQ */
+     a->key_need = (uint8_t)(a->m_drv && a->m_sc);
++    a->lv2 = p->lv2;
+     for(t = 0; t < K_TRACKS; ++t) {   /* (0.8.12) DUCK in a track's insert: what it follows, how deep, how fast back, Duck or Gate */
+         a->duck_src[t] = -1;
+         for(s = 0; s < K_FX_SLOTS; s++) if(p->params[t][K_PAGE_FX][s * 4] == K_FX_DUCK) {
+@@ -1818,6 +1819,12 @@ static void key_block(KAudio *a)
+         if (k > a->duck_env[t]) a->duck_env[t] = k; else a->duck_env[t] -= (a->duck_env[t] - k) >> (6 + a->duck_rel[t] / 25);
+     }
+ }
++/* (0.8.45) the instruments evened in a new song, Q8: Nebel +8 dB, Fune's synths and other plugins' -8 dB (measured: K-weighted, every preset) */
++static int32_t even(const KAudio *a, int t)
++{
++    const int e = a->sound[t], s = !a->lv2 || e == K_SOUND_FALLBACK || k_engine_at(e)->drum ? 0 : k_engine_sign(e);
++    return s < 0 ? 102 : s == 4 ? 643 : 256;
++}
+ static void mix_block(KAudio *a)
+ {
+     k_host_transport(a->bpm, a->playing, a->current_step, a->bar_n);   /* (plugins read it: KHostApi version 3) */
+@@ -1880,6 +1887,8 @@ static void mix_block(KAudio *a)
+                 gl = (g * a->pan_c[pn]) >> 12; gr = (g * a->pan_s[pn]) >> 12;
+             }
+             if(k_fx_track_balance((unsigned)t, &bl, &br)) { gl = (gl * bl) >> 12; gr = (gr * br) >> 12; }   /* GAIN's PAN (after the inserts, before the track's own) */
++            const int32_t ev = even(a, t);
++            gl = (gl * ev) >> 8; gr = (gr * ev) >> 8;
+             if(a->duck_src[t] >= 0) {   /* (MuckeFM 0.8.12) DUCK: the fader down as its source sounds (Gate: up), the ramp below smooths it */
+                 const int32_t e = a->duck_env[t], d = a->duck_dep[t], g = a->duck_gate[t] ? 4096 - d * (4096 - e) / 100 : 4096 - d * e / 100;
+                 gl = (gl * g) >> 12; gr = (gr * g) >> 12;
+@@ -1917,7 +1926,7 @@ static void mix_block(KAudio *a)
+                 k_fx_send_cut((unsigned)t, b, CTL);
+             }
+             for(k = 0; k < 2; k++) if(sq[k]) {   /* the sends: after the fader, before the pan */
+-                const int32_t gs = k_mulsh(a->ov_gain[t] ? a->ov_gm[t] : a->gain_m[t], sq[k], 12);
++                const int32_t gs = k_mulsh((a->ov_gain[t] ? a->ov_gm[t] : a->gain_m[t]) * ev >> 8, sq[k], 12);
+                 for(i = 0; i < CTL; i++) bus[k][i] += k_mulsh(b[i], gs, 12);
+             }
+             for(k = 0; k < 2; k++) if(bus_on[k] && (ln_use[t] >> k & 1u)) {   /* (0.8.43) its lanes' own, after the fader too */
+@@ -2168,7 +2177,7 @@ K_SMALL static void hit_fire(KAudio *a, const hit_t *h)
+         if(h->first) mo_note(a, t, k_audio_gm_drum[h->lane], h->vel == 0 ? 64 : h->vel == 2 ? 127 : 100, 1);
+         break;
+     case HIT_SDRUM:
+-        start_tone(a, t, k_plugin_lane_note(a->sound[t], h->lane), h->note, h->len12, h->dur, h->lane);
++        start_tone(a, t, k_plugin_lane_note(a->sound[t], h->lane), a->lv2 && h->note == 64 ? 24 : h->note, h->len12, h->dur, h->lane);   /* (0.8.45) Weak: with Kiesel 5 to 8 dB under Normal, it was 1 */
+         if(h->first) mo_note(a, t, k_plugin_lane_note(a->sound[t], h->lane), h->note, 1);
+         break;
+     default:
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index dcd71c7..82ff2f7 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -152,6 +152,7 @@ typedef struct {
+     uint8_t m_eq[4], m_eq_run;               /* (0.8.14) MASTER's EQ: LOW MID HIGH FILT (50 each: at rest), blocks it runs on after rest */
+     uint8_t key_need;                        /* (0.8.12) a DUCK or MASTER's SC wants the tracks' levels (key) this block */
+     int16_t key[K_TRACKS + 1];               /* (0.8.12) each track's level this block, before its fader, 0 .. 4096 (KEY_FULL and over: 4096) */
++    uint8_t lv2;                             /* (0.8.45) KApp.lv2 */
+     int8_t duck_src[K_TRACKS];               /* (0.8.12) DUCK on a track: the track it follows (-1 none), its depth %, release, Gate (1) or Duck */
+     uint8_t duck_dep[K_TRACKS], duck_rel[K_TRACKS], duck_gate[K_TRACKS];
+     int32_t duck_env[K_TRACKS], sc_env;      /* (0.8.12) their followers (Q12), MASTER's */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 6784fe4..8dc4e58 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -771,7 +771,7 @@ static void mix(KApp *a, int t, int level, int pan, int verb, int dly) { KVal *m
+ static void blank(KApp *a)   /* nothing: no notes, no scenes, plain tracks (hist_mute left on: the caller's to put back) */
+ {
+     int t, p;
+-    a->hist_mute = 1;
++    a->hist_mute = 1; a->lv2 = 0;   /* (its balance was measured without) */
+     a->n_locks = a->n_hitx = 0; a->lock_gen++;
+     a->mute = a->solo = a->rest = 0; memset(a->lane_mute, 0, sizeof a->lane_mute);
+     memset(a->scene, K_SCENE_FREE, sizeof a->scene); memset(a->scene_snd, 0, sizeof a->scene_snd); memset(a->snd_on, 0, sizeof a->snd_on); memset(a->pat_snd, 0, sizeof a->pat_snd); memset(a->snd, 0, sizeof a->snd); memset(a->scene_fx, 0, sizeof a->scene_fx); a->scene_now = a->scene_next = -1;
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index f40a9c9..79fb67b 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -326,6 +326,7 @@ static size_t song_write(const KApp *a, uint8_t *buf, size_t cap)
+     len_at = w.n; w16(&w, 0);
+     /* GLOB */
+     for (t = 0; t < K_TRACKS; t++) slow |= (uint32_t)(a->params[t][K_PAGE_SCL][5] & 3) << (2 * t), lows |= (uint32_t)(a->params[t][K_PAGE_SCL][6] & 1) << t;
++    if (K_TRACKS < 8 && a->lv2) lows |= 128u;   /* (0.8.45: KApp.lv2, that byte's last bit; an older firmware reads the tracks' alone) */
+     wtag(&w, TAG('G', 'L', 'O', 'B')); w16(&w, 6 + (K_TRACKS + 1) / 2 + (slow || lows ? (K_TRACKS + 3) / 4 : 0) + (lows ? 1 : 0));
+     w8(&w, (unsigned)clampi(a->bpm, 0, 255)); w8(&w, (unsigned)clampi(a->swing, 0, 255)); w8(&w, (unsigned)clampi(a->clock_src, 0, 255));
+     w8(&w, a->mute & ((1u << K_TRACKS) - 1u)); w8(&w, a->solo & ((1u << K_TRACKS) - 1u));
+@@ -974,6 +975,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+             {   /* (MuckeFM) the pattern lengths, a nibble a track after the track count (a file without them: 16 steps) */
+                 int t2;
+                 for (t2 = 0; t2 < K_TRACKS && 6 + (size_t)t2 / 2 < len; t2++) a->params[t2][K_PAGE_SCL][4] = (KVal)((d[6 + t2 / 2] >> ((t2 & 1) * 4)) & 15);
++                a->lv2 = K_TRACKS < 8 && 6u + (K_TRACKS + 1) / 2 + (K_TRACKS + 3) / 4 < len ? d[6 + (K_TRACKS + 1) / 2 + (K_TRACKS + 3) / 4] >> 7 : 0;
+                 for (t2 = 0; t2 < K_TRACKS; t2++) {
+                     const size_t q = 6u + (K_TRACKS + 1) / 2 + (size_t)t2 / 4;
+                     a->params[t2][K_PAGE_SCL][5] = (KVal)(q < len ? (d[q] >> ((t2 & 3) * 2)) & 3 : 0);
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 2cb94bc..754149a 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -673,6 +673,30 @@ static void test_0844(void)
+     k_init(k); k->track = 1; k_open_page(k, K_PAGE_STEP); k->lock_page = K_PAGE_MIXER; k_dispatch(k, (KAction){K_ACT_TRACK_DELTA, 1, 0, 1000}); assert(k->track == 2 && k->lock_page == K_PAGE_SOUND);
+ }
+ 
++/* (MuckeFM 0.8.45) a new song's instruments evened: Fune's synths 8 dB down there, an older song as it was; the mark kept in the song's file, gone in the dice's */
++static float even_rms(int lv2)
++{
++    static float buf[2 * 256];
++    KApp *k = &b;
++    double s = 0; int f, i;
++    k_init(k); k->lv2 = (uint8_t)lv2; k_audio_init(&au, RATE); k_audio_sync(&au, k); k_audio_note(&au, 0, 60, 100, 1);
++    for (f = 0; f < 90; f++) { k_audio_sync(&au, k); k_audio_render(&au, buf, 256); if (f > 20) for (i = 0; i < 512; i++) s += buf[i] * buf[i]; }
++    return (float)sqrt(s);
++}
++static void test_even(void)
++{
++    static uint8_t f0[8192], f1[8192];
++    KApp *k = &b;
++    const float was = even_rms(0), now = even_rms(1);
++    size_t n0, n1;
++    fprintf(stderr, "evened: %.4f -> %.4f\n", was, now);
++    assert(was > 0.f && now > was * .38f && now < was * .42f);
++    k_init(k); assert(!k->lv2); n0 = k_song_save(k, f0, sizeof f0); k->lv2 = 1; k->params[2][K_PAGE_SCL][6] = 1; n1 = k_song_save(k, f1, sizeof f1); assert(n0 && n1 && n1 <= n0 + 2);
++    assert(k_song_load(k, f1, n1) == K_SONG_OK && k->lv2 == 1 && k->params[2][K_PAGE_SCL][6] == 1 && !k->params[1][K_PAGE_SCL][6]);
++    assert(k_song_load(k, f0, n0) == K_SONG_OK && k->lv2 == 0);
++    k_song_clear(k); assert(k->lv2 == 1); k_dice_make(k); assert(k->lv2 == 0);
++}
++
+ /* (MuckeFM 0.8.17) NO CPU's view: three inserts on a time for two; the third left out, the knobs its dearest; K1 turned left takes the
+  * dearest to MIX 0 (its values kept), and the third comes in */
+ static void test_cpu_view(void)
+@@ -925,6 +949,7 @@ int main(void)
+     test_master_eq();
+     test_duck_src_ends();
+     test_0844();
++    test_even();
+     test_cpu_view();
+     test_dup_goes_to_copy();
+     test_dup_drum();

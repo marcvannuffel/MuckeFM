@@ -369,3 +369,10 @@ What the how-to films taught: DUCK on the kick alone, PRESETS keeps the effects,
 - GitHub release v0.8.44 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `354bbce322edc117ab3cf9c6218b6152179a62d09311f514ced6acbe5f934fed`.
 - Resource hub: no comment posted yet.
+
+## 0.8.45 (2026-12-28)
+
+Even levels in new songs; Kiesel's Weak really soft there.
+- GitHub release v0.8.45 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `8d648a0bb999ca2fa478281400e5e1006ec13e0aa90f47302dd14118bf1f0e8a`.
+- Resource hub: no comment posted yet.

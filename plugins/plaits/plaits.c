@@ -816,6 +816,7 @@ static void ks_note_on(track_t *t, voice_t *v)
     s->owner = v;   /* the lane's voice now (one that played it before falls silent: Plaits' drums are mono) */
     s->alive = 1; s->quiet = 0; s->age = 0; s->choke = 0;
     s->lvl = P(E_LVL) * 328;   /* 100 -> 1.0, Q15 */
+    if (v->vel < 40) s->lvl = s->lvl * (int32_t)v->vel / 40;   /* (Kiesel 11) struck really softly: quieter too, the accent alone gives 1 to 3 dB (a new song's Weak plays 24; an older one's 64: as it was) */
     note = clamp(LANES[lane].note + P(E_TUNE), 0, 127);
     f0 = (int32_t)(pitch_inc((uint32_t)note * 16u) >> 2);   /* f / fs, Q30 */
     tone = knob(P(E_TONE), LANES[lane].tone);
@@ -981,7 +982,7 @@ static const KLayout KI_LAYOUTS[] = {{K_SCR_SQUARE, K_LPAGE_DRUM, 5, 4, (uint8_t
                                      {K_SCR_ANY, K_LPAGE_DRUM, 4, 4, (uint8_t)(sizeof KI_SOUND_W / sizeof KI_SOUND_W[0]), KI_SOUND_W}};
 static const KPluginExt KS_EXT = {sizeof(KPluginExt), K_PLUGIN_EXT_VERSION, ks_attach, KI_LAYOUTS, (uint8_t)(sizeof KI_LAYOUTS / sizeof KI_LAYOUTS[0]), ks_draw,
     KIESEL_PRESETS, (uint8_t)(sizeof KIESEL_PRESETS / sizeof KIESEL_PRESETS[0]), "Kiesel Drums", 0};
-static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 10, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
+static const KPlugin KS = {sizeof(KPlugin), K_PLUGIN_ABI, 11, K_PLUG_SYNTH, &KS_DESC, &KS_DSP,
                            FS, sizeof(void *) + 1024, 30, 0, LANE_NOTES, &KS_EXT};   /* ram: the host pointer, the accent and velocity tables */
 /* cost 30: estimated, not measured (the loops' FM-1 instructions counted from the image's disassembly, executed paths, at 320 MHz:
  * a lane's ring 20 .. 33 us a block, its first milliseconds and the five-mode snare (TONE past 2/3) up to ~45; README.md) */
