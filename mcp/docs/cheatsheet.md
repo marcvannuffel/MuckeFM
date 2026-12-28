@@ -59,7 +59,7 @@ GLO four times MASTER, a compressor for the whole song. K3 on a track: everythin
 white 1–16 an empty step: on. One that is on: selected; tap it again: off
 step + K1–K4 another sound value for this step only
 step + later step a longer note, up to there
-SELECT the values of the selected step, four at a time. On other pages hold the step. HOME: done
+step, wait the menu of this step: all its values. SELECT: the next four. HOME: done
 SEQ + white length of the pattern: white 8 is 8 steps
 SEQ + ALGORITHM speed of the track, normal to 1/8
 SEQ + OCT- OCT+ all its notes a semitone lower, higher

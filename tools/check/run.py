@@ -79,7 +79,7 @@ if 2 not in d.lit("W"):
 PATTERN = set(d.lit("W"))
 
 # --- the step menu: a long hold --------------------------------------------------------------------------------------
-d.press("W10"); d.turn("SELECT", 1, after=300); shot(d, "step_menu_w10")   # (0.8.47: on STEP by SELECT)
+d.hold("W10", after=1500); shot(d, "step_menu_w10"); d.release("W10", after=200)
 shot(d, "step_menu_after_release")
 d.press("SAVE"); shot(d, "step_menu_closed")
 check("W10 still on after the step menu", 10 in d.lit("W"), d.lit("W"))

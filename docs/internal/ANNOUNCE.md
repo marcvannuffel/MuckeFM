@@ -390,3 +390,10 @@ A tap selects a step; SELECT walks through all its values; calmer breathing ligh
 - GitHub release v0.8.47 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `53c2de6a75551465f4743ff471f9526f2562ddbba66bb1b5678eb7c692ab2a11`.
 - Resource hub: no comment yet (0.8.46 neither).
+
+## 0.8.48 (2026-12-28)
+
+The step menu opens by a long press everywhere again; SELECT walks through it; the foot keeps the page's values.
+- GitHub release v0.8.48 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `f8cef5e23f904a5c1282c1226afa8c68eaacc2471ed5443c5e28a3a50f28df0a`.
+- Resource hub: no comment yet (0.8.46 and 0.8.47 neither).
