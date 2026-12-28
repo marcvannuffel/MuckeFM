@@ -432,3 +432,10 @@ What is now is the brightest key; the tempo's colour says whose clock it is.
 - GitHub release v0.8.53 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `2c56ccb0c6c426c99d42f0ff3f9b04357cd49a3ac9bb7bc72e030658e009dc2c`.
 - Resource hub: no comment yet (0.8.51 and 0.8.52 neither).
+
+## 0.8.54 (2026-12-28)
+
+The steps set are dimmer, so the step playing is plain.
+- GitHub release v0.8.54 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `a9096fce99c4b7b4f30bdddb58b8e81e1326eb30765c5a81cc627236cbe8f968`.
+- Resource hub: no comment yet (0.8.51 to 0.8.53 neither).

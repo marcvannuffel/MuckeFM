@@ -89,9 +89,12 @@ class FM1:
         out.update({f"B{i+1}": v[k] for i, k in enumerate(BLACK)})
         return out
 
-    def lit(self, prefix="W", over=0.02):
+    def lit(self, prefix="W", over=0.0175, n=3):   # (0.8.54: a step set 0.019, one that blinks 0.016 at most, an empty quarter 0.010)
         """the keys of a row (W or B) that are lit, as 1-based numbers"""
-        return [int(k[1:]) for k, v in self.leds().items() if k[0] == prefix and k[1:].isdigit() and v > over]
+        s = [self.leds()]    # (n readings, the middle one: a dim light read once lies up to a tenth off)
+        for _ in range(n - 1):
+            self.wait(30); s.append(self.leds())
+        return [int(k[1:]) for k in s[0] if k[0] == prefix and k[1:].isdigit() and sorted(x[k] for x in s)[n // 2] > over]
 
     def lcd_png(self, path):
         self._png(path, self.call("FM1.getLcd"))

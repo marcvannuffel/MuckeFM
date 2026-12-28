@@ -75,7 +75,7 @@ d.press("W6", after=200); d.press("W1", after=300)
 on = max(d.leds()["W6"] for _ in range(6) if not d.wait(50))
 d.hold("B11", after=100); d.press("W6"); d.release("B11", after=200)
 v = [d.leds()["W6"] for _ in range(40) if not d.wait(50)]
-check("the last black key held + a step: empty at once", on > 0.03 and max(v) < 0.004, f"{on:.3f} -> {max(v):.3f}")
+check("the last black key held + a step: empty at once", on > 0.0175 and max(v) < 0.004, f"{on:.3f} -> {max(v):.3f}")
 for page in ("SEL", "FX", "HOME"):   # (the white keys notes: the pattern's own are lit, the box's brightest; steps again: the steps)
     d.press(page, after=300); steps = d.lit("W", 0.004); d.press("B11", after=300)
     v = d.leds(); n = {k: round(x, 3) for k, x in v.items() if k[0] in "WB" and k[1:].isdigit() and k != "B11" and x > 0.004}

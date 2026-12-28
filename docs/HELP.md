@@ -216,7 +216,7 @@ Not tried by us; follow their instructions.
   later, up to a triplet's swing at 100 %).
 - **A clean low end under effects** (0.8.30): ARP twice (SCALE), second row, K3 *LOWS*: *Dry* keeps what is under some 160 Hz out of the track's effects and out of the
   reverb and the delay, so the kick or the bass stays clean and strong while the rest gets the dirt; *FX* (the start) sends all of it through, as before. Song Dice sets *Dry* on the drums and the bass.
-- **The lights of the steps** (0.8.53): what is now is the brightest. Playing, the step whose turn it is lights in full if it is set, so the rhythm flashes along the keys, and at half if it is empty. The steps set stand still at a third; the quarters (1, 5, 9, 13) without a step glow very faintly, to count by.
+- **The lights of the steps** (0.8.53): what is now is the brightest. Playing, the step whose turn it is lights in full if it is set, so the rhythm flashes along the keys, and at half if it is empty. The steps set stand still, dim (dimmer since 0.8.54, so the light that runs is plain with every step set too); the quarters (1, 5, 9, 13) without a step glow very faintly, to count by.
 - **The whole track higher or lower** (0.8.46): **SEQ held + OCT+ / OCT-**: every note of the track in hand, in all its patterns, a semitone up or down a press; the
   screen says how far (*Notes +3*), HOME + REC takes all of it back. One pattern alone: SEQ + SELECT to *Transpose*. Not on a drum track.
 - **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four

@@ -20,7 +20,7 @@ bad = 0
 
 def most():
     """the keys lit most of the time (playing, the playhead passes, and a key it leaves reads dark for a moment)"""
-    s = [set(d.lit("W")) for _ in range(9) if not d.wait(45)]
+    s = [set(d.lit("W", n=1)) for _ in range(9) if not d.wait(45)]
     return {k for k in range(1, 17) if sum(k in x for x in s) >= 6}
 
 

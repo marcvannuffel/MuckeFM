@@ -139,12 +139,12 @@ check("HOME + REC: undo takes the new step back", set(d.lit("W")) == was, f"{sor
 
 # --- track length: SEQ held + white key 8 ----------------------------------------------------------------------------
 d.hold("SEQ", after=80); d.press("W8"); d.release("SEQ", after=300); shot(d, "length8")
-steps = set(d.lit("W", 0.04))    # (the steps set, stopped; since 0.8.46 as bright as the playhead, which turns a key over: the keys that differ are its)
+steps = set(d.lit("W", 0.04, n=1))    # (the steps set, stopped; since 0.8.46 as bright as the playhead, which turns a key over: the keys that differ are its)
 d.press("PLAY", after=50)
 heads = []
 for _ in range(30):
     d.wait(70)
-    heads.append(max(steps ^ set(d.lit("W", 0.04)), default=0))
+    heads.append(max(steps ^ set(d.lit("W", 0.04, n=1)), default=0))
 d.press("PLAY")
 check("track length 8: the playhead stays on keys 1-8", max(heads) <= 8 and max(heads) >= 6, sorted(set(heads)))
 d.hold("SEQ", after=80); d.press("W16"); d.release("SEQ", after=300)

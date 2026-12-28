@@ -23,7 +23,7 @@ def check(name, ok, why=""):
 
 def row(d):
     s = [d.leds() for _ in range(5) if not d.wait(40)]
-    return [k for k in range(1, 17) if sorted(x[f"W{k}"] for x in s)[2] > 0.02]
+    return [k for k in range(1, 17) if sorted(x[f"W{k}"] for x in s)[2] > 0.0175]
 
 
 def walk(d, ms):
@@ -31,7 +31,7 @@ def walk(d, ms):
     seen, last, t0 = 0, None, d.ms()
     while d.ms() - t0 < ms:
         d.wait(25)
-        on = [k for k in range(1, 17) if k % 4 != 1 and d.leds()[f"W{k}"] > 0.02]
+        on = [k for k in range(1, 17) if k % 4 != 1 and d.leds()[f"W{k}"] > 0.0175]
         if on and on[0] != last:
             seen, last = seen + 1, on[0]
     return seen
@@ -71,7 +71,7 @@ r = row(d)
 d.lcd_png(f"{OUT}/6_round.png")
 check("an earlier step: round the end, or up to the same note on step 9, 13 or 1", r == [5, 6, 7, 8] or r == sorted(set(range(5, 17)) | {1, 2}), str(r))
 d.release("W5", after=200); d.press("W8", after=250)
-s5 = [d.leds()["W5"] > 0.02 for _ in range(30) if not d.wait(50)]   # (it breathes: selected)
+s5 = [d.leds()["W5"] > 0.0175 for _ in range(30) if not d.wait(50)]   # (it breathes: selected)
 check("let go, another step's key: the menu shut, step 5 still there", sum(s5) > 12, f"lit in {sum(s5)} of 30")
 d.quit()
 sys.exit(1 if bad else 0)
