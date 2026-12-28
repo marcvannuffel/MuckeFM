@@ -375,4 +375,4 @@ What the how-to films taught: DUCK on the kick alone, PRESETS keeps the effects,
 Even levels in new songs; Kiesel's Weak really soft there.
 - GitHub release v0.8.45 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8d648a0bb999ca2fa478281400e5e1006ec13e0aa90f47302dd14118bf1f0e8a`.
-- Resource hub: no comment posted yet.
+- Resource hub: one comment for 0.8.44 and 0.8.45, the how-to films first, posted 2026-12-28, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8134177844
