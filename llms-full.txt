@@ -224,6 +224,10 @@ Not tried by us; follow their instructions.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
 - **The octave goes to the notes** (0.8.50): SEQ opened, another track or pattern, the white keys turned to notes on any page: the keys' octave is where most of its notes are, so they show and play them; the screen says it for a moment (*Oct -1*). OCT with the
   last black key turns it as before, until you change the track or the pattern or open ROLL again.
+- **The keys show the pattern** (0.8.51): on ROLL every note of the pattern is on its key, the brighter the sooner its turn comes. Full: the step in the box; playing, what sounds now.
+  The box is on the step selected last (STEP, or any page whose keys are steps); each track has its own.
+- **The line under the header** (0.8.51), on every page: the steps of the pattern, those set in the track's colour, the step in hand white. Playing it fills up to the step that plays;
+  a song's chain playing, up to the next scene.
 - **One note of a chord** (0.8.49): on ROLL, not recording, the key of a note on the step in the box selects that note (SELECT walks through them too). K2 its
   pitch, K3 its length, K4 its velocity; the others stay. Any other key only plays.
 - **Enter notes step by step**: stopped, on ROLL, press REC; each key (or keys held together: a chord) writes its note on the
