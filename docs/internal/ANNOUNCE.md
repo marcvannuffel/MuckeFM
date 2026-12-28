@@ -418,3 +418,10 @@ The piano roll's keys show the pattern; the line under the header shows the step
 - GitHub release v0.8.51 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `180fcd1ed4b324a28cf0666afa47493d29065199e54e9239322760b619725590`.
 - Resource hub: no comment yet.
+
+## 0.8.52 (2026-12-28)
+
+The pattern's notes on the keys on every page whose white keys are notes.
+- GitHub release v0.8.52 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `b4c76e1d810d8b5e545b3e32b1d81c4812e616c5b96ba8e80e12907a338881cf`.
+- Resource hub: no comment yet (0.8.51 neither).

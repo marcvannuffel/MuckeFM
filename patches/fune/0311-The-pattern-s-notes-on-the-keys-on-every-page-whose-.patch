@@ -1,0 +1,80 @@
+From 3aca62d78b3f68566232b443c417fab9a552ea4d Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 11:57:31 +0100
+Subject: [PATCH 311/311] The pattern's notes on the keys on every page whose
+ white keys are notes, not only on ROLL
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 11 +++++------
+ tests/core_test.c | 10 +++++++++-
+ 2 files changed, 14 insertions(+), 7 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5057f8f..acbfc17 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -791,7 +791,7 @@ int k_key_lit(const KApp *a, int i) {
+         for (k = 0; k < K_ROLL_NOTES; k++) if (a->roll[t][k].len > len && a->roll[t][k].at == (uint8_t)((a->pattern[t] & K_PAT_M) << 4 | (a->hold_step & 15))) len = a->roll[t][k].len;
+         if (k_note_in_to(a, t, a->hold_step & 15, i) < len) return 1;
+     }
+-    if (!k_is_drum(a, t) && !k_keys_are_steps(a) && (a->page == K_PAGE_ARP || a->params[t][K_PAGE_ARP][0])) {   /* the arp on (or its page): the
++    if (!k_is_drum(a, t) && !k_keys_are_steps(a) && a->params[t][K_PAGE_ARP][0]) {   /* the arp on: the
+                                                  * key of the note it is playing, on every page (outside the bed: folded in by octaves), lit until
+                                                  * the next one. (MuckeFM) Not where the keys are steps: there they show the steps, the arp or not */
+         int n, lo = k_key_pitch(a, 0);
+@@ -801,7 +801,7 @@ int k_key_lit(const KApp *a, int i) {
+         while (n > lo + 26) n -= 12;
+         return k_key_pitch(a, i) == n;
+     }
+-    if (a->page == K_PAGE_ROLL) return k_roll_key_level(a, i) == 64;   /* the notes of the step in the box; playing, those sounding */
++    if (!k_keys_are_steps(a)) return k_roll_key_level(a, i) == 64;   /* the notes of the step in the box; playing, those sounding */
+     if (k_is_drum(a, t) && i >= K_STEPS && a->group_held == K_GROUP_PATTERN)   /* SEQ held: the lanes sounding lit, the muted dark */
+         return i - K_STEPS < K_LANES && !((a->lane_mute[t] >> (i - K_STEPS)) & 1);
+     if (k_is_drum(a, t)) return i < K_STEPS ? (a->lane_on[t][a->cur_lane[t]] >> i) & 1 : i - K_STEPS == a->cur_lane[t];   /* a drum track: the lane in hand's steps, and its black key */
+@@ -811,14 +811,13 @@ int k_key_lit(const KApp *a, int i) {
+     if (a->page == K_PAGE_DRUM) return (a->lane_on[t][a->cur_lane[t]] >> i) & 1;
+     return 0;
+ }
+-/* (0.8.51) ROLL: every note of the pattern is on its key, the brighter the sooner its turn comes: 64 the step in the box (playing: what sounds now),
+- * then down a note at a time, round the track's end; 0 no such note, -1 not ROLL's keys (a drum track, the arp's own note) */
++/* (0.8.51) ROLL, and (0.8.52) every page whose white keys are notes: every note of the pattern is on its key, the brighter the sooner its turn comes: 64 the step in the box (playing: what sounds now),
++ * then down a note at a time, round the track's end; 0 no such note, -1 the keys are steps, or show the arp's own note */
+ int k_roll_key_level(const KApp *a, int id) {
+     static const uint8_t LV[5] = {34, 22, 14, 10, 7};
+     const int t = a->track, p = a->pattern[t] & K_PAT_M, now = k_track_step(a, t), from = now < 0 ? a->cur[t] & 15 : now, len = k_track_len(a, t), key = k_key_pitch(a, id);
+     int i, d, best = 99, rank = 0;
+-    if (a->page != K_PAGE_ROLL || a->stage || k_is_drum(a, t) || a->params[t][K_PAGE_ARP][0]) return -1;
+-    if (id == K_KEY_FLIP) return -1;
++    if (a->stage || k_keys_are_steps(a) || a->params[t][K_PAGE_ARP][0] || id == K_KEY_FLIP) return -1;
+     for (i = 0; i < K_ROLL_NOTES; i++) {
+         const KNote *n = &a->roll[t][i];
+         if (!n->len || n->note != key || n->at >> 4 != p) continue;
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 5bc7694..d7cd6ae 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -835,7 +835,7 @@ int main(void){
+         for(i=0;i<5;i++){act(&g,K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,100u*i);act(&g,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,100u*i+20);assert(g.page==W[i]);}
+     }
+     {   /* ARP: its notes kept for the page, the key of the one just played lit (folded onto the bed) */
+-        KApp r;int i,lit=-1;k_init(&r); r.set_v[K_SET_KEYS] = 1;k_open_page(&r,K_PAGE_ARP);r.clock_ms=1000;
++        KApp r;int i,lit=-1;k_init(&r); r.set_v[K_SET_KEYS] = 1;r.params[0][K_PAGE_ARP][0]=1;k_open_page(&r,K_PAGE_ARP);r.clock_ms=1000;
+         k_arp_note(&r,0,60,1000);assert(r.arp_n[0]==1 && r.arp_hist[0][0]==60);
+         for(i=0;i<27;i++)if(i!=K_KEY_FLIP&&k_key_lit(&r,i)){assert(lit<0);lit=i;}   /* (MuckeFM: the last black key lit, the keys being notes) */
+         assert(lit==4);   /* C4: the bed's fifth white key (F G A B C) */
+@@ -1086,6 +1086,14 @@ int main(void){
+             s.cur[0] = 6; LVS(); assert(L[2] < 64 && L[2] > L[3] && L[3] > L[0] && L[0] > L[1] && L[1] > 0);   /* the box on an empty step: none full, the next one first */
+             s.playing = 1; s.cur[0] = 0; s.step = 8; LVS(); assert(L[2] == 64 && L[3] > L[0] && L[0] > L[1]); s.step = 10; LVS(); assert(L[2] == 64); s.step = 11; LVS(); assert(L[3] > L[0] && L[1] > L[2] && L[2] > 0);
+             s.playing = 0; s.step = -1; k_open_page(&s, K_PAGE_STEP); assert(k_roll_key_level(&s, 0) == -1);
++            {   /* (0.8.52) the same on every page whose white keys are notes; steps again: the steps */
++                static const KPage PG[] = {K_PAGE_HOME, K_PAGE_SOUND, K_PAGE_EDIT, K_PAGE_LFO, K_PAGE_FX, K_PAGE_ARP, K_PAGE_BUS1}; unsigned g;
++                for (g = 0; g < sizeof PG / sizeof PG[0]; g++) {
++                    k_open_page(&s, PG[g]); s.set_v[K_SET_KEYS] = 1; s.octave = 0; s.cur[0] = 0; LVS(); assert(L[0] == 64 && L[1] < 64 && L[1] > L[2] && L[2] > L[3] && L[3] > 0 && !L[4] && k_key_lit(&s, 0) && !k_key_lit(&s, 1));
++                    s.playing = 1; s.step = 4; LVS(); assert(L[1] == 64 && L[2] > L[3]); s.playing = 0; s.step = -1;
++                    s.set_v[K_SET_KEYS] = 0; assert(k_roll_key_level(&s, 0) == -1 && k_key_lit(&s, 4) && !k_key_lit(&s, 1));
++                }
++            }
+ #undef LVS
+         }
+         {   /* (0.8.49) ROLL: the key of one note of the step's chord selects that note, the knobs change it alone; a key of none of them, or one while recording: only played */
