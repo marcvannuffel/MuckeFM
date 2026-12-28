@@ -439,3 +439,10 @@ The steps set are dimmer, so the step playing is plain.
 - GitHub release v0.8.54 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `a9096fce99c4b7b4f30bdddb58b8e81e1326eb30765c5a81cc627236cbe8f968`.
 - Resource hub: no comment yet (0.8.51 to 0.8.53 neither).
+
+## 0.8.55 (2026-12-28)
+
+Empty steps are dark, so the steps set stand out.
+- GitHub release v0.8.55 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `603d58ff69cb36071f843a3ebf0750a7f1d2afa85bfc7f09979a50a7411b3feb`.
+- Resource hub: no comment yet (0.8.51 to 0.8.54 neither).

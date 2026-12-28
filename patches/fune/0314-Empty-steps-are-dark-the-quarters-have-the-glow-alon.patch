@@ -1,0 +1,79 @@
+From eb1648aa361241aa556068caa3bffb30368567d0 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 19:08:46 +0100
+Subject: [PATCH 314/314] Empty steps are dark, the quarters have the glow
+ alone, so the steps set stand out
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c | 7 ++++---
+ src/kreisel.c              | 6 +++---
+ tests/core_test.c          | 6 +++---
+ 3 files changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 1f1e04b..8d4774a 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1127,17 +1127,18 @@ static void leds_update(uint32_t now)
+             if (leds) lv = lv > 42u ? LV_FULL / 3u : lv / 2u;   /* (DIM: full a third; what is less keeps apart from the faintest, 0.8.53) */
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
++            const uint8_t glow = i >= 14u && (steps >> (i - 14u) & 1u) && !step_lv[i - 14u] ? 0u : FM1_ANIM_GLOW;   /* (0.8.55: an empty step is dark, so the quarters' glow counts) */
+             const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : i >= 14u && !leds && !wave_on && (steps >> (i - 14u) & 1u) ? step_lv[i - 14u] : -1;
+             if (soft >= 0) {   /* a breath, x 256: its part under a level goes to the scan (fm1_led_fr), so it glides */
+                 uint32_t v = leds ? (uint32_t)soft / 2u : (uint32_t)soft;
+                 v = v > LV_FULL << 8 ? LV_FULL << 8 : v;
+-                fm1_led_fr[i] = (uint8_t)v;
+-                fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(v >> 8 | FM1_ANIM_GLOW);
++                fm1_led_fr[i] = v > 1u ? (uint8_t)v : 0u;
++                fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(v >> 8 | glow);
+                 continue;
+             }
+             if (lv < LV_FLOOR) lv = 0;   /* (the lowest levels flicker, a lit frame now and then: from ~5 % down they are off) */
+             fm1_led_fr[i] = 0;
+-            fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(lv | FM1_ANIM_GLOW); }   /* (the glow under all: the panel found in the dark) */
++            fm1_led_lv[i] = leds >= 2u ? 0u : (uint8_t)(lv | glow); }   /* (the glow under all: the panel found in the dark) */
+     }
+ }
+ 
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 1fc7a15..61ca8a5 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -829,13 +829,13 @@ int k_roll_key_level(const KApp *a, int id) {
+     return last < 1 ? 29 : 7 + 11 * x * (x + last) / (last * last);   /* (half of it squared: in the dark the eye sees the smaller steps) */
+ }
+ /* (0.8.53) where the white keys are steps, how bright key id is, x 256; up: k_breath, -1 nothing breathes. Only what is now is full: the step playing (on an empty one half, so each step set
+- * flashes as its turn comes) and the top of the selected one's breath. The rest stands still and helps to see: 12 a step set (0.8.54; 20 before: with every step set the light that runs was hard to see), 6 the empty quarters (less would flicker); playing, the selected one breathes at half */
++ * flashes as its turn comes) and the top of the selected one's breath. The rest stands still and helps to see: 12 a step set (0.8.54; 20 before: with every step set the light that runs was hard to see), the empty quarters 1: the glow that lies under every key, alone (0.8.55; a level of 6 was too near), the other empty ones 0: not even that; playing, the selected one breathes at half */
+ int k_step_key_level(const KApp *a, int id, int up) {
+     const int on = k_key_lit(a, id), pick = id == k_step_picked(a);
+     if (k_key_playing(a, id)) return (on ? 64 : 35) << 8;
+     if (on) return pick ? (up < 0 ? 36 << 8 : (36 << 8) + up * 7 / 4) >> (a->playing != 0) : 12 << 8;
+-    if (up >= 0 && k_steps_kept(a) >> id & 1) return a->clock_ms >> 9 & 1 ? 10 << 8 : 0;   /* switched off, all of it kept: blinks, once a second */
+-    return pick && up >= 0 ? (6 << 8) + up / 4 : id & 3 ? 0 : 6 << 8;
++    if (up >= 0 && k_steps_kept(a) >> id & 1) return a->clock_ms >> 9 & 1 ? 8 << 8 : 0;   /* switched off, all of it kept: blinks, once a second */
++    return pick && up >= 0 ? (6 << 8) + up / 4 : !(id & 3);
+ }
+ /* the track or its engine changed: SEQ goes to the view that suits the track (a drum track has lanes, not notes) */
+ static void layout(KApp *a);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 2392824..f5e1cf7 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1102,11 +1102,11 @@ int main(void){
+                 memset(s.roll[0], 0, sizeof s.roll[0]); s.steps[0][0] = 0; k_roll_add(&s, 0, 0, 0, k_key_pitch(&s, 0), 1, 100); k_roll_add(&s, 0, 0, 5, k_key_pitch(&s, 1), 1, 100);
+                 assert(k_roll_key_level(&s, 0) == 64 && k_roll_key_level(&s, 1) == 29);
+                 k_open_page(&s, K_PAGE_STEP); s.picked = 0;
+-                for (q = 0; q < 16; q++) assert(k_step_key_level(&s, q, 4096) == (q == 0 || q == 5 ? 12 << 8 : q & 3 ? 0 : 6 << 8));
+-                s.playing = 1; s.step = 5; assert(k_step_key_level(&s, 5, 0) == 64 << 8 && k_step_key_level(&s, 0, 0) == 12 << 8 && k_step_key_level(&s, 8, 0) == 6 << 8); s.step = 4; assert(k_step_key_level(&s, 4, 0) == 35 << 8 && k_step_key_level(&s, 5, 0) == 12 << 8);
++                for (q = 0; q < 16; q++) assert(k_step_key_level(&s, q, 4096) == (q == 0 || q == 5 ? 12 << 8 : !(q & 3)));
++                s.playing = 1; s.step = 5; assert(k_step_key_level(&s, 5, 0) == 64 << 8 && k_step_key_level(&s, 0, 0) == 12 << 8 && k_step_key_level(&s, 8, 0) == 1); s.step = 4; assert(k_step_key_level(&s, 4, 0) == 35 << 8 && k_step_key_level(&s, 5, 0) == 12 << 8);
+                 s.playing = 0; s.step = -1; act(&s, K_ACT_KEY, 5, 1, 50000); act(&s, K_ACT_KEY, 5, 0, 50020); assert(k_step_picked(&s) == 5 && k_step_key_level(&s, 5, 0) == 36 << 8 && k_step_key_level(&s, 5, 4096) == 64 << 8 && k_step_key_level(&s, 5, -1) == 36 << 8);
+                 s.playing = 1; s.step = 8; assert(k_step_key_level(&s, 5, 4096) == 32 << 8); s.playing = 0; s.step = -1;   /* (0.8.54: playing, the selected one stays under the one that runs) */
+-                act(&s, K_ACT_KEY, 5, 1, 50100); act(&s, K_ACT_KEY, 5, 0, 50120); s.clock_ms = 512; assert(k_step_key_level(&s, 5, 0) == 10 << 8); s.clock_ms = 1024; assert(!k_step_key_level(&s, 5, 0));
++                act(&s, K_ACT_KEY, 5, 1, 50100); act(&s, K_ACT_KEY, 5, 0, 50120); s.clock_ms = 512; assert(k_step_key_level(&s, 5, 0) == 8 << 8); s.clock_ms = 1024; assert(!k_step_key_level(&s, 5, 0));
+                 k_off_clear(&s); assert(k_step_picked(&s) == 5 && k_step_key_level(&s, 5, 0) == 6 << 8 && k_step_key_level(&s, 5, 4096) == 10 << 8);   /* (selected and empty: breathes, never as bright as one that is set) */
+             }
+         }
