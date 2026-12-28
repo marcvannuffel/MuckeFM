@@ -216,7 +216,7 @@ Not tried by us; follow their instructions.
   later, up to a triplet's swing at 100 %).
 - **A clean low end under effects** (0.8.30): ARP twice (SCALE), second row, K3 *LOWS*: *Dry* keeps what is under some 160 Hz out of the track's effects and out of the
   reverb and the delay, so the kick or the bass stays clean and strong while the rest gets the dirt; *FX* (the start) sends all of it through, as before. Song Dice sets *Dry* on the drums and the bass.
-- **The lights of the steps** (0.8.46): a step that is set stands still in full light; the quarters (1, 5, 9, 13) without a step breathe faintly, to count by.
+- **The lights of the steps** (0.8.53): what is now is the brightest. Playing, the step whose turn it is lights in full if it is set, so the rhythm flashes along the keys, and at half if it is empty. The steps set stand still at a third; the quarters (1, 5, 9, 13) without a step glow very faintly, to count by.
 - **The whole track higher or lower** (0.8.46): **SEQ held + OCT+ / OCT-**: every note of the track in hand, in all its patterns, a semitone up or down a press; the
   screen says how far (*Notes +3*), HOME + REC takes all of it back. One pattern alone: SEQ + SELECT to *Transpose*. Not on a drum track.
 - **A track's speed**: ARP twice (SCALE), second row, K2 *SPD*: 1x, 1/2, 1/4, 1/8; since 0.8.12 also **SEQ held + ALGORITHM** (the speed shown). At 1/4 sixteen steps last four bars: a pad over four
@@ -224,7 +224,7 @@ Not tried by us; follow their instructions.
   *LEN* beside it is the number of steps. Repeat, Roll and Half (Live FX) leave a slowed track as it is.
 - **The octave goes to the notes** (0.8.50): SEQ opened, another track or pattern, the white keys turned to notes on any page: the keys' octave is where most of its notes are, so they show and play them; the screen says it for a moment (*Oct -1*). OCT with the
   last black key turns it as before, until you change the track or the pattern or open ROLL again.
-- **The keys show the pattern** (0.8.51): on ROLL, and on every other page once the last black key has turned the white keys to notes (0.8.52), every note of the pattern is on its key, the brighter the sooner its turn comes. Full: the step in the box; playing, what sounds now.
+- **The keys show the pattern** (0.8.51): on ROLL, and on every other page once the last black key has turned the white keys to notes (0.8.52), every note of the pattern is on its key, the brighter the sooner its turn comes. Full: the step in the box; playing, what sounds now. The others spread from half light (the next one) to faint (the last), by how many there are (0.8.53).
   The box is on the step selected last (STEP, or any page whose keys are steps); each track has its own.
 - **The line under the header** (0.8.51), on every page: the steps of the pattern, those set in the track's colour, the step in hand white. Playing it fills up to the step that plays;
   a song's chain playing, up to the next scene.
@@ -646,8 +646,9 @@ SYNC *LV2*; MASTER's SPD SC MIX *DRIV*; the LFO's PHS *SYNC*. A drum track has n
 
 ## MIDI
 
-The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (set from a computer: the MCP server's `fm1_midi_clock`; the FM-1's
-own knobs reach the tempo and the swing, not the clock source). Control change on
+The FM-1 follows MIDI clock from USB or the TRS jack, or leads and sends clock with start and stop (on the FM-1: settings, tab *MIDI*, *Clock: Follow* takes the clock over USB; USB, TRS
+or leading from a computer: the MCP server's `fm1_midi_clock`). **The tempo at the top right tells whose clock it is** (0.8.53): white the FM-1's own, green an outside clock leads,
+grey it waits for one and none comes. Control change on
 the FM-1: CC 100 opens page N, CC 102 plays and stops; the other CCs onto the values (below).
 
 **The channels** (settings: hold HOME, HOME again, tab *MIDI*; they belong to the FM-1 and stay when another song is loaded):

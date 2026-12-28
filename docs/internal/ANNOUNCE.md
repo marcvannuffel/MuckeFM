@@ -425,3 +425,10 @@ The pattern's notes on the keys on every page whose white keys are notes.
 - GitHub release v0.8.52 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `b4c76e1d810d8b5e545b3e32b1d81c4812e616c5b96ba8e80e12907a338881cf`.
 - Resource hub: no comment yet (0.8.51 neither).
+
+## 0.8.53 (2026-12-28)
+
+What is now is the brightest key; the tempo's colour says whose clock it is.
+- GitHub release v0.8.53 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `2c56ccb0c6c426c99d42f0ff3f9b04357cd49a3ac9bb7bc72e030658e009dc2c`.
+- Resource hub: no comment yet (0.8.51 and 0.8.52 neither).

@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.52 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000852`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.53 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000853`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.53** (2026-12-28): what is now is the brightest key: the step playing is easy to see, the rest stands still and dimmer, the notes spread by how many they are; the tempo is green when an outside MIDI clock leads, grey while it waits for one.
 - **0.8.52** (2026-12-28): the pattern's notes are lit on the keys on every page whose white keys play notes, not only on the piano roll.
 - **0.8.51** (2026-12-28): the piano roll's keys show the pattern's notes, brighter the sooner they come; the line under the header shows the steps and the one in hand on every page; a copied pattern no longer takes the values of switched-off steps along.
 - **0.8.50** (2026-12-28): one behaviour for steps and notes: a step switched off keeps all of it and blinks, the last black key deletes, playing writes only with REC; every step value and the whole step back to normal; the octave goes to the notes.
