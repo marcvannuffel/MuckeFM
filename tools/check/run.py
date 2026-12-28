@@ -33,13 +33,19 @@ def boot(flash="flash.bin"):
     return d
 
 
+def b11(d):   # the last black key breathes (two seconds): its brightest; up to 24 of 64 while the white keys are notes, 12 while they are steps
+    m = 0
+    for _ in range(22):
+        d.wait(100); m = max(m, d.leds()["B11"])
+    return m
+
+
 d = boot()
 shot(d, "boot_home")
 
 # --- SEQ: ROLL, STEP, tracker --------------------------------------------------------------------------------------
-d.press("SEQ"); shot(d, "seq1_roll")
+d.press("SEQ"); d.press("SEQ"); shot(d, "seq1_roll")    # (SEQ opens STEP first, then ROLL)
 check("ROLL (stopped): only the keys of the note in hand lit (C4 = W5)", d.lit("W") == [5], d.lit("W"))
-d.press("SEQ"); shot(d, "seq2_step")
 d.press("SEQ"); shot(d, "seq3_tracker")
 d.press("SEQ"); shot(d, "seq4_back")
 
@@ -97,15 +103,15 @@ d.press("HOME")
 d.press("SEL")                             # a synth page: there the keys follow the setting
 w_before = d.lit("W")
 d.hold("HOME", after=80); d.press("SEQ"); shot(d, "home_seq_balloon"); d.release("HOME", after=300)
-b11_notes = d.leds()["B11"]
+b11_notes = b11(d)
 d.peak(); d.press("W8", ms=300, after=100); p_notes = d.peak()
-check("HOME + SEQ: B11 lit while the white keys play notes", b11_notes > 0.02, f"B11 {b11_notes:.2f}")
+check("HOME + SEQ: B11 lit while the white keys play notes", b11_notes > 0.025, f"B11 {b11_notes:.2f}")
 check("keys as notes: a white key plays", p_notes > 200, f"peak {p_notes}")
 d.hold("HOME", after=80); d.press("SEQ"); shot(d, "home_seq_back"); d.release("HOME", after=300)
-check("HOME + SEQ again: B11 dark (keys are steps)", d.leds()["B11"] < 0.02, f"B11 {d.leds()['B11']:.2f}")
+v = b11(d); check("HOME + SEQ again: B11 dim (keys are steps)", v < 0.025, f"B11 {v:.3f}")
 check("SEL page, keys as steps: the steps are shown", set(d.lit("W")) == PATTERN, d.lit("W"))
 d.press("B11"); shot(d, "b11_on_sel")
-check("B11 on SEL flips to notes", d.leds()["B11"] > 0.02, f"B11 {d.leds()['B11']:.2f}")
+v = b11(d); check("B11 on SEL flips to notes", v > 0.025, f"B11 {v:.3f}")
 d.press("B11")
 
 # --- ARP ----------------------------------------------------------------------------------------------------------------
@@ -131,12 +137,12 @@ check("HOME + REC: undo takes the new step back", set(d.lit("W")) == was, f"{sor
 
 # --- track length: SEQ held + white key 8 ----------------------------------------------------------------------------
 d.hold("SEQ", after=80); d.press("W8"); d.release("SEQ", after=300); shot(d, "length8")
+steps = set(d.lit("W", 0.04))    # (the steps set, stopped; since 0.8.46 as bright as the playhead, which turns a key over: the keys that differ are its)
 d.press("PLAY", after=50)
 heads = []
 for _ in range(30):
     d.wait(70)
-    l = d.leds()
-    heads.append(max((int(k[1:]) for k in l if k[0] == "W" and l[k] > 0.08), default=0))
+    heads.append(max(steps ^ set(d.lit("W", 0.04)), default=0))
 d.press("PLAY")
 check("track length 8: the playhead stays on keys 1-8", max(heads) <= 8 and max(heads) >= 6, sorted(set(heads)))
 d.hold("SEQ", after=80); d.press("W16"); d.release("SEQ", after=300)
@@ -187,7 +193,7 @@ d.press("SAVE", after=2000); shot(d, "save_done")
 d.quit()
 d = boot()
 shot(d, "reboot_home")
-d.press("SEQ"); d.press("SEQ")
+d.press("SEQ")    # (after a power-on SEQ opens STEP first)
 check("power off and on: the saved song is back (restore last)", set(d.lit("W")) == saved, f"{sorted(saved)} -> {d.lit('W')}")
 
 d.quit()

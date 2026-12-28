@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.45 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000845`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.46 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000846`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.46** (2026-12-28): a new step gets the note you touched last; SEQ held + OCT moves the whole track a semitone; calmer step lights; the Companion's live help in plain words.
 - **0.8.45** (2026-12-28): even levels in new songs (Nebel up, Fune's synths down), Kiesel's *Weak* really soft there; songs made before sound as they did.
 - **0.8.44** (2026-12-28): what the how-to films taught: DUCK on the kick alone, PRESETS leaves the effects in place, swing turned while playing keeps the beat, Stier's presets nearer in level, two new sounds.
 - **0.8.43** (2026-12-25): a drum lane on its own way: through the effects or past them, its own sends to reverb and delay; one hit's own way too.

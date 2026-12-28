@@ -376,3 +376,10 @@ Even levels in new songs; Kiesel's Weak really soft there.
 - GitHub release v0.8.45 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8d648a0bb999ca2fa478281400e5e1006ec13e0aa90f47302dd14118bf1f0e8a`.
 - Resource hub: one comment for 0.8.44 and 0.8.45, the how-to films first, posted 2026-12-28, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8134177844
+
+## 0.8.46 (2026-12-28)
+
+A new step gets the note touched last; SEQ + OCT moves the track; calmer lights; the Companion's help in plain words.
+- GitHub release v0.8.46 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `74b550e1c81dbdf41ef6bafae5d6d04d7ada4083bb2b1d63386ef9417d44b0a9`.
+- Resource hub: no comment yet.

@@ -62,6 +62,7 @@ step + later step a longer note, up to there
 step, wait a menu for this step
 SEQ + white length of the pattern: white 8 is 8 steps
 SEQ + ALGORITHM speed of the track, normal to 1/8
+SEQ + OCT- OCT+ all its notes a semitone lower, higher
 SEQ page 3 the tracker, all tracks as a table: PRESETS goes to the next track
 ### Patterns first press SEQ
 ALGORITHM choose one of the track’s eight patterns, A to H

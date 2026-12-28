@@ -23,42 +23,45 @@ document.addEventListener("click", (e) => { const g = e.target.closest("[data-go
 function status(t, c = "") { $("status").textContent = t; $("status").className = c; }
 
 /* ---------- help: what the page in hand is, its keys, its tips ---------- */
-const PAGES = ["HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2", "ENV DEST", "FX", "MIXER", "BUS 1", "BUS 2", "LFO", "ARP", "SCL", "CLOCK", "TRACKS", "EDIT"];
+const PAGES = ["HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2", "ENV DEST", "FX", "MIXER", "BUS 1", "BUS 2", "LFO", "ARP", "SCL", "CLOCK", "TRACKS", "EDIT", "MASTER"];
 const K = (k) => `<kbd>${k}</kbd>`;
+// (the cheatsheet's words, web/cheatsheet.html: a key and what it does; what is held is filled there and says "Hold" here)
+const H = (k) => `Hold ${K(k)}`, OCT = `${K("OCT−")} ${K("OCT+")}`;
 const HELP = {
-  HOME: ["Mixer: four tracks. K1–K4 = the track's macros.", `${K("SELECT")} picks the track. ${K("HOME")} held long = settings.`, `Live mode: hold ${K("HOME")} + ${K("GLO")}.`],
-  STEP: ["The steps of the track. White keys switch them.", `Hold a step + ${K("K1")}–${K("K4")} = lock a value on that step.`, "Hold a step + a later step = the note lasts up to there; that step twice = copy.", "Hold a step long = its menu: condition, velocity, length, ratchet.", `${K("K4")} (Prob) = chance of the step in hand.`, `Hold ${K("SEQ")} + white key N = track length N.`],
-  DRUM: ["Eight lanes. Black keys pick a lane, white keys set its steps.", `Hold ${K("SEQ")} + black key = mute that lane.`, `Hold a step: ${K("K1")} = strength, ${K("ALGORITHM")} = ratchet.`],
-  ROLL: ["Piano roll: the keys play notes here.", `${K("REC")} + ${K("PLAY")} = record what you play.`, `${K("SEQ")} again = STEP, again = tracker.`],
-  SONG: ["Scenes and the chain (the song).", `Hold ${K("GLO")} + white key = launch a scene.`, `Groove ▸ Song writes a whole song in a style.`],
-  SYNTH: [`${K("ALGORITHM")} = engine: MuckeFM's five, round. Hold ${K("SEL")} + turn ${K("ALGORITHM")}: the bin (Fune's engines).`, `${K("PRESETS")} = a sound: MuckeFM's first, then yours. ${K("SEL")} held + ${K("PRESETS")}: Fune's sounds.`, `Hold ${K("SEL")} + turn ${K("SELECT")} → Style: a sound in a style; ${K("ALGORITHM")} rolls again.`, `${K("SAVE")} = store the preset.`],
-  EDIT: ["The engine's other values.", `${K("HOME")} + ${K("K")} = back to default.`],
-  "ENV 1": ["Envelope 1: attack, decay, sustain, release; lower row: where it goes.", `${K("ENV")} again = envelope 2.`],
-  "ENV 2": ["Envelope 2.", `${K("ENV")} again = envelope 1.`],
-  FX: [`Insert 1 + 2. ${K("ALGORITHM")} picks the effect, K4 = mix (KANL: High).`, `Another track's effects: hold ${K("HOME")} + turn ${K("SELECT")} – the page stays.`, "Insert 2 is the Kanalzug: DJ filter, EQ with kills.", `Hold ${K("FX")} + white keys = live FX (tap twice: locked). 16 = Duck, the pump. Black keys: rate, tracks.`],
-  MIXER: ["Level, pan, sends to bus 1 / 2.", `Hold ${K("GLO")} + black 1–4 = mute, 6–9 = solo.`],
-  "BUS 1": ["Shared effect 1 (the room). SELECT: the sends of tracks 1–4 on K1–K4."], "BUS 2": ["Shared effect 2 (the echo). SELECT: the sends of tracks 1–4 on K1–K4."],
-  LFO: ["Rate, wave, phase, fade; lower row: where it goes."],
-  ARP: ["Arp: mode, rate, octaves, gate, hold.", `${K("ARP")} again = scale (root, scale, quantise, transpose; SELECT: LEN, SPD).`],
-  SCL: ["Scale: root, scale, quantise, transpose. SELECT: K1 LEN (the track's steps), K2 SPD (its speed: 1x, 1/2, 1/4, 1/8; at 1/4 sixteen steps last four bars)."],
-  TRACKS: ["The tracks one above the other."], CLOCK: ["Tempo, swing, clock."], "ENV DEST": ["Where the envelopes go."],
+  HOME: ["The mixer: your four tracks.", `${OCT}: the track before, the next one.`, `${K("K1")} loudness, ${K("K2")} left or right, ${K("K3")} reverb, ${K("K4")} delay.`, `${H("GLO")} + black 1–4: a track off or on. + black 6–9: hear one alone.`, `${H("HOME")} + ${K("GLO")}: the live mode.`],
+  STEP: ["The 16 steps of this track.", `${K("white 1–16")}: a step on or off.`, "A black key plays a note: the next new steps get it.", `Hold a step + ${K("K1")}–${K("K4")}: another sound value for this step only.`, "Hold a step + a later step: a longer note, up to there.", `${H("SEQ")} + ${OCT}: all notes a semitone lower, higher.`, `${K("ALGORITHM")}: another pattern, A to H.`],
+  DRUM: ["Eight drums, 16 steps each.", `${K("black 1–8")}: choose a drum.`, `${K("white 1–16")}: its steps on or off.`, `Hold a step + ${K("K1")}: how strong it hits.`, `${H("SEQ")} + a black key: this drum off or on.`, `${K("ALGORITHM")}: another pattern, A to H.`],
+  ROLL: ["Here all the keys play notes.", `${K("REC")}, then ${K("PLAY")}: record what you play.`, `Stopped: ${K("REC")}, then a key: a note a step.`, `${K("SEQ")}: the next page.`],
+  SONG: ["Your scenes in a row, left to right.", `${K("REC")}, then white keys: add scenes in that order. ${K("REC")} again: done.`, `${K("SELECT")}: choose a place. ${K("K1")} which scene, ${K("K2")} how many bars.`, `${H("GLO")} + an empty white key: keep what plays now as a scene.`, `${H("GLO")} + ${K("PLAY")}: play the song from here.`],
+  SYNTH: ["The sound of this track.", `${K("ALGORITHM")}: another instrument.`, `${K("PRESETS")}: another ready-made sound.`, `${K("K1")}–${K("K4")}: change the four values. ${K("SELECT")}: the next four.`, `${H("HOME")} + ${K("K1")}–${K("K4")}: this value back to normal.`],
+  EDIT: ["More values of the instrument.", `${K("K1")}–${K("K4")}: change them. ${K("SELECT")}: the next four.`, `${H("HOME")} + ${K("K1")}–${K("K4")}: this value back to normal.`],
+  "ENV 1": ["How a note starts and fades away.", `${K("K1")}–${K("K4")}: change it. ${K("SELECT")}: the next row.`, `${K("ENV")}: the next envelope.`],
+  FX: ["Two effects for this track.", `${K("ALGORITHM")}: choose the effect. ${K("PRESETS")}: its ready-made settings.`, `${K("K1")}–${K("K4")}: change it. ${K("SELECT")}: the second effect.`, `${H("FX")} + a white key while it plays: an effect as long as you hold it.`],
+  MIXER: ["The mixer: your four tracks.", `${OCT}: the track before, the next one.`, `${K("K1")} loudness, ${K("K2")} left or right, ${K("K3")} reverb, ${K("K4")} delay.`, `${H("GLO")} + black 1–4: a track off or on. + black 6–9: hear one alone.`],
+  "BUS 1": ["The reverb, for all tracks.", `${K("K1")}–${K("K4")}: change it. ${K("SELECT")}: how much of each track goes in.`],
+  "BUS 2": ["The delay, for all tracks.", `${K("K1")}–${K("K4")}: change it. ${K("SELECT")}: how much of each track goes in.`],
+  MASTER: ["For the whole song: loud parts are held together.", `${K("K1")}: how hard, 0 is off.`, `${K("K3")} on a track: everything gives way to it.`, `${K("SELECT")}: an equaliser and a filter.`],
+  LFO: ["A value that moves up and down by itself.", `${K("K1")}–${K("K4")}: how it moves. ${K("SELECT")}: what it moves.`],
+  ARP: ["Hold a chord: it plays note by note.", `${K("K1")}: how. ${K("K2")}: how fast.`, `${K("SELECT")}: more, for example hold: it goes on when you let go.`, `${K("ARP")}: on to the scale.`],
+  SCL: ["The scale: the keys play only notes that fit.", `${K("K1")}: the root note. ${K("K2")}: the scale. ${K("K3")}: how it helps you.`, `${K("SELECT")}, then ${K("K1")}: how many steps. ${K("K2")}: the speed of the track.`],
+  TRACKS: ["Your four tracks, one above the other.", `${OCT}: the track before, the next one.`],
 };
+HELP["ENV 2"] = HELP["ENV 1"];
 const ENGINES = {
-  mutr: ["Mutter: SEQP sends the steps' pitch to VCO 1+2 / none / VCO 2.", "8 steps like the original: hold SEQ + white 8."],
-  stir: ["Stier: bass. GLID + legato for slides; DRV for grit."],
-  kies: ["Kiesel: black keys pick the lane; DENS drops hits by chance."],
-  mops: ["Mops: mono. OSC3 in Lo range is an LFO; MOD > 0 filter, < 0 pitch."],
-  nebl: ["Nebel: chords on ROLL. ENV 1 is the filter, ATK/REL on SEL."],
-  acid: ["Acid: accent = a hard step; slide = a note longer than its step."],
+  mutr: ["Mutter, for drums and odd notes. SEQP: do the steps change the pitch?"],
+  stir: ["Stier, a bass. DRV makes it dirty, GLID lets notes slide."],
+  kies: ["Kiesel, the drums."],
+  mops: ["Mops, for leads and basses: one note at a time."],
+  nebl: ["Nebel, for chords and long, wide sounds."],
 };
 const ENG_NAME = { mutr: "Mutter", stir: "Stier", kies: "Kiesel", mops: "Mops", nebl: "Nebel", acid: "Acid", DRUM: "Drum" };
 const engName = (u) => ENG_NAME[u] || u;
 function showHelp(st) {
   const name = st ? PAGES[st.page] || "?" : "—";
-  let tips = st ? (HELP[name] || []).slice() : ["Connect the FM-1, or open the cheatsheet."];
-  if (st && st.live) tips = ["Live mode: white keys = scenes, black 1–4 mute, 5–8 track, 9/10/11 set.", `${K("REC")} = snapshot. Schrauben. ${K("REC")} again: everything back.`, `Hold ${K("FX")} + white keys = live FX, Duck (16) pumps. ${K("FX")} alone, ${K("HOME")} or a page key = out.`];
-  if (st && st.tools) tips.unshift(`Tools open: turn a knob to try, ${K("ALGORITHM")} rolls the dice, ${K("SAVE")} keeps, ${K("HOME")} throws away.`);
-  if (st && !st.live && ["SYNTH", "EDIT", "ENV 1", "ENV 2", "STEP", "DRUM", "ROLL"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
+  let tips = st ? (HELP[name] || []).slice() : ["Connect the FM-1 (tab 1): here you see what its keys do, page by page."];
+  if (st && st.live) tips = ["To play live.", `${K("white 1–16")}: play a scene.`, `${K("black 1–4")}: a track off or on. ${K("black 5–8")}: choose a track.`, `${K("K1")}–${K("K4")}: the four main values of its sound.`, `${H("FX")} + a white key: an effect as long as you hold it.`, `${K("REC")}: remember the sound. ${K("REC")} again: back to it.`, `${K("HOME")}: leave.`];
+  else if (st && st.tools) tips = [`A list of tools: turn ${K("SELECT")} to one.`, `${K("K1")}–${K("K4")}: set it. You hear it at once.`, `${K("SAVE")}: do it. ${K("HOME")}: cancel.`];
+  else if (st && ["SYNTH", "EDIT"].includes(name) && ENGINES[st.eng]) tips.push(...ENGINES[st.eng]);
   $("where").textContent = st ? (st.live ? "Live mode" : name) : "—";
   $("meta").innerHTML = st ? `${st.song !== "—" ? `<b>${st.song.replace(/[<>&]/g, "")}</b> · ` : ""}Track <b>${st.track}</b> · ${engName(st.eng)} · ${st.bpm} BPM${st.playing ? ` · <b>playing</b> bar ${st.bar}` : ""}${st.rec ? " · <b>REC</b>" : ""}` : "Connect the FM-1 and the help follows the page you are on.";
   $("tips").innerHTML = tips.map((t) => `<li>${t}</li>`).join("") + '<li><a class="plain" href="../cheatsheet.html">The whole cheatsheet</a></li>';
@@ -358,7 +361,7 @@ async function stopRec() {
   }
   const fxs = { noiseSuppression: "noise suppression", autoGainControl: "automatic level", echoCancellation: "echo cancelling" };
   if (r.gaps >= 3) status(`Take kept (${r.via}${!r.usb && usbRefused ? "; not straight over USB: " + usbRefused : ""}) – but it has ${r.gaps} holes of silence (${(r.gapSamples / r.sr).toFixed(1)} s, heard as crackle): the quiet parts were cut on the way from the FM-1${r.fx.length ? ` – this phone kept its ${r.fx.map((k) => fxs[k]).join(" and ")} on, though asked not to` : ""}${r.strict ? "" : " – it refused to switch its voice processing off"}${r.ch === 1 ? "; and it gave the sound in mono" : ""}. To compare: record the same on a computer (Chrome).${fm1}`, "bad");
-  else if (!r.usb && usbRefused) status(`Take kept the usual way (${r.via}, ${r.sr / 1000} kHz) – not straight over USB: ${usbRefused}.${fm1}`, "bad");
+  else if (!r.usb && usbRefused && preferUsb()) status(`Take kept the usual way (${r.via}, ${r.sr / 1000} kHz) – not straight over USB: ${usbRefused}.${fm1}`, "bad");
   else status(`Take kept (${r.via}, ${r.sr / 1000} kHz${r.ticks ? `, ${r.ticks} tiny gaps` : ""})${r.ch === 1 ? " – the phone gave the FM-1's sound in mono" : ""}. Press ▶ Listen; RAW against a master.${fm1}`, fm1 && r.uac && r.uac.under + r.uac.over + r.uac.missed ? "bad" : "ok");
   tab("takes");
 }
