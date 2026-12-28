@@ -147,7 +147,7 @@ Not tried by us; follow their instructions.
   switches steps and notes; it then switches on its release, not when OCT was pressed) + OCT, or HOME + OCT, or HOME + PRESETS; in a
   dialog or the tools OCT alone stays the octave. The octave moves the keys, and where the white keys are steps also the note a
   new step gets (the steps already there stay). **The note of a new step** (0.8.46): what you touched last. Play a black key and the
-  steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + ALGORITHM: its ratchet; + SELECT: all its values.
+  steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + ALGORITHM: its ratchet; held a moment: all its values.
 - **One step into the reverb** (0.8.31): on STEP or DRUM hold a step and turn PRESETS (0.8.32): the knobs are now the mixer's for this step, K1 level, K2 pan, K3 what it alone sends to the reverb and K4 to the delay; PRESETS the other way: the sound's again. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
 - **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT (Drum: EDIT twice), a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
@@ -262,13 +262,13 @@ Not tried by us; follow their instructions.
 - **A step held shows alone**: the step bright, its length lit behind it, the other steps dark until you let go or shut its menu.
 - **Tap a step** (0.8.47): an empty step goes on. A step that is on is *selected*, its key breathes; tap it again and it is off. So a step is never switched off
   only because you want to change it.
-- **The values of a step** (0.8.47; the step menu): on STEP or DRUM select it, then turn SELECT; on the other pages whose keys are steps (not ROLL) hold its key a moment.
-  A box opens and stays. SELECT shows the next four values, on STEP and DRUM back past the first it closes; another step's key: that step; HOME or SAVE: done.
+- **The values of a step** (0.8.47; the step menu): hold its key a moment, on every page whose keys are steps (not ROLL).
+  A box opens and stays. SELECT shows the next four values; HOME + K: that value the track's again; HOME, SAVE or any step's key: done.
   First *PROB* its condition (75 %, 50 %, 25 %, 1:2 = every other pass, 1:4 … 4:4, 1st, !1st, Fill), *VEL* its velocity (drums: the strength), *LEN* its length
   (the longest of a chord; *max*: none of its notes can be longer), *RTCH* its ratchet (2x–4x); then *TIME*, a little earlier or later; then every value of the
   instrument for this step alone, and its level, pan, reverb and delay. Bright: the step's own; dim: the track's.
 - **Lock a value on one step**: on STEP or DRUM, hold the step + turn K1–K4 (the last SYNTH / EDIT row seen); HOME + K takes it off.
-  While the step is held the knob band shows its values: the locked ones bright, the others dim.
+  The step's menu opens to show them (since 0.8.48; the row at the foot stays BPM, SWG, LEN, PROB).
 - **The tracker** (SEQ, its third page; a drum track: the second): all four tracks as a table, a row per step. SELECT moves the row,
   **PRESETS picks the column** (the track; since 0.8.5, before it was K1), K1–K4 are what the band says: BPM, SWG, LEN, PROB.
 - **Undo**: hold HOME + REC (held 0.6 s: redo).
@@ -302,7 +302,7 @@ Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the gui
 3. **The knob band**: four knobs for K1–K4, left to right, each with its name, a ring in the track's colour and the value. A knob
    that does nothing on this page is grey with *-*. **A knob you turn glows**: its name and value light in the track's colour for a
    second, then fade. While it plays, a knob whose value a step lock, a recorded knob move or a recall changes glows softer (half as
-   bright), and the band shows the value the playing step locks. A step held on STEP or DRUM: the band shows that step's values,
+   bright), and the band shows the value the playing step locks. A step held long: its values stand in its own menu,
    the locked ones bright, the others dim.
 
 There is **no footer**. Short statuses show for a moment just above the knob band, over the picture's foot: *Saved*, errors,
@@ -317,11 +317,11 @@ Lime is only for play and Live FX; everything else is drawn in the track's colou
 **Off out of the box** (also after the update). To have them: settings (hold HOME, then HOME again) → Display → **Tips: On**. Then:
 
 - each page you open shows one of its hidden key combinations for four seconds (SYNTH: *SEL + ALGORITHM* Fune's engines; STEP:
-  *step + other step* the note's length, *SELECT* the selected step's values; HOME: *GLO + black key* mute and solo ...), the next one each
+  *step + other step* the note's length, *a step held* its values; HOME: *GLO + black key* mute and solo ...), the next one each
   time, round, so you learn them one by one. Opened again within 20 s: none; a knob turned: it fades away. The keys are drawn as
   what they are: a **button** square, a **knob** round, a **piano key** white or black (a step is a white key);
 - the pages' key hints show as a status: FX *ALGORITHM picks the effect*, the tracker *PRESETS picks the column*, a held step
-  *K1-4 lock step · SELECT more*, and the drum lanes' hint.
+  *SELECT step · ALGORITHM pattern*, and the drum lanes' hint.
 
 With Tips Off none of these show; statuses and questions always do. Every tip says at its foot how to switch them off again
 (*Tips off: HOME held > Tips*).
