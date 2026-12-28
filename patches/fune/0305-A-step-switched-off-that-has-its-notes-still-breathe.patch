@@ -1,0 +1,100 @@
+From 1ee0a0514838f14c46e32208d766fc451682c058 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 09:11:45 +0100
+Subject: [PATCH 305/308] A step switched off that has its notes still breathes
+ a little; switched off with REC on they are gone
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c |  7 ++++---
+ src/kreisel.c              | 10 +++++++++-
+ src/kreisel.h              |  1 +
+ tests/core_test.c          |  3 +++
+ 4 files changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 5708ffc..9266cf2 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1092,7 +1092,8 @@ static void leds_update(uint32_t now)
+     const int up = wave_on || leds ? -1 : k_breath(&app), mark = up < 0 ? -1 : 6 * 256 + up * 7 / 16;
+     uint32_t marks = 0;   /* (their keys) */
+     const int picked = up < 0 ? -1 : k_step_picked(&app);   /* (0.8.47) the step selected breathes in full light, 28 .. 64; switched off (0.8.50) as a beat's mark, so it does not look set */
+-    uint32_t pick = 0;
++    uint32_t pick = 0, kept = 0;   /* (0.8.50) kept: switched off, its notes still there: 8 .. 24, over a beat's mark */
++    const unsigned kept_s = up < 0 ? 0u : k_steps_kept(&app);
+     for (i = 0; i < NNOTE; i++) {
+         const int id = key_id[i], glo = k_glo_key_level(&app, id);
+         if (id == K_KEY_FLIP && flip >= 0) flip_i = 14u + i;
+@@ -1103,7 +1104,7 @@ static void leds_update(uint32_t now)
+         else if (drum && id < K_STEPS) {
+             const int on = k_key_lit(&app, id);
+             aim[14u + i] = (uint8_t)(k_key_playing(&app, id) ? (on ? 0u : LV_FULL) : on ? LV_FULL : (id & 3) == 0 ? LV_FULL / 8u : 0u);
+-            if (!on && ((id & 3) == 0 || id == picked) && !k_key_playing(&app, id)) marks |= 1u << i;
++            if (!on && ((id & 3) == 0 || id == picked || (kept_s >> id & 1u)) && !k_key_playing(&app, id)) { marks |= 1u << i; kept |= (kept_s >> id & 1u) << i; }
+             if (on && id == picked && !k_key_playing(&app, id)) pick = 1u << i;   /* (0.8.46: before 75 % and 25 %, which looked alike) */
+         } else if (k_key_lit(&app, id))
+             aim[14u + i] = LV_FULL;
+@@ -1128,7 +1129,7 @@ static void leds_update(uint32_t now)
+         {   uint32_t lv = leds ? (c >> 8) / 3u : c >> 8;
+             if (leds == 1u && (c >> 8) >= LV_FLOOR && lv < LV_FLOOR) lv = LV_FLOOR;   /* (MuckeFM: DIM keeps a faint light, the scale's
+                                                  * eighth, at the floor rather than dropping it under it) */
+-            const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : i >= 14u && ((marks | pick) >> (i - 14u) & 1u) ? (pick >> (i - 14u) & 1u ? 28 * 256 + up * 36 / 16 : mark) : -1;
++            const int soft = i == flip_i ? flip : i == MB_HOME ? home : i == MB_SAVE ? save : i >= 14u && ((marks | pick) >> (i - 14u) & 1u) ? (pick >> (i - 14u) & 1u ? 28 * 256 + up * 36 / 16 : kept >> (i - 14u) & 1u ? 8 * 256 + up : mark) : -1;
+             if (soft >= 0) {   /* a breath, x 256: its part under a level goes to the scan (fm1_led_fr), so it glides */
+                 uint32_t v = leds ? (uint32_t)soft / 2u : (uint32_t)soft;
+                 v = v > LV_FULL << 8 ? LV_FULL << 8 : v;
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 2053e32..5e7f7b0 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -527,6 +527,14 @@ static void off_keep(KApp *a, int t, int at) {
+     if (n > K_OFF) return;
+     for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == at) { a->off[a->n_off] = a->roll[t][i]; a->off_t[a->n_off++] = (uint8_t)t; }
+ }
++/* (0.8.50) the steps of the pattern in hand switched off that have their notes still, a bit each: their keys breathe */
++unsigned k_steps_kept(const KApp *a) {
++    const int t = a->track;
++    unsigned m = 0;
++    int i;
++    if (!k_is_drum(a, t)) for (i = 0; i < a->n_off; i++) if (a->off_t[i] == t && a->off[i].at >> 4 == a->pattern[t]) m |= 1u << (a->off[i].at & 15);
++    return m & ~(unsigned)a->steps[t][a->pattern[t]];
++}
+ /* its notes back on the step (0: none kept there); one undo */
+ static int off_back(KApp *a, int t, int at) {
+     int i, n = 0;
+@@ -545,7 +553,7 @@ static void step_toggle(KApp *a, int t, int s) {
+     a->cur[t] = s;
+     if (k_roll_count(a, t, p, s)) {   /* (D7: each note taken an entry, together one undo) */
+         int i, first = 1;
+-        off_keep(a, t, (uint8_t)(p << 4 | (s & 15)));
++        if (a->recording) off_drop(a, t, (uint8_t)(p << 4 | (s & 15)), 0); else off_keep(a, t, (uint8_t)(p << 4 | (s & 15)));   /* (0.8.50: REC on: gone for good) */
+         for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == (uint8_t)(p << 4 | (s & 15))) { a->hist_chain = (uint8_t)!first; k_hist_note(a, t, i, 0); first = 0; }
+         k_roll_clear(a, t, p, s); k_step_forget(a, t, (p & K_PAT_M) << 4 | s, 0);
+         a->played[t] = 0;   /* (a step touched: its note is the one in hand again) */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 31e284a..95f8c9d 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -960,6 +960,7 @@ void k_smenu_open(KApp *app);
+ void k_smenu_close(KApp *app);
+ int k_smenu_row(const KApp *app, int r, const char **label, char *value, int n);   /* 1: the step's own, 0 the track's (dimmer) */
+ void k_step_tap(KApp *app, int s);        /* a step's key tapped, the track in hand's */
++unsigned k_steps_kept(const KApp *app);   /* (0.8.50) the steps switched off that have their notes still (a bit each) */
+ int k_step_picked(const KApp *app);       /* the step selected, if it is one of those on the keys now; -1 none */
+ int k_smenu_page(const KApp *app, int *of);   /* which four of how many, from 0 */
+ int k_hold_text(const KApp *app, int c, char *label, int ln, char *value, int vn);   /* held card c in words: its locked or not, -1 none */
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 7ca1920..3187ffa 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1048,6 +1048,9 @@ int main(void){
+             TAP(4); TAP(16); TAP(4); assert(COUNT(4) == 3 && HAS(4, 60) && HAS(4, 63) && HAS(4, 67));   /* a key changes nothing: its own */
+             TAP(4); TAP(12); { const int now_ = COUNT(12); assert(now_ == 1); }
+             s.cur[0] = 1; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4)); s.cur[0] = 1; s.recording = 1; TAP(16); TAP(4); assert(COUNT(4) == 1 && HAS(4, k_key_pitch(&s, 16))); s.recording = 0;   /* REC on: the key played */
++            /* switched off its key says that the notes are there still; on again, or switched off with REC on (gone for good): no more */
++            s.picked = 0; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4) && (k_steps_kept(&s) >> 4 & 1) && !(k_steps_kept(&s) >> 3 & 1)); TAP(4); assert(COUNT(4) && !(k_steps_kept(&s) >> 4 & 1));
++            s.recording = 1; TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1)); s.recording = 0; TAP(4); assert(COUNT(4) == 1);
+             /* ROLL, not recording: a step off, a key played, STEP, on: its own; the ghost there says so; its NOTE turned while off: that one; written with REC: what it had is gone */
+             TAP(8); TAP(8); if (COUNT(8)) TAP(8); assert(!COUNT(8)); k_open_page(&s, K_PAGE_ROLL); s.cur[0] = 8; TAP(9); assert(!COUNT(8)); k_open_page(&s, K_PAGE_STEP); TAP(8); assert(COUNT(8) == 1 && HAS(8, 50));
+             TAP(8); TAP(12); k_open_page(&s, K_PAGE_ROLL); while (s.cur[0] > 8) act(&s, K_ACT_SELECT_DELTA, -1, 0, ms += 20); assert(s.cur[0] == 8 && s.rnote[0] == 50 && !COUNT(8));

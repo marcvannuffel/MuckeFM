@@ -1,0 +1,55 @@
+From 526c29bcd6987cab9d9967040823fbceec6f6178 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 09:24:59 +0100
+Subject: [PATCH 307/308] The last black key held + a step: empty at once
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c     | 8 +++++++-
+ tests/core_test.c | 7 +++++++
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 3ef3090..427225e 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2759,6 +2759,12 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+     const int vel=(down>>8)&127?(down>>8)&127:100;   /* (b's bits 8..14: the key's strength, A1; 0: 100) */
+     (void)ms;
+     if(id<0||id>26)return;
++    if(down&&id<K_STEPS&&a->flip_held&&k_keys_are_steps(a)){   /* (0.8.50) the last black key held + a step: empty at once, nothing kept (HOME + REC has it back); a drum track: the hit of the lane in hand */
++        const int dr=k_is_drum(a,t),at=(a->pattern[t]&K_PAT_M)<<4|id;
++        a->flip_used=1;a->hold_copied|=1u<<id;a->picked=0;
++        if(k_step_sounds(a,t,at,dr?a->cur_lane[t]&(K_LANES-1):0))k_step_key_toggle(a,t,id);
++        if(!dr){off_drop(a,t,at,0);k_chance_set(a,t,at>>4,id,0);}
++        return;}
+     if(!down&&id<K_STEPS&&a->hold_step==id&&!a->hold_grab){   /* the step held let go: switched if nothing was turned (k_hold) */
+         k_hold(a,-1);layout(a);
+         {int i;const int f=k_is_drum(a,t)?a->cur_lane[t]*K_STEPS+id:id;for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_STEP&&a->focus[i].index==f){a->focused=i;break;}}
+@@ -2770,7 +2776,7 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         else if(id!=a->hold_step){k_hold_copy(a,id);a->hold_copied|=1u<<id;}
+         return;}
+     if(id==K_KEY_FLIP&&!down&&a->flip_held){a->flip_held=0;if(!a->flip_used&&!a->stage&&!k_is_drum(a,t))keys_flip(a,ms);return;}   /* (MuckeFM 0.8.12) let go: steps / notes, unless OCT turned the octave meanwhile */
+-    if(id==K_KEY_FLIP&&!a->stage&&!k_is_drum(a,t)&&!(a->keys_down>>id&1)){if(down){a->flip_held=1;a->flip_used=0;}return;}   /* (MuckeFM) the last black key: steps / notes (held + OCT: the octave) */
++    if(id==K_KEY_FLIP&&!a->stage&&!(a->keys_down>>id&1)){if(down){a->flip_held=1;a->flip_used=0;}return;}   /* (MuckeFM) the last black key: steps / notes (held + OCT: the octave; + a step: it is emptied, below) */
+     if(!down && !(a->keys_down>>id&1))return;   /* not a sounding key (it switched a step) */
+     if(!down){   /* a release: to the track the key played, whatever track is in hand now (a synth key let go on a drum track rang on) */
+         const int t0=a->key_track[id];
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 3187ffa..9a6f9c9 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1051,6 +1051,13 @@ int main(void){
+             /* switched off its key says that the notes are there still; on again, or switched off with REC on (gone for good): no more */
+             s.picked = 0; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4) && (k_steps_kept(&s) >> 4 & 1) && !(k_steps_kept(&s) >> 3 & 1)); TAP(4); assert(COUNT(4) && !(k_steps_kept(&s) >> 4 & 1));
+             s.recording = 1; TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1)); s.recording = 0; TAP(4); assert(COUNT(4) == 1);
++            /* the last black key held + a step: empty at once, selected or not, on or off, nothing kept, its chance too; let go it switches nothing; one undo; an empty one stays so */
++            act(&s, K_ACT_KEY, 26, 1, ms += 20); k_chance_set(&s, 0, 0, 4, 2); TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1) && !k_chance(&s, 0, 0, 4)); TAP(4); assert(!COUNT(4)); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.page == K_PAGE_STEP);
++            act(&s, K_ACT_HOME_DOWN, 0, 0, ms += 20); act(&s, K_ACT_REC, 0, 0, ms += 20); act(&s, K_ACT_HOME_UP, 0, 0, ms += 20); assert(COUNT(4) == 1); k_open_page(&s, K_PAGE_STEP);
++            s.picked = 0; TAP(4); if (COUNT(4)) TAP(4); assert(k_steps_kept(&s) >> 4 & 1); act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(4); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1));   /* off with its note kept: gone too */
++            { const int e_ = s.sound[0]; s.recording = 0; for (j = 0; j < K_ENGINE_COUNT && !k_is_drum(&s, 0); j++) s.sound[0] = j; assert(k_is_drum(&s, 0)); s.lane_on[0][0] = 0x11; s.lane_on[0][1] = 0x10; s.cur_lane[0] = 0; k_open_page(&s, K_PAGE_DRUM);   /* a drum: the lane in hand's hit alone */
++              act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(4); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.lane_on[0][0] == 0x01 && s.lane_on[0][1] == 0x10 && s.page == K_PAGE_DRUM); s.sound[0] = e_; k_open_page(&s, K_PAGE_STEP); }
++            TAP(4); assert(COUNT(4) == 1);
+             /* ROLL, not recording: a step off, a key played, STEP, on: its own; the ghost there says so; its NOTE turned while off: that one; written with REC: what it had is gone */
+             TAP(8); TAP(8); if (COUNT(8)) TAP(8); assert(!COUNT(8)); k_open_page(&s, K_PAGE_ROLL); s.cur[0] = 8; TAP(9); assert(!COUNT(8)); k_open_page(&s, K_PAGE_STEP); TAP(8); assert(COUNT(8) == 1 && HAS(8, 50));
+             TAP(8); TAP(12); k_open_page(&s, K_PAGE_ROLL); while (s.cur[0] > 8) act(&s, K_ACT_SELECT_DELTA, -1, 0, ms += 20); assert(s.cur[0] == 8 && s.rnote[0] == 50 && !COUNT(8));

@@ -2,7 +2,7 @@
 
 # Mucke FM / Cheatsheetthe full guide marcvannuffel.github.io /MuckeFM/guide
 ← back
-Rather watch it? First steps, in a minute → · all how-to films →
+Rather watch it? First steps, in a minute → · Steps and notes → · all how-to films →
  Two kinds of keys filled: hold it. outlined: press it. So HOME + SAVE means: hold HOME, press SAVE.
  Four tracks Each track has one instrument. OCT− and OCT+ go to the track before and the next one.
  A button opens a page SEL opens the sound, SEQ the steps. The same button again goes on to its next page or row. HOME is the way back to the mixer.
@@ -56,10 +56,12 @@ DUCK an effect: the track gets quieter each time another one plays. K1 says whic
 NO CPU too many effects at once. Each knob is one of them: turn one to the left, it is off
 GLO four times MASTER, a compressor for the whole song. K3 on a track: everything gives way to it. SELECT: an equaliser
 ### Steps first press SEQ
-white 1–16 an empty step: on. One that is on: selected; tap it again: off
+white 1–16 an empty step: on. One that is on: selected, it breathes. Again: off, it blinks. Once more: back, notes and sound
+black 11 + step delete the step. On the piano roll, black 11 + a key: that note
+REC, then keys the piano roll, stopped: writes notes; keys held together, a chord. Without REC the keys only sound
 step + K1–K4 another sound value for this step only
 step + later step a longer note, up to there
-step, wait the menu of this step: all its values. SELECT: the next four. HOME: done
+step, wait the menu of this step: all its values. SELECT: the next four. HOME + the same step: all back to normal. HOME: done
 SEQ + white length of the pattern: white 8 is 8 steps
 SEQ + ALGORITHM speed of the track, normal to 1/8
 SEQ + OCT- OCT+ all its notes a semitone lower, higher

@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.49 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000849`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.50 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000850`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.50** (2026-12-28): one behaviour for steps and notes: a step switched off keeps all of it and blinks, the last black key deletes, playing writes only with REC; every step value and the whole step back to normal; the octave goes to the notes.
 - **0.8.49** (2026-12-28): a chord step switched off and on again comes back with all its notes; on ROLL the key of a chord's note selects that note.
 - **0.8.48** (2026-12-28): a step held long opens its menu on every page again, SELECT walks through it; the foot of the sequencer page keeps BPM, SWG, LEN, PROB.
 - **0.8.47** (2026-12-28): a tap selects a step, the next one takes it off; SELECT walks through all the values of a step; the breathing lights calmer and easier to see.

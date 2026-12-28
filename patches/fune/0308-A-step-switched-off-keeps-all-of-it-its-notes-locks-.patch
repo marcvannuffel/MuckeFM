@@ -1,0 +1,380 @@
+From 87d6db2a7a1d8414ee94e760709571935dd233bf Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 10:21:24 +0100
+Subject: [PATCH 308/308] A step switched off keeps all of it: its notes,
+ locks, timing and strength (a drum's hit too), silent until it is on again; a
+ tap does the same with REC on; ROLL: the last black key held + a key deletes
+ that note; newlib's state out of the flash, 1 KB
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_rt.c |  5 +++
+ src/kreisel.c            | 83 +++++++++++++++++++++++++---------------
+ src/kreisel.h            |  2 +
+ src/kreisel_audio.c      |  3 +-
+ src/kreisel_seqtool.c    |  9 +++--
+ src/kreisel_step.c       |  8 +++-
+ tests/core_test.c        | 13 +++++--
+ tests/step_test.c        | 28 ++++++++++++--
+ 8 files changed, 106 insertions(+), 45 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_rt.c b/platforms/fm1hw/fm1_rt.c
+index 21b92a9..0befda9 100644
+--- a/platforms/fm1hw/fm1_rt.c
++++ b/platforms/fm1hw/fm1_rt.c
+@@ -86,3 +86,8 @@ long strtol(const char *s, char **end, int base)
+     return neg ? (long)(0ul - v) : (long)v;
+ }
+ int atoi(const char *s) { return (int)strtol(s, 0, 10); }
++
++/* (MuckeFM 0.8.50) newlib's state (errno, the streams nobody opens): its own copy lies filled in the flash, 1 KB; an empty one does for snprintf */
++static struct _reent rt_reent;
++struct _reent *_impure_ptr = &rt_reent;
++struct _reent *const _global_impure_ptr = &rt_reent;
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 427225e..7a00ef3 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -509,31 +509,40 @@ static void roll_commit(KApp *a, int t) {
+     if (n->note == a->rnote[t] && n->len == a->rlen[t] && n->vel == a->rvel[t]) return;
+     n->note = (uint8_t)a->rnote[t]; n->len = (uint8_t)a->rlen[t]; n->vel = (uint8_t)a->rvel[t];
+ }
+-/* (0.8.49) the notes of steps switched off: off_drop lets the one of step at (its first n notes, all of it) go, the oldest too until n more fit */
+-static void off_drop(KApp *a, int t, int at, int n) {
+-    int i, k = 0, cut = 0;
+-    for (i = 0; i < a->n_off; i++) if (a->off_t[i] != t || a->off[i].at != at) { a->off[k] = a->off[i]; a->off_t[k++] = a->off_t[i]; }
+-    if (k + n > K_OFF) {   /* (whole steps only: no half of a chord stays) */
+-        cut = k + n - K_OFF;
+-        while (cut < k && a->off_t[cut] == a->off_t[cut - 1] && a->off[cut].at == a->off[cut - 1].at) cut++;
+-        for (i = cut; i < k; i++) { a->off[i - cut] = a->off[i]; a->off_t[i - cut] = a->off_t[i]; }
+-    }
+-    a->n_off = (uint8_t)(k - cut);
+-}
+-static void off_keep(KApp *a, int t, int at) {
++/* (0.8.49) the steps switched off (KApp.off): a synth's notes; a drum's hit with values of its own, its lane as the note (0.8.50). Their locks stay
++ * where they are, silent (k_step_off). off_drop lets the one of step at go, the oldest too until n more fit: with their locks */
++static int off_is(const KApp *a, int i, int t, int at, int lane) { return a->off_t[i] == t && a->off[i].at == at && (!k_is_drum(a, t) || a->off[i].note == lane); }
++static void off_cut(KApp *a, int i) { for (a->n_off--; i < a->n_off; i++) { a->off[i] = a->off[i + 1]; a->off_t[i] = a->off_t[i + 1]; } }
++static void off_drop(KApp *a, int t, int at, int lane, int n) {
++    int i;
++    for (i = a->n_off - 1; i >= 0; i--) if (off_is(a, i, t, at, lane)) off_cut(a, i);
++    while (a->n_off + n > K_OFF) {   /* (whole steps only: no half of a chord stays) */
++        const int t0 = a->off_t[0], at0 = a->off[0].at, l0 = k_is_drum(a, t0) ? a->off[0].note : 0;
++        if (k_step_off(a, t0, at0, l0)) k_step_forget(a, t0, at0, l0);
++        off_drop(a, t0, at0, l0, 0);
++    }
++}
++void k_off_clear(KApp *a) { off_drop(a, -1, 0, 0, K_OFF); }   /* all of them let go */
++static void off_keep(KApp *a, int t, int at, int lane) {
+     int i, n = 0;
++    if (k_is_drum(a, t)) {   /* (a plain hit has nothing to keep) */
++        const int own = k_locks_at(a, t, at, lane) || k_step_fx(a, t, at, lane) || k_lane_strength(a, t, at >> 4, lane, at & 15) != 1;
++        off_drop(a, t, at, lane, own);
++        if (own) { a->off[a->n_off] = (KNote){(uint8_t)at, 1, (uint8_t)lane, 100, 0}; a->off_t[a->n_off++] = (uint8_t)t; }
++        return;
++    }
+     for (i = 0; i < K_ROLL_NOTES; i++) n += a->roll[t][i].len && a->roll[t][i].at == at;
+-    off_drop(a, t, at, n > K_OFF ? 0 : n);
+-    if (n > K_OFF) return;
++    off_drop(a, t, at, 0, n > K_OFF ? 0 : n);
++    if (n > K_OFF) { k_step_forget(a, t, at, 0); return; }
+     for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == at) { a->off[a->n_off] = a->roll[t][i]; a->off_t[a->n_off++] = (uint8_t)t; }
+ }
+-/* (0.8.50) the steps of the pattern in hand switched off that have their notes still, a bit each: their keys blink */
++/* (0.8.50) the steps of the pattern in hand switched off that keep something, a bit each: their keys blink (a drum track: the lane in hand's) */
+ unsigned k_steps_kept(const KApp *a) {
+-    const int t = a->track;
++    const int t = a->track, l = a->cur_lane[t] & (K_LANES - 1);
+     unsigned m = 0;
+     int i;
+-    if (!k_is_drum(a, t)) for (i = 0; i < a->n_off; i++) if (a->off_t[i] == t && a->off[i].at >> 4 == a->pattern[t]) m |= 1u << (a->off[i].at & 15);
+-    return m & ~(unsigned)a->steps[t][a->pattern[t]];
++    for (i = 0; i < a->n_off; i++) if (a->off[i].at >> 4 == (a->pattern[t] & K_PAT_M) && off_is(a, i, t, a->off[i].at, l)) m |= 1u << (a->off[i].at & 15);
++    return m & ~(unsigned)(k_is_drum(a, t) ? a->lane_on[t][l] : a->steps[t][a->pattern[t]]);
+ }
+ /* its notes back on the step (0: none kept there); one undo */
+ static int off_back(KApp *a, int t, int at) {
+@@ -547,19 +556,24 @@ static int off_back(KApp *a, int t, int at) {
+     a->hist_chain = 0;   /* (kept until the step is switched off anew: this one undone, the next tap has it still) */
+     return n;
+ }
+-/* a step switched (STEP, ROLL's cell): its notes gone, or its own back (0.8.50: whatever was played meanwhile; REC on: the key played), or, never set, the note in hand's pitch, length and velocity put there */
++/* (0.8.50) a step switched off gets a new note or hit (REC): what it kept is let go (what REC wrote of the knobs on an empty step stays) */
++static void step_fresh(KApp *a, int t, int at, int lane) {
++    if (!k_step_off(a, t, at, lane)) return;
++    k_step_forget(a, t, at, lane); off_drop(a, t, at, lane, 0);
++}
++/* a step switched (STEP, ROLL's cell): its notes gone, or its own back (0.8.50: whatever was played meanwhile, REC on or not), or, never set, the note in hand's pitch, length and velocity put there */
+ static void step_toggle(KApp *a, int t, int s) {
+     const int p = a->pattern[t];
+     a->cur[t] = s;
+     if (k_roll_count(a, t, p, s)) {   /* (D7: each note taken an entry, together one undo) */
+         int i, first = 1;
+-        if (a->recording) off_drop(a, t, (uint8_t)(p << 4 | (s & 15)), 0); else off_keep(a, t, (uint8_t)(p << 4 | (s & 15)));   /* (0.8.50: REC on: gone for good) */
++        off_keep(a, t, (uint8_t)(p << 4 | (s & 15)), 0);
+         for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == (uint8_t)(p << 4 | (s & 15))) { a->hist_chain = (uint8_t)!first; k_hist_note(a, t, i, 0); first = 0; }
+-        k_roll_clear(a, t, p, s); k_step_forget(a, t, (p & K_PAT_M) << 4 | s, 0);
++        k_roll_clear(a, t, p, s);   /* (0.8.50: its locks stay, as its notes are kept) */
+         a->played[t] = 0;   /* (a step touched: its note is the one in hand again) */
+     }
+-    else if (!(a->recording && a->played[t]) && off_back(a, t, (uint8_t)(p << 4 | (s & 15)))) { a->rsel[t] = -1; a->played[t] = 0; }   /* (its lowest: roll_pick) */
+-    else { off_drop(a, t, (uint8_t)(p << 4 | (s & 15)), 0); if (a->played[t]) a->rnote[t] = a->played[t] - 1; a->rsel[t] = k_roll_add(a, t, p, s, a->rnote[t], a->rlen[t], a->rvel[t]); k_hist_note(a, t, a->rsel[t], 1); }
++    else if (off_back(a, t, (uint8_t)(p << 4 | (s & 15)))) { a->rsel[t] = -1; a->played[t] = 0; }   /* (its lowest: roll_pick) */
++    else { if (a->played[t]) a->rnote[t] = a->played[t] - 1; a->rsel[t] = k_roll_add(a, t, p, s, a->rnote[t], a->rlen[t], a->rvel[t]); k_hist_note(a, t, a->rsel[t], 1); }
+     roll_pick(a, t);
+ }
+ int k_lane_step_set(KApp *a, int t, int l, int s, int on) {
+@@ -567,9 +581,9 @@ int k_lane_step_set(KApp *a, int t, int l, int s, int on) {
+     if ((unsigned)t >= K_TRACKS || (unsigned)l >= K_LANES || (unsigned)s >= K_STEPS) return 0;
+     m = (uint16_t)(1u << s);
+     if (!!(a->lane_on[t][l] & m) == !!on) return 0;
++    if (!on) off_keep(a, t, (a->pattern[t] & K_PAT_M) << 4 | s, l);
+     a->lane_on[t][l] ^= m;
+     k_hist_lane(a, t, l, s);   /* (D7) */
+-    if (!on) k_step_forget(a, t, (a->pattern[t] & K_PAT_M) << 4 | s, l);   /* (its locks, timing and strength go with it) */
+     return 1;
+ }
+ int k_lane_step_toggle(KApp *a, int t, int l, int s) {
+@@ -2376,6 +2390,7 @@ static void rec_flush(KApp *a){
+     for(i=0;i<a->rec_wait_n;i++){
+         const int t=a->rec_wait[i].t,at=a->rec_wait[i].at;
+         if(a->playing&&k_track_step(a,t)==a->rec_wait[i].from){a->rec_wait[left++]=a->rec_wait[i];continue;}   /* (its track's playhead not there yet) */
++        step_fresh(a,t,at,a->rec_wait[i].lane&(K_LANES-1));
+         if(a->rec_wait[i].lane!=0xFF){k_lane_step_set(a,t,a->rec_wait[i].lane,at&15,1);if(a->rec_wait[i].vel)k_lane_strength_set(a,t,a->pattern[t] & K_PAT_M,a->rec_wait[i].lane,at&15,2);continue;}
+         a->rsel[t]=k_roll_add(a,t,at>>4,at&15,a->rec_wait[i].note,1,a->rec_wait[i].vel);a->cur[t]=at&15;
+         if(t==a->track)roll_pick(a,t);
+@@ -2388,9 +2403,9 @@ static void rec_flush(KApp *a){
+ static void rec_lane(KApp *a,int t,int lane,int strong){
+     const int s=rec_step(a,t);
+     if(a->playing)k_rec_pass(a,t);   /* (K5: a live pass, one undo step) */
+-    if(s<0){k_lane_step_set(a,t,lane,a->cur[t],1);if(strong)k_lane_strength_set(a,t,a->pattern[t] & K_PAT_M,lane,a->cur[t]&15,2);return;}
++    if(s<0){step_fresh(a,t,(a->pattern[t]&K_PAT_M)<<4|(a->cur[t]&15),lane);k_lane_step_set(a,t,lane,a->cur[t],1);if(strong)k_lane_strength_set(a,t,a->pattern[t] & K_PAT_M,lane,a->cur[t]&15,2);return;}
+     if(s!=k_track_step(a,t)&&rec_wait(a,t,s,0,strong,lane))return;
+-    k_lane_step_set(a,t,lane,s,1);
++    step_fresh(a,t,(a->pattern[t]&K_PAT_M)<<4|s,lane);k_lane_step_set(a,t,lane,s,1);
+     if(strong)k_lane_strength_set(a,t,a->pattern[t] & K_PAT_M,lane,s,2);
+ }
+ static void rec_note(KApp *a,int t,int note,int vel){
+@@ -2399,7 +2414,7 @@ static void rec_note(KApp *a,int t,int note,int vel){
+     if(a->playing&&a->step>=0){
+         const int s=rec_step(a,t);int i,later=0;
+         if(s!=k_track_step(a,t)&&rec_wait(a,t,p<<4|s,note,vel,0xFF))later=1;   /* (the next step: written as the playhead gets there) */
+-        else{a->rsel[t]=k_roll_add(a,t,p,s,note,1,vel);a->cur[t]=s;}
++        else{step_fresh(a,t,p<<4|s,0);a->rsel[t]=k_roll_add(a,t,p,s,note,1,vel);a->cur[t]=s;}
+         for(i=0;i<8&&a->rec_held[i].on;i++){}
+         if(i<8&&(later||a->rsel[t]>=0)){a->rec_held[i].t=(uint8_t)t;a->rec_held[i].at=(uint8_t)(p<<4|s);a->rec_held[i].note=(uint8_t)note;a->rec_held[i].on=1;}   /* (a step long until let go) */
+     }
+@@ -2407,11 +2422,11 @@ static void rec_note(KApp *a,int t,int note,int vel){
+              * VEL as turned for the entry; Step entry Length / Velocity / Both: the time held, the key's strength) */
+         const int s=a->cur[t];
+         int sl=-1,i;
+-        off_drop(a,t,p<<4|(s&15),0);   /* (written anew) */
++        step_fresh(a,t,p<<4|(s&15),0);
+         for(i=0;i<K_ROLL_NOTES;i++)if(a->roll[t][i].len&&a->roll[t][i].at==(uint8_t)(p<<4|(s&15))&&a->roll[t][i].note==note){sl=i;break;}   /* (one that starts here, not one ringing over it) */
+         if(!a->entry_open){a->entry_ms=a->clock_ms;a->entry_sel=0;a->entry_open=sl>=0?2:1;if(a->entry_open==1)k_roll_clear(a,t,p,s);}
+         if(a->entry_open==2){
+-            if(sl>=0){k_roll_remove(a,t,sl);a->rsel[t]=-1;}
++            if(sl>=0){k_roll_remove(a,t,sl);a->rsel[t]=-1;step_fresh(a,t,p<<4|(s&15),0);}
+             else a->rsel[t]=k_roll_add(a,t,p,s,note,1,(a->set_v[K_SET_ENTRY]&2)?vel:(a->evel[t]?a->evel[t]:100));
+         }
+         else a->rsel[t]=k_roll_add(a,t,p,s,note,a->elen[t]?a->elen[t]:1,(a->set_v[K_SET_ENTRY]&2)?vel:(a->evel[t]?a->evel[t]:100));
+@@ -2763,7 +2778,13 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
+         const int dr=k_is_drum(a,t),at=(a->pattern[t]&K_PAT_M)<<4|id;
+         a->flip_used=1;a->hold_copied|=1u<<id;a->picked=0;
+         if(k_step_sounds(a,t,at,dr?a->cur_lane[t]&(K_LANES-1):0))k_step_key_toggle(a,t,id);
+-        if(!dr){off_drop(a,t,at,0);k_chance_set(a,t,at>>4,id,0);}
++        {const int l=dr?a->cur_lane[t]&(K_LANES-1):0;off_drop(a,t,at,l,0);k_step_forget(a,t,at,l);}
++        if(!dr)k_chance_set(a,t,at>>4,id,0);
++        return;}
++    if(down&&a->flip_held&&a->page==K_PAGE_ROLL&&id!=K_KEY_FLIP){   /* (0.8.50) ROLL: held + a key: that note of the step in the box gone, the others stay */
++        const int at=a->pattern[t]<<4|(a->cur[t]&15),i=k_roll_at(a,t,a->pattern[t],a->cur[t]&15,k_play_note(a,t,k_key_pitch(a,id)-12*a->octave,12*a->octave));
++        a->flip_used=1;
++        if(i>=0){k_hist_note(a,t,i,0);k_roll_remove(a,t,i);step_fresh(a,t,at,0);roll_pick(a,t);}
+         return;}
+     if(!down&&id<K_STEPS&&a->hold_step==id&&!a->hold_grab){   /* the step held let go: switched if nothing was turned (k_hold) */
+         k_hold(a,-1);layout(a);
+@@ -3127,7 +3148,7 @@ void k_dispatch_local(KApp *a,KAction e) {   /* (k_dispatch, kreisel_link.c, is
+     a->act_n++;
+     {const KVal l0=a->rlen[t0],v0=a->rvel[t0],n0=a->rnote[t0];
+     dispatch(a,e);
+-    if(e.type==K_ACT_PARAM_DELTA&&a->track==t0&&a->cur[t0]==c0&&(a->rnote[t0]!=n0||a->rlen[t0]!=l0||a->rvel[t0]!=v0)&&!k_roll_count(a,t0,p0,c0&15))off_drop(a,t0,p0<<4|(c0&15),0);   /* (0.8.50: turned on a step
++    if(e.type==K_ACT_PARAM_DELTA&&a->track==t0&&a->cur[t0]==c0&&(a->rnote[t0]!=n0||a->rlen[t0]!=l0||a->rvel[t0]!=v0)&&!k_roll_count(a,t0,p0,c0&15))off_drop(a,t0,p0<<4|(c0&15),0,0);   /* (0.8.50: turned on a step
+                                                  * switched off: that note then, not the one it had) */
+     if(e.type==K_ACT_PARAM_DELTA&&a->rnote[t0]!=n0)a->played[t0]=0;   /* (NOTE turned: that one from now on) */
+     if(e.type==K_ACT_PARAM_DELTA&&a->page==K_PAGE_ROLL&&a->recording&&!a->playing&&a->track==t0){   /* (MuckeFM 0.8.8) ROLL step entry: LEN and VEL
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 95f8c9d..9d429e9 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -937,6 +937,8 @@ int k_step_copy(KApp *app, int t, int from, int to);                 /* step fro
+                                                                       * in hand's hit): notes, locks, timing, strength, condition */
+ void k_step_forget(KApp *app, int t, int at, int lane);             /* a step switched off: its locks and timing let go */
+ void k_locks_prune(KApp *app);                                       /* locks and extras of steps that no longer sound let go */
++int k_step_off(const KApp *app, int t, int at, int lane);            /* (0.8.50) switched off, what it had kept (KApp.off): its locks are not heard */
++void k_off_clear(KApp *app);
+ int k_step_held(const KApp *app, int t, int at, int lane);           /* that, or (a synth track) a note started before still sounds there: its locks are heard */
+ int k_step_sounds(const KApp *app, int t, int at, int lane);         /* a note starts there (a drum track: the lane hits there) */
+ /* holding a step (the knobs on that step alone): every device's way. hold: step s of the pattern in hand (-1: let go; a let go with
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index ae628af..0fb574e 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -732,9 +732,8 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+         }
+     }
+     {   /* the step data: the locks and the drum hits' timing, and which steps have them */
+-        a->lk_n = (uint8_t)(p->n_locks > K_LOCKS ? K_LOCKS : p->n_locks);
++        for(a->lk_n = 0, i = 0; i < p->n_locks && i < K_LOCKS; ++i) if(!p->n_off || !k_step_off(p, p->locks[i].track, p->locks[i].at, p->locks[i].lane)) a->lk[a->lk_n++] = p->locks[i];   /* (0.8.50: not those of a step switched off) */
+         a->hx_n = (uint8_t)(p->n_hitx > K_HITX ? K_HITX : p->n_hitx);
+-        memcpy(a->lk, p->locks, sizeof a->lk[0] * a->lk_n);
+         memcpy(a->hx, p->hitx, sizeof a->hx[0] * a->hx_n);
+         memset(a->lk_steps, 0, sizeof a->lk_steps); memset(a->fx_steps, 0, sizeof a->fx_steps); memset(a->early_steps, 0, sizeof a->early_steps);
+         for(i = 0; i < a->lk_n; ++i) if(a->lk[i].track < K_TRACKS) a->lk_steps[a->lk[i].track][(a->lk[i].at >> 4) & K_PAT_M] |= (uint16_t)(1u << (a->lk[i].at & 15));
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 223620f..e1e0d4e 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -163,8 +163,7 @@ int k_hist_redo(KApp *a)
+     a->hist_mute--; a->hist_chain = 0;
+     return did;
+ }
+-static void keep(KApp *a, int t) {
+-    a->n_off = 0;   /* (0.8.49: a tool makes the notes anew: the chords switched off are of the old ones) */
++static void keep_roll(KApp *a, int t) {
+     a->undo_t = (int8_t)t; a->undo_kind = 1; a->undo_rec = 0; a->undo_dup = 0;
+     memcpy(a->undo_roll, a->roll[t], sizeof a->undo_roll);
+     memcpy(a->undo_lanes, a->lane_on[t], sizeof a->undo_lanes); a->undo_lpat = (uint8_t)(a->pattern[t] & K_PAT_M);
+@@ -179,7 +178,8 @@ void k_rec_pass(KApp *a, int t) {
+     k_undo_keep_roll(a, t);
+     a->rec_pass = (uint8_t)(t + 1); a->undo_rec = 1;
+ }
+-void k_undo_keep_roll(KApp *a, int t) { const uint8_t n = a->n_off; if ((unsigned)t < K_TRACKS) keep(a, t); a->n_off = n; }
++void k_undo_keep_roll(KApp *a, int t) { if ((unsigned)t < K_TRACKS) keep_roll(a, t); }
++static void keep(KApp *a, int t) { k_off_clear(a); keep_roll(a, t); }   /* (0.8.49: a tool makes the notes anew: the steps switched off are of the old ones) */
+ int k_undo_ready(const KApp *a) { return k_hist_can_undo(a); }   /* (K11: what HOME + REC would undo; an older whole: nothing, REC dark) */
+ int k_rec_led_level(const KApp *a, uint32_t now) {
+     if (a->home_held && k_undo_ready(a)) return (now / 300u) & 1u ? 0 : 64;   /* K11: HOME held, an undo there: REC blinks (as a yes or no) */
+@@ -688,9 +688,10 @@ static void song_keep(KApp *a) {
+ }
+ int k_song_back(KApp *a) {   /* (MuckeFM) the song before Groove's Song, if nothing was changed since: 1 back */
+     if (!song_ok) return 0;
++    k_off_clear(a);
+     memcpy(a->pattern, song_was.pattern, sizeof song_was.pattern);
+     memcpy(a->steps, song_was.steps, sizeof a->steps); memcpy(a->lane_on, song_was.lane_on, sizeof a->lane_on);
+-    memcpy(a->lane_pat, song_was.lane_pat, sizeof a->lane_pat); memcpy(a->roll, song_was.roll, sizeof a->roll); a->n_off = 0;
++    memcpy(a->lane_pat, song_was.lane_pat, sizeof a->lane_pat); memcpy(a->roll, song_was.roll, sizeof a->roll);
+     memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene); memcpy(a->scene_snd, song_was.snd, sizeof a->scene_snd); memcpy(a->pat_snd, song_was.psnd, sizeof a->pat_snd);
+     k_sound_clean(a);
+     { int u; for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, k_pat_sound(a, u, a->pattern[u] & K_PAT_M)); }
+diff --git a/src/kreisel_step.c b/src/kreisel_step.c
+index 74f4be7..f6ba705 100644
+--- a/src/kreisel_step.c
++++ b/src/kreisel_step.c
+@@ -22,11 +22,17 @@ int k_step_sounds(const KApp *a, int t, int at, int lane)
+     for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at == at) return 1;
+     return 0;
+ }
++int k_step_off(const KApp *a, int t, int at, int lane)
++{
++    int i;
++    for (i = 0; i < a->n_off; i++) if (a->off_t[i] == t && a->off[i].at == at && (!k_is_drum(a, t) || a->off[i].note == lane)) return !k_step_sounds(a, t, at, lane);
++    return 0;
++}
+ int k_step_held(const KApp *a, int t, int at, int lane)
+ {
+     int i;
+     if (k_step_sounds(a, t, at, lane)) return 1;
+-    if (!ok_step(t, at, lane) || k_is_drum(a, t)) return 0;
++    if (!ok_step(t, at, lane) || k_step_off(a, t, at, lane) || k_is_drum(a, t)) return 0;
+     for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *n = &a->roll[t][i]; if (n->len && !((n->at ^ at) >> 4) && k_note_in_to(a, t, n->at & 15, at & 15) < n->len) return 1; }
+     return 0;
+ }
+diff --git a/tests/core_test.c b/tests/core_test.c
+index 9a6f9c9..68d910a 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -1047,13 +1047,13 @@ int main(void){
+             TAP(4); TAP(8); TAP(8); TAP(8); assert(COUNT(4) == 0 && COUNT(8) == 1); TAP(4); assert(COUNT(4) == 3 && HAS(4, 67));
+             TAP(4); TAP(16); TAP(4); assert(COUNT(4) == 3 && HAS(4, 60) && HAS(4, 63) && HAS(4, 67));   /* a key changes nothing: its own */
+             TAP(4); TAP(12); { const int now_ = COUNT(12); assert(now_ == 1); }
+-            s.cur[0] = 1; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4)); s.cur[0] = 1; s.recording = 1; TAP(16); TAP(4); assert(COUNT(4) == 1 && HAS(4, k_key_pitch(&s, 16))); s.recording = 0;   /* REC on: the key played */
++            s.cur[0] = 1; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4)); s.cur[0] = 1; s.recording = 1; TAP(16); TAP(4); assert(COUNT(4) == 3 && HAS(4, 63)); s.recording = 0;   /* REC on: a tap does the same */
+             /* switched off its key says that the notes are there still; on again, or switched off with REC on (gone for good): no more */
+             s.picked = 0; TAP(4); if (COUNT(4)) TAP(4); assert(!COUNT(4) && (k_steps_kept(&s) >> 4 & 1) && !(k_steps_kept(&s) >> 3 & 1)); TAP(4); assert(COUNT(4) && !(k_steps_kept(&s) >> 4 & 1));
+-            s.recording = 1; TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1)); s.recording = 0; TAP(4); assert(COUNT(4) == 1);
++            s.recording = 1; TAP(4); assert(!COUNT(4) && (k_steps_kept(&s) >> 4 & 1)); s.recording = 0; TAP(4); assert(COUNT(4) == 3);
+             /* the last black key held + a step: empty at once, selected or not, on or off, nothing kept, its chance too; let go it switches nothing; one undo; an empty one stays so */
+-            act(&s, K_ACT_KEY, 26, 1, ms += 20); k_chance_set(&s, 0, 0, 4, 2); TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1) && !k_chance(&s, 0, 0, 4)); TAP(4); assert(!COUNT(4)); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.page == K_PAGE_STEP);
+-            act(&s, K_ACT_HOME_DOWN, 0, 0, ms += 20); act(&s, K_ACT_REC, 0, 0, ms += 20); act(&s, K_ACT_HOME_UP, 0, 0, ms += 20); assert(COUNT(4) == 1); k_open_page(&s, K_PAGE_STEP);
++            act(&s, K_ACT_KEY, 26, 1, ms += 20); k_chance_set(&s, 0, 0, 4, 2); k_lock_set(&s, 0, 4, 0, K_LOCK_LEVEL, 20); TAP(4); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1) && !k_chance(&s, 0, 0, 4) && !k_locks_at(&s, 0, 4, 0)); TAP(4); assert(!COUNT(4)); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.page == K_PAGE_STEP);
++            act(&s, K_ACT_HOME_DOWN, 0, 0, ms += 20); act(&s, K_ACT_REC, 0, 0, ms += 20); act(&s, K_ACT_HOME_UP, 0, 0, ms += 20); assert(COUNT(4) == 3); k_open_page(&s, K_PAGE_STEP);
+             s.picked = 0; TAP(4); if (COUNT(4)) TAP(4); assert(k_steps_kept(&s) >> 4 & 1); act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(4); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(!COUNT(4) && !(k_steps_kept(&s) >> 4 & 1));   /* off with its note kept: gone too */
+             { const int e_ = s.sound[0]; s.recording = 0; for (j = 0; j < K_ENGINE_COUNT && !k_is_drum(&s, 0); j++) s.sound[0] = j; assert(k_is_drum(&s, 0)); s.lane_on[0][0] = 0x11; s.lane_on[0][1] = 0x10; s.cur_lane[0] = 0; k_open_page(&s, K_PAGE_DRUM);   /* a drum: the lane in hand's hit alone */
+               act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(4); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.lane_on[0][0] == 0x01 && s.lane_on[0][1] == 0x10 && s.page == K_PAGE_DRUM); s.sound[0] = e_; k_open_page(&s, K_PAGE_STEP); }
+@@ -1086,6 +1086,11 @@ int main(void){
+             act(&s, K_ACT_PARAM_DELTA, 3, -20, ms += 20); act(&s, K_ACT_PARAM_DELTA, 2, 1, ms += 20);
+             for (j = 0; j < K_ROLL_NOTES; j++) if (s.roll[0][j].len) assert(j == sel ? s.roll[0][j].vel < 100 && s.roll[0][j].len == 2 : s.roll[0][j].vel == 100 && s.roll[0][j].len == 1);
+             TAP(6); assert(s.roll[0][s.rsel[0]].note == hi); sel = s.rsel[0]; TAP(9); assert(s.rsel[0] == sel && k_roll_count(&s, 0, 0, 4) == 3);   /* not of the chord: nothing selected, nothing written */
++            /* (0.8.50) the last black key held + a key: that note gone, REC or not, the others stay, nothing sounds; let go it stays ROLL; one undo; the last one gone: the step empty, nothing kept */
++            act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(4); assert(k_roll_count(&s, 0, 0, 4) == 2 && k_roll_at(&s, 0, 0, 4, mid) < 0 && !s.keys_down); TAP(9); assert(k_roll_count(&s, 0, 0, 4) == 2); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.page == K_PAGE_ROLL);
++            act(&s, K_ACT_HOME_DOWN, 0, 0, ms += 20); act(&s, K_ACT_REC, 0, 0, ms += 20); act(&s, K_ACT_HOME_UP, 0, 0, ms += 20); assert(k_roll_count(&s, 0, 0, 4) == 3);
++            act(&s, K_ACT_KEY, 26, 1, ms += 20); TAP(2); TAP(4); TAP(6); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(!k_roll_count(&s, 0, 0, 4) && !(k_steps_kept(&s) >> 4 & 1) && k_roll_count(&s, 0, 0, 8) == 1 && s.page == K_PAGE_ROLL);
++            act(&s, K_ACT_KEY, 26, 1, ms += 20); act(&s, K_ACT_KEY, 26, 0, ms += 20); assert(s.page == K_PAGE_STEP);   /* tapped alone: STEP */
+         }
+ #undef TAP
+ #undef NOTE_AT
+diff --git a/tests/step_test.c b/tests/step_test.c
+index 911be65..ebf1533 100644
+--- a/tests/step_test.c
++++ b/tests/step_test.c
+@@ -121,10 +121,31 @@ static void test_drum(void)
+     play(STEP_FR * 8, 0);
+     assert(count_t(1) == 2 && nth(1, 0) == 4 * STEP_FR + 2 * TW && nth(1, 1) == 4 * STEP_FR + 8 * TW);
+     assert(k_step_fx_set(&app, 1, 4, 2, 0) && app.n_hitx == 0);   /* (on time again: not kept) */
+-    /* a step switched off: its timing, strength and locks go with it */
++    /* (0.8.50) a step switched off keeps its timing, strength and locks (off: its key blinks), on again it has them; a plain one keeps nothing; let go (a tool): gone */
+     assert(k_step_fx_set(&app, 1, 4, 2, K_FX_MAKE(1, 1)) && k_lane_strength_set(&app, 1, 0, 2, 4, 2) && k_lock_set(&app, 1, 4, 2, 1, 90));
+     k_lane_step_set(&app, 1, 2, 4, 0);
+-    assert(app.n_hitx == 0 && app.n_locks == 0 && k_lane_strength(&app, 1, 0, 2, 4) == 1);
++    app.track = 1; app.cur_lane[1] = 2; assert(app.n_locks == 1 && k_step_off(&app, 1, 4, 2) && !k_step_off(&app, 1, 4, 1) && k_steps_kept(&app) == 1u << 4);
++    k_audio_sync(&au, &app); assert(au.lk_n == 0 && !k_step_held(&app, 1, 4, 2));   /* (its lock is not in force, nor saved) */
++    k_lane_step_set(&app, 1, 2, 4, 1); assert(app.n_hitx == 1 && app.n_locks == 1 && k_lane_strength(&app, 1, 0, 2, 4) == 2 && !k_steps_kept(&app)); k_audio_sync(&au, &app); assert(au.lk_n == 1);
++    k_lane_step_set(&app, 1, 3, 4, 1); k_lane_step_set(&app, 1, 3, 4, 0); app.cur_lane[1] = 3; assert(!k_steps_kept(&app));
++    k_lane_step_set(&app, 1, 2, 4, 0); k_off_clear(&app); assert(app.n_off == 0 && app.n_hitx == 0 && app.n_locks == 0 && k_lane_strength(&app, 1, 0, 2, 4) == 1);
++    {   /* more than fit: the oldest go, with their values */
++        int l, n = 0; for (l = 0; l < 3; l++) for (i = 0; i < 16; i++) { k_lane_step_set(&app, 1, l, i, 1); k_lane_strength_set(&app, 1, 0, l, i, 2); k_lane_step_set(&app, 1, l, i, 0); }
++        for (l = 0; l < 3; l++) for (i = 0; i < 16; i++) n += k_lane_strength(&app, 1, 0, l, i) == 2;
++        assert(app.n_off == K_OFF && n == K_OFF && k_lane_strength(&app, 1, 0, 0, 0) == 1 && k_lane_strength(&app, 1, 0, 2, 15) == 2);
++    }
++}
++/* (0.8.50) a synth's step switched off under a note that rings over it: its locks are not heard, are not saved, and come back with it; what REC wrote of a knob on an
++ * empty step stays heard, also when a new note is put there */
++static void test_off_locks(void)
++{
++    fresh(); k_roll_add(&app, 0, 0, 0, 60, 8, 100); k_roll_add(&app, 0, 0, 4, 64, 1, 100); app.track = 0; app.set_v[K_SET_KEYS] = 0; k_open_page(&app, K_PAGE_STEP);
++    assert(k_lock_set(&app, 0, 4, 0, K_LOCK_LEVEL, 20) && k_lock_set(&app, 0, 6, 0, K_LOCK_LEVEL, 30));
++    k_audio_init(&au, RATE); k_audio_sync(&au, &app); assert(au.lk_n == 2);
++    k_step_key_toggle(&app, 0, 4); k_audio_sync(&au, &app); assert(app.n_locks == 2 && au.lk_n == 1 && au.lk[0].at == 6 && !k_step_held(&app, 0, 4, 0) && k_step_held(&app, 0, 6, 0));
++    k_step_key_toggle(&app, 0, 4); k_audio_sync(&au, &app); assert(au.lk_n == 2 && k_locks_at(&app, 0, 4, 0) == 1);
++    k_step_key_toggle(&app, 0, 6); assert(k_locks_at(&app, 0, 6, 0) == 1);   /* (REC's own: stays) */
++    k_step_key_toggle(&app, 0, 4); k_off_clear(&app); assert(k_locks_at(&app, 0, 4, 0) == 0 && k_locks_at(&app, 0, 6, 0) == 1);
+ }
+ static void test_locks_play(void)
+ {
+@@ -288,7 +309,7 @@ static void test_hold(void)
+     /* released with no turn on a step that has a lock: it goes off, the lock with it */
+     act(&app, K_ACT_KEY, 9, 1); act(&app, K_ACT_KEY, 9, 0); assert(app.steps[0][0] >> 9 & 1);   /* (selected; the next tap) */
+     act(&app, K_ACT_KEY, 9, 1); act(&app, K_ACT_KEY, 9, 0);
+-    assert(!(app.steps[0][0] >> 9 & 1) && k_locks_at(&app, 0, 9, 0) == 0);
++    assert(!(app.steps[0][0] >> 9 & 1) && k_locks_at(&app, 0, 9, 0) == 1 && k_step_off(&app, 0, 9, 0));
+     /* the held cards: the last SOUND row seen; locked white, the others the track's */
+     {
+         KParamRef r; int locked, v, base;
+@@ -961,6 +982,7 @@ int main(void)
+     test_flip_light();
+     test_roll_time();
+     test_timing();
++    test_off_locks();
+     test_drum();
+     test_locks_play();
+     test_conditions();
