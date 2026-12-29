@@ -1,0 +1,269 @@
+From 5c3bdef3557490cf2708a2445cd9158395fe0032 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 23:32:20 +0100
+Subject: [PATCH 317/317] Song Dice after EDIT: every roll of one's own song
+ takes another way, and one part or track leaves what the hand made
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 37 ++++++++++++++++++++++++-------------
+ src/kreisel_dice.h |  2 ++
+ src/kreisel_save.c |  9 ++++-----
+ src/kreisel_save.h |  1 +
+ tests/dice_test.c  | 37 +++++++++++++++++++++++++++++++++----
+ 5 files changed, 64 insertions(+), 22 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 8a848ba..6622141 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -906,9 +906,10 @@ void k_dice_make(KApp *a)
+     const Way *V;
+     Beat q, r;
+     W = &WAY[d->genre % K_DICE_GENRES][d->way % K_DICE_WAYS];
+-    if (d->own) {   /* (0.8.57) the song there was, and over it what was rolled */
++    if (d->own || d->hand) {   /* (0.8.57) the song there was, and over it what was rolled */
+         k_save_song_back(a, (uint8_t *)a->snap_params, d->old_n);
+         d->drop = 0; a->hist_mute = 1; a->track = t0;
++        for (i = d->own ? -1 : K_CHAIN - 1; i >= 0; i--) if (a->chain[i].bars && a->chain[i].scene == 4) d->drop = (uint8_t)i;   /* (the dice's, worked on: from where they start) */
+         replay(a);
+         a->hist_mute = mute;
+         return;
+@@ -1078,7 +1079,7 @@ void k_dice_groove(KApp *a, int t, int p, int genre, int part)
+     static KDice none;
+     const uint8_t root = (uint8_t)(60 + a->params[t][K_PAGE_SCL][0] % 12);
+     const uint32_t uid = k_engine_uid(a->sound[t]);
+-    const int in = a->dice.on == K_DICE_ROLL && !a->dice.own;   /* (what was tapped and sung stays in it) */
++    const int in = a->dice.on == K_DICE_ROLL && !a->dice.own && !a->dice.hand;   /* (what was tapped and sung stays in it) */
+     const int ch = !in || p == 4 ? 0 : p < 4 ? p : p == 5 ? t != 1 : p - 4;
+     int i, all = part == 4, kick = 1;   /* (4: the main part, but what was sparse stays sparse) */
+     (void)genre;
+@@ -1162,8 +1163,10 @@ static void replay(KApp *a)
+         if (p >= K_PATTERNS || did[t] >> p & 1 || !d->pr[t][p]) continue;
+         did[t] |= (uint8_t)b(p);
+         gseed = d->pr[t][p] * 40503u; fcap = cap[t];
++        if (d->own || d->hand) W = &WAY[d->genre % K_DICE_GENRES][(d->way + (d->pr[t][p] >> 14)) % K_DICE_WAYS];   /* (0.8.58: another way of the genre each time, else a second roll is nearly the first) */
+         fdeg = deg[i][t]; k_dice_groove(a, t, p, 0, 4);
+     }
++    W = &WAY[d->genre % K_DICE_GENRES][d->way % K_DICE_WAYS];
+     fit = 0; fcap = K_ROLL_NOTES;
+     if (d->fx) k_dice_fx(a, -1, d->genre, d->fx);
+     for (i = 0; i < 11; i++) if (d->fxn[i]) { if (i < 4) k_dice_fx(a, i, d->genre, d->fxn[i]); else part_fx(a, i - 4, d->fxn[i]); }
+@@ -1297,7 +1300,7 @@ static void to_step(KApp *a, int step, uint32_t ms)
+     const int was = d->on;
+     keys_up(a);
+     if (was == K_DICE_TAP && !d->bpm) taps(d);
+-    d->on = (uint8_t)step; d->sure = d->mine = d->fxk = d->own = 0; d->said = 0; d->go = 0;
++    d->on = (uint8_t)step; d->sure = d->mine = d->fxk = d->own = d->hand = 0; d->said = 0; d->go = 0;
+     memset(d->new_hit, 0, sizeof d->new_hit);
+     if (step == K_DICE_ROLL) { d->had = 0; reseed(a, -1); d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS); d->said = 5; d->syl_ms = ms; again(a, 1300, ms); return; }
+     if (step == K_DICE_TYPE || was == K_DICE_TYPE || was == K_DICE_ROLL) stop(a, ms);
+@@ -1320,7 +1323,8 @@ int k_dice_start(KApp *a, uint32_t ms)
+     k_open_page(a, K_PAGE_HOME);
+     a->group_held = -1; a->recording = 0;
+     if (mine) { d->on = K_DICE_ROLL; d->mine = 1; d->sure = d->pick = d->go = d->said = d->home = d->fxk = 0; d->down = 0; d->drop = a->chain_pos;
+-        if (d->own) { reseed(a, -1); d->had = d->cell = 0; }   /* (what was rolled is in it now) */
++        if (!d->own && k_song_mark(a) != d->print) d->hand = 1;   /* (worked on: that stays, but all is rolled anew) */
++        if (d->own || d->hand) { d->fx = 0; memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr); d->had = d->cell = 0; }   /* (what was rolled is in it now) */
+         return 1; }
+     d->on = K_DICE_TYPE; d->genre = 255; d->bars = 4; d->stick = 1;
+     return 1;
+@@ -1364,14 +1368,15 @@ int k_dice_part_at(const KApp *a, int at)   /* a, b: the way in, after a drop th
+ }
+ int k_dice_part(const KApp *a) { return !a->dice.own && a->playing && a->chain_play ? k_dice_part_at(a, a->chain_pos < K_CHAIN ? a->chain_pos : 0) : -1; }
+ static void mark(KDice *d);
+-static void genre(KApp *a, int g, uint32_t ms) { if (a->dice.on == K_DICE_ROLL) mark(&a->dice); a->dice.genre = (uint8_t)g; a->dice.way = (uint8_t)((a->clock_ms >> 3) % K_DICE_WAYS); if (a->dice.on == K_DICE_ROLL) { a->dice.said = a->dice.own ? 0 : 5; a->dice.syl_ms = ms; again(a, a->dice.own ? 60 : 900, ms); } }
+-static void mark(KDice *d) { memcpy(d->seed0, d->seed, sizeof d->seed); d->genre0 = d->genre; d->way0 = d->way; d->fx0 = d->fx; memcpy(d->fxn0, d->fxn, sizeof d->fxn); memcpy(d->pr0, d->pr, sizeof d->pr); d->had = 1; }   /* before another roll */
++static void genre(KApp *a, int g, uint32_t ms) { if (a->dice.on == K_DICE_ROLL) mark(&a->dice); a->dice.hand = 0; a->dice.genre = (uint8_t)g; a->dice.way = (uint8_t)((a->clock_ms >> 3) % K_DICE_WAYS); if (a->dice.on == K_DICE_ROLL) { a->dice.said = a->dice.own ? 0 : 5; a->dice.syl_ms = ms; again(a, a->dice.own ? 60 : 900, ms); } }
++static void mark(KDice *d) { memcpy(d->seed0, d->seed, sizeof d->seed); d->genre0 = d->genre; d->way0 = d->way; d->fx0 = d->fx; memcpy(d->fxn0, d->fxn, sizeof d->fxn); memcpy(d->pr0, d->pr, sizeof d->pr); d->hand0 = d->hand; d->had = 1; }   /* before another roll */
+ static void back(KApp *a, uint32_t ms)   /* the one before; again: this one */
+ {
+     KDice *d = &a->dice, was = *d;
+     memcpy(d->seed, was.seed0, sizeof d->seed); d->genre = was.genre0; d->way = was.way0;
+     memcpy(d->seed0, was.seed, sizeof d->seed0); d->genre0 = was.genre; d->way0 = was.way; d->fx = was.fx0; d->fx0 = was.fx;
+     memcpy(d->fxn, was.fxn0, sizeof d->fxn); memcpy(d->fxn0, was.fxn, sizeof d->fxn0);
++    d->hand = was.hand0; d->hand0 = was.hand;
+     memcpy(d->pr, was.pr0, sizeof d->pr); memcpy(d->pr0, was.pr, sizeof d->pr0);
+     d->said = 6; d->syl_ms = ms; again(a, 60, ms);
+ }
+@@ -1426,6 +1431,7 @@ static void edit_it(KApp *a)   /* EDIT: the song in hand, in no slot yet, playin
+     KDice *d = &a->dice;
+     if (d->changed && !d->mine && !d->sure) { d->sure = 2; return; }
+     keys_up(a); d->on = 0; d->loose = 1; a->song_from = 0; a->song_sum = a->song_changed = 1; k_open_page(a, K_PAGE_SONG);
++    d->print = k_song_mark(a);
+ }
+ static void part_go(KApp *a, int id, uint32_t ms)   /* on from that part */
+ {
+@@ -1450,11 +1456,16 @@ static void roll_in(KApp *a, unsigned in, int t, uint32_t ms)
+     KDice *d = &a->dice;
+     uint8_t at[K_TRACKS];
+     uint16_t r;
+-    int i, u;
++    int i, u, way = -1;
++    const int all = in == ALL && t < 0;
+     mark(d);
+-    a->tool_rng = a->tool_rng * 1664525u + 1013904223u; r = (uint16_t)((a->tool_rng ^ ms * 2654435761u) >> 9 | 1u);
+-    for (i = 0; i < K_SCENES; i++) if (in >> i & 1 && k_dice_cell(a, i, at)) for (u = 0; u < 4; u++) if ((t < 0 || t == u) && has(a, u, at[u])) d->pr[u][at[u]] = r;
+-    again(a, 60, ms);
++    a->tool_rng = a->tool_rng * 1664525u + 1013904223u; r = (uint16_t)(((a->tool_rng ^ ms * 2654435761u) >> 9 & 0x3FFFu) | 1u);
++    if (all) d->way = (uint8_t)((d->way + 1 + r / 2 % (K_DICE_WAYS - 1)) % K_DICE_WAYS);   /* (0.8.58: never the way it was) */
++    for (i = 0; i < K_SCENES; i++) if (in >> i & 1 && k_dice_cell(a, i, at)) for (u = 0; u < 4; u++) if ((t < 0 || t == u) && has(a, u, at[u])) {
++        if (way < 0) way = all ? 0 : ((d->pr[u][at[u]] >> 14) + 1 + r / 2 % (K_DICE_WAYS - 1)) % K_DICE_WAYS;
++        d->pr[u][at[u]] = (uint16_t)(way << 14 | r);
++    }
++    again(a, all ? 1300 : in == ALL ? 700 : 60, ms);
+     d->said = (uint8_t)(t < 0 ? 8 : t + 1); d->syl_ms = ms;
+ }
+ static void part_roll(KApp *a, int id, int t, uint32_t ms)   /* the last black key held: a part (one's own song: a scene), or track t in the one that sounds (id -1) */
+@@ -1477,7 +1488,7 @@ static void all_new(KApp *a, uint32_t ms)
+ {
+     KDice *d = &a->dice;
+     if (d->own) { roll_in(a, ALL, -1, ms); d->said = 5; return; }
+-    mark(d); reseed(a, -1);
++    mark(d); reseed(a, -1); d->hand = 0;
+     d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS);
+     again(a, 1300, ms);
+     d->said = 5; d->syl_ms = ms;
+@@ -1517,7 +1528,7 @@ static void key_down(KApp *a, int id, uint32_t ms)
+         if (id == 23) { d->fxk = 1; return; }   /* other effects: once it is let go every track's; held + a track's key its own, + a part's the part's (0.8.34) */
+         if (d->fxk) { if ((id < 7 && !d->own) || (id >= 16 && id < 20)) { d->fxk = 2; fx_roll(a, id < 7 ? 4 + id : id - 16, ms); } return; }
+         if (d->own && id < 16) { if (k_dice_cell(a, id, at)) { stop(a, ms); d->cell = (uint8_t)(d->cell == id + 1 ? 0 : id + 1); d->go = 1; d->go_ms = ms; d->wait = 60; } }
+-        else if (d->own && id >= 16 && id < 20) roll_in(a, ALL, id - 16, ms);
++        else if ((d->own || d->hand) && id >= 16 && id < 20) roll_in(a, ALL, id - 16, ms);
+         else if (id < 7) part_go(a, id, ms);
+         else if (id >= 7 && id < 7 + K_DICE_GENRES) genre(a, id - 7, ms);
+         else if (id == 21) { if (d->had) back(a, ms); }
+@@ -1597,7 +1608,7 @@ int k_dice_dispatch(KApp *a, KAction e)   /* 1: taken (everything but the volume
+         else if (roll && e.type == K_ACT_TYPE_DELTA) { d->sure = 0; all_new(a, e.time_ms); }
+         else if (roll && d->own) genre(a, (d->genre + (e.type == K_ACT_FOCUS_PREV || e.a < 0 ? K_DICE_GENRES - 1 : 1)) % K_DICE_GENRES, e.time_ms);
+         break;
+-    case K_ACT_SOUND_DELTA: if (roll && e.a) { mark(d); d->way = (uint8_t)((d->way + (e.a > 0 ? 1 : K_DICE_WAYS - 1)) % K_DICE_WAYS); d->said = d->own ? 0 : 5; d->syl_ms = e.time_ms; again(a, d->own ? 60 : 700, e.time_ms); } break;
++    case K_ACT_SOUND_DELTA: if (roll && e.a) { mark(d); d->hand = 0; d->way = (uint8_t)((d->way + (e.a > 0 ? 1 : K_DICE_WAYS - 1)) % K_DICE_WAYS); d->said = d->own ? 0 : 5; d->syl_ms = e.time_ms; again(a, d->own ? 60 : 700, e.time_ms); } break;
+     case K_ACT_PARAM_DELTA:
+         if ((d->on == K_DICE_TAP || d->on == K_DICE_SING) && e.b && e.a >= 0 && (e.time_ms - d->go_ms > 250u || e.a == 0)) { knob(a, e.a, e.b > 0, e.time_ms); break; }
+         if (roll && e.b && e.a >= 0 && e.a < 4 && e.time_ms - d->go_ms > 250u) key_down(a, 16 + e.a, e.time_ms); break;   /* (a turn, a roll) */
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index d5cb604..4587dd9 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -55,6 +55,8 @@ typedef struct {
+     uint8_t rk;               /* the last black key is down in ROLL: 1, 2 a part or a track was rolled with it */
+     uint8_t own, cell;        /* the song is not the dice's but the one there was (kept in snap_params, each roll is laid over it); its scene that goes round, 1 .., 0 all of it */
+     uint8_t loose;            /* (0.8.34) EDIT took the song: in no slot until SAVE put it in one (its light says so) */
++    uint8_t hand, hand0;      /* (0.8.58) EDIT's song was worked on by hand: one part, one track, the effects are laid over it as it is (as own); all anew: 0, the dice's again; and the roll before's */
++    uint32_t print;           /* its fingerprint when EDIT took it */
+     uint16_t old_n;           /* its bytes (kept in KApp.snap_params) */
+ } KDice;
+ struct KApp;
+diff --git a/src/kreisel_save.c b/src/kreisel_save.c
+index a3027e1..c93f19b 100644
+--- a/src/kreisel_save.c
++++ b/src/kreisel_save.c
+@@ -446,8 +446,7 @@ static void wait_save(KApp *a, int kind, int slot, int t)
+     a->save_wait_ms = a->clock_ms;
+     say(a, K_BALLOON_SAVE_WAIT);
+ }
+-static uint32_t song_print(const KApp *a);
+-static int song_changed_now(const KApp *a) { return a->song_sum ? song_print(a) != a->song_sum : a->song_changed; }   /* (K3's look waits 500 ms: looked at now) */
++static int song_changed_now(const KApp *a) { return a->song_sum ? k_song_mark(a) != a->song_sum : a->song_changed; }   /* (K3's look waits 500 ms: looked at now) */
+ static char pick_name[K_TRACKS][K_NAME_LEN + 1];
+ const char *k_save_pick_name(int i) { return i == 0 ? "All tracks" : i > 0 && i <= K_TRACKS ? pick_name[i - 1] : ""; }
+ static void pick_open(KApp *a, int slot)   /* (MuckeFM) SOUNDS: which of the song's */
+@@ -660,7 +659,7 @@ int k_save_dispatch(KApp *a, KAction e)
+ /* ------------------------------------------------------------- the transport's tick: K2, K3 --- */
+ /* K3: the song's fingerprint, its file's length and CRC (what a SAVE would write, so a change undone is no change); 0 is "take it
+  * afresh" (k_init, a load, a save) */
+-static uint32_t song_print(const KApp *a)
++uint32_t k_song_mark(const KApp *a)
+ {
+     const size_t n = k_song_print(a, buf, sizeof buf);
+     return n >= 2 ? (uint32_t)n << 16 | (uint32_t)buf[n - 2] | (uint32_t)buf[n - 1] << 8 : 1u;
+@@ -702,10 +701,10 @@ void k_save_tick(KApp *a, uint32_t ms)
+             say(a, rc == 0 ? K_BALLOON_SAVED : K_BALLOON_SAVE_FAIL);
+         }
+     }
+-    if (!a->song_sum) { a->song_sum = song_print(a); a->song_changed = 0; a->song_look_ms = ms; }
++    if (!a->song_sum) { a->song_sum = k_song_mark(a); a->song_changed = 0; a->song_look_ms = ms; }
+     else if ((uint32_t)(ms - a->song_look_ms) >= K_SONG_LOOK_MS) {
+         const uint8_t was = a->song_changed;
+-        a->song_look_ms = ms; a->song_changed = song_print(a) != a->song_sum;
++        a->song_look_ms = ms; a->song_changed = k_song_mark(a) != a->song_sum;
+         if (a->song_changed && !was) a->song_changed_ms = ms ? ms : 1u;   /* (MuckeFM: when it began to differ) */
+     }
+ }
+diff --git a/src/kreisel_save.h b/src/kreisel_save.h
+index 3c9856b..f91d6b8 100644
+--- a/src/kreisel_save.h
++++ b/src/kreisel_save.h
+@@ -79,6 +79,7 @@ int k_save_open_file(KApp *app, const uint8_t *buf, size_t n);
+ /* every tick (k_tick): a save waiting for the transport to stop written once it has (K2); the song looked at for a change since it
+  * was loaded or saved (KApp.song_changed, K3) */
+ void k_save_tick(KApp *app, uint32_t ms);
++uint32_t k_song_mark(const KApp *a);   /* (MuckeFM 0.8.58) the song's fingerprint: another once it is worked on, the same while it plays */
+ void k_save_open(KApp *app);                  /* SAVE: open on SONG, or turn the side */
+ int k_save_dispatch(KApp *app, KAction action);   /* the overlay's input; 1 when it took the action */
+ int k_save_quick(KApp *app, KAction action);  /* SAVE on a synth page over the user preset in hand: asks, then overwrites; 1 when it took the action */
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 8675882..91a285e 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -317,7 +317,7 @@ static void longer(void)   /* (0.8.31) the melody over 2, 4, 8 bars, stretched;
+ static uint32_t cell_sum(int t, int p)
+ {
+     uint32_t h = 7; int i, k; const uint8_t *x;
+-    for (i = 0; i < K_ROLL_NOTES; i++) if (a.roll[t][i].len && a.roll[t][i].at >> 4 == p) h += (a.roll[t][i].at * 31u + a.roll[t][i].note) * 2654435761u ^ (a.roll[t][i].len * 257u + a.roll[t][i].vel);
++    for (i = k_is_drum(&a, t) ? K_ROLL_NOTES : 0; i < K_ROLL_NOTES; i++) if (a.roll[t][i].len && a.roll[t][i].at >> 4 == p) h += (a.roll[t][i].at * 31u + a.roll[t][i].note) * 2654435761u ^ (a.roll[t][i].len * 257u + a.roll[t][i].vel);
+     x = (const uint8_t *)k_lanes(&a, t, p); for (i = 0; i < 2 * K_LANES; i++) h = (h ^ x[i]) * 16777619u;
+     for (k = 0; k < a.n_locks; k++) if (a.locks[k].track == t && a.locks[k].at >> 4 == p) h += (uint32_t)(a.locks[k].at * 7 + a.locks[k].k * 1009 + a.locks[k].lane * 65537 + a.locks[k].v) * 40503u;
+     return h;
+@@ -373,7 +373,7 @@ static void alone(void)
+             for (t = 0; t < 4; t++) { cells(); held(16 + t); if (g < 9) (void)other(m, t); }
+             key(p, 20); wait_ms(200); assert(!a.dice.cell && a.playing);
+         }
+-        key(26, 20); wait_ms(300); key(18, 20); wait_ms(300); act(K_ACT_SELECT_DELTA, 1, 0); wait_ms(300); act(K_ACT_SOUND_DELTA, 1, 0); wait_ms(300); key(23, 20); wait_ms(100); act(K_ACT_KEY, 23, 1); key(17, 20); act(K_ACT_KEY, 23, 0); wait_ms(100);
++        key(26, 20); assert(k_dice_rolling(&a)); wait_ms(1600); key(18, 20); wait_ms(1000); act(K_ACT_SELECT_DELTA, 1, 0); wait_ms(300); act(K_ACT_SOUND_DELTA, 1, 0); wait_ms(300); key(23, 20); wait_ms(100); act(K_ACT_KEY, 23, 1); key(17, 20); act(K_ACT_KEY, 23, 0); wait_ms(100);
+         n1 = k_song_save(&a, b1, sizeof b1); assert(n1 && n1 <= 3584 && a.playing);
+         if (g % 3 == 0) {   /* HOME: the song there was, to the byte */
+             act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); wait_ms(50);
+@@ -384,10 +384,39 @@ static void alone(void)
+         } else {   /* EDIT, and back to it: what was rolled is the song now */
+             uint32_t w; act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_EDIT, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_EDIT, 0); assert(!a.dice.on && a.playing); w = tune();
+             AGAIN(); assert(a.dice.on == K_DICE_ROLL && a.dice.own && tune() == w); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on && tune() == w);
+-            AGAIN(); key(26, 20); wait_ms(300); assert(tune() != w); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(tune() == w && a.dice.loose);
++            AGAIN(); key(26, 20); wait_ms(1600); assert(tune() != w); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(tune() == w && a.dice.loose);
+         }
+     }
+     k_init(&a); k_song_clear(&a); k_open_page(&a, K_PAGE_HOME); enter(); key(26, 20); wait_ms(100); assert(a.dice.on == K_DICE_TYPE && !a.playing);   /* nothing in it: nothing to roll */
+     key(4, 20); key(26, 20); assert(a.dice.on == K_DICE_TAP);
+ }
+-int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); over_loop(); tempo(); longer(); slots(); alone(); puts("dice ok"); return 0; }
++/* (0.8.58) EDIT and back, again and again: a roll is a whole one each time, and what the hand made stays under a track's or a part's */
++static int beats(uint16_t l[8][K_LANES], int *all) { int p, i, n = 0; for (p = 0; p < 8; p++) for (i = 0; i < K_LANES; i++) { const uint16_t x = k_lanes(&a, 0, p)[i]; n += __builtin_popcount(x ^ l[p][i]); *all += __builtin_popcount(x | l[p][i]); l[p][i] = x; } return n; }
++static void edited(void) { EDIT(); if (a.dice.on) act(K_ACT_SAVE, 0, 0); assert(!a.dice.on); wait_ms(200); }
++static void once_more(void)
++{
++    static uint16_t l[8][K_LANES];
++    int g, r, j, all = 0, n = 0, q = 0, p, t;
++    for (g = 0; g < 9; g++) {
++        k_init(&a); a.tool_rng = 31u + (unsigned)g * 7u; roll_one(g); edited();
++        wait_ms(5000); AGAIN(); assert(a.dice.on == K_DICE_ROLL && !a.dice.hand && !a.dice.own); edited();   /* (played, not worked on: the dice's still) */
++        {   uint32_t w, x;
++            k_lanes_mut(&a, 0, 0)[7] ^= 0x5A5A; a.params[1][K_PAGE_MIXER][0] = 33; AGAIN(); assert(a.dice.hand && a.playing); w = k_song_mark(&a);
++            for (r = 0; r < 3; r++) {   /* the voice; the bass in this part; a part: the rest as the hand left it */
++                cells(); if (!r) { key(18, 20); assert(k_dice_rolling(&a)); wait_ms(1200); } else held(r == 1 ? 17 : 2);
++                if (r < 2) for (t = 0; t < 4; t++) for (p = 0; p < 8; p++) assert(t == 2 - r || cell_sum(t, p) == C0[t][p]);
++                assert(a.params[1][K_PAGE_MIXER][0] == 33 && a.playing && a.dice.hand); if (!r) { x = k_song_mark(&a); assert(x != w); key(21, 20); wait_ms(300); assert(k_song_mark(&a) == w); key(21, 20); wait_ms(300); assert(k_song_mark(&a) == x); }   /* (as the file has them: BACK is the song as the hand left it) */
++            }
++            w = tune(); key(26, 20); wait_ms(1600); assert(!a.dice.hand && a.params[1][K_PAGE_MIXER][0] != 33); x = tune(); key(21, 20); wait_ms(300); assert(a.dice.hand && tune() == w); key(21, 20); wait_ms(300); assert(!a.dice.hand && tune() == x);   /* all anew: the dice's; BACK: the hand's */
++            edited();
++        }
++        a.song_from = 3; a.song_changed = 0; wait_ms(100); AGAIN(); assert(a.dice.on == K_DICE_TYPE); key(26, 20); wait_ms(300);
++        for (r = 0; r < 4; r++) {
++            assert(a.dice.own); beats(l, &q);
++            for (j = 0; j < 3; j++) { const int way = a.dice.way; key(26, 20); assert(k_dice_rolling(&a) && a.dice.way != way); wait_ms(1600); assert(a.playing); n += beats(l, &all); }
++            edited(); AGAIN();
++        }
++    }
++    assert(100 * n > 55 * all);   /* (it was 26 % from the second roll on) */
++}
++int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); over_loop(); tempo(); longer(); slots(); alone(); once_more(); puts("dice ok"); return 0; }

@@ -460,3 +460,10 @@ Song Dice rolls one part or one track alone, and songs of one's own; the kick lo
 - GitHub release v0.8.57 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `0093cbc9d4adeba2d7daf048f00695029bdefbf4adf413dff3dae108acbd6915`.
 - Resource hub: comment for 0.8.51 to 0.8.57, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8184491556
+
+## 0.8.58 (2026-12-29)
+
+Song Dice on one's own songs: every roll as new as the first; after EDIT one part or track rolled keeps the hand's work.
+- GitHub release v0.8.58 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `a8c4ac27cd5cdb27ae5a827b5928312fa27c33280fe1aaa25cfabe4c2c1c0df0`.
+- Resource hub: no comment yet (stands at 0.8.57).
