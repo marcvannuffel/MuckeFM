@@ -69,7 +69,7 @@ SEQ page 3 the tracker, all tracks as a table: PRESETS goes to the next track
 ### Patterns first press SEQ
 ALGORITHM choose one of the track’s eight patterns, A to H
 SEQ + SELECT to Duplicate: copy the pattern, SAVE does it
-SEQ + PRESETS Groove: the FM-1 writes a new pattern
+SEQ + PRESETS roll a new pattern. ARP instead: for all tracks
 SEQ + REC empty the pattern
 GLO + PRESETS this pattern gets a sound of its own
 ### Scenes a scene remembers which pattern each track plays

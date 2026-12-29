@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.8.55 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000855`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.8.56 Alpha** | `VERSION` (the package's identity follows: `FM-1_6633` + `000856`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.8.56** (2026-12-29): one track's pattern, or the part that sounds, rolled anew to fit the song; HOME + REC brings back all of what was there.
 - **0.8.55** (2026-12-28): empty steps are dark, 1, 5, 9 and 13 with a trace of light only, so the steps set stand out.
 - **0.8.54** (2026-12-28): the steps set are dimmer, playing and stopped, so the step playing is plain with every step set too.
 - **0.8.53** (2026-12-28): what is now is the brightest key: the step playing is easy to see, the rest stands still and dimmer, the notes spread by how many they are; the tempo is green when an outside MIDI clock leads, grey while it waits for one.

@@ -198,6 +198,12 @@ Not tried by us; follow their instructions.
   **Back to the dice** (0.8.34): while the song from *EDIT* is in no slot, HOME + ARP goes back to step 4 with your beat and melody, and the song as you worked on it plays on. Another roll takes its place, HOME brings it back. Anew: OCT- to the first step. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
+- **Roll one track anew, or a whole part, in a finished song** (0.8.56). *One track*: hold SEQ + turn PRESETS, as before, but the new pattern now fits the song: it goes by the notes that are
+  there (key, scale, the chord the other tracks play just now), and the track keeps its job (a bass stays a bass, a kick a kick, an acid line one). *The part*: hold **SEQ + ARP**: the
+  pattern of every track that plays now, all at once; ARP again: another roll. What is sparse stays sparse, an empty pattern stays empty. Sounds, effects, mixer, scenes and all other patterns stay as
+  they are; another part that uses the same patterns changes with it. The rolled patterns' own step values go. While the song runs it rolls what sounds at that moment: stop, or stay on one scene, to choose.
+  **HOME + REC brings back all of it** (notes, strengths, step values, timing, chances) as it was before the first roll, however often you rolled; before 0.8.56 step values, strengths and timing were lost, and only the
+  last roll came back. The style is Groove's (SEQ + SELECT, *Groove*, K1); K2 *Part* there is the same tool, to try and let go.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
   that scene, 4 bars, at the song's end, in the order pressed (3 3 4 4 2 3 16). REC again, or another page: done. (REC on SONG
   no longer arms recording there.) A key whose scene is still empty adds a hole: the tracks play on as they were until you fill the

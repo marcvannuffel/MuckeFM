@@ -322,7 +322,8 @@ leads, bright shimmering pads, punchy short drums). **ALGORITHM rolls again** (e
 Balearic). K2 says what: **A-D** writes this track's four patterns as a song's parts (A intro, B main, C break, D build: the
 transition, a roll, the kick out before the drop, the bass running up); **This** the main part into the pattern in hand; **Song**
 every track's A-D, scenes 1-4 as those parts, the chain (intro 8, main 16, break 8, build 4, main 16, intro 8) and the style's
-tempo; HOME lets it go and HOME + REC takes the whole song back. Groove rolls too: ALGORITHM gives another take (ghost hits, other
+tempo; HOME lets it go and HOME + REC takes the whole song back; **Part** the pattern every track plays now
+(SEQ held + ARP does it at once). This and Part go by the song's own notes: its key, its scale, the chord that sounds. Groove rolls too: ALGORITHM gives another take (ghost hits, other
 bass notes, another chord voicing) on the same parts.
 A drum track gets all eight lanes, a synth track what
 its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).

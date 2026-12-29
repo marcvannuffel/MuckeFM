@@ -1,0 +1,564 @@
+From 4dd1f8b3e9ae77cbd3b5e14682b7cbae525a3608 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:19:51 +0100
+Subject: [PATCH 315/315] Roll one track or the part that sounds anew, in the
+ song's key and chord; its undo brings everything back
+
+SEQ held + PRESETS goes by the song's notes, SEQ held + ARP rolls every track's pattern that plays. Groove's undo is an
+entry of the history and keeps locks, strengths and timing. The compiler's shortest choices for eight files: 3.4 KB.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt           |   3 +
+ docs/MANUAL.md           |   3 +-
+ platforms/fm1hw/build.sh |   8 +++
+ src/kreisel.c            |  11 ++-
+ src/kreisel.h            |   1 -
+ src/kreisel_dice.c       |  63 ++++++++++++++++-
+ src/kreisel_dice.h       |   1 +
+ src/kreisel_seqtool.c    | 149 ++++++++++++++++++++++++++++-----------
+ tests/roll_test.c        | 108 ++++++++++++++++++++++++++++
+ 9 files changed, 300 insertions(+), 47 deletions(-)
+ create mode 100644 tests/roll_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 45b5be0..decba90 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -283,6 +283,9 @@ add_test(NAME kreisel_song_test COMMAND kreisel_song_test)
+ add_executable(kreisel_dice_test tests/dice_test.c)   # Song Dice: every way in tune, no two songs alike, the mode by its keys
+ target_link_libraries(kreisel_dice_test PRIVATE kreisel_core)
+ add_test(NAME kreisel_dice_test COMMAND kreisel_dice_test)
++add_executable(kreisel_roll_test tests/roll_test.c)   # one track, or the part that sounds, rolled anew: it fits, and all of it comes back
++target_link_libraries(kreisel_roll_test PRIVATE kreisel_core)
++add_test(NAME kreisel_roll_test COMMAND kreisel_roll_test)
+ add_executable(kreisel_lfo_free_test tests/lfo_free_test.c)   # the LFO on the pan, the sends, an engine value
+ target_link_libraries(kreisel_lfo_free_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_lfo_free_test COMMAND kreisel_lfo_free_test)
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index ec10182..92571d5 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -322,7 +322,8 @@ leads, bright shimmering pads, punchy short drums). **ALGORITHM rolls again** (e
+ Balearic). K2 says what: **A-D** writes this track's four patterns as a song's parts (A intro, B main, C break, D build: the
+ transition, a roll, the kick out before the drop, the bass running up); **This** the main part into the pattern in hand; **Song**
+ every track's A-D, scenes 1-4 as those parts, the chain (intro 8, main 16, break 8, build 4, main 16, intro 8) and the style's
+-tempo; HOME lets it go and HOME + REC takes the whole song back. Groove rolls too: ALGORITHM gives another take (ghost hits, other
++tempo; HOME lets it go and HOME + REC takes the whole song back; **Part** the pattern every track plays now
++(SEQ held + ARP does it at once). This and Part go by the song's own notes: its key, its scale, the chord that sounds. Groove rolls too: ALGORITHM gives another take (ghost hits, other
+ bass notes, another chord voicing) on the same parts.
+ A drum track gets all eight lanes, a synth track what
+ its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 13be54e..f8a2776 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -98,6 +98,14 @@ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
+         kreisel_io|kreisel_link|kreisel_param|draw|draw_engines|draw_skin|draw_synth|draw_seq|draw_cards|draw_frame|draw_formant|draw_livefx|draw_dice|draw_input|draw_sheets|draw_labels|draw_song|draw_mixer|draw_header|draw_fx) SMALL=-Oz ;;
+         *) SMALL= ;;
+     esac
++    # (MuckeFM 0.8.56) and the choices of the compiler that come out shortest for that file, measured one by one: 3.4 KB less, the same code
++    case "$(basename "$f" .c)" in
++        kreisel) SMALL="$SMALL -mllvm -disable-block-placement -mllvm -phi-node-folding-threshold=1 -mllvm -inline-threshold=0" ;;
++        draw) SMALL="$SMALL -mllvm -inline-threshold=8 -mllvm -disable-block-placement" ;;
++        draw_engines) SMALL="$SMALL -mllvm -enable-pre=0 -mllvm -phi-node-folding-threshold=1" ;;
++        kreisel_seqtool|kreisel_frame) SMALL="$SMALL -mllvm -phi-node-folding-threshold=1 -mllvm -enable-pre=0" ;;
++        draw_seq|draw_synth|draw_dice) SMALL="$SMALL -mllvm -disable-lsr -mllvm -phi-node-folding-threshold=1" ;;
++    esac
+     cc $APPFLAGS $SMALL -c "$f" -o "$o"
+     OBJS="$OBJS $o"
+ done
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 61ca8a5..dfe955d 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -2966,8 +2966,7 @@ int k_asks(const KApp *a){
+     if(a->save_ask||a->tools_open||a->name_open||(a->save_open&&a->save_act)||(a->settings_open&&a->set_ask)||PLUGS_ASKS(a)||a->smenu_open)return K_ASK_DIALOG;
+     return K_ASK_NONE;
+ }
+-static uint8_t try_song;   /* (MuckeFM) what was tried is Groove's Song: every track, its own way back (k_song_back) */
+-static void tools_let_go(KApp *a){if(a->tools_try>=0){if(try_song)k_song_back(a);else k_seq_tool_revert(a);}a->tools_try=-1;try_song=0;}
++static void tools_let_go(KApp *a){if(a->tools_try>=0)k_seq_tool_revert(a);a->tools_try=-1;}
+ static void tools_close(KApp *a,int keep){if(!keep)tools_let_go(a);a->tools_open=0;a->tools_try=-1;a->tools_stage=0;}
+ static void tools_try_it(KApp *a){
+     const KTool t=k_tools_item(a,a->tools_sel);
+@@ -2975,7 +2974,6 @@ static void tools_try_it(KApp *a){
+     if(t==K_TOOL_DUP&&k_tool_dup_pat(a))return;   /* (0.8.18: onto another pattern: nothing to hear or see here; SAVE does it) */
+     k_seq_tool(a,t,a->tool_x[t],a->tool_y[t]);
+     a->tools_try=(int8_t)a->tools_sel;
+-    try_song=(uint8_t)(t==K_TOOL_GROOVE&&a->tool_y[t]==2);
+ }
+ static int tools_dice(KTool t){return t==K_TOOL_SN_TECHNO||t==K_TOOL_SN_RANDOM||t==K_TOOL_GROOVE||t==K_TOOL_RANDOM||t==K_TOOL_FX_DICE;}   /* (MuckeFM) ALGORITHM rolls again */
+ static void tools_turn(KApp *a,int which,int d){
+@@ -3402,6 +3400,13 @@ static void dispatch(KApp *a,KAction e) {
+         else k_seq_tool(a,K_TOOL_GROOVE,a->tool_x[K_TOOL_GROOVE],1);
+         layout(a);return;
+     }
++    if(e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_ARP && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
++        /* (MuckeFM 0.8.56) SEQ held + ARP: the part that sounds rolled anew, every track's pattern, in the song's key and chord; again: another */
++        if(a->tools_open)tools_close(a,0);
++        a->group_combo=1;
++        k_seq_tool(a,K_TOOL_GROOVE,a->tool_x[K_TOOL_GROOVE],3);
++        layout(a);return;
++    }
+     if(e.type==K_ACT_KEY && e.b && a->group_held==K_GROUP_PATTERN && e.a>=0 && e.a<K_STEPS && !a->menu_open && !a->settings_open &&
+        !a->save_open && !a->save_ask && !a->name_open){
+         /* (MuckeFM) SEQ held + white key N: the track is N steps long (SCALE's LEN, also ARP twice); the tools a long hold opened give way */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index e086e5e..cbe10c2 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -658,7 +658,6 @@ int k_seq_tool(KApp *app, KTool tool, int x, int y);
+  * tool or a take or PRESETS kept (undo_*: one at a time, so an older whole stops the undo there). k_hist_undo / k_hist_redo: one press
+  * (1 done); a value goes back through k_param_set and is told to the link (k_hist_set_tx: as K_ACT_PARAM_SET) */
+ int k_hist_undo(KApp *app);
+-int k_song_back(KApp *app);   /* (MuckeFM) the song as it was before Groove made one (the last thing done): 1 back */
+ int k_hist_redo(KApp *app);
+ void k_hist_value(KApp *app, KPage page, int i, int was);   /* (the core's value writers: was the value before, the track in hand's) */
+ void k_hist_lane(KApp *app, int t, int lane, int step);     /* a drum step switched (either way) */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 8dc4e58..807c28e 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -1021,23 +1021,82 @@ void k_dice_groove_new(KApp *a, int genre)
+     dice(gseed);
+     W = &WAY[genre % K_DICE_GENRES][rn(K_DICE_WAYS)];
+ }
++static uint8_t fkey, fscale, fdeg, fit;   /* (0.8.56) the song's, as its notes have them; fit: there were notes to go by */
++void k_dice_fit(KApp *a, unsigned mask)
++{
++    int h[12] = {0}, c[2][12] = {{0}}, i, j, r, s, t, n = 0, best = -1, own;
++    fit = 0;
++    if (!mask) return;
++    for (t = 0; t < K_TRACKS; t++) if (!k_is_drum(a, t)) for (i = 0; i < K_ROLL_NOTES; i++) {
++        const KNote *q = &a->roll[t][i];
++        if (!q->len) continue;
++        h[q->note % 12] += q->len; n += q->len;
++        if (q->at >> 4 == (a->pattern[t] & K_PAT_M) && !(a->rest >> t & 1)) c[mask >> t & 1][q->note % 12] += q->len * (q->note < 48 ? 2 : 1);   /* (what is low says more) */
++    }
++    if (!n) return;
++    for (r = 0; r < 12; r++) for (s = 0; s < 7; s++) {   /* the key: the scale most of its notes are in; in doubt SCALE's ROOT, and the way's own scale */
++        int v = 4 * h[r] + (r == a->params[a->track][K_PAGE_SCL][0] % 12 ? n : 0) + (s == W->scale);
++        for (i = 0; i < 7; i++) v += 8 * h[(r + SCALE[s][i]) % 12];
++        if (v > best) { best = v; fkey = (uint8_t)r; fscale = (uint8_t)s; }
++    }
++    for (own = 1, i = 0; i < 12; i++) if (c[0][i]) own = 0;   /* (nobody else sounds: its own notes say the chord) */
++    for (best = -1, i = 0; i < 7; i++) {
++        int v = 0;
++        for (j = 0; j < 3; j++) v += c[own][(fkey + SCALE[fscale][(i + 2 * j) % 7]) % 12] * (j ? 1 : 2);
++        if (v > best) { best = v; fdeg = (uint8_t)i; }
++    }
++    fit = 1;
++}
+ int k_dice_groove_bpm(int *swing) { *swing = W->swing; return W->bpm + W->span / 2; }
+ void k_dice_groove(KApp *a, int t, int p, int genre, int part)
+ {
+     static KDice none;
+     const uint8_t root = (uint8_t)(60 + a->params[t][K_PAGE_SCL][0] % 12);
+     const uint32_t uid = k_engine_uid(a->sound[t]);
+-    int i;
++    int i, all = part == 4, kick = 1;   /* (4: the main part, but what was sparse stays sparse) */
+     (void)genre;
+     dice(gseed);
+-    harmony(&root, 1); motif(&none); gripped = 0;
++    harmony(&root, 1);
++    if (fit) { key = fkey; memcpy(sc, SCALE[fscale], 7); chord_on(&C[0], fdeg, W->qn == 5 ? 5 : 4); }
++    motif(&none); gripped = 0;
++    if (all) part = 1;
+     dice(gseed + 7u * (uint32_t)t + 1u); LN = LANES[k_engine_uid(a->sound[t]) == K_UID('D', 'R', 'U', 'M') ? 2 : 0];
+     if (k_is_drum(a, t)) {
+         Beat q;
+         beat(&q, 0);
++        if (all) {
++            const uint16_t *L = k_lanes(a, t, p);
++            int hits = 0;
++            for (i = 0; i < 16 * K_LANES; i++) hits += L[i >> 4] >> (i & 15) & 1;
++            kick = !hits || L[LN[BD]]; if (hits && hits < 6) part = 2;
++        }
++        if (!kick) q.on[BD] = q.on[B2] = 0;   /* (another track's, or none here) */
+         if (part == 1) put(a, t, p, &q); else thin(a, t, p, &q, part);
+         return;
+     }
++    if (fit) {   /* a track keeps its part in the song: what its notes were, else its instrument */
++        const int pre = a->factory[t] < 0 ? -1 : a->factory[t] & 31;
++        int mean = 0, n = 0, first = -1, more = 0;
++        for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[t][i].len && a->roll[t][i].at >> 4 == p) { mean += a->roll[t][i].note; n++; if (first < 0) first = a->roll[t][i].at; more |= first != a->roll[t][i].at; }
++        k_pat_fx_drop(a, t, p); a->chance[t][p] = 0;
++        for (i = 0; i < 8; i++) {   /* (its notes may be used up by the other patterns: a roll that has room) */
++            k_roll_fill(a, t, p, 0, 60); dice(gseed + 7u * (uint32_t)t + 1u + 97u * (uint32_t)i); octave(a, t);
++            if (uid == K_UID('m', 'u', 't', 'r') && pre >= 16 && pre < 20) {   /* a kick: the drums' own */
++                Beat q; int s;
++                dice(gseed + 1u); beat(&q, 0);
++                for (s = 0; s < 16; s++) if (q.on[BD] >> s & 1) k_roll_add(a, t, p, s, snap(48, &C[0], 1), 1, s % 4 ? 92 : 116);
++            } else if (uid == K_UID('m', 'u', 't', 'r') && pre >= 0 && 0xF6A4u >> pre & 1) {
++                const uint32_t was = a->dice.seed[t];
++                a->dice.seed[t] = R; perc(a, t, p, 0, 10); a->dice.seed[t] = was;
++            } else if (all && n && !more) { if (uid == ROLE[3]) chords(a, t, p, 0, 5, 1); else k_roll_add(a, t, p, 0, uid == ROLE[1] || mean < 48 * n ? bass_note(C[0].pc[0]) : snap(mean / n, &C[0], 1), 16, 84); }
++            else if (uid == ROLE[3]) chords(a, t, p, 0, 12, 0);
++            else if (uid == ROLE[2] && (pre == 8 || pre == 9 || pre == 14)) acid(a, t, p, 0, 10);
++            else if (uid == ROLE[1] || (n ? mean < 48 * n : uid != ROLE[2])) bass(a, t, p, 0, 0, 14, W);
++            else voice(a, t, p, 0, 0, 0, 12, n ? mean / n : 65);
++            if (room(a, t)) break;
++        }
++        return;
++    }
+     k_pat_fx_drop(a, t, p); k_roll_fill(a, t, p, 0, 60); a->chance[t][p] = 0;
+     if (uid == ROLE[3]) { chords(a, t, p, 0, 12, part != 1); return; }
+     if (uid == ROLE[2] || uid == K_UID('m', 'u', 't', 'r')) { voice(a, t, p, part & 1, 0, part == 1 ? 0 : 6, part == 1 ? 12 : 5, uid == ROLE[2] ? 67 : 60); return; }
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index f1054c3..c630ebc 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -69,6 +69,7 @@ void k_dice_fx(struct KApp *a, int only, int g, uint32_t seed);   /* other effec
+ void k_dice_make(struct KApp *a);                   /* the song out of the dice (its tracks, sounds, effects, scenes, chain) */
+ /* Groove's parts out of the same ways: track t's pattern p, part 0 intro, 1 main, 2 break, 3 build. roll: other dice */
+ void k_dice_groove(struct KApp *a, int t, int p, int genre, int part);
++void k_dice_fit(struct KApp *a, unsigned mask);      /* (0.8.56) the grooves after it fit the song: its key, scale and the chord that sounds under the tracks in mask, which are about to be rolled; 0: no longer */
+ void k_dice_groove_new(struct KApp *a, int genre);  /* another way and other dice, for the parts after it */
+ int k_dice_groove_bpm(int *swing);                  /* that way's tempo */
+ int k_dice_tone_ok(int pc, int bar);                /* (tests) pc fits the song made last at chord `bar` (0..3): 2 its chord's, 1 its scale's, 0 no */
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index e1e0d4e..88276d3 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -36,10 +36,8 @@ unsigned k_euclid(int k, int rot) {
+ static void (*hist_tx)(KApp *, int, int, int, int);
+ void k_hist_set_tx(void (*tx)(KApp *, int, int, int, int)) { hist_tx = tx; }
+ static KHist *hist_back(KApp *a, int n) { return &a->uh[(a->hist_w + K_UNDO - n) % K_UNDO]; }   /* (n 1: the newest done) */
+-static uint8_t song_ok;   /* (MuckeFM) Groove's song was the last thing done: song_was holds what it replaced */
+ static void hist_push(KApp *a, KHist e)
+ {
+-    song_ok = 0;   /* (MuckeFM: something new: Groove's song is no longer the last thing done) */
+     if (a->hist_chain && a->hist_len) e.kind |= K_HK_CHAIN;
+     a->hist_chain = 0;
+     a->uh[a->hist_w] = e;
+@@ -47,7 +45,7 @@ static void hist_push(KApp *a, KHist e)
+     if (a->hist_len < K_UNDO) a->hist_len++;
+     a->hist_redo = 0;   /* (something new: what was undone is gone) */
+ }
+-void k_hist_clear(KApp *a) { a->hist_len = a->hist_redo = 0; a->hist_chain = 0; song_ok = 0; }
++void k_hist_clear(KApp *a) { a->hist_len = a->hist_redo = 0; a->hist_chain = 0; }
+ void k_hist_value(KApp *a, KPage page, int i, int was)
+ {
+     const int now = k_param_get(a, page, i);
+@@ -136,7 +134,6 @@ int k_hist_can_undo(const KApp *a)
+ int k_hist_undo(KApp *a)
+ {
+     int did = 0;
+-    if (k_song_back(a)) return 1;   /* (MuckeFM: Groove's song, the last thing done: the song before it back, whole) */
+     a->hist_mute++;
+     while (a->hist_len) {
+         const KHist e = *hist_back(a, 1);
+@@ -451,6 +448,88 @@ static void patx_swap(KApp *a, int t, int q) {
+     for (i = 0; i < px_was.nh && a->n_hitx < K_HITX; i++) a->hitx[a->n_hitx++] = px_was.h[i];
+     memcpy(a->undo_preset, &px_now, sizeof px_now);
+ }
++/* (MuckeFM) what Groove replaced (undo_kind 8): the notes, hits, strengths, chances, locks and timing of its tracks (mask), every pattern; its Song's scenes,
++ * chain and tempo too. (0.8.56: an entry of the history as any other, and all of it; before, locks, strengths and timing were gone.) Swapped, never
++ * copied: again puts it forward. The strengths of tracks 1 to 3 in undo_preset's and undo_roll's bytes (one whole at a time) */
++static struct {
++    KNote roll[K_TRACKS][K_ROLL_NOTES];
++    uint64_t chance[K_TRACKS][K_PATTERNS];
++    uint16_t lanes[K_TRACKS][K_PATTERNS][K_LANES], lv3[K_PATTERNS][K_LANES][2];
++    KLock locks[K_LOCKS]; KHitX hitx[K_HITX];
++    int pattern[K_TRACKS];
++    uint8_t scene[K_SCENES][K_TRACKS], snd[K_SCENES][K_TRACKS], psnd[K_TRACKS][K_PATTERNS], chain_loop;
++    KChainEntry chain[K_CHAIN];
++    KVal bpm, swing;
++    uint8_t n_locks, n_hitx, mask, song, take;
++    uint32_t key, sum;   /* rolled what, and what came of it: rolled again with nothing changed since, the first one's is kept */
++} was;
++typedef char was_fits[sizeof ((KApp *)0)->lane_lv[0] * 2 <= sizeof ((KApp *)0)->undo_preset && sizeof ((KApp *)0)->lane_lv[0] <= sizeof ((KApp *)0)->undo_roll ? 1 : -1];
++static void was_x(void *now, void *kept, size_t n)
++{
++    uint8_t *x = now, *y = kept;
++    while (n--) { const uint8_t v = *x; if (!was.take) *x = *y; *y++ = v; x++; }
++}
++/* the entries of the tracks in mask change sides (each begins with its track); what finds no room stays out */
++static void was_list(uint8_t *x, uint8_t *nx, uint8_t *y, uint8_t *ny, int size, int max)
++{
++    int i = 0, j = 0, end = *ny;
++    for (;;) {
++        while (i < *nx && !(was.mask >> x[i * size] & 1)) i++;
++        while (j < end && !(was.mask >> y[j * size] & 1)) j++;
++        if (i < *nx && j < end) { was_x(x + i++ * size, y + j++ * size, (size_t)size); continue; }
++        if (i < *nx) { if (*ny < max) memcpy(y + (*ny)++ * size, x + i * size, (size_t)size); --*nx; memmove(x + i * size, x + *nx * size, (size_t)size); continue; }
++        if (j >= end) return;
++        if (*nx < max) { memcpy(x + *nx * size, y + j * size, (size_t)size); ++*nx; i = *nx; }
++        --end; --*ny; memmove(y + j * size, y + *ny * size, (size_t)size);
++    }
++}
++static void was_swap(KApp *a)
++{
++    int t;
++    for (t = 0; t < K_TRACKS; t++) memcpy(a->lane_pat[t][a->pattern[t] & K_PAT_M], a->lane_on[t], sizeof a->lane_on[t]);
++    if (was.take) { memcpy(was.locks, a->locks, sizeof a->locks); memcpy(was.hitx, a->hitx, sizeof a->hitx); was.n_locks = a->n_locks; was.n_hitx = a->n_hitx; }
++    else {
++        k_off_clear(a);
++        was_list(&a->locks[0].track, &a->n_locks, &was.locks[0].track, &was.n_locks, sizeof(KLock), K_LOCKS);
++        was_list(&a->hitx[0].track, &a->n_hitx, &was.hitx[0].track, &was.n_hitx, sizeof(KHitX), K_HITX);
++        a->lock_gen++;
++    }
++    if (was.song) {
++        was_x(a->pattern, was.pattern, sizeof was.pattern);
++        was_x(a->scene, was.scene, sizeof was.scene); was_x(a->scene_snd, was.snd, sizeof was.snd); was_x(a->pat_snd, was.psnd, sizeof was.psnd);
++        was_x(a->chain, was.chain, sizeof was.chain); was_x(&a->chain_loop, &was.chain_loop, 1);
++        was_x(&a->bpm, &was.bpm, sizeof a->bpm); was_x(&a->swing, &was.swing, sizeof a->swing);
++    }
++    for (t = 0; t < K_TRACKS; t++) if (was.mask >> t & 1) {
++        was_x(a->roll[t], was.roll[t], sizeof was.roll[t]); was_x(a->chance[t], was.chance[t], sizeof was.chance[t]);
++        was_x(a->lane_pat[t], was.lanes[t], sizeof was.lanes[t]);
++        was_x(a->lane_lv[t], t == 3 ? (void *)was.lv3 : t == 2 ? (void *)a->undo_roll : a->undo_preset + t * sizeof a->lane_lv[t], sizeof a->lane_lv[t]);
++        if (was.take) continue;
++        memcpy(a->lane_on[t], a->lane_pat[t][a->pattern[t] & K_PAT_M], sizeof a->lane_on[t]);
++        rebits(a, t);
++    }
++    if (was.song && !was.take) { k_sound_clean(a); for (t = 0; t < K_TRACKS; t++) k_sound_to(a, t, k_pat_sound(a, t, a->pattern[t] & K_PAT_M)); }
++}
++static uint32_t was_sum(const KApp *a)   /* the notes, hits and values of its tracks as one number */
++{
++    uint32_t h = a->lock_gen;
++    int t, k; size_t i;
++    for (t = 0; t < K_TRACKS; t++) if (was.mask >> t & 1) for (k = 0; k < 5; k++) {
++        static const uint16_t N[5] = {sizeof a->roll[0], sizeof a->chance[0], sizeof a->lane_on[0], sizeof a->lane_lv[0], sizeof a->hitx};
++        const void *const P[5] = {a->roll[t], a->chance[t], a->lane_on[t], a->lane_lv[t], a->hitx};
++        for (i = 0; i < N[k]; i++) h = (h ^ ((const uint8_t *)P[k])[i]) * 16777619u;
++    }
++    return h;
++}
++static void was_take(KApp *a, int t, unsigned mask, int song, uint32_t key)
++{
++    const KHist *e = a->hist_len && !a->hist_redo ? hist_back(a, 1) : 0;
++    if (e && (e->kind & 0x7f) == K_HK_WHOLE && (uint16_t)e->was == a->hist_gen && a->undo_kind == 8 && key && was.key == key && was.sum == was_sum(a)) return;
++    was.mask = (uint8_t)mask; was.song = (uint8_t)song; was.key = key;
++    was.take = 1; was_swap(a); was.take = 0;
++    a->undo_t = (int8_t)t; a->undo_kind = 8; a->undo_rec = 0;
++    whole_kept(a);
++}
+ /* the kept state back; swap: what was there kept in its place (UNDO, then UNDO again redoes) */
+ static int put_back(KApp *a, int swap) {
+     void *u = a->undo_roll;
+@@ -497,6 +576,7 @@ static int put_back(KApp *a, int swap) {
+     case 4: { MixSnap was, now; memcpy(&was, u, sizeof was); mix_snap(a, &now); mix_put(a, &was); if (swap) memcpy(u, &now, sizeof now); } return 1;
+     case 5: { FxSnap was, now; memcpy(&was, u, sizeof was); fx_snap(a, t, &now); fx_put(a, t, &was); if (swap) memcpy(u, &now, sizeof now); } return 1;
+     case 6: return preset_back(a, t, swap);
++    case 8: was_swap(a); return 1;
+     case 7: { FxAll was, now; memcpy(&was, u, sizeof was); fxall(a, &now, 0); fxall(a, &was, 1); if (swap) memcpy(u, &now, sizeof now); } return 1;
+     default: return 0;
+     }
+@@ -668,44 +748,34 @@ static int page_tool(KApp *a, KTool tool, int x, int y) {   /* SONG, SOUND, MIXE
+  * track's key (SCALE's ROOT), minor (Balearic: major). */
+ /* (0.8.25) by Song Dice's rules and ways (kreisel_dice.c) */
+ #define K_STYLES 9
+-/* y: 0 this track's A..D as intro, main, break, build; 1 the pattern in hand as the main part; 2 the song: every track's A..D, the
++/* y: 0 this track's A..D as intro, main, break, build; 1 the pattern in hand as the main part, in the song's key and chord; 3 (0.8.56) every track's that sounds now; 2 the song: every track's A..D, the
+  * scenes 1..4 as those parts, the chain intro 8, main 16, break 8, build 4, main 16, intro 8, the style's tempo */
+-static struct {   /* (MuckeFM) what the song was before Groove made one (HOME + REC brings it back; kept until the next edit) */
+-    int pattern[K_TRACKS];
+-    uint16_t steps[K_TRACKS][K_PATTERNS], lane_on[K_TRACKS][K_LANES], lane_pat[K_TRACKS][K_PATTERNS][K_LANES];
+-    KNote roll[K_TRACKS][K_ROLL_NOTES];
+-    uint64_t chance[K_TRACKS][K_PATTERNS];
+-    uint8_t scene[K_SCENES][K_TRACKS], snd[K_SCENES][K_TRACKS], psnd[K_TRACKS][K_PATTERNS], chain_loop;
+-    KChainEntry chain[K_CHAIN];
+-    KVal bpm, swing;
+-} song_was;
+-static void song_keep(KApp *a) {
+-    memcpy(song_was.steps, a->steps, sizeof a->steps); memcpy(song_was.lane_on, a->lane_on, sizeof a->lane_on);
+-    memcpy(song_was.lane_pat, a->lane_pat, sizeof a->lane_pat); memcpy(song_was.roll, a->roll, sizeof a->roll);
+-    memcpy(song_was.chance, a->chance, sizeof a->chance); memcpy(song_was.scene, a->scene, sizeof a->scene); memcpy(song_was.snd, a->scene_snd, sizeof a->scene_snd); memcpy(song_was.psnd, a->pat_snd, sizeof a->pat_snd);
+-    memcpy(song_was.chain, a->chain, sizeof a->chain); song_was.chain_loop = a->chain_loop; song_was.bpm = a->bpm; song_was.swing = a->swing;
+-    memcpy(song_was.pattern, a->pattern, sizeof song_was.pattern);
+-}
+-int k_song_back(KApp *a) {   /* (MuckeFM) the song before Groove's Song, if nothing was changed since: 1 back */
+-    if (!song_ok) return 0;
+-    k_off_clear(a);
+-    memcpy(a->pattern, song_was.pattern, sizeof song_was.pattern);
+-    memcpy(a->steps, song_was.steps, sizeof a->steps); memcpy(a->lane_on, song_was.lane_on, sizeof a->lane_on);
+-    memcpy(a->lane_pat, song_was.lane_pat, sizeof a->lane_pat); memcpy(a->roll, song_was.roll, sizeof a->roll);
+-    memcpy(a->chance, song_was.chance, sizeof a->chance); memcpy(a->scene, song_was.scene, sizeof a->scene); memcpy(a->scene_snd, song_was.snd, sizeof a->scene_snd); memcpy(a->pat_snd, song_was.psnd, sizeof a->pat_snd);
+-    k_sound_clean(a);
+-    { int u; for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, k_pat_sound(a, u, a->pattern[u] & K_PAT_M)); }
+-    memcpy(a->chain, song_was.chain, sizeof a->chain); a->chain_loop = song_was.chain_loop; a->bpm = song_was.bpm; a->swing = song_was.swing;
+-    song_ok = 0;
+-    return 1;
+-}
+ static int groove(KApp *a, int t, int p, int style, int what) {
+     int q, u;
+     int sw;
++    if (what & 1) {   /* this pattern, or (0.8.56) the part: the pattern each track plays now; one with no notes stays empty, unless all are */
++        unsigned m = what == 1 ? 1u << t : 0, any = 0;
++        uint32_t key = 0;
++        for (u = 0; u < K_TRACKS; u++) {
++            const int pu = a->pattern[u] & K_PAT_M;
++            key = key << 4 | (unsigned)pu;
++            if (what == 1 || a->rest >> u & 1 || k_track_missing(a, u) || k_track_empty(a, u)) continue;
++            any |= 1u << u;
++            if (a->steps[u][pu]) m |= 1u << u;
++            if (k_is_drum(a, u)) for (q = 0; q < K_LANES; q++) if (k_lanes(a, u, pu)[q]) m |= 1u << u;
++        }
++        if (!m) m = any;
++        if (!m) return 0;
++        was_take(a, t, m, 0, key << 8 | m << 4 | 1u);
++        k_dice_groove_new(a, style); k_dice_fit(a, m);
++        for (u = 0; u < K_TRACKS; u++) if (m >> u & 1) k_dice_groove(a, u, a->pattern[u] & K_PAT_M, style, what == 3 ? 4 : 1);
++        k_dice_fit(a, 0);
++        was.sum = was_sum(a);
++        return 1;
++    }
++    was_take(a, t, what ? 15u : 1u << t, what, 0);
+     k_dice_groove_new(a, style);
+-    if (what == 1) { k_dice_groove(a, t, p, style, 1); return 1; }
+     if (what == 0) { for (q = 0; q < 4; q++) k_dice_groove(a, t, q, style, q); return 1; }
+-    song_keep(a);
+     for (u = 0; u < K_TRACKS; u++) if (!k_track_missing(a, u)) for (q = 0; q < 4; q++) k_dice_groove(a, u, q, style, q);
+     for (q = 0; q < K_SCENES; q++) for (u = 0; u < K_TRACKS; u++) a->scene[q][u] = q < 4 ? (uint8_t)q : K_SCENE_FREE;
+     for (u = 0; u < K_TRACKS; u++) k_sound_to(a, u, 0);
+@@ -716,7 +786,6 @@ static int groove(KApp *a, int t, int p, int style, int what) {
+         a->chain_loop = 1; }
+     a->bpm = (KVal)k_dice_groove_bpm(&sw); a->swing = (KVal)sw;   /* (0.8.25: the tempo that plays; it was written where nothing reads it) */
+     for (u = 0; u < K_TRACKS; u++) { k_pattern_set(a, u, 0); }
+-    song_ok = 1;   /* (after: nothing it did itself counts as a new edit) */
+     return 1;
+ }
+ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+@@ -754,7 +823,7 @@ int k_seq_tool(KApp *a, KTool tool, int x, int y) {
+         rebits(a, t);
+         return 1;
+     }
+-    if (tool == K_TOOL_GROOVE) { const int w = clampi(y, 0, 2); if (w != 2) keep(a, t); return groove(a, t, p, clampi(x, 0, K_STYLES - 1), w); }
++    if (tool == K_TOOL_GROOVE) return groove(a, t, p, clampi(x, 0, K_STYLES - 1), clampi(y, 0, 3));
+     if (drum && (tool == K_TOOL_TRANSPOSE)) return 0;
+     keep(a, t);
+     if (drum) {
+@@ -852,7 +921,7 @@ static const ToolDesc TD[K_TOOL_COUNT] = {   /* name, its values: label, range,
+     [K_TOOL_SN_INIT] = {"Init", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_RANDOM] = {"Random", "AMT", 0, 5, 100, 30, 0, 0, 0},
+     [K_TOOL_SN_TECHNO] = {"Style", "AMT", "STYL", 5, 100, 100, 0, 7, 0},
+-    [K_TOOL_GROOVE] = {"Groove", "STYL", "WHAT", 0, 8, 0, 0, 2, 0},
++    [K_TOOL_GROOVE] = {"Groove", "STYL", "WHAT", 0, 8, 0, 0, 3, 0},
+     [K_TOOL_SN_COPY] = {"Copy", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_PASTE] = {"Paste", 0, 0, 0, 0, 0, 0, 0, 0},
+     [K_TOOL_SN_DUP] = {"Duplicate", "TO", 0, 0, 7, 1, 0, 0, 0},
+@@ -925,7 +994,7 @@ void k_tool_val_text(const KApp *a, KTool t, int which, char *out, int n) {
+     else if (t == K_TOOL_CHANCE) { if (which) { if (v) snprintf(out, (size_t)n, "All"); else snprintf(out, (size_t)n, "%d", step_in_hand(a, a->track) + 1); } else snprintf(out, (size_t)n, "%d%%", v); }   /* (the step in hand, numbered) */
+     else if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM || (t == K_TOOL_SN_TECHNO && !which)) snprintf(out, (size_t)n, "%d%%", v);
+     else if ((t == K_TOOL_SN_TECHNO && which) || ((t == K_TOOL_GROOVE || t == K_TOOL_FX_DICE) && !which)) snprintf(out, (size_t)n, "%s", k_dice_genre(clampi(v, 0, 8)));
+-    else if (t == K_TOOL_GROOVE) snprintf(out, (size_t)n, "%s", v == 2 ? "Song" : v ? "This" : "A-D");
++    else if (t == K_TOOL_GROOVE) snprintf(out, (size_t)n, "%s", v == 3 ? "Part" : v == 2 ? "Song" : v ? "This" : "A-D");
+     else if (t == K_TOOL_FX_DICE) snprintf(out, (size_t)n, "%s", v ? "All" : "This");
+     else if (t == K_TOOL_FX_INIT) snprintf(out, (size_t)n, "%s", v == 2 ? "Both" : v ? "2" : "1");
+     else if (t == K_TOOL_DUP && which) snprintf(out, (size_t)n, "%s", v ? "Lane" : "Pat");
+diff --git a/tests/roll_test.c b/tests/roll_test.c
+new file mode 100644
+index 0000000..eee53ec
+--- /dev/null
++++ b/tests/roll_test.c
+@@ -0,0 +1,108 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* (0.8.56) One track's pattern, or the part that sounds, rolled anew (Groove's This and Part: SEQ held + PRESETS, SEQ held + ARP): it fits the
++ * song's notes, touches nothing else, and HOME + REC brings back all there was, however often it was rolled. roll_test OUT: how well it fits */
++#undef NDEBUG
++#include "kreisel.h"
++#include "kreisel_song.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#ifdef ROLL_PLUGINS
++void audit_plugins(void);   /* (with MuckeFM's instruments built in) */
++#else
++#define audit_plugins()
++#endif
++static KApp a, was;
++static uint32_t now;
++static void act(KActionType t, int x, int y) { now += 7; k_dispatch(&a, (KAction){t, x, y, now}); }
++static uint32_t h_of(const void *p, size_t n, uint32_t h) { const uint8_t *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
++/* all a pattern holds (q -1: every one), in whatever order its values lie */
++static uint32_t pat(const KApp *k, int t, int q)
++{
++    uint32_t s = 0; int i, p;
++    for (i = 0; i < K_ROLL_NOTES; i++) if (k->roll[t][i].len && (q < 0 || k->roll[t][i].at >> 4 == q)) s += h_of(&k->roll[t][i], sizeof(KNote), 1);
++    for (i = 0; i < k->n_locks; i++) if (k->locks[i].track == t && (q < 0 || k->locks[i].at >> 4 == q)) s += h_of(&k->locks[i], sizeof(KLock), 2);
++    for (i = 0; i < k->n_hitx; i++) if (k->hitx[i].track == t && (q < 0 || k->hitx[i].at >> 4 == q)) s += h_of(&k->hitx[i], sizeof(KHitX), 3);
++    for (p = 0; p < K_PATTERNS; p++) if (q < 0 || p == q) {
++        s = h_of(k_lanes(k, t, p), 2 * K_LANES, s); s = h_of(k->lane_lv[t][p], sizeof k->lane_lv[t][p], s);
++        s = h_of(&k->chance[t][p], 8, s); s = h_of(&k->steps[t][p], 2, s);
++    }
++    return s;
++}
++static uint32_t rest_of(const KApp *k)   /* what no roll may touch: sounds, effects, mixer, scenes, chain, tempo */
++{
++    uint32_t h = h_of(k->params, sizeof k->params, 7);
++    h = h_of(k->scene, sizeof k->scene, h); h = h_of(k->chain, sizeof k->chain, h); h = h_of(k->scene_fx, sizeof k->scene_fx, h); h = h_of(k->pattern, sizeof k->pattern, h);
++    h = h_of(k->sound, sizeof k->sound, h); h = h_of(k->factory, sizeof k->factory, h); h = h_of(k->pat_snd, sizeof k->pat_snd, h);
++    return h + (uint32_t)k->bpm * 77u + (uint32_t)k->swing + k->mute;
++}
++static void song(int g, int w, int r)
++{
++    int i;
++    k_init(&a); a.dice.genre = (uint8_t)g; a.dice.way = (uint8_t)w;
++    for (i = 0; i < 5; i++) a.dice.seed[i] = (uint32_t)(r * 977 + i * 131 + g * 7 + w);
++    k_dice_make(&a); k_hist_clear(&a);
++}
++int main(int argc, char **argv)
++{
++    long in = 0, all = 0, chord = 0, strong = 0, moved = 0, tries = 0, few = 0, same = 0, key = 0;
++    int g, w, r, s, t, i, n, q;
++    audit_plugins();
++    for (g = 0; g < K_DICE_GENRES; g++) for (w = 0; w < K_DICE_WAYS; w++) for (r = 0; r < 8; r++) {
++        uint32_t keep, p0[4][8]; unsigned pcs;
++        song(g, w, r); s = r * 2 % 16; k_scene_apply(&a, s); a.track = r & 3; a.tool_rng = (uint32_t)(r + 5) * 7919u; a.tool_x[K_TOOL_GROOVE] = (int16_t)g;
++        if (r & 1) { a.off[0] = (KNote){3, 1, 60, 100, 0}; a.off_t[0] = 1; a.n_off = 1; }
++        was = a; keep = rest_of(&a); for (pcs = 0, t = 1; t < 4; t++) if (!k_is_drum(&a, t)) for (i = 0; i < K_ROLL_NOTES; i++) if (a.roll[t][i].len) pcs |= 1u << a.roll[t][i].note % 12;
++        for (t = 0; t < 4; t++) for (q = 0; q < 8; q++) p0[t][q] = pat(&a, t, q);
++        /* the part, five times over */
++        for (n = 0; n < 5; n++) {
++            act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0); act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_ARP, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_ARP, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0);
++            assert(rest_of(&a) == keep && a.page == was.page);
++            for (t = 0; t < 4; t++) for (q = 0; q < 8; q++) {
++                const int here = q == (a.pattern[t] & 7) && !(a.rest >> t & 1);
++                if (!here) { assert(pat(&a, t, q) == p0[t][q]); continue; }
++                tries++; moved += pat(&a, t, q) != p0[t][q];
++                if (k_is_drum(&a, t)) { int any = 0, old = 0, l; for (l = 0; l < K_LANES; l++) { any |= k_lanes(&a, t, q)[l]; old |= k_lanes(&was, t, q)[l]; } assert(!any == !old); }
++                else {
++                    int c = 0;
++                    assert(!a.steps[t][q] == !was.steps[t][q]);
++                    for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *k = &a.roll[t][i]; if (!k->len || k->at >> 4 != q) continue;
++                        c++; assert((k->at & 15) + k->len <= 16 && k->note >= 24 && k->note <= 104);
++                        all++; key += pcs >> k->note % 12 & 1; { int f = 0, b; for (b = 0; b < 4; b++) { const int v = k_dice_tone_ok(k->note % 12, b); if (v > f) f = v; } in += f > 0; if (!(k->at & 3)) { strong++; chord += f == 2; } } }
++                    few += c && !k_roll_left(&a, t);
++                }
++            }
++        }
++        act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_REC, 0, 0); act(K_ACT_HOME_UP, 0, 0);   /* once: all of it as it was before the first */
++        for (t = 0; t < 4; t++) assert(pat(&a, t, -1) == pat(&was, t, -1));
++        assert(rest_of(&a) == keep && !a.hist_len);
++        { uint32_t x; assert(k_hist_redo(&a)); x = pat(&a, 1, -1); assert(k_hist_undo(&a) && k_hist_redo(&a) && pat(&a, 1, -1) == x && k_hist_undo(&a)); for (t = 0; t < 4; t++) assert(pat(&a, t, -1) == pat(&was, t, -1)); }
++        /* one track: no other touched; a value turned after it, then two steps back */
++        t = a.track; q = a.pattern[t] & 7;
++        for (n = 0; n < 3; n++) { act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0); act(K_ACT_SOUND_DELTA, n & 1 ? -1 : 1, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0); }
++        for (i = 0; i < 4; i++) { int p; for (p = 0; p < 8; p++) assert((i == t && p == q) || pat(&a, i, p) == p0[i][p]); }
++        same += pat(&a, t, q) == p0[t][q];
++        { const uint32_t x = pat(&a, t, -1); const int v = a.params[t][K_PAGE_MIXER][0]; k_open_page(&a, K_PAGE_MIXER);
++          a.params[t][K_PAGE_MIXER][0] = (KVal)(v - 1); k_hist_value(&a, K_PAGE_MIXER, 0, v);
++          if (a.hist_len == 2) { assert(k_hist_undo(&a) && pat(&a, t, -1) == x); } else a.params[t][K_PAGE_MIXER][0] = (KVal)v; }
++        assert(k_hist_undo(&a)); for (i = 0; i < 4; i++) assert(pat(&a, i, -1) == pat(&was, i, -1));
++        /* rolled, a step set by hand, rolled: the step is not lost, one back brings it */
++        k_open_page(&a, K_PAGE_STEP); assert(k_seq_tool(&a, K_TOOL_GROOVE, g, 1));
++        if (!k_is_drum(&a, t)) { uint32_t x; int nn = 61; if (k_roll_add(&a, t, q, 5, nn, 1, 77) >= 0) { x = pat(&a, t, -1); assert(k_seq_tool(&a, K_TOOL_GROOVE, g, 1)); assert(k_hist_undo(&a) && pat(&a, t, -1) == x); } }
++        /* A..D and the whole song: back whole, values of steps too */
++        a = was; assert(k_seq_tool(&a, K_TOOL_GROOVE, g, 0) && k_hist_undo(&a)); for (i = 0; i < 4; i++) assert(pat(&a, i, -1) == pat(&was, i, -1));
++        a = was; assert(k_seq_tool(&a, K_TOOL_GROOVE, g, 2) && k_hist_undo(&a)); for (i = 0; i < 4; i++) assert(pat(&a, i, -1) == pat(&was, i, -1));
++        assert(rest_of(&a) == keep);
++    }
++    if (argc > 1) { (void)argv; printf("notes %ld, of the song's own notes %ld, in the scale %ld, strong ones in a chord %ld of %ld, new %ld of %ld, full %ld, one track the same %ld of 288\n", all, key, in, chord, strong, moved, tries, few, same); }
++    assert(key * 100 >= all * 93 && in * 100 >= all * 97 && moved * 100 >= tries * 90 && same < 15);
++    {   /* a song by hand, F sharp minor, SCALE's ROOT never set: the bass rolled follows the chord held (D F# A), and an empty song gets a part all the same */
++        k_init(&a); for (t = 0; t < 4; t++) { k_roll_fill(&a, t, 0, 0, 60); }
++        for (i = 0; i < 8; i++) { static const uint8_t N[8] = {66, 68, 69, 71, 73, 74, 76, 78}; k_roll_add(&a, 2, 1, i * 2, N[i], 2, 100); }
++        k_roll_add(&a, 3, 0, 0, 62, 16, 90); k_roll_add(&a, 3, 0, 0, 66, 16, 90); k_roll_add(&a, 3, 0, 0, 69, 16, 90); k_roll_add(&a, 1, 0, 0, 40, 1, 90);
++        for (r = 0; r < 200; r++) { a.track = 1; assert(k_seq_tool(&a, K_TOOL_GROOVE, r % 9, 1));
++            for (i = 0; i < K_ROLL_NOTES; i++) if (a.roll[1][i].len) { const int pc = a.roll[1][i].note % 12; assert(0xB56u >> pc & 1); if (!(a.roll[1][i].at & 3)) assert(pc == 2 || pc == 6 || pc == 9 || pc == 1 || pc == 4); } }
++    }
++    puts("roll ok"); return 0;
++}

@@ -446,3 +446,10 @@ Empty steps are dark, so the steps set stand out.
 - GitHub release v0.8.55 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `603d58ff69cb36071f843a3ebf0750a7f1d2afa85bfc7f09979a50a7411b3feb`.
 - Resource hub: no comment yet (0.8.51 to 0.8.54 neither).
+
+## 0.8.56 (2026-12-29)
+
+One track's pattern, or the part that sounds, rolled anew to fit the song; HOME + REC brings back all of it.
+- GitHub release v0.8.56 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `8559d13676e6dc607e04b7142d9dcf1e8f478c4b203db786ce7fdd6c327a03fc`.
+- Resource hub: no comment yet (0.8.51 to 0.8.55 neither).
