@@ -195,13 +195,19 @@ Not tried by us; follow their instructions.
   1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes
   a step back. **The lights** (0.8.34): SAVE and EDIT breathe while the song is in no slot; after *EDIT* SAVE goes on breathing until it is saved. A question makes SAVE and HOME blink: SAVE goes on, HOME brings the old song back.
   **Effects for one only** (0.8.34): hold black 8 (or FX) and press black 1–4: only that track's effects; or white 1–7: that part of the song gets another Live FX (an echo, a filter, a gate ...; the build's end is broken up), and plays from there. BACK takes it back.
+  **One part or one track alone** (0.8.57): hold the last black key (*ROLL*) and press white 1–7: only that part is rolled anew, all else stays, and it plays from there; or black 1–4: only that track, in the part that sounds.
+  Pressed alone the key rolls the whole song, now when you let it go. *BACK* takes either back. Parts share patterns (the main part and the voice, say): what they share changes in both. What you rolled
+  alone stays when you then roll another track everywhere (black 1–4), and goes with a new song.
+  **A song of your own** (0.8.57): HOME + ARP, and before you pick a type the last black key (*MY SONG*): the song you had, on the dice. White 1–16 are its scenes: a press and that one goes round, again: the whole song (a song without scenes:
+  its patterns A to H). The last black key held + a scene: only that one anew; + black 1–4: only that track in it; alone: all of it. Black 1–4 alone: that track everywhere. SELECT picks the style, PRESETS a way of it, black 8 other effects. The rolls go by your
+  song's key and chords; its sounds, tempo, scenes and empty patterns stay. HOME: your song as it was, to the last note. SAVE: the rolled one in a free slot, yours stays in its own; EDIT: work on it.
   **Back to the dice** (0.8.34): while the song from *EDIT* is in no slot, HOME + ARP goes back to step 4 with your beat and melody, and the song as you worked on it plays on. Another roll takes its place, HOME brings it back. Anew: OCT- to the first step. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Roll one track anew, or a whole part, in a finished song** (0.8.56). *One track*: hold SEQ + turn PRESETS, as before, but the new pattern now fits the song: it goes by the notes that are
   there (key, scale, the chord the other tracks play just now), and the track keeps its job (a bass stays a bass, a kick a kick, an acid line one). *The part*: hold **SEQ + ARP**: the
   pattern of every track that plays now, all at once; ARP again: another roll. What is sparse stays sparse, an empty pattern stays empty. Sounds, effects, mixer, scenes and all other patterns stay as
-  they are; another part that uses the same patterns changes with it. The rolled patterns' own step values go. While the song runs it rolls what sounds at that moment: stop, or stay on one scene, to choose.
+  they are; another part that uses the same patterns changes with it. A value that moves from step to step (a filter opening) goes on over the new notes (0.8.57); a step's single extra goes. While the song runs it rolls what sounds at that moment: stop, or stay on one scene, to choose.
   **HOME + REC brings back all of it** (notes, strengths, step values, timing, chances) as it was before the first roll, however often you rolled; before 0.8.56 step values, strengths and timing were lost, and only the
   last roll came back. The style is Groove's (SEQ + SELECT, *Groove*, K1); K2 *Part* there is the same tool, to try and let go.
 - **Scenes onto the song in a row** (0.8.12): on SONG press REC (lit, a red dot at the top), then white keys: each adds an entry of
