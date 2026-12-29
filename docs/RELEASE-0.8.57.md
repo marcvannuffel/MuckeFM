@@ -11,7 +11,7 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **A song of your own**: HOME + ARP, then the last black key (**MY SONG** on the screen). White 1-16 are its scenes, one goes round, the same key again plays the whole song; without scenes, the white keys are patterns A-H. Roll a scene, a track or all of it, choose a style with SELECT. HOME brings your song back exactly as it was; SAVE puts the new one in a free slot.
 - **Older faults fixed**, found by a test that presses keys at random: the FX knob of a drum lane could show a wrong position; long notes could come back shorter after loading; the drum machine's loudest hits could crackle; after EDIT, a new roll and HOME, Song Dice had forgotten the beat and the melody.
 - Nothing was taken out to make room. The songs compared sound exactly as before.
-- Not yet tried on the FM-1 itself (the emulator, 74 automatic tests).
+- Tested on the FM-1 itself, in the emulator and by 74 automatic tests.
 
 **New in 0.8.56** (roll a part of a song, keep the rest)
 - **One track anew**: hold SEQ + turn PRESETS, as before, but the new pattern now fits the song. It goes by the notes that are there: the key, the scale, the chord the other tracks play. A bass stays a bass, a kick a kick.
@@ -38,20 +38,17 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Whose clock is it?** The tempo at the top right is green while an outside MIDI clock leads, grey while the FM-1 waits for one and none comes, white on its own clock. Settings (hold HOME, HOME again), tab MIDI: *Clock: Follow* takes the clock over USB.
 - With the LEDs on DIM the faint lights are a little brighter, so that steps set and empty stay apart.
 - Songs sound exactly as before (compared sample by sample).
-- These changes are not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.52** (the same lights everywhere)
 - **The pattern on the keys, on every page**: turn the white keys to notes with the last black key, on HOME, SEL, FX or any other page, and the pattern's notes are lit as on the piano roll, the brighter the sooner their turn comes. In 0.8.51 they were dark there.
 - Selecting or deleting one note by its key stays with the piano roll, where you see it.
 - Songs sound exactly as before (compared sample by sample).
-- This change is not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.51** (see where you are)
 - **The piano roll's keys show the pattern**: every note of it is lit on its key, the brighter the sooner its turn comes. Full: the step in the box, or, playing, what sounds now. Before, the keys were dark while playing and on an empty step. A key whose note is not in the step only sounds. With the arpeggiator on, its own note is lit as before.
 - **The line under the header, on every page**: the steps that are set in the track's colour, the step in hand white. Playing it fills up as before; while a whole song plays it shows the way to the next scene.
 - **Fixed: a copied pattern** (Duplicate, GLO + SAVE, SONG's K4) took the values of steps that were switched off along, unseen; a note put there later sounded with them. In 0.8.50 only. Such a step is empty in the copy now.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.50** (steps and notes: one behaviour everywhere)
 
@@ -62,14 +59,12 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Back to normal**: in the step menu HOME + a knob now resets every value, PROB, VEL, LEN, RTCH and TIME too; HOME + the step's own key resets the whole step, its notes stay.
 - **The octave goes to the notes**: another track or pattern, the piano roll opened, the white keys turned to notes: the keys are where most of the notes are. OCT with the last black key moves them as before.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.49** (chords on a step)
 - **A chord comes back whole**: switch its step off and on again and all its notes are there, with their lengths and velocities. Before, one note came back. Play a key in between and the step takes that note instead.
 - The step's own sound and mixer values and its chance do not come back with it.
 - **One note of a chord, by its key**: on ROLL, not recording, press the key of a note on the step in the box and that note is selected: K2 its pitch, K3 its length, K4 its velocity. The other notes stay. Any other key only plays.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.48** (the step menu, put right)
 - **Hold a step and its menu opens**, on STEP and DRUM again as on every other page whose white keys are steps. It stays when you let go.
@@ -79,7 +74,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - Hold a step and turn a knob at once: the menu opens and shows what you turn.
 - As in 0.8.47: a tap selects a step, the next tap takes it off.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.47** (editing one step)
 - **A tap selects a step.** An empty step goes on, as before. A step that is on is selected first, its key breathes; tap it again and it is off. So no step goes off only because you want to change it.
@@ -88,7 +82,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **SELECT no longer moves a held step in time** by accident: that is TIME in the box now.
 - **The breathing lights** are calmer and easier to see: finer steps in the light, a little brighter, a quicker breath.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.46** (steps, notes and lights)
 - **A new step gets the note you touched last.** Play a black key, and the steps you tap next get its note, on every synth. Tap, hold or change a step that is there, and they get that step's. Before, they kept an old note.
@@ -97,13 +90,11 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **No more flicker** when the last black key, HOME or SAVE breathes: the light no longer goes down to where it flickers.
 - **The Companion:** its live help says in plain words what the keys do on the page you are on, as the cheatsheet does, and the page is all in English.
 - Songs sound exactly as before (compared sample by sample).
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.45** (even levels in new songs)
 - **The instruments are about equally loud** at the same LEVEL: Nebel 8 dB up, Fune's synths and other plugins 8 dB down. No more jump while you turn through them with ALGORITHM.
 - **Weak is really soft with Kiesel**: 5 to 8 dB under *Normal*, it was 1 dB at most. For ghost notes and quiet hats. Run the installer's step 2 again for it.
 - **Only in new songs**: begun with *New*, or at power-on without a saved song. The songs you have, and Song Dice's, sound exactly as before (compared sample by sample). An older firmware plays a new song without the evening.
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.44** (what we learned while making the how-to films)
 - **DUCK listens to the kick alone**: SRC has *Kick* after T4. The bass or the pads give way to the bass drums (Kiesel's two, the Drum's first), no longer to every hat and snare. An older firmware plays such a song with T4 as the source.
@@ -115,27 +106,23 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Stier**: the presets are nearer in level. The loudest (*Fat Saw*, *Drive Bass*, *Posaune*, *Fat Octave*) are 1 to 4 dB softer, the quiet ones a little louder, *Jungle Sub* 8 dB and brighter. New: *Dirty Roll*. **Mops**, new: *Reed*, a rough, breathy voice. **Mutter**: SEQP says *Off* instead of *Aus*.
 - **Your songs sound as before**; they keep their own values. For the new sounds run the installer's step 2 again: the instruments are installed apart from the firmware.
 - In the browser: *Keller* and *Rauch* to play. New films on the site: *One step* and *Exceptions*.
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.43** (a drum lane on its own way; Kiesel and Drum)
 - **Not every drum has to go through the effects.** Pick the lane, then EDIT (Drum: twice): K1 *FX* *1+2* through both inserts, *2* through FX 2 alone, *Dry* past them. Dirt on the snare only: the distortion in FX 1, the other lanes on *Dry*.
 - **Reverb or delay for one lane**: K2 *BUS1* and K3 *BUS2* there are what this lane alone sends. It leaves before the inserts.
 - **One hit its own way**: on the drum page hold a step and turn PRESETS two clicks, K2 *FX*.
 - The picture shows all eight lanes. The values are the track's, for every pattern, and saved with the song. Songs you have sound as before; an older firmware plays the new ones without these values.
-- Not yet tried on the FM-1 itself (the emulator, 72 automatic tests).
 
 **New in 0.8.42** (the page buttons turn the rows)
 - **ENV is one line of rows**: pressed again it goes to the next row, as SELECT does, through ENV 1 and ENV 2 (Stier and Mutter: their own envelopes, then ENV 2). The dots at the foot stay the same number. Before, the number of dots changed with every press, and on Stier and Mutter SELECT left the envelopes.
 - **SEL, EDIT, LFO and FX pressed again** go to the next row too, after the last to the first.
 - From ENV 1 to ENV 2 it is two presses now instead of one.
-- Not yet tried on the FM-1 itself (the emulator, 71 automatic tests).
 
 **New in 0.8.41** (a sound of its own for a pattern)
 - **The kick thin in pattern A, fat in pattern B, on the same track**: on the pattern hold GLO and turn PRESETS. The first click shows what plays, the next gives the pattern a copy of the sound. Shape it; the other patterns stay as they are.
 - **The sound comes with the pattern**, right on the bar: by hand, in scenes, in the song. A small 2 on the sign in the top line says so; on SONG the cell reads *B2*.
 - It holds all of the sound, ENV and LFO, and on a drum track every lane. Effects, level and sends stay the track's. Several patterns can share one. Up to eight in a song, together with the other instruments of scenes.
 - The instruments themselves have not changed since 0.8.36. An older firmware plays a song made with this one with the track's sound in every pattern.
-- Not yet tried on the FM-1 itself (the emulator, 71 automatic tests).
 
 **New in 0.8.40** (Match)
 - **Companion: MATCH**, a master towards a song you like. Pick a song from your device; its tone, loudness, density and width are measured, and your take goes most of the way there, gently. Compare with RAW at the same spot. Nothing is uploaded, and the song is not kept, only what was measured.
@@ -212,7 +199,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Song Dice explains itself**: BACK, EDIT and FX stand right over their keys, BACK only once there is something to go back to. The first line also says in turn how to go a step back (OCT-) or out (HOME), and that PRESETS plays another way of the genre.
 - **One hit into the reverb, in any song**: on STEP or DRUM hold a step and turn PRESETS; now K1 is this step's level, K2 its pan, K3 its reverb (B1), K4 its delay (B2). PRESETS turned back: the sound's values again. (In 0.8.31 a knob on the mixer had to be turned first; its notes did not say so.)
 - **Room for more**: tables the FM-1 never used are no longer in its firmware, 5.2 KB of the flash are free again. Nothing you can use was taken out.
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.31** (Song Dice plays along with you)
@@ -223,13 +209,11 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Single hits thrown into the reverb or the delay**, the rest dry, as in dub. In your own songs too (see 0.8.32).
 - **Your beat comes back** in fills and in the second drop.
 - **Fixed: steps in patterns E–H** did not take values or timing of their own (locks, nudge, ratchet). Song Dice's acid line now really opens in the second drop.
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.30** (a clean kick under effects)
 - **LOWS** (ARP twice, second row, K3): set to *Dry*, what is under some 160 Hz goes past the track's effects, the reverb and the delay. The kick or the bass stays clean and strong while the rest gets the dirt. On every track; *FX* is the start, so your songs sound as before.
 - **Song Dice uses it** on the drums and the bass: distortion took up to 5 dB off the kick's low end, now next to nothing. Its drum effects are set anew, and the drums' reverb follows the genre: nearly dry in DnB and Jungle, wide in Dub and Ambient.
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.29** (Song Dice: other drums with every roll, more surprise)
@@ -240,12 +224,10 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Your chord as you played it**: where the song has chords, all the notes you gripped are heard, and played chords bring a chord track more often.
 - **Sticks and whistle reach lower**: the sticks go from a deep log drum to a click, the whistle starts an octave lower.
 - More chance also means an odd roll now and then: roll again, or roll only that part (black 1–4).
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.28** (a whistle like a mouth's)
 - **Song Dice whistles with its mouth now**: a little breath on the note, notes that slide into one another with a bit of air between them, and a vibrato that comes only when you hold a note. In the whistling step, and in the songs whose melody the dice give to the whistle (often in Dub, Ambient and Trip Hop).
-- Not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.27** (Song Dice sounds like its genres; faster instruments)
@@ -255,14 +237,12 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Fixed: tapping and whistling erased too much.** A tap or a note now replaces only what stands exactly there, never what lies ahead. Keys pressed together are one moment (a kick and a hat at once), and a chord leaves your melody as it was. Up to 64 taps and 32 notes.
 - **Faster instruments, the same sound to the bit**: Mops takes 32 % less time, Stier 28 %, Kiesel 12 % (measured in the emulator), so heavy songs have more room before NO CPU.
 - **Update the instruments too** (Install everything does it): Stier 16, Kiesel 10, Mops 15. The old ones keep working.
-- This version was not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 
 **New in 0.8.26** (Song Dice makes real songs)
 - **Layer by layer**: a rolled song now starts thin and adds the bass, the chords and the voice every few bars, falls away in the break, tightens in the build, and goes out the way it came. The chords start muted and open up in the drops.
 - **A second, bigger drop**: another theme, usually another bass line, the drums at their densest.
 - **Small surprises**: a few hits come only now and then, so a loop does not repeat to the letter.
 - **Fixed: the white keys 1–7 always go to their part.** In Dub and Ambient key 5 (the build) did nothing, in other genres sometimes keys 1, 2, 5 or 7. White 1 plays the song from the top; it goes on by itself.
-- Not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.25** (Song Dice: tap it, whistle it, roll it)
@@ -272,7 +252,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **The screen**: the genre's name as a picture that breaks in its own way, on the beat, under your keys and with the dice.
 - **Fixed: synth tracks were silent in patterns E–H.** A song that uses them on a synth track now plays those notes.
 - **Groove** (SEQ's tool) sets the song's tempo when it rolls a whole song, and has Trip Hop as a ninth style.
-- Not yet tried on the FM-1 itself: tested in the browser, the emulator and by 67 automatic tests. If something sounds or runs wrong, please say so.
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.24** (a whole song by its keys)

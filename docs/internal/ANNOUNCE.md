@@ -459,4 +459,4 @@ One track's pattern, or the part that sounds, rolled anew to fit the song; HOME 
 Song Dice rolls one part or one track alone, and songs of one's own; the kick lost by SEQ + ARP in 0.8.56 fixed.
 - GitHub release v0.8.57 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `0093cbc9d4adeba2d7daf048f00695029bdefbf4adf413dff3dae108acbd6915`.
-- Resource hub: no comment yet (0.8.51 to 0.8.56 neither).
+- Resource hub: comment for 0.8.51 to 0.8.57, https://github.com/aroum/fm1-custom-fw/issues/63#issuecomment-8184491556
