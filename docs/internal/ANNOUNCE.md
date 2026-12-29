@@ -453,3 +453,10 @@ One track's pattern, or the part that sounds, rolled anew to fit the song; HOME 
 - GitHub release v0.8.56 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8559d13676e6dc607e04b7142d9dcf1e8f478c4b203db786ce7fdd6c327a03fc`.
 - Resource hub: no comment yet (0.8.51 to 0.8.55 neither).
+
+## 0.8.57 (2026-12-29)
+
+Song Dice rolls one part or one track alone, and songs of one's own; the kick lost by SEQ + ARP in 0.8.56 fixed.
+- GitHub release v0.8.57 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `0093cbc9d4adeba2d7daf048f00695029bdefbf4adf413dff3dae108acbd6915`.
+- Resource hub: no comment yet (0.8.51 to 0.8.56 neither).

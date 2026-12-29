@@ -131,12 +131,13 @@ Set it with K1–K4. You hear it at once.
 SAVE does it. HOME cancels.
 Not good after all? HOME + REC undoes it.guide → tools, dice and undo
 ### ESong Dice: a whole song for you
-HOME + ARP opens it. white 1–9 chooses the genre, the same key again goes on.
+HOME + ARP opens it. white 1–9 chooses the genre, the same key again goes on. black 11 instead: roll your own song.
 Tap a beat: left is low, right is high. It repeats, tap over it to change it. black 11 goes on.
 Play a melody on the keys. Three keys together are a chord. black 11 goes on.
 Wrong? black 10 empties it, OCT− goes a step back.
 Now the song plays. black 11 makes another one, black 6 brings the last one back.
 New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chords.
+One part alone: hold black 11 + white 1–7. One track in it: + black 1–4.
 Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
 Another genre: white 8–16. Another kind of the same genre: PRESETS.
 Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.
