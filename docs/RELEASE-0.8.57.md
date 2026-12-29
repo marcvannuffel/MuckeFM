@@ -128,7 +128,7 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Companion: MATCH**, a master towards a song you like. Pick a song from your device; its tone, loudness, density and width are measured, and your take goes most of the way there, gently. Compare with RAW at the same spot. Nothing is uploaded, and the song is not kept, only what was measured.
 - The masters also catch a hard hit in the very first moment of a take.
 - Nothing to install for this: it is in the web pages. The firmware does the same as 0.8.38, only its number is new.
-- Tried in Chrome on a computer, not yet on a phone.
+- Tried in Chrome on a computer.
 
 **New in 0.8.39** (clean masters)
 - **Companion and Archiv: Club, Warm and Clear no longer break up** on loud songs. The limiter now looks ahead and holds through a bass note, and a take is only pushed as far as it stays clean. A very loud recording can come out a little quieter than before.
@@ -139,7 +139,7 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **The shortcuts in HOME's list** (hold HOME, let go, turn SELECT) are large and dark on light, four at a time.
 - **Settings**: the values are white; the track's colour marks the row you are on.
 - Pink and violet letters are lighter on every page. On the FM-1's screen they were too dark to read. Knobs, curves and fills keep their colour.
-- Nothing else has changed since 0.8.37. The new colours themselves have not yet been looked at on the FM-1.
+- Nothing else has changed since 0.8.37.
 
 **New in 0.8.37** (see what plays, and change it from scene to scene)
 - **Every instrument has a sign** in the top line, where the tape reel was: Kiesel a rock, Stier a bull, Mutter a nut, Mops a pug, Nebel fog. Small pixel pictures that turn on the beat while the song plays. Fune's instruments show two letters, *RE* for Retro. SONG shows the sign of each track.
@@ -149,7 +149,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **HOME's list knows the page you are on**: hold HOME, let go, turn SELECT, and it shows what the keys do on this page. The note when you switch on now says that HOME leads to the shortcuts **and** the settings.
 - Cleaned up inside: 8.7 KB of room in the flash and about 8 KB more memory for what comes next.
 - The instruments themselves have not changed since 0.8.36. An older firmware plays a song made with this one with the track's own instrument in every scene.
-- These changes have not yet been tried on the FM-1 itself (the emulator, 70 automatic tests).
 
 **New in 0.8.36** (envelopes you can see)
 - **Update the instruments with this one**: Mutter 21 and Nebel 16 are new. *Install everything* does it; until then the FM-1 shows a QR code to them when it starts.
@@ -158,7 +157,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Changed: the filter's row is the same everywhere**, K3 is how far the envelope opens the filter. Nebel: BRIT LOW FENV KTRK. Mutter: CUT RES VEG FDCY, with MODE in its last row. Your songs, presets, step values, LFO targets and MIDI CCs find their values as before.
 - **Nebel's ENV 1 says when you can't hear it**: *DEC needs more FENV*. Its second way to the filter (FILTER, the same as FENV) is only shown where a song uses it or ENV 2 is on.
 - A place without a knob no longer changes anything unseen when you turn it.
-- These changes have not yet been tried on the FM-1 itself (the emulator, 69 automatic tests).
 
 **New in 0.8.35** (the FM-1 says why you hear nothing)
 - **Steps on the screen, but no sound?** While it plays, ROLL, STEP and DRUM now say why the track in hand is silent and how to bring it back: *Off in scene 3: GLO + black 2*, *Muted: GLO + black 2*, *Another track plays solo*.
@@ -172,7 +170,6 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **On a drum track ARP opens the track's length and speed**: the arpeggiator and the scale do nothing there.
 - Live FX: the screen shows the rate for Throw, which has one, no longer for Roll, which gets faster by itself.
 - **Guide and cheatsheet corrected**: the channel strip's knobs, a new song is empty (your first song), values as the screen shows them.
-- These changes have not yet been tried on the FM-1 itself (the emulator, 69 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.34** (lights that show what sounds)
@@ -183,14 +180,12 @@ MUCKE FM 0.8.57 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Other effects for one track or one part**: hold FX and press black 1–4 for a track, or white 1–7 for a part of the song (another live effect there: an echo, a filter, a gate ...). FX alone, a short press: all tracks, as before.
 - **Changed keys in Song Dice**: BACK is black 6 (was 5), FX black 8 or the button FX (was black 7), EDIT its button (was black 6).
 - How songs are rolled has not changed.
-- These changes have not yet been tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.33** (HOME's list waits for you)
 - **HOME held: the list stays** when you let go, as long as you like. **HOME again opens the settings**, any other key or knob closes the list and does nothing else, so nothing starts by accident. The list says both at its top.
 - HOME held and another key (HOME + ARP, HOME + GLO ...) works as before, also while the list stands.
 - **Changed:** holding HOME for 2 seconds no longer opens the settings by itself. The *Hold* setting is now for SEQ (its tools) and a step held long (its menu).
-- This change has not yet been tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.32** (the FM-1 says what it can do)

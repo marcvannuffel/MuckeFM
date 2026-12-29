@@ -7,7 +7,6 @@ MUCKE FM 0.8.30 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 **New in 0.8.30** (a clean kick under effects)
 - **LOWS** (ARP twice, second row, K3): set to *Dry*, what is under some 160 Hz goes past the track's effects, the reverb and the delay. The kick or the bass stays clean and strong while the rest gets the dirt. On every track; *FX* is the start, so your songs sound as before.
 - **Song Dice uses it** on the drums and the bass: distortion took up to 5 dB off the kick's low end, now next to nothing. Its drum effects are set anew, and the drums' reverb follows the genre: nearly dry in DnB and Jungle, wide in Dub and Ambient.
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.29** (Song Dice: other drums with every roll, more surprise)
@@ -18,12 +17,10 @@ MUCKE FM 0.8.30 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Your chord as you played it**: where the song has chords, all the notes you gripped are heard, and played chords bring a chord track more often.
 - **Sticks and whistle reach lower**: the sticks go from a deep log drum to a click, the whistle starts an octave lower.
 - More chance also means an odd roll now and then: roll again, or roll only that part (black 1–4).
-- Not yet tried on the FM-1 itself (the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.28** (a whistle like a mouth's)
 - **Song Dice whistles with its mouth now**: a little breath on the note, notes that slide into one another with a bit of air between them, and a vibrato that comes only when you hold a note. In the whistling step, and in the songs whose melody the dice give to the whistle (often in Dub, Ambient and Trip Hop).
-- Not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 - The instruments are unchanged since 0.8.27. Coming from an older version, update them too (Install everything does it).
 
 **New in 0.8.27** (Song Dice sounds like its genres; faster instruments)
@@ -33,14 +30,12 @@ MUCKE FM 0.8.30 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **Fixed: tapping and whistling erased too much.** A tap or a note now replaces only what stands exactly there, never what lies ahead. Keys pressed together are one moment (a kick and a hat at once), and a chord leaves your melody as it was. Up to 64 taps and 32 notes.
 - **Faster instruments, the same sound to the bit**: Mops takes 32 % less time, Stier 28 %, Kiesel 12 % (measured in the emulator), so heavy songs have more room before NO CPU.
 - **Update the instruments too** (Install everything does it): Stier 16, Kiesel 10, Mops 15. The old ones keep working.
-- This version was not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 
 **New in 0.8.26** (Song Dice makes real songs)
 - **Layer by layer**: a rolled song now starts thin and adds the bass, the chords and the voice every few bars, falls away in the break, tightens in the build, and goes out the way it came. The chords start muted and open up in the drops.
 - **A second, bigger drop**: another theme, usually another bass line, the drums at their densest.
 - **Small surprises**: a few hits come only now and then, so a loop does not repeat to the letter.
 - **Fixed: the white keys 1–7 always go to their part.** In Dub and Ambient key 5 (the build) did nothing, in other genres sometimes keys 1, 2, 5 or 7. White 1 plays the song from the top; it goes on by itself.
-- Not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.25** (Song Dice: tap it, whistle it, roll it)
@@ -50,7 +45,6 @@ MUCKE FM 0.8.30 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **The screen**: the genre's name as a picture that breaks in its own way, on the beat, under your keys and with the dice.
 - **Fixed: synth tracks were silent in patterns E–H.** A song that uses them on a synth track now plays those notes.
 - **Groove** (SEQ's tool) sets the song's tempo when it rolls a whole song, and has Trip Hop as a ninth style.
-- Not yet tried on the FM-1 itself: tested in the browser, the emulator and by 67 automatic tests. If something sounds or runs wrong, please say so.
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.24** (a whole song by its keys)

@@ -11,7 +11,6 @@ MUCKE FM 0.8.25 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **The screen**: the genre's name as a picture that breaks in its own way, on the beat, under your keys and with the dice.
 - **Fixed: synth tracks were silent in patterns E–H.** A song that uses them on a synth track now plays those notes.
 - **Groove** (SEQ's tool) sets the song's tempo when it rolls a whole song, and has Trip Hop as a ninth style.
-- Not yet tried on the FM-1 itself: tested in the browser, the emulator and by 67 automatic tests. If something sounds or runs wrong, please say so.
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.24** (a whole song by its keys)

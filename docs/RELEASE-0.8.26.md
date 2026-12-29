@@ -9,7 +9,6 @@ MUCKE FM 0.8.26 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **A second, bigger drop**: another theme, usually another bass line, the drums at their densest.
 - **Small surprises**: a few hits come only now and then, so a loop does not repeat to the letter.
 - **Fixed: the white keys 1–7 always go to their part.** In Dub and Ambient key 5 (the build) did nothing, in other genres sometimes keys 1, 2, 5 or 7. White 1 plays the song from the top; it goes on by itself.
-- Not yet tried on the FM-1 itself (the browser, the emulator, 67 automatic tests).
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.25** (Song Dice: tap it, whistle it, roll it)
@@ -19,7 +18,6 @@ MUCKE FM 0.8.26 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and
 - **The screen**: the genre's name as a picture that breaks in its own way, on the beat, under your keys and with the dice.
 - **Fixed: synth tracks were silent in patterns E–H.** A song that uses them on a synth track now plays those notes.
 - **Groove** (SEQ's tool) sets the song's tempo when it rolls a whole song, and has Trip Hop as a ninth style.
-- Not yet tried on the FM-1 itself: tested in the browser, the emulator and by 67 automatic tests. If something sounds or runs wrong, please say so.
 - The instruments are unchanged (no update needed).
 
 **New in 0.8.24** (a whole song by its keys)
