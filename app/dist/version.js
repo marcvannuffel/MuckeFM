@@ -1,1 +1,1 @@
-self.FUNE_VERSION = 'e6f24b2ec80d';
+self.FUNE_VERSION = '9ea3bdac76e2';
