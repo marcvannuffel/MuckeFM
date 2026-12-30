@@ -1,4 +1,4 @@
-MUCKE FM 0.9.1 Alpha – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
+MUCKE FM 0.9.1 Beta – a live groovebox firmware for the M-VAVE FM-1 (old and new hardware), built on [Fune](https://github.com/hugelton/Fune) (MPL-2.0).
 
 **Install:** in Chrome or Edge, https://marcvannuffel.github.io/MuckeFM/install/ – press **Install everything**: the firmware, the five instruments and the first songs in one go. **Flashing `muckefm-fm1.fwsc` alone (the Firmware Hub, any FM-1 installer) installs the firmware only** – the FM-1 then shows a QR code to add the instruments.
 
@@ -523,6 +523,6 @@ SHA-256 `0884e2334290d7619a12c46d1f2d375322349fc006f982ab1e17e5bbfe9c4aa9`.
 
 **The instruments** are our own software, modelled on the sound of classic instruments (Kiesel: ports of the open-source Mutable Instruments Plaits drum models, MIT). MuckeFM is not affiliated with, endorsed or sponsored by the makers of those instruments, of the FM-1 (M-VAVE) or of Fune (Hügelton Instruments); product names are trademarks of their owners.
 
-**Alpha.** Back up your songs first (Archiv: "Back up all"). Back to the official firmware: M-VAVE's updater; if anything goes wrong, see "Notausgang" on the website.
+**Beta.** Back up your songs first (Archiv: "Back up all"). Back to the official firmware: M-VAVE's updater; if anything goes wrong, see "Notausgang" on the website.
 
 Cheatsheet: https://marcvannuffel.github.io/MuckeFM/cheatsheet.html · Companion: https://marcvannuffel.github.io/MuckeFM/companion/
