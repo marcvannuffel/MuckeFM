@@ -142,7 +142,7 @@ Live: REC on. Now every key loads and nothing stops: white 8–16 the next song,
 Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
 Another genre: white 8–16. Another kind of the same genre: PRESETS.
 Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.
-SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice · film → song dice
+SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice · film → song dice · film → load and fire
 ### FEdit the song with the keys
 GLO, then black 11: now the keys edit the song. The same again: back to the knobs.
 white 9–16: choose a place in the song. black 9 black 10: eight places back, on.
