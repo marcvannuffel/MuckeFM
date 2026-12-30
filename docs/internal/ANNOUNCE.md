@@ -474,3 +474,10 @@ Song Dice: from one song to the next without a stop; the name of what was rolled
 - GitHub release v0.9.0 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `f382a472012178b5eec1a494bc32e104a1ec3a303d90892a144f63a4890efdb7`.
 - Resource hub: no comment yet (stands at 0.8.58).
+
+## 0.9.1 (2026-12-30)
+
+Song Dice: studio mode and live mode, load and fire; the tempo on the way to the next song.
+- GitHub release v0.9.1 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `0884e2334290d7619a12c46d1f2d375322349fc006f982ab1e17e5bbfe9c4aa9`.
+- Resource hub: no comment yet (stands at 0.8.58).
