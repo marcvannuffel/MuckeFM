@@ -480,4 +480,11 @@ Song Dice: from one song to the next without a stop; the name of what was rolled
 Song Dice: studio mode and live mode, load and fire; the tempo on the way to the next song.
 - GitHub release v0.9.1 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `0884e2334290d7619a12c46d1f2d375322349fc006f982ab1e17e5bbfe9c4aa9`.
-- Resource hub: no comment yet (stands at 0.8.58).
+- Resource hub: comment for 0.9.0 and 0.9.1 posted 2026-12-30 (issuecomment-8221100556).
+
+## 0.9.2 (2026-12-30)
+
+Song Dice: black 10 goes out to the live mode's four tracks and their pages, and back.
+- GitHub release v0.9.2 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `2b1914ce2981af8a297d3492148547fa26c1b1e040b89f21f4f90895c97ca2e9`.
+- Resource hub: no comment yet (stands at 0.9.1).
