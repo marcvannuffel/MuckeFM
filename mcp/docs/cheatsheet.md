@@ -138,6 +138,7 @@ Wrong? black 10 empties it, OCT− goes a step back.
 Now the song plays. black 11 makes another one, black 6 brings the last one back.
 New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chords.
 One part alone: hold black 11 + white 1–7. One track in it: + black 1–4.
+Next song, no stop: hold black 11 + white 8–16 picks its genre, black 11 goes over to it.
 Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
 Another genre: white 8–16. Another kind of the same genre: PRESETS.
 Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.

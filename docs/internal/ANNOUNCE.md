@@ -466,4 +466,11 @@ Song Dice rolls one part or one track alone, and songs of one's own; the kick lo
 Song Dice on one's own songs: every roll as new as the first; after EDIT one part or track rolled keeps the hand's work.
 - GitHub release v0.8.58 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `a8c4ac27cd5cdb27ae5a827b5928312fa27c33280fe1aaa25cfabe4c2c1c0df0`.
-- Resource hub: no comment yet (stands at 0.8.57).
+- Resource hub: comment posted 2026-12-30 (issuecomment-8214202926).
+
+## 0.9.0 (2026-12-30)
+
+Song Dice: from one song to the next without a stop; the name of what was rolled; the roll key held long rolls nothing.
+- GitHub release v0.9.0 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `f382a472012178b5eec1a494bc32e104a1ec3a303d90892a144f63a4890efdb7`.
+- Resource hub: no comment yet (stands at 0.8.58).
