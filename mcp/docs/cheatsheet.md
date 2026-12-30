@@ -138,7 +138,7 @@ Wrong? black 10 empties it, OCT− goes a step back.
 Now the song plays. black 11 makes another one, black 6 brings the last one back.
 New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chords.
 One part alone: hold black 11 + white 1–7. One track in it: + black 1–4.
-Live: REC on. Now every key loads and nothing stops: white 8–16 the next song, black 1–4 a track. black 11 fires it.
+Live: REC on. Now every key loads and nothing stops: white 8–16 the next song (then white 1–7: from which part), black 1–4 a track. black 11 fires it, black 6 cancels.
 Turn the tracks: black 10 goes to the live mode, black 10 comes back. Held for a second: Dice is over, the song plays on.
 Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
 Another genre: white 8–16. Another kind of the same genre: PRESETS.

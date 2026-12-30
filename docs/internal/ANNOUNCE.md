@@ -488,3 +488,10 @@ Song Dice: black 10 goes out to the live mode's four tracks and their pages, and
 - GitHub release v0.9.2 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `2b1914ce2981af8a297d3492148547fa26c1b1e040b89f21f4f90895c97ca2e9`.
 - Resource hub: no comment yet (stands at 0.9.1).
+
+## 0.9.3 (2026-12-31)
+
+Song Dice: the next song comes in at the part this one is in, or at the one picked; BACK cancels.
+- GitHub release v0.9.3 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `2e1c77461d94afcd75213c04f19a7a4604bda933b74a03c75b925d4f9a11d4df`.
+- Resource hub: no comment yet (stands at 0.9.1).
