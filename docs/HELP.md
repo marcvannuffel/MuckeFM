@@ -611,7 +611,7 @@ DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic*: Groove writes the beat, PRESETS
 
 New in 0.9.5, for goa prog, EDM, industrial and body music, hard on purpose: Stier *Psy Gallop, Main Stage, Body Punch, Iron Works,
 Acid Pedal, Neuro*; Mutter *Stage Kick, Gabber, Anvil, Body Snare, Steam, Body Seq, Laser Tom, Steel*; Kiesel the kits *Trip Hop, EDM,
-Factory, Electro*. Song Dice plays them too: in these genres about every other roll has its bass on Stier, its metal on Mutter or its
+Factory, Electro*. Song Dice plays them too: in these genres one roll in six or so has its bass on Stier, its metal on Mutter or its
 drums on Kiesel.
 
 **About the instruments (legal):** MuckeFM's five instruments are our own software. Each is modelled on the sound and the way of
