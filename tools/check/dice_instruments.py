@@ -33,7 +33,7 @@ for _ in range(G + 1):
 for _ in range(K):
     d.turn("PRESETS", 1, after=120)
 for r in range(N):
-    d.press("W%d" % (2 + 4 * r), after=2600)
+    d.press("B11", after=2600)
     run = best = 0; d.peak()
     for _ in range(16):
         d.wait(150); run = run + 1 if d.peak() == 0 else 0; best = max(best, run)

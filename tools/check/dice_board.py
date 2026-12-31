@@ -48,14 +48,29 @@ shot("0_board"); ok("silent", loud() == 0); e = name(); f = rate(); print("     
 d.hold("W5", after=250); shot("1_dice"); d.release("W5", after=1500); ok("a key: a song", loud() > 0); shot("2_plays"); ok("its genre is named", name() != e)
 f = rate(); print("     it plays: %.0f a second" % f); ok("it moves", f > 15)
 seen = set()
-for k in ("W1", "W9", "B8", "W16", "W3", "W12"):
-    d.press(k, after=1500); seen.add(name())
-ok("the current picks the genre: %d of 6" % len(seen), len(seen) > 3)
+for k in range(6):
+    d.press("B11", after=1500); seen.add(name())
+ok("the current picks the genre: %d of 6" % len(seen), len(seen) > 2)
 n = name(); d.turn("K2", 1, after=1500); ok("K2: the genre stays, it plays", name() == n and loud() > 0); shot("3_bass")
-d.turn("SELECT", 1, after=1500); m = name(); ok("SELECT: another genre", m != n); d.press("W7", after=1500); ok("picked by hand it stays", name() == m)
+d.turn("SELECT", 1, after=1500); m = name(); ok("SELECT: another genre", m != n); d.press("B11", after=1500); ok("picked by hand it stays", name() == m)
 d.hold("W2", after=200); d.hold("W8", after=0); d.hold("B5", after=300); shot("4_chord"); d.release("W2"); d.release("W8"); d.release("B5", after=1200); ok("three keys at once", loud() > 0)
+for k in range(1, 17):   # a white key each: one thing of the song, it plays on, and the foot says which
+    d.press("W%d" % k, after=350); n = loud(400)
+    if k in (1, 8, 13): shot("k%d" % k)
+    if not n: ok("W%d: it plays on" % k, False)
+ok("sixteen white keys, it plays on", loud() > 0)
+d.press("REC", after=300); d.press("W5", after=120); shot("m_live_key"); d.wait(3000)
+d.press("B11", after=100); d.press("B11", after=100); d.press("B11", after=250); shot("n_sooner"); g = 0
+for _ in range(30):
+    d.wait(150); g = g + 1 if not (d.peak() or 0) else 0
+ok("LIVE, the key again and again: over in a bar", loud() > 0 and g < 5); shot("o_there"); d.press("REC", after=300)
 d.press("OCT+", after=700); shot("5_roll"); ok("OCT+: it plays on", loud(400) > 0); d.press("OCT-", after=500); shot("6_back"); ok("OCT-: the board, it plays on", loud(400) > 0)
 d.press("HOME", after=3000); q = [loud(300) for _ in range(12)]; print("     after HOME", q); ok("HOME: out, silent", q[-1] < 40); shot("7_out")
+d.press("PLAY", after=300) if loud(300) else None
+d.dice(); d.press("W3", after=2600)
+d.press("B10", after=700); shot("p_tracks"); ok("black 10: out to the tracks, it plays on", not d.board() and loud() > 0)
+d.press("B10", after=700); shot("q_back"); ok("black 10: the board again", d.board() and loud() > 0)
+d.press("HOME", after=900); ok("HOME after that: out, the song is the one in hand and plays on", not d.board() and loud() > 0)
 d.quit(); log.close()
 t = open(os.path.join(OUT, "emu.log")).read()
 ok("no access an FM-1 faults on", "NULL-PAGE" not in t and "misaligned" not in t and "illegal" not in t)

@@ -40,7 +40,7 @@ d = start("a")
 d.press("PLAY", after=600)   # (no instruments in the emulator: the QR code, a key ends it)
 ok("silent, on the board", loud(d) == 0 and d.board()); shot(d, "a_board")
 d.press("W5", after=2000); shot(d, "b_key"); ok("the first key: a song", loud(d) > 0)
-d.press("W9", after=500); shot(d, "c_coming"); g = 0
+d.press("B11", after=500); shot(d, "c_coming"); g = 0
 for _ in range(60):
     g += loud(d, 200) == 0
 ok("LIVE: the next one comes, never a gap", g == 0); shot(d, "d_there")

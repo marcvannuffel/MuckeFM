@@ -1,0 +1,939 @@
+From dd8f519f1283c8372bcb4f067c5b6bd1f649f0a7 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 21:00:54 +0100
+Subject: [PATCH 344/344] Song Dice: each white key one thing of the song, or
+ one value of the sound; the way over in 1, 2, 4 or 8 bars; black 10 out to
+ the tracks from every screen
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c     | 361 ++++++++++++++++++++++++++++++++++++++---
+ src/kreisel_dice.h     |  19 ++-
+ src/ui/draw_dice.c     |  45 +++--
+ tests/dice_next_test.c |   7 +-
+ tests/dice_test.c      |  75 ++++++++-
+ 5 files changed, 452 insertions(+), 55 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index ea22dc0..e0429a7 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -1227,12 +1227,16 @@ static int key_of(const KApp *a, const int *h, int n, int like)   /* the scale m
+     }
+     return k;
+ }
++static int key_all(const KApp *a)
++{
++    int h[12] = {0}, n = 0, t, i;
++    for (t = 0; t < K_TRACKS; t++) if (!k_is_drum(a, t)) for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *q = &a->roll[t][i]; h[q->note % 12] += q->len; n += q->len; }
++    return key_of(a, h, n, 0);
++}
+ int k_song_key(const KApp *a)
+ {
+     static const uint8_t AS[7] = {2, 3, 8, 12, 1, 4, 9};   /* (k_scale_masks' order) */
+-    int h[12] = {0}, n = 0, t, i, k;
+-    for (t = 0; t < K_TRACKS; t++) if (!k_is_drum(a, t)) for (i = 0; i < K_ROLL_NOTES; i++) { const KNote *q = &a->roll[t][i]; h[q->note % 12] += q->len; n += q->len; }
+-    k = key_of(a, h, n, 0);
++    const int k = key_all(a);
+     return (k & 0xF0) | AS[k & 15];
+ }
+ void k_dice_fit(KApp *a, unsigned mask, const uint8_t *at)
+@@ -1388,6 +1392,140 @@ static void next_halt(KApp *a)   /* not over to it yet: it waits again, the song
+     if (d->nx < K_DICE_OVER) return;
+     d->nx -= K_DICE_OVER; bpm_to(a, d->nx_b0); hush(a, 0); echo_as_was(a); hands(a);
+ }
++/* (0.9.5) BOARD's white keys, laid over the song made, in the same way each time: a thing's dice are its tw, so a longer way (1..7) does all a shorter one did and more */
++static int drum_of(const KApp *a) { int t; for (t = 0; t < K_TRACKS && !k_is_drum(a, t); t++) {} return t < K_TRACKS ? t : -1; }
++static void tw_drums(KApp *a, int g, int n, int up)   /* a pair of lanes: hits more or fewer, the same in every part; the pieces' sound moved */
++{
++    static const uint16_t MAY[4] = {0xCCCC, 0x8A88, ALL, ALL}, KEEP[4] = {FOUR, BACK, 0, 0};
++    const int t = drum_of(a);
++    int l, s, p, i;
++    if (t < 0) return;
++    const uint32_t uid = k_engine_uid(a->sound[t]);
++    const int box = uid == K_UID('D', 'R', 'U', 'M');
++    if (a->dice.own || a->dice.hand) LN = LANES[box ? 2 : 0];
++    for (l = 2 * g; l < 2 * g + 2; l++) {
++        unsigned add = 0, rem = 0;
++        for (s = 0; s < 16; s++) { const int x = (int)rn(100), y = (int)rn(100); if (up && x < n * 7 && (g > 2 || l % 2 == 0)) add |= b(s) & MAY[g]; if (y < n * (up ? 2 : 11)) rem |= b(s); }
++        if (n < 6) rem &= ~(unsigned)KEEP[g];
++        for (p = 0; p < K_PATTERNS; p++) {
++            uint16_t *const L = &k_lanes_mut(a, t, p)[LN[l]];
++            const unsigned was = *L, on = (was | add) & ~rem;
++            if (!was || !on) continue;
++            *L = (uint16_t)on; a->lane_lv[t][p][LN[l]][0] |= (uint16_t)(g ? on & ~was : 0);
++        }
++        if (!box && a->plug_lane_uid[t] != uid) continue;
++        KVal *const q = box ? a->lane_p[t][LN[l]] + 1 : a->plug_lane[t][LN[l]];
++        if (box && n > 5) { dt = t; lanes(a, l, (int)rn(24), 0); dt = 0; }
++        for (i = 0; i < (box ? 3 : 4); i++) {
++            const int by = (rn(2) ? 1 : -1) * n * (3 + (int)rn(4));
++            q[i] = box ? (KVal)clampi(q[i] + by, 4, 127) : (KVal)k_param_clamp(&k_engine_at(a->sound[t])->edit[i], q[i] + (k_engine_at(a->sound[t])->edit[i].fmt == KF_SEMI ? by / 6 : by));
++        }
++    }
++}
++static int stepped(int note, int by) { int d = by < 0 ? -1 : 1, i; for (; by; by -= d) for (i = 0; i < 3; i++) { note += d; if (in_scale((note + 120) % 12)) break; } return note < 24 ? note + 12 : note > 100 ? note - 12 : note; }
++static void tw_notes(KApp *a, int t, int n, int up)   /* other tones on some of the steps, in the key; a step the same in every part, so a figure stays one */
++{
++    static const uint8_t BY[6] = {1, 2, 1, 4, 7, 2};
++    int8_t by[16];
++    int s, i, k, did = 0;
++    if (k_is_drum(a, t)) return;
++    for (s = 0; s < 16; s++) { const int x = (int)rn(100), y = BY[rn(6)], z = rn(4) > 0; by[s] = (int8_t)(x >= n * (s ? 13 : 5) ? 0 : z == up ? y : -y); }
++    for (k = 0; k < 2 && !did; k++) for (i = 0; i < K_ROLL_NOTES; i++) {
++        KNote *const q = &a->roll[t][i];
++        if (!q->len) continue;
++        if (k) by[q->at & 15] = (int8_t)(up ? 2 : -2);   /* (none of them fell on a note) */
++        s = by[q->at & 15]; if (!s) continue;
++        s = stepped(q->note, s);
++        if (s != q->note && k_roll_at(a, t, q->at >> 4, q->at & 15, s) < 0) { q->note = (uint8_t)s; did = 1; }
++    }
++}
++static void tw_time(KApp *a, int t, int n, int up)   /* its rhythm: more and shorter, or fewer and longer */
++{
++    uint8_t x[16]; int i, k, had = 0;
++    KNote was[K_ROLL_NOTES];
++    if (k_is_drum(a, t)) return;
++    for (i = 0; i < 16; i++) x[i] = (uint8_t)rn(100);
++    memcpy(was, a->roll[t], sizeof was);
++    for (i = 0; i < K_ROLL_NOTES; i++) {
++        const KNote q = was[i];
++        const int s = q.at & 15, p = q.at >> 4;
++        if (!q.len) continue;
++        if (up) { if (q.len > 1 && x[s] < n * 14) a->roll[t][i].len = (uint8_t)(1 + q.len / 3); if (x[s] < n * 13 && s < 15 && k_roll_left(a, t) > 3 && k_roll_count(a, t, p, s + 1 + (x[s] & 1)) == 0) k_roll_add(a, t, p, (s + 1 + (x[s] & 1)) & 15, q.note, 1, q.vel > 40 ? q.vel - 22 : q.vel); }
++        else {
++            for (k = had = 0; k < K_ROLL_NOTES; k++) had += a->roll[t][k].len && a->roll[t][k].at >> 4 == p && (a->roll[t][k].at & 15) != s;
++            if (s && had && x[s] < n * 12) k_roll_remove(a, t, i); else a->roll[t][i].len = (uint8_t)clampi(q.len + 1 + n / 2, 1, 16 - s);
++        }
++    }
++}
++static void tw_turn(KApp *a, int t, const char *what, int by)   /* the values of that name moved by so many hundredths of their way */
++{
++    const KEngine *const g = k_engine_at(a->sound[t]);
++    int i;
++    if (k_is_drum(a, t)) return;
++    for (i = 0; i < g->nparams; i++) if (g->edit[i].label && g->edit[i].max - g->edit[i].min > 40) {
++        char s[12];
++        KVal *const v = &a->params[t][K_PAGE_SOUND][4 + i];
++        snprintf(s, sizeof s, " %.8s ", g->edit[i].label);
++        if (strstr(what, s)) *v = (KVal)k_param_clamp(&g->edit[i], *v + (g->edit[i].max - g->edit[i].min) * by / 100);
++    }
++}
++static void tweak(KApp *a)
++{
++    static const char BRIGHT[] = " CUT BRIT TONE INDEX DCW1 COLOR FOLD ";
++    KDice *const d = &a->dice;
++    const uint8_t mute = a->hist_mute;
++    const int t0 = a->track;
++    int i, k, t;
++    for (i = k = 0; i < 16; i++) k |= d->tw[i];
++    if (!k) return;
++    a->hist_mute = 1;
++    if (d->own || d->hand) { a->track = 0; k = key_all(a); key = (uint8_t)(k >> 4); memcpy(sc, SCALE[k & 15], sizeof sc); }   /* (whose key nobody said) */
++    for (i = 0; i < 16; i++) if (d->tw[i]) {
++        const int n = d->tw[i] & 7, up = d->tw[i] >> 3 & 1, by = up ? n : -n;
++        dice((d->tw[i] >> 3) * 40503u + (uint32_t)i * 7919u + (d->own || d->hand ? 0 : d->seed[4]));
++        if (i < 4) tw_drums(a, i, n, up);
++        else if (i == 4 || i == 8) tw_notes(a, i / 4, n, up);
++        else if (i == 5 || i == 9) tw_time(a, i / 4, n, up);
++        else if (i == 6) tw_turn(a, 1, BRIGHT, by * 6);
++        else if (i == 11) { tw_turn(a, 2, BRIGHT, by * 6); tw_turn(a, 3, BRIGHT, by * 6); }
++        else if (i == 7) {   /* its drive, and the effect that drives it */
++            KVal *const v = a->params[1][K_PAGE_FX];
++            tw_turn(a, 1, " DRV DRIVE ", by * 6);
++            for (k = 0; k < 2 && v[4 * k] != DIST && v[4 * k] != FUZZ; k++) {}
++            if (k > 1 && up && !k_is_drum(a, 1)) for (k = 0; k < 2 && v[4 * k]; k++) {}
++            if (k < 2 && !k_is_drum(a, 1)) { a->track = 1; if (!v[4 * k]) { k_fx_type_set(a, k, DIST); for (t = 0; t < 3; t++) v[4 * k + 1 + t] = SET[DIST][t]; } v[4 * k + 1] = (KVal)clampi(v[4 * k + 1] + by * 5, 0, 100); v[4 * k + 3] = (KVal)clampi(v[4 * k + 3] + by * 6, 0, 100); }
++        }
++        else if (i == 10) {   /* the chords turned over: the lowest tone up, or the highest down, a part at a time; a line: other tones */
++            int p, did = 0;
++            for (p = 0; p < K_PATTERNS; p++) { const int go = (int)rn(100) < 30 + n * 12; for (k = 0; k < (n + 3) / 3; k++) for (t = 0; t < 16 && go; t++) {
++                int j, at = -1;
++                if (k_is_drum(a, 3) || k_roll_count(a, 3, p, t) < 2) continue;
++                for (j = 0; j < K_ROLL_NOTES; j++) if (a->roll[3][j].len && a->roll[3][j].at == (p << 4 | t) && (at < 0 || (up ? a->roll[3][j].note < a->roll[3][at].note : a->roll[3][j].note > a->roll[3][at].note))) at = j;
++                j = a->roll[3][at].note + (up ? 12 : -12);
++                if (j < 90 && j > 40 && k_roll_at(a, 3, p, t, j) < 0) { a->roll[3][at].note = (uint8_t)j; did = 1; }
++            } }
++            if (!did) tw_notes(a, 3, n, up);
++        }
++        else if (i == 12) a->bpm = (KVal)clampi(a->bpm + a->bpm * by * 2 / 100, 60, 180);
++        else if (i == 13) a->swing = (KVal)clampi(a->swing + by * 5, 0, 40);
++        else if (i == 14) {   /* how far away it is */
++            for (t = 1; t < K_TRACKS; t++) if (!k_is_drum(a, t)) { KVal *const m = a->params[t][K_PAGE_MIXER]; m[2] = (KVal)clampi(m[2] + by * (t == 1 ? 1 : 7), 0, 100); m[3] = (KVal)clampi(m[3] + by * (t == 1 ? 0 : 6), 0, 100); }
++            KVal *const v = a->params[0][K_PAGE_BUS1]; v[0] = (KVal)clampi(v[0] + by * 4, 5, 100); v[1] = (KVal)clampi(v[1] + by * 4, 5, 95);
++        }
++        else {   /* another key: a fifth, a fourth; far: any */
++            static const int8_t TO[2][4] = {{5, -5, 2, -2}, {3, -4, 1, 6}};
++            const int by12 = TO[n > 2][(d->tw[i] >> 3) & 3];
++            for (t = 0; t < K_TRACKS; t++) {
++                KVal *const v = &a->params[t][K_PAGE_SCL][0];
++                *v = (KVal)((*v + by12 + 12) % 12);
++                if (!k_is_drum(a, t)) for (k = 0; k < K_ROLL_NOTES; k++) { KNote *const q = &a->roll[t][k]; if (q->len) q->note = (uint8_t)(q->note + by12 < 24 ? q->note + by12 + 12 : q->note + by12 > 100 ? q->note + by12 - 12 : q->note + by12); }
++            }
++            key = (uint8_t)((key + by12 + 12) % 12);
++        }
++    }
++    afford(a, -1);
++    a->track = t0; a->hist_mute = mute;
++}
+ static const uint16_t WILD[3] = {0, 0x8000, 0x0888};   /* (0.9.5) chaos: of four bars none, the last, the first three (a scene's chords have a bit a bar to spare) */
+ void k_dice_make(KApp *a)
+ {
+@@ -1396,7 +1534,7 @@ void k_dice_make(KApp *a)
+     int s;
+     home = d->fresh;
+     for (s = 0; s < K_SCENES; s++) ch[s] = a->scene_fx[s].chord;   /* (0.9.5) the chords stay with their parts, from roll to roll and over to the next song: they are steps of its key, whichever that is */
+-    make(a);
++    make(a); tweak(a);
+     if (!d->own && !d->hand) for (s = 0; s < K_SCENES; s++) a->scene_fx[s].chord = (uint16_t)((ch[s] & 0x7777u) | WILD[d->wild % 3]);
+     else { unsigned any = 0; for (s = 0; s < K_SCENES; s++) any |= ch[s]; if (any) for (s = 0; s < K_SCENES; s++) a->scene_fx[s].chord = ch[s]; }
+     k_harm_find(a);
+@@ -1406,6 +1544,9 @@ static void reseed(KApp *a, int which)   /* -1 all of them */
+ {
+     KDice *d = &a->dice;
+     int i;
++    static const uint16_t OF[4] = {0x000F, 0x00F0, 0x0B00, 0x0C00};   /* (a track anew: what the keys had turned of it is gone) */
++    for (i = 0; i < 16; i++) if (which < 0 || OF[which & 3] >> i & 1) d->tw[i] = 0;
++    if (which < 0 || !d->fire) d->tp = 0;
+     if (which < 0) { d->fx = 0; memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr); }
+     else memset(d->pr[which & 3], 0, sizeof d->pr[0]);
+     for (i = 0; i < 5; i++) if (which < 0 || which == i) { a->tool_rng = a->tool_rng * 1664525u + 1013904223u; d->seed[i] = (a->tool_rng ^ a->clock_ms * 2654435761u) >> 3; }
+@@ -1432,6 +1573,8 @@ static int next_bpm(KApp *a, uint32_t seed);
+ static void next_fit(KApp *a);
+ static uint32_t as_way(uint32_t s, int g, int w);
+ static int load(KApp *a, int what);
++static void to_shop(KApp *a, uint32_t ms);
++static void fire(KApp *a, uint32_t ms);
+ static void spark(KDice *d, int id, int hue, uint32_t ms) { d->sp[d->n_sp].id = (uint8_t)id; d->sp[d->n_sp].hue = (uint8_t)(hue + 1); d->sp[d->n_sp].at = (uint16_t)ms; d->n_sp = (uint8_t)((d->n_sp + 1) % K_DICE_SPARKS); }
+ static void noise(KApp *a, uint32_t ms)   /* this moment, as it is measured, into the dice */
+ {
+@@ -1442,8 +1585,16 @@ static void noise(KApp *a, uint32_t ms)   /* this moment, as it is measured, int
+ static void go_over(KApp *a)   /* the next song: over to it, in four bars */
+ {
+     KDice *d = &a->dice;
+-    d->nx_b0 = (uint8_t)a->bpm; d->nx_b1 = (uint8_t)next_bpm(a, d->nx_seed); d->nx += K_DICE_OVER; d->nx_end = (uint16_t)(a->bars_played + 4); a->chain_play = 0;
++    d->nx_b0 = (uint8_t)a->bpm; d->nx_b1 = (uint8_t)next_bpm(a, d->nx_seed); d->nx += K_DICE_OVER; d->nx_end = (uint16_t)(a->bars_played + 4); d->nx_len = 4; a->chain_play = 0;
+ }
++static void sooner(KApp *a)   /* the same key again: in half the bars, 4, 2, 1 */
++{
++    KDice *d = &a->dice;
++    const int n = d->nx_len > 1 ? d->nx_len / 2 : 1;
++    if ((int16_t)(d->nx_end - a->bars_played) > n) d->nx_end = (uint16_t)(a->bars_played + n); else if (d->nx_len == n) return;
++    d->nx_len = (uint8_t)n;
++}
++static void later(KApp *a) { a->dice.nx_len = 8; a->dice.nx_end = (uint16_t)(a->dice.nx_end + 4); }   /* held: in eight */
+ static void board_next(KApp *a, int g, int way)   /* LIVE: nothing stops, that song comes over four bars (way: that kind of it, -1 any); on the way there, while there is time: another in its place */
+ {
+     KDice *d = &a->dice;
+@@ -1488,13 +1639,36 @@ static void board_back(KApp *a, uint32_t ms)
+     KDice *d = &a->dice;
+     if (d->nx) next_no(a, ms); else if (d->n_ld) d->n_ld = d->arm = 0; else if (d->had) { if (load(a, 21)) d->arm = 1; else back(a, ms); }
+ }
++static int again_soon(KDice *d, int id, int hard, uint32_t ms)   /* a white key: it lights up; the same one soon after: on the same way */
++{
++    const int same = d->kp == id + 1 && ms - d->kk_ms < 1200u;
++    if (hard > 127) hard = 127;
++    d->glow[id & 15] = (uint8_t)(70 + (hard ? hard : 80) * 185 / 127); d->kp = d->kk = (uint8_t)(id + 1); d->kk_ms = ms;
++    return same;
++}
++static int how_far(int hard) { return !hard ? 3 : hard < 64 ? 1 : hard > 108 ? 6 : 3; }
++static void turn_one(KApp *a, int id, int hard, uint32_t ms)   /* one thing of the song */
++{
++    KDice *d = &a->dice;
++    const int same = again_soon(d, id, hard, ms);
++    int n = how_far(hard), way;
++    d->sure = 0;
++    if (d->nx) return;   /* (another song is on its way) */
++    if (!d->tp) memcpy(d->tn, d->tw, sizeof d->tn);
++    noise(a, ms); way = d->tn[id] >> 3;
++    if (same && d->tn[id] & 7) n = clampi((d->tn[id] & 7) + 1 + n / 3, 1, 7); else way = (way + 1 + (int)(a->tool_rng >> 9) % 31) & 31;
++    d->tn[id] = (uint8_t)(way << 3 | n);
++    d->tp = 1; d->tp_ms = ms;
++}
+ static void board_key(KApp *a, int id, int hard, uint32_t ms)
+ {
+     KDice *d = &a->dice;
+     d->down |= b(id); d->sent_ms = ms; spark(d, id, id & 3, ms);
+     if (id == 21) board_back(a, ms);
+     else if (id >= 16 && id < 20 && d->made) board_track(a, id - 16, ms);
+-    else if ((id < 20 || id == 26) && (!d->made || ms - d->roll_ms > 180u)) { d->roll_ms = ms; board_all(a, hard, ms); }   /* (a chord is one throw) */
++    else if (id == 26 && d->live && d->nx >= K_DICE_OVER) { d->rk_ms = ms; sooner(a); }
++    else if (id < 16 && d->made && ms - d->roll_ms > 300u) { if (__builtin_popcount(d->down & ALL) == 4) { d->roll_ms = ms; board_all(a, hard, ms); } else turn_one(a, id, hard, ms); }
++    else if ((id < 20 || id == 26) && (!d->made || ms - d->roll_ms > 300u)) { d->roll_ms = d->rk_ms = ms; board_all(a, hard, ms); if (id == 26) d->rk_ms = ms; }   /* (a chord is one throw) */
+ }
+ static void turned(KDice *d, int e, int by, uint32_t ms) { d->ang[e] = (uint8_t)((d->ang[e] + 240 + by % 24) % 24); spark(d, 41 + e, 4, ms); }
+ static void board_tick(KApp *a, uint32_t ms)
+@@ -1505,6 +1679,22 @@ static void board_tick(KApp *a, uint32_t ms)
+     for (i = 0; i < K_DICE_SPARKS; i++) if (d->sp[i].hue && (uint16_t)(ms - d->sp[i].at) > 1500u) d->sp[i].hue = 0;
+     for (i = 0; i < 14; i++) if (up >> i & 1) spark(d, 27 + i, 4, ms);
+     d->btn = a->meter.btn;
++    if (ms - d->gl_ms > 7u) {   /* the keys' light goes out, the harder the later; what waits for the one waits lit */
++        const uint32_t by = (ms - d->gl_ms) / 8u;
++        d->gl_ms += by * 8u;
++        for (i = 0; i < 16; i++) if (d->on == K_DICE_BOARD && d->tp && d->tn[i] != d->tw[i]) d->glow[i] = 200; else d->glow[i] = (uint8_t)(d->glow[i] > by ? d->glow[i] - by : 0);
++    }
++    if (d->on == K_DICE_BOARD && d->tp) {   /* the things touched, a chord of them together: LIVE on the one, else with the next sixteenth */
++        for (i = 0; i < d->n_ld && d->ld[i] != K_DICE_FX_REC; i++) {}
++        if (d->tp == 2 && i == d->n_ld) d->tp = 0;   /* (taken back) */
++        else if (d->tp == 1 && ms - d->tp_ms > 60u && !d->go) {
++            if (!a->playing) { mark(d); memcpy(d->tw, d->tn, sizeof d->tw); d->tp = 0; again(a, 60, ms); }
++            else if (d->live) { if (i == d->n_ld) load(a, K_DICE_FX_REC); d->arm = 1; d->tp = 2; }
++            else if (a->step != d->tp_step) { d->n_ld = 1; d->ld[0] = K_DICE_FX_REC; fire(a, ms); }
++        }
++    }
++    d->tp_step = (int8_t)a->step;
++    if (d->on == K_DICE_BOARD && d->down >> 26 & 1 && d->nx >= K_DICE_OVER && d->nx_len == 4 && a->playing && ms - d->rk_ms >= K_DICE_TAP_MS) { later(a); d->rk_ms = ms; }
+     if (d->down && ms - d->sent_ms > 170u - a->meter.press / 300u) { d->sent_ms = ms; for (i = 0; i < 27; i++) if (d->down >> i & 1) spark(d, i, i & 3, ms); }   /* (harder: denser) */
+ }
+ static void old_song(KApp *a)   /* the song there was, whole */
+@@ -1548,7 +1738,7 @@ int k_dice_start(KApp *a, uint32_t ms)
+     d->out = 0;
+     if (mine) { d->on = K_DICE_ROLL; d->mine = d->made = 1; d->sure = d->pick = d->go = d->said = d->home = d->fxk = 0; d->down = 0; d->drop = a->chain_pos;
+         if (!d->own && k_song_mark(a) != d->print) d->hand = 1;   /* (worked on: that stays, but all is rolled anew) */
+-        if (d->own || d->hand) { d->fx = 0; memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr); d->had = d->cell = 0; }   /* (what was rolled is in it now) */
++        if (d->own || d->hand) { d->fx = 0; memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr); memset(d->tw, 0, sizeof d->tw); d->had = d->cell = 0; }   /* (what was rolled is in it now) */
+         return 1; }
+     d->on = K_DICE_BOARD; d->genre = 255; d->any = 1;
+     return 1;
+@@ -1596,6 +1786,7 @@ static void back(KApp *a, uint32_t ms)   /* the one before; again: this one */
+ {
+     KDice *d = &a->dice;
+     uint32_t was[K_DICE_A_ROLL / 4];
++    d->tp = 0;
+     memcpy(was, d->seed, sizeof was); memcpy(d->seed, d->seed0, sizeof was); memcpy(d->seed0, was, sizeof was);
+     if (d->own != d->own0) d->cell = 0;
+     d->said = 6; d->syl_ms = ms; again(a, 60, ms);
+@@ -1611,14 +1802,20 @@ static void trip(KApp *a, int end, uint32_t ms)   /* (0.9.2) black 10: to the li
+     KDice *d = &a->dice;
+     int i;
+     if (!d->on) {
++        const int to = d->out;
+         d->out = 0;
+         if (end) return;
+         for (i = 0; i < 27; i++) if (a->keys_down >> i & 1) k_dispatch(a, (KAction){K_ACT_KEY, i, 0, ms});   /* (no note hangs) */
+-        k_dice_start(a, ms);
++        if (k_dice_start(a, ms) && to > 1 && d->on == K_DICE_ROLL) d->on = K_DICE_BOARD;   /* (there where one went out) */
++        if (to == 3 && d->on == K_DICE_BOARD) to_shop(a, ms);
+         return;
+     }
++    const int from = d->on == K_DICE_SHOP ? 3 : d->on == K_DICE_BOARD ? 2 : 1;
++    if (from == 3) { quiet(a); if (!d->made) { keys_up(a); d->on = d->sure = 0; d->out = (uint8_t)(end ? 0 : from); k_stage(a, 1); return; } }   /* (one's own song: it stays its slot's) */
+     if (d->changed && !d->mine && !d->loose && d->sure != 3) { d->sure = 3; return; }   /* (the song before was not saved: asked once) */
+-    out(a); d->out = (uint8_t)!end;
++    const int sw = from == 3 && d->sw;
++    out(a); if (sw) d->print ^= 1u;   /* (a sound was turned: the rolls are laid over it, as after OCT+) */
++    d->out = (uint8_t)(end ? 0 : from);
+     k_stage(a, 1);
+ }
+ static void edit_it(KApp *a)   /* EDIT: the song in hand, in no slot yet, playing on */
+@@ -1740,9 +1937,11 @@ static void next_no(KApp *a, uint32_t ms)   /* BACK: this one goes on */
+     next_halt(a); a->dice.nx = 0;
+     if (a->playing && !a->dice.cell && a->chain[0].bars) { k_song_go(a, ms); a->balloon.kind = K_BALLOON_NONE; }
+ }
++static int left(const KApp *a) { return (int16_t)(a->dice.nx_end - a->bars_played) * 16 - a->step + 12; }   /* the steps left on the way over */
++int k_dice_bars(const KApp *a) { const int n = 1 + left(a) / 16, l = a->dice.nx_len ? a->dice.nx_len : 4; return n < 1 ? 1 : n > l ? l : n; }
+ int k_dice_over(const KApp *a)
+ {
+-    const int at = (int16_t)(a->bars_played - a->dice.nx_end) * 16 + a->step + 53;
++    const int l = a->dice.nx_len ? a->dice.nx_len : 4, n = left(a), at = 65 - (n > 0 ? (n * 4 + l - 1) / l : n);   /* (0.9.5: 1, 2 or 8 bars: the same way, faster or slower) */
+     return a->dice.nx < K_DICE_OVER || !a->playing ? 0 : at < 1 ? 1 : at > 65 ? 65 : at;
+ }
+ static void make_on(KApp *a)   /* made while it plays: the clock goes on, the tempo from here */
+@@ -1808,6 +2007,7 @@ static void fire(KApp *a, uint32_t ms)   /* (0.9.1) all that was loaded, made in
+         else if (d->ld[i] & 64) fx_roll(a, q < 7 ? 4 + q : q - 16, ms);
+         else if (q == 21) back(a, ms);
+         else if (q == 23) fx_roll(a, -1, ms);
++        else if (q == K_DICE_FX_REC) { if (d->tp) memcpy(d->tw, d->tn, sizeof d->tw); d->tp = 0; }
+         else track_roll(a, q - 16, ms);
+     }
+     d->fire = d->arm = d->n_ld = 0;
+@@ -1855,6 +2055,44 @@ int k_dice_gene(const KApp *a, int e, int i)
+     q = strstr(" CUT RES EMPH CONT CAMT KTRK KTR MODE TYPE VEG FENV BRIT LOW TONE COLOR ENV NMOD INDEX FEED SHFT FOLD ", s);
+     return q ? 1 : 0;
+ }
++static int fixed(const KParamDesc *q)   /* what is in tune, and how loud it is: no roll's */
++{
++    const char *l = q->label;
++    return !l || q->fmt == KF_SEMI || strstr(" OCT OCT1 OCT2 OCT3 LVL LEVEL VEL TUNE GLID GLIDE SEQP KTR KTRK ARP RATE ", l) || !strncmp(l, "OCT", 3) || !strncmp(l, "LV", 2) || !strncmp(l, "GLI", 3);
++}
++int k_dice_key_of(const KApp *a, int e, int i)
++{
++    const int g = k_dice_gene(a, e, i);
++    int k, n = 0;
++    if (fixed(&k_engine_at(e)->edit[i])) return -1;
++    for (k = 0; k < i; k++) n += k_dice_gene(a, e, k) == g && !fixed(&k_engine_at(e)->edit[k]);
++    return 4 * g + n % 4;
++}
++static int first_of(const KApp *a, int e, int id) { int i; for (i = 0; i < k_engine_at(e)->nparams; i++) if (k_dice_key_of(a, e, i) == id) return i; return -1; }
++static int key_at(const KApp *a, int t, int id)   /* the thing white key id turns on track t: its own, or, where the instrument has fewer, another one of its kind; 8..11 with no envelope of the instrument's own: the track's ENV 1 */
++{
++    const int e = a->sound[t]; int k, g;
++    if (k_is_drum(a, t) || id > 11) return id;
++    for (g = 0; g < 3; g++) {
++        const int at = 4 * ((id / 4 + g) % 3);
++        if (first_of(a, e, at) < 0) { if (at == 8) return 8 + id % 4; continue; }
++        for (k = 4; k > 1 && first_of(a, e, at + k - 1) < 0; k--) {}
++        return at + id % 4 % k;
++    }
++    return id;
++}
++const char *k_dice_key_name(const KApp *a, int i)
++{
++    static const char *const SONG[16] = {"Kick", "Snare", "Hats", "Percussion", "Bass: notes", "Bass: rhythm", "Bass: brightness", "Bass: drive", "Melody", "Melody: rhythm", "Chords", "Brightness", "Tempo", "Swing", "Space", "Key"},
++        *const KIT_S[8] = {"Kick", "2nd kick", "Snare", "2nd snare", "Hat", "Open hat", "Tom", "Rim"}, *const ENV_S[4] = {"Attack", "Decay", "Sustain", "Release"}, *const FX_S[4] = {"Effect 1", "Effect 1: how", "Effect 2", "Effect 2: how"};
++    const int t = a->track % K_TRACKS; int k;
++    i &= 15;
++    if (a->dice.on != K_DICE_SHOP) return SONG[i];
++    if (k_is_drum(a, t)) return KIT_S[i >> 1];
++    if (i > 11) return FX_S[i - 12];
++    k = first_of(a, a->sound[t], i);
++    return k < 0 ? ENV_S[i & 3] : k_engine_at(a->sound[t])->edit[k].label;
++}
+ typedef struct { KVal v[5][K_MAX_PARAMS]; } Sound;
+ static const uint8_t SPG[5] = {K_PAGE_SOUND, K_PAGE_LFO, K_PAGE_ENV2, K_PAGE_ENV_DEST, K_PAGE_ENV1}, SPG_OF[5] = {0, 1, 1, 1, 2};
+ static void take(const KApp *a, int t, Sound *s, int gene)   /* that part (-1: all) of the sound the track has now */
+@@ -1865,6 +2103,7 @@ static void take(const KApp *a, int t, Sound *s, int gene)   /* that part (-1: a
+         if (gene < 0 || g == gene) s->v[p][i] = a->params[t][SPG[p]][i];
+     }
+ }
++static void sane(KApp *a, int t);
+ static void warp(KApp *a, int t, int part, int hard)   /* the values moved on: hard 0 a little, 1, 2 to the extreme; what is in tune stays in tune, how loud it is too */
+ {
+     const int e = a->sound[t], n = k_engine_at(e)->nparams;
+@@ -1874,7 +2113,7 @@ static void warp(KApp *a, int t, int part, int hard)   /* the values moved on: h
+         KVal *x = &a->params[t][K_PAGE_SOUND][4 + i];
+         const int g = k_dice_gene(a, e, i), span = q->max - q->min;
+         const char *l = q->label;
+-        if ((part >= 0 && g != part) || !l || q->fmt == KF_SEMI || strstr(" OCT OCT1 OCT2 OCT3 LVL LEVEL VEL TUNE GLID GLIDE SEQP KTR KTRK ARP RATE ", l) || !strncmp(l, "OCT", 3) || !strncmp(l, "LV", 2) || !strncmp(l, "GLI", 3)) continue;
++        if ((part >= 0 && g != part) || fixed(q)) continue;
+         if (q->fmt == KF_ENUM || q->fmt == KF_ONOFF) { if (!strstr(" MODE TYPE NOISE STEP WAVE ", l) && pct(hard > 1 ? 34 : hard ? 0 : 7)) *x = (KVal)(q->min + (int)rn((unsigned)span + 1u)); continue; }
+         if (span < 40) continue;
+         {   const int by = span * (hard > 1 ? 22 : hard ? 8 : 10) / 100;
+@@ -1886,6 +2125,11 @@ static void warp(KApp *a, int t, int part, int hard)   /* the values moved on: h
+             if (!strcmp(l, "ADCY") || !strcmp(l, "LDCY") || !strcmp(l, "DCY")) { if (v < 28) v = 28; }   /* (never gone before it is heard) */
+             *x = (KVal)k_param_clamp(q, v); }
+     }
++    sane(a, t);
++}
++static void sane(KApp *a, int t)
++{
++    const int e = a->sound[t];
+     {   /* a filter that lets only the highs through: not over what has none, nor all the way up */
+         KVal *const v = a->params[t][K_PAGE_SOUND] + 4;
+         const int m = label_at(e, "MODE"), cut = label_at(e, "CUT"), no = label_at(e, "NOIS"), l1 = label_at(e, "LV1"), l2 = label_at(e, "LV2"), w = label_at(e, "WAVE"), nl = label_at(e, "NLVL"), nz = label_at(e, "NOISE");
+@@ -1921,6 +2165,7 @@ static void kit_roll(KApp *a, int t, int part, int hard)   /* a drum track: K1..
+     }
+     if (box && hard && part < 0) a->params[t][K_PAGE_SOUND][4 + 12] = (KVal)(hard > 1 ? 24 + rn(60) : DUST[rn(24)]);
+ }
++static void nobodys(KApp *a, int t) { a->factory[t] = a->preset_slot[t] = -1; a->preset_dirty[t] = 0; a->preset_name[t][0] = 0; }   /* (no preset's any more) */
+ static void cook(KApp *a, int t, int part, int hard)   /* part: 0..3 as K1..K4, -1 all; hard: 0 close to what it is, 1 another, 2 to the extreme */
+ {
+     const int n = k_factory_count(k_engine_uid(a->sound[t])), drum = k_is_drum(a, t);
+@@ -1944,7 +2189,7 @@ static void cook(KApp *a, int t, int part, int hard)   /* part: 0..3 as K1..K4,
+         memcpy(a->params[t][K_PAGE_MIXER], mix, sizeof mix);
+         if (hard > 1) for (p = 0; p < 2; p++) { KVal *x = &a->params[t][K_PAGE_FX][4 * p]; if (*x) x[3] = (KVal)clampi(x[3] + (int)rn(40), 0, 90); }
+     }
+-    a->track = (uint8_t)t; a->factory[t] = a->preset_slot[t] = -1; a->preset_dirty[t] = 0; a->preset_name[t][0] = 0;
++    a->track = (uint8_t)t; nobodys(a, t);
+ }
+ static void shop_roll(KApp *a, int part, int hard, uint32_t ms)
+ {
+@@ -1956,15 +2201,76 @@ static void shop_roll(KApp *a, int part, int hard, uint32_t ms)
+     dice(a->tool_rng >> 5);
+     cook(a, t, part, hard);
+ }
+-static void shop_note(KApp *a, int id)   /* it stands still: the key sounds, too (-1: let go) */
++static KVal turn_to(const KParamDesc *q, int v, int *dir, int n, int same)   /* a value moved on, n 1 .. 6 how far; at its end it turns back */
++{
++    const int span = q->max - q->min;
++    if (q->fmt == KF_ENUM || q->fmt == KF_ONOFF || span < 9) return (KVal)(q->min + (v - q->min + (same || n < 6 || span < 3 ? 1 : 1 + (int)rn((unsigned)span))) % (span + 1));
++    if (*dir > 0 ? v >= q->max : v <= q->min) *dir = -*dir;
++    v += *dir * (span * (n > 5 ? 38 : n > 1 ? 16 : 6) + 99) / 100;
++    return (KVal)k_param_clamp(q, v);
++}
++static void shop_one(KApp *a, int id, int hard, uint32_t ms)   /* one value (or the few that share the key) */
++{
++    static const KParamDesc PCT = {"", KF_PCT, 0, 100, 50, 0, 0};
++    KDice *d = &a->dice;
++    const int t = a->track, e = a->sound[t], same = again_soon(d, id, hard, ms), n = how_far(hard), at = key_at(a, t, id);
++    int i, dir;
++    if (k_track_missing(a, t)) return;
++    noise(a, ms); dice(a->tool_rng >> 5);
++    if (!same) d->kd = rn(2) ? 1 : -1;
++    dir = d->kd; d->kk = (uint8_t)(at + 1);
++    if (ms - d->roll_ms > 60u) k_undo_keep_preset(a, t);   /* (a chord is one step back) */
++    d->roll_ms = ms; d->sw = 1; d->sb = 0; d->said = 0; d->syl_ms = ms;
++    if (k_is_drum(a, t)) {   /* a piece: its sound; how high and how long */
++        const uint32_t uid = k_engine_uid(a->sound[t]);
++        const int box = uid == K_UID('D', 'R', 'U', 'M');
++        KVal *q;
++        if (!box && a->plug_lane_uid[t] != uid && k_factory_count(uid)) k_factory_apply(a, t, 0);
++        q = box ? a->lane_p[t][LANES[2][at >> 1]] : a->plug_lane[t][at >> 1];
++        if (box && !(at & 1) && n > 1 && !same) { dt = t; lanes(a, at >> 1, (int)rn(24), 0); dt = 0; }
++        for (i = 0; i < 4; i++) {   /* the box: TUNE TONE DCAY; Kiesel: TONE DCAY CHAR TUNE */
++            const int high = box ? i != 1 : i & 1;
++            if (high != (at & 1) || (box && i > 2)) continue;
++            if (box) { static const KParamDesc B = {"", KF_INT, 4, 127, 64, 0, 0}; q[1 + i] = turn_to(&B, q[1 + i], &dir, n, 1); }
++            else if (i < k_engine_at(e)->nparams) q[i] = turn_to(&k_engine_at(e)->edit[i], q[i], &dir, n, 1);
++        }
++    } else if (at > 11) {   /* an effect: another; how it is set */
++        static const uint8_t ONES[8] = {DIST, CHOR, PHAS, CRSH, FUZZ, TREM, WAH, DELY};
++        const int k = (at - 12) >> 1;
++        KVal *const v = a->params[t][K_PAGE_FX] + 4 * k;
++        if (!(at & 1) || !v[0]) {
++            for (i = 0; i < 8 && ONES[i] != v[0]; i++) {}
++            i = (i + 1 + (same ? 0 : (int)rn(7))) & 7; k_fx_type_set(a, k, ONES[i]);
++            for (i = 0; i < 3; i++) v[1 + i] = v[0] == DELY ? 46 : SET[v[0]][i];
++            if (n > 5) v[1] = 88, v[3] = 82; else if (n < 2) v[3] = 26;
++        } else for (i = 1; i < 4; i++) v[i] = turn_to(&PCT, v[i], &dir, i == 2 ? 1 : n, 1);
++        if (v[3] < 12) v[3] = 12;
++        afford(a, t);
++    } else {
++        const int first = first_of(a, e, at);
++        if (first < 0) { KVal *const v = &a->params[t][K_PAGE_ENV1][at & 3]; *v = turn_to(&PCT, *v, &dir, n, same); if (at == 8 && *v > 72) *v = 72; }
++        else for (i = first; i < k_engine_at(e)->nparams; i++) if (k_dice_key_of(a, e, i) == at) {
++            KVal *const v = &a->params[t][K_PAGE_SOUND][4 + i];
++            const char *const l = k_engine_at(e)->edit[i].label;
++            *v = turn_to(&k_engine_at(e)->edit[i], *v, &dir, n, same);
++            if (!strcmp(l, "CUT") && *v < 18) *v = 18;
++            if ((!strcmp(l, "RES") || !strcmp(l, "EMPH")) && *v > 114) *v = 114;
++            if (strstr(l, "ATK") && *v > 84) *v = 84;
++            if ((!strcmp(l, "ADCY") || !strcmp(l, "LDCY") || !strcmp(l, "DCY")) && *v < 22) *v = 22;
++        }
++        sane(a, t);
++    }
++    d->kd = (int8_t)dir;
++    a->track = (uint8_t)t; nobodys(a, t);
++}
++static void shop_note(KApp *a, int id)   /* it stands still: it sounds, always the same note, so that what changed is heard (-1: let go) */
+ {
+-    static const uint8_t MAJ[7] = {0, 2, 4, 5, 7, 9, 11};
+     KDice *d = &a->dice;
+     if (d->sn) hear(a, a->track, d->sn - 1, 0);
+     d->sn = 0;
+     if (id < 0 || a->playing) return;
+     id = id == 26 ? 0 : id;
+-    d->sn = (uint8_t)(1 + (k_is_drum(a, a->track) ? id % K_LANES : 36 + 12 * (id / 7) + MAJ[id % 7]));
++    d->sn = (uint8_t)(1 + (k_is_drum(a, a->track) ? k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') ? LANES[2][id >> 1 & 7] : id >> 1 & 7 : a->track == 1 ? 40 : 52));
+     hear(a, a->track, d->sn - 1, 1);
+ }
+ static void shop_track(KApp *a, int t) { shop_note(a, -1); a->track = (uint8_t)t; a->solo = a->dice.sa ? 0 : (uint8_t)(1 << t); a->dice.sb = 2; }   /* (2: nothing to go back to) */
+@@ -1998,7 +2304,8 @@ static void shop_key(KApp *a, int id, int hard, uint32_t ms)
+     if (id >= 16 && id < 20) shop_track(a, id - 16);
+     else if (id == 20) { d->sa = !d->sa; a->solo = d->sa ? 0 : (uint8_t)(1 << a->track); }
+     else if (id == 21) { if (d->sw && d->sb < 2 && (d->sb ? k_hist_redo(a) : k_hist_undo(a))) { d->sb = !d->sb; d->said = 6; d->syl_ms = ms; } }
+-    else if (id < 16 || id == 26) { if (ms - d->roll_ms > 60u) shop_roll(a, -1, hard && hard < 64 ? 0 : hard > 108 ? 2 : 1, ms); shop_note(a, id); }
++    else if (id < 16) { shop_one(a, id, hard, ms); shop_note(a, id); }
++    else if (id == 26) { d->kk = d->kp = 0; if (ms - d->roll_ms > 60u) shop_roll(a, -1, hard && hard < 64 ? 0 : hard > 108 ? 2 : 1, ms); shop_note(a, id); }
+ }
+ static void shop_turn(KApp *a, int e, int by, uint32_t ms)   /* an encoder: 0 SELECT the instrument, 1 ALGORITHM all, 2..5 K1..K4, 6 PRESETS */
+ {
+@@ -2065,6 +2372,7 @@ static void key_up(KApp *a, int id, uint32_t ms)
+             if (d->n_ld) { if (a->playing) d->arm = 1; else fire(a, ms); }
+             else if (!d->nx) { if (d->live && a->playing) next_song(a, d->genre); else all_new(a, ms); }
+             else if (a->playing && d->nx < K_DICE_OVER) go_over(a);
++            else if (a->playing) sooner(a);
+         }
+         return; }
+     d->down &= ~b(id);
+@@ -2075,7 +2383,7 @@ int k_dice_dispatch(KApp *a, KAction e)   /* 1: taken (everything but the volume
+     KDice *d = &a->dice;
+     const int roll = d->on == K_DICE_ROLL;
+     if (d->pass) return 0;
+-    if (e.type == K_ACT_KEY && e.a == 25 && (d->b10 || !d->on || (roll && !d->pick && d->go != 3)) &&   /* (0.9.2) black 10 */
++    if (e.type == K_ACT_KEY && e.a == 25 && (d->b10 || !d->on || ((roll || d->on == K_DICE_SHOP || (d->on == K_DICE_BOARD && d->made)) && !d->pick && d->go < 3)) &&   /* (0.9.2) black 10 */
+         (d->on || d->b10 || (a->group_held < 0 && a->hold_step < 0 && !a->home_held && !k_up(a, 127)))) {
+         if (e.b & 1) { if (!d->b10) { d->b10 = 1; d->rk_ms = e.time_ms; } }
+         else if (d->b10 == 1) d->b10 = 2;
+@@ -2098,7 +2406,7 @@ int k_dice_dispatch(KApp *a, KAction e)   /* 1: taken (everything but the volume
+         if (d->on == K_DICE_SHOP) shop_save(a, e.time_ms);
+         else if (d->sure == 4) to_shop(a, e.time_ms);
+         else if (d->sure == 2) edit_it(a);
+-        else if (roll && d->sure == 3) trip(a, 0, e.time_ms);
++        else if (d->sure == 3) trip(a, 0, e.time_ms);
+         else if (roll || d->made) keep(a, e.time_ms);
+         break;
+     case K_ACT_PAGE_GROUP_DOWN: if (e.a == K_GROUP_EDIT) edit_it(a); else if (roll && e.a == K_GROUP_FX) key_down(a, 23, 0, e.time_ms); break;   /* (0.8.34: the button EDIT; FX as black 8) */
+@@ -2158,7 +2466,8 @@ void k_dice_tick(KApp *a, uint32_t ms)
+     next_tick(a, ms);
+     if (d->b10 == 1 && ms - d->rk_ms >= HELD) d->b10 = 3;
+     if (d->b10 > 1 && !(d->go | d->arm | d->jump) && d->nx < K_DICE_OVER) { i = d->b10; d->b10 = 0; trip(a, i > 2, ms); }
+-    if (!d->on) { if (a->song_from) d->loose = 0; if (!d->loose) d->out = 0; next_halt(a); if (!d->out) d->nx = d->n_ld = 0; d->arm = d->jump = 0; return; }
++    if (d->rk == 1 && d->nx && d->nx < K_DICE_OVER && a->playing && ms - d->rk_ms >= K_DICE_TAP_MS) { d->rk = 2; go_over(a); later(a); }   /* (held: a long way over) */
++    if (!d->on) { if (a->song_from) d->loose = 0; if (!d->loose && (d->out != 3 || a->song_from != d->from)) d->out = 0; next_halt(a); if (!d->out) d->nx = d->n_ld = 0; d->arm = d->jump = 0; return; }
+     if (d->arm && a->playing && a->step == 15) fire(a, ms);
+     if (d->jump && !a->chain_left) { if (a->playing) { a->chain_play = 0; a->chain_pos = d->jump - 1; k_song_go(a, ms); a->balloon.kind = K_BALLOON_NONE; } d->jump = 0; }   /* (the sound has let the chain go) */   /* (in a slot, or another song) */
+     if (d->on != K_DICE_ROLL) board_tick(a, ms);
+@@ -2186,7 +2495,7 @@ int k_dice_rolling(const KApp *a)
+     return d->go == 1 && d->wait > 100 && t < d->wait ? 1 + (int)(t * 255u / d->wait) : 0;
+ }
+ /* the note: 'D', 1, the genre, way | wild << 4, fresh, how many extras, the effects' dice, the five; then the extras, three bytes each, eleven here and the rest after an 'E' at 64: which (0..10 the
+- * effects of one, 11..42 the patterns rolled on their own, 43..58 a scene's chords) and its value */
++ * effects of one, 11..42 the patterns rolled on their own, 43..58 a scene's chords, 59..66 what two white keys turned) and its value */
+ static uint8_t *extra(uint8_t *b, int i) { return b + (i < 11 ? 30 + 3 * i : 65 + 3 * (i - 11)); }
+ size_t k_dice_note(const KApp *a, uint8_t *b, size_t cap)
+ {
+@@ -2196,8 +2505,8 @@ size_t k_dice_note(const KApp *a, uint8_t *b, size_t cap)
+     memset(b, 0, 128);
+     b[0] = 'D'; b[1] = 1; b[2] = d->genre; b[3] = (uint8_t)(d->way | d->wild << 4); b[4] = d->fresh;
+     memcpy(b + 6, &d->fx, 4); memcpy(b + 10, d->seed, 20);
+-    for (i = 0; i < 59; i++) {
+-        const uint16_t v = i < 11 ? d->fxn[i] : i < 43 ? d->pr[(i - 11) >> 3][(i - 11) & 7] : (uint16_t)(a->scene_fx[i - 43].chord & 0x7777u);
++    for (i = 0; i < 67; i++) {
++        const uint16_t v = i < 11 ? d->fxn[i] : i < 43 ? d->pr[(i - 11) >> 3][(i - 11) & 7] : i < 59 ? (uint16_t)(a->scene_fx[i - 43].chord & 0x7777u) : (uint16_t)(d->tw[2 * (i - 59)] | d->tw[2 * (i - 59) + 1] << 8);
+         uint8_t *const q = extra(b, n);
+         if (!v || n >= 32) continue;
+         q[0] = (uint8_t)i; q[1] = (uint8_t)v; q[2] = (uint8_t)(v >> 8); n++;
+@@ -2212,12 +2521,12 @@ int k_dice_recall(KApp *a, const uint8_t *b, size_t n)
+     if (n < 128 || b[0] != 'D' || b[1] != 1 || b[2] >= K_DICE_GENRES || (b[3] & 15) >= k_dice_ways(b[2]) || b[3] >> 4 > 2 || b[4] > 12 || b[5] > 32 || (b[5] > 11 && b[64] != 'E') || d->on != K_DICE_BOARD) return 0;
+     d->genre = b[2]; d->way = b[3] & 15; d->wild = b[3] >> 4; d->fresh = b[4];
+     memcpy(&d->fx, b + 6, 4); memcpy(d->seed, b + 10, 20);
+-    memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr);
++    memset(d->fxn, 0, sizeof d->fxn); memset(d->pr, 0, sizeof d->pr); memset(d->tw, 0, sizeof d->tw);
+     for (i = 0; i < K_SCENES; i++) a->scene_fx[i].chord = 0;
+     for (i = 0; i < b[5]; i++) {
+         const uint8_t *const q = extra((uint8_t *)b, i);
+         const uint16_t v = (uint16_t)(q[1] | q[2] << 8);
+-        if (q[0] < 11) d->fxn[q[0]] = v; else if (q[0] < 43) d->pr[(q[0] - 11) >> 3][(q[0] - 11) & 7] = v; else if (q[0] < 59) a->scene_fx[q[0] - 43].chord = v & 0x7777u;
++        if (q[0] < 11) d->fxn[q[0]] = v; else if (q[0] < 43) d->pr[(q[0] - 11) >> 3][(q[0] - 11) & 7] = v; else if (q[0] < 59) a->scene_fx[q[0] - 43].chord = v & 0x7777u; else if (q[0] < 67) { d->tw[2 * (q[0] - 59)] = q[1]; d->tw[2 * (q[0] - 59) + 1] = q[2]; }
+     }
+     d->made = 1; d->own = d->hand = d->had = 0;
+     k_dice_make(a);
+@@ -2249,8 +2558,8 @@ int k_dice_led(const KApp *a, int id)
+     if (d->on == K_DICE_ROLL) for (i = 0; i < d->n_ld; i++) if (id == 26 || (d->ld[i] & 31) == id) return d->arm || a->clock_ms / 250u & 1u ? 64 : 8;   /* (loaded; fired: lit till the bar) */
+     if (d->rk && d->on == K_DICE_ROLL) return id == 26 ? 64 : (d->own ? id < 16 && k_dice_cell(a, id, at) : id < 16) || (id >= 16 && id < 20) ? 40 : 0;   /* (held: what is rolled alone, and the next song's genres) */
+     if (d->nx && d->on == K_DICE_ROLL && !d->fxk && (id == 26 || id == 21 || id == d->nx_in || (!d->own && id == (d->nx - 1) % K_DICE_OVER + 7))) return id == 21 ? 26 : a->clock_ms / 250u & 1u ? 64 : 8;   /* (it waits, or comes) */
+-    if (d->on == K_DICE_SHOP && id > 15) return d->down >> id & 1 ? 64 : id < 20 ? id - 16 == a->track ? 64 : sounds(a, id - 16) / 3 : id == 20 ? d->sa ? 50 : 12 : id == 21 ? d->sw && d->sb < 2 ? 26 : 0 : id == 26 ? wave + 12 : 0;
+-    if (d->on != K_DICE_ROLL) return d->down >> id & 1 ? 64 : id < 16 ? wave : id < 20 ? d->made ? sounds(a, id - 16) : 14 : id == 26 ? wave + 12 : id == 21 && d->had ? 26 : 0;
++    if (d->on == K_DICE_SHOP && id > 15) return d->down >> id & 1 ? 64 : id < 20 ? id - 16 == a->track ? 64 : sounds(a, id - 16) / 3 : id == 20 ? d->sa ? 50 : 12 : id == 25 ? 26 : id == 21 ? d->sw && d->sb < 2 ? 26 : 0 : id == 26 ? wave + 12 : 0;
++    if (d->on != K_DICE_ROLL) return d->down >> id & 1 ? 64 : id < 16 ? (d->on == K_DICE_SHOP || d->made) && d->glow[id] / 4 > wave / 4 ? d->glow[id] / 4 : d->on == K_DICE_SHOP || d->made ? wave / 4 : wave : id < 20 ? d->made ? sounds(a, id - 16) : 14 : id == 26 ? wave + 12 : id == 21 && d->had ? 26 : id == 25 && d->made ? 26 : 0;
+     if (id == 26) return wave + 12;   /* on, or all anew */
+     if (d->on == K_DICE_ROLL && d->fxk) return (id < 7 && !d->own) || (id >= 16 && id < 20) ? 40 : id == 23 ? 64 : 0;   /* (FX held: what it can be rolled for) */
+     if (d->on == K_DICE_ROLL && d->own && id < 16 && !(d->nx && id < 7)) return !k_dice_cell(a, id, at) ? 0 : a->playing && id == (k_scene_used(a, id) ? a->scene_now : (a->pattern[0] & K_PAT_M)) ? 64 : 14;
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 165b59a..d6bd927 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -4,10 +4,12 @@
+  *   BOARD  (0.9.5) the FM-1 from inside: its chip, its tracks, its contacts, and what is measured there. What is touched rolls, by ROLL's rule: a white key (or the last black
+  *          one, ALGORITHM) all of it, its strength how wild; black 1..4 (K1..K4) the drums, the bass, the voice, the chords; SELECT the genre (none picked: the current picks it
+  *          too), PRESETS the way of it; BACK (black 6). The voltages and the times of that moment are in the dice. Nothing rolled yet: PLAY plays the song there was, OCT+ takes
+- *          it (its scenes: own) or, with a genre picked, rolls one. LIVE: nothing stops, a song comes over four bars, a track on the one; PRODUCTION: at once
++ *          it (its scenes: own) or, with a genre picked, rolls one. A song there: a white key turns one thing of it (soft: a little, hard: far; again soon: on the same way), four at
++ *          once: a new song. On the way to the next song the last black key again: in half the bars, held: in eight. LIVE: nothing stops, a song comes over four bars, a track on the one; PRODUCTION: at once
+  *          SAVE, on both: into a slot. REC, on both: LIVE or PRODUCTION
+  *   SHOP   (0.9.5) OCT- from the board, OCT+ back: one track's sound, alone (black 5: with all), rolled within its instrument: the wave of one of its presets, the filter of
+- *          another, the envelope of a third, then moved on. White: all of it, soft: close to what it is, hard: to the extreme; K1..K4 the wave, the filter, the envelope, the effects (a
++ *          another, the envelope of a third, then moved on: the last black key (ALGORITHM), its strength how far. White: one value each, 1-4 the wave's, 5-8 the filter's, 9-12 the envelope's, 13-16 the effects'
++ *          (drums: two a piece); K1..K4 the wave, the filter, the envelope, the effects (a
+  *          drum track: kick, snares, hats, the rest; left: only a little); black 1..4 the track; SELECT the instrument, PRESETS its presets; BACK; SAVE: into the next free preset
+  *          slot. It is the song's own sound: what is rolled stays in it
+  *   ROLL     ALGORITHM (or the last black key) another song; K1..K4 (black 1..4) only its drums, bass, voice or chords; PRESETS
+@@ -62,6 +64,12 @@ typedef struct {
+     uint8_t nx_m, nx_r, nx_c; /* (0.9.4) on the way over: the tracks muted by it; 1 + Live FX's rate and the echo's colour as they were (it runs in 8ths, and long, until its tail is gone) */
+     uint8_t nx_b0, nx_b1;     /* the tempo now, and that song's */
+     uint16_t nx_end;          /* the bar (KApp.bars_played) after which it begins */
++    uint8_t nx_len;           /* (0.9.5) how many bars the way over takes: 8, 4, 2, 1 */
++    uint32_t tp_ms; int8_t tp_step;
++    uint8_t tn[16], tp;       /* BOARD: tw as it is to be; 1 touched just now, 2 loaded for the one */
++    uint8_t glow[16], kk, kp; /* the white keys' light, fading; 1 + the thing the last one turned, 1 + the key itself */
++    int8_t kd;                /* SHOP: which way it turned it */
++    uint32_t kk_ms, gl_ms;    /* since when; the fading's clock */
+     uint32_t nx_seed;         /* its dice: all there is of it until then */
+     uint8_t way1;             /* (0.9.0) the way of the genre the part or the track rolled last came from (the screen names it) */
+     uint8_t cell;             /* one's own song: its scene that goes round, 1 .., 0 all of it */
+@@ -75,11 +83,12 @@ typedef struct {
+     uint32_t fx;              /* the effects rolled on their own (0 as the song came) */
+     uint16_t fxn[11];         /* (0.8.34) those of one only: the four tracks' effects, the seven parts' Live FX (0 as the song came) */
+     uint16_t pr[4][8];        /* (0.8.57) the patterns rolled on their own: their dice (0 as the song came) */
++    uint8_t tw[16];           /* (0.9.5) BOARD: what the white keys turned, a key each (k_dice_key_name): how far, 1..7, | which way << 3; 0 as the song came */
+     uint8_t genre, way;
+     uint8_t hand;             /* (0.8.58) EDIT's song was worked on by hand: one part, one track, the effects are laid over it as it is (as own); all anew: 0, the dice's again */
+     uint8_t own;              /* the song is not the dice's but the one there was (kept in snap_params, each roll is laid over it) */
+     uint8_t even, fresh;      /* (even: fills the block to whole words) (0.9.0) a next song: 1 + the key it is in (the one before it's, or a fifth from it) */
+-    uint32_t seed0[5]; uint32_t fx0; uint16_t fxn0[11]; uint16_t pr0[4][8]; uint8_t genre0, way0, hand0, own0, even0, fresh0;
++    uint32_t seed0[5]; uint32_t fx0; uint16_t fxn0[11]; uint16_t pr0[4][8]; uint8_t tw0[16], genre0, way0, hand0, own0, even0, fresh0;
+ } KDice;
+ #define K_DICE_A_ROLL (offsetof(KDice, seed0) - offsetof(KDice, seed))
+ typedef char k_dice_rolls_alike[offsetof(KDice, fresh0) - offsetof(KDice, seed0) == offsetof(KDice, fresh) - offsetof(KDice, seed) ? 1 : -1];
+@@ -98,6 +107,10 @@ void k_dice_quit(struct KApp *a);                   /* (0.9.5) out of it, whatev
+ int k_dice_over(const struct KApp *a);              /* (0.9.0) on the way to the next song: 1 .. 65 there, 0 not */
+ int k_dice_rolling(const struct KApp *a);           /* 1 .. 256 while the dice roll, 0 they lie */
+ int k_dice_gene(const struct KApp *a, int e, int i);   /* (0.9.5) which of K1..K4 has value i of instrument e in the SHOP: 0 the wave, 1 the filter, 2 the envelope */
++const char *k_dice_key_name(const struct KApp *a, int i);   /* (0.9.5) what white key i turns: on the board a thing of the song, in the SHOP a value of the sound */
++int k_dice_key_of(const struct KApp *a, int e, int i);      /* SHOP: the white key that turns value i of instrument e, -1 none */
++int k_dice_bars(const struct KApp *a);                      /* the bars left on the way to the next song */
++#define K_DICE_FX_REC 22      /* (in ld: the white keys' things) */
+ int k_dice_held(const struct KApp *a);              /* (0.9.2) black 10 is being held: said what comes of it */
+ #define HOLD_ON "Hold: leave Dice"
+ int k_dice_led(const struct KApp *a, int id);       /* a key's light, 0..64 */
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 79e4188..c948bfd 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -176,8 +176,15 @@ static void needle(int x, int y, int at24)
+ }
+ static void smd(int x, int y, int up) { ui_fill(x, y, up ? 3 : 7, up ? 7 : 3, 0xB9A88C); ui_fill(x, y, up ? 3 : 2, up ? 2 : 3, 0xD8DCDC); ui_fill(x + (up ? 0 : 5), y + (up ? 5 : 0), up ? 3 : 2, up ? 2 : 3, 0xD8DCDC); }
+ static void volts(int x, int y, unsigned v, uint32_t c) { char s[12]; if (v) { snprintf(s, sizeof s, "%u.%04uV", v / 10000u, v % 10000u); g_pix5(&cv, x, y, s, c, 1); } }
++static void said_key(const KApp *a, char *s, size_t n, int by, int way)   /* what a white key turned, and which way */
++{
++    snprintf(s, n, way ? "%s %.*s" : "%s", k_dice_key_name(a, a->dice.kk - 1), by < 0 ? -by : by, by < 0 ? "---" : "+++");
++}
++static int8_t glid[36];   /* what is shown of the values (0..19 the workshop's bars, 20.. the white keys' things): it glides there */
++static int glide(int i, int to) { return glid[i] = (int8_t)(glid[i] + (to > glid[i] ? (to - glid[i] + 5) / 6 : -((glid[i] - to + 5) / 6))); }
+ static void board(const KApp *a)
+ {
++    static uint32_t gl_at; const int step = now - gl_at > 15u; if (step) gl_at = now;
+     static const char *const EN[8] = {"SEL", "ALG", "K1", "K2", "K3", "K4", "PRE", "VOL"}, *const EK[2][4] = {{"WAV", "FLT", "ENV", "FX"}, {"BD", "SD", "HH", "ETC"}};
+     const int shop = a->dice.on == K_DICE_SHOP, st = a->track % K_TRACKS, se = a->sound[st], drum = shop && k_is_drum(a, st);
+     static uint32_t bits[11], at;   /* the chip's last eleven samples, a row each */
+@@ -199,10 +206,14 @@ static void board(const KApp *a)
+     ui_rr(72, 98, 12, 6, 3, 0xC8D0D0);   /* the quartz */
+     smd(40, 104, 1); smd(48, 116, 0); smd(160, 106, 1); smd(134, 62, 0); g_pix5(&cv, 168, 108, "MUCKE", SILK, 1);
+     for (i = 0; i < 27; i++) {   /* the contacts: two combs, one into the other; held, as bright as the finger is hard */
+-        const int h = i < 16 ? 18 : 15, on = d->down >> i & 1, lv = on ? 60 + m->press / 830 : 0;
++        const int h = i < 16 ? 18 : 15, on = d->down >> i & 1, lv = on ? 60 + m->press / 830 : i < 16 ? d->glow[i] * 2 / 5 : 0;   /* (let go: it glows on) */
+         const uint32_t c = lv ? k_mix(GOLD, 0xFFFFFF, lv) : GOLD;
+         place(i, &x, &y);
+         ui_rr(x - 6, y, 13, h, 2, lv ? k_mix(0x0B1F16, XHUE[i & 3], lv) : 0x0B1F16);
++        if (i < 16 && !shop) {   /* how far its thing was turned: up from the foot, or down from the head */
++            const int q = d->made ? (d->tp ? d->tn : d->tw)[i] : 0, to = (q >> 3 & 1 ? 1 : -1) * ((q & 7) * 16 / 7), v = step ? glide(20 + i, to) : glid[20 + i];
++            if (v) ui_fill(x - 4, v > 0 ? y + h - 1 - v : y + 1, 9, v < 0 ? -v : v, XHUE[i >> 2]);
++        }
+         ui_fill(x - 5, y + 1, 1, h - 2, c); ui_fill(x + 5, y + 1, 1, h - 2, c);
+         for (k = 0; k < h - 3; k += 3) ui_fill(k / 3 & 1 ? x - 3 : x - 5, y + 2 + k, 9, 1, c);
+     }
+@@ -223,8 +234,8 @@ static void board(const KApp *a)
+             const int e1 = env && i >= n - 4;
+             const KParamDesc *q = e1 ? &E : &k_engine_at(se)->edit[i];
+             const int box = k_engine_uid(se) == K_UID('D', 'R', 'U', 'M'), gene = drum ? i >> 2 : e1 ? 2 : k_dice_gene(a, se, i), l = i >> 1, v = drum ? box ? a->lane_p[st][l][i & 1 ? 3 : 2] : a->plug_lane_uid[st] == k_engine_uid(se) ? a->plug_lane[st][l][i & 1] : 64 : e1 ? a->params[st][K_PAGE_ENV1][i - n + 4] : a->params[st][K_PAGE_SOUND][4 + i];
+-            const int h = drum ? 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 32 / 127 : 1 + (v - q->min) * 32 / (q->max > q->min ? q->max - q->min : 1), hot = now - d->syl_ms < 260u && (d->said == 5 || d->said == gene + 1);
+-            ui_fill(CX0 + 2 + (60 - n * 3) / 2 + i * 3, CY0 + 28, 2, 33, 0x23272B); ui_fill(CX0 + 2 + (60 - n * 3) / 2 + i * 3, CY0 + 61 - (h > 33 ? 33 : h < 1 ? 1 : h), 2, h > 33 ? 33 : h < 1 ? 1 : h, hot ? WHITE : XHUE[gene & 3]);
++            const int full = drum ? 1 + (v < 0 ? 0 : v > 127 ? 127 : v) * 32 / 127 : 1 + (v - q->min) * 32 / (q->max > q->min ? q->max - q->min : 1), h = step ? glide(i, full > 33 ? 33 : full < 1 ? 1 : full) : glid[i], one = drum ? i : e1 ? 8 + i - n + 4 : k_dice_key_of(a, se, i), hot = d->kk ? one == d->kk - 1 && now - d->kk_ms < 900u : now - d->syl_ms < 260u && (d->said == 5 || d->said == gene + 1);   /* (what the key turned) */
++            ui_fill(CX0 + 2 + (60 - n * 3) / 2 + i * 3, CY0 + 28, 2, 33, 0x23272B); ui_fill(CX0 + 2 + (60 - n * 3) / 2 + i * 3, CY0 + 61 - h, 2, h, hot ? WHITE : XHUE[gene & 3]);
+         }
+     } else {   uint32_t w = (uint32_t)(m->wave ? m->wave[2] : 0), r = 0;
+         for (i = 0; i < 18; i++) r |= (i < 5 ? m->pin[0] >> (i + 4) & 1u : i < 7 ? m->pin[1] >> (i + 1) & 1u : i < 10 ? m->pin[2] >> i & 1u : i < 14 ? m->clk >> i & 1u : w >> (23 - (i - 14) * 2) & 1u) << i;
+@@ -246,36 +257,38 @@ static void board(const KApp *a)
+     if (shop) { ui_rr(1, 0, 54, 16, 3, 0x7A3FC0); ui_text(5, 1, GF_S, "SOUND", WHITE); }
+     else { ui_rr(1, 0, d->live ? 36 : 84, 16, 3, d->live ? th.rec : 0x2A6FB0); ui_text(5, 1, GF_S, d->live ? "LIVE" : "PRODUCTION", WHITE); }
+     if (shop) {   /* the foot: the instrument, its preset or what was just rolled */
+-        static const char *const TIP[2][9] = {{"A key: a new sound", "Soft: close to it. Hard: wild", "K1-K4: only a part of it", "K1-K4 left: only a little", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 6: the one before", "SAVE: keep it as a preset"},
+-            {"A key: new drums", "Soft: close to them. Hard: wild", "K1 kick, K2 snares", "K3 hats, K4 the rest", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 6: the ones before", "SAVE: keep them as a preset"}};
++        static const char *const TIP[2][12] = {{"Each white key: one value", "Soft: a little. Hard: far", "Again, soon: further on", "Black 11: a new sound", "K1-K4: only a part of it", "K1-K4 left: only a little", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 10: to the tracks, and back", "Black 6: the one before", "SAVE: keep it as a preset"},
++            {"Two white keys a drum", "Left its sound, right its tune", "Again, soon: further on", "Black 11: new drums", "K1 kick, K2 snares", "K3 hats, K4 the rest", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 10: to the tracks, and back", "Black 6: the ones before", "SAVE: keep them as a preset"}};
+         static const char *const NEW[2][5] = {{"New wave", "New filter", "New envelope", "New effects", "New sound"}, {"New kick", "New snares", "New hats", "New rest", "New drums"}};
+         const uint32_t age = now - d->syl_ms;
+         ui_fill(0, 210, CVW, 30, 0x02120B);
+-        ui_text(4, 210, GF_S, d->said > 8 && age < 3000u ? d->said == 9 ? "Kept. PRESETS has it" : "All 24 preset slots are full" : TIP[drum][now / 2600u % 9u], d->said == 10 && age < 3000u ? th.rec : WHITE);
++        ui_text(4, 210, GF_S, d->said > 8 && age < 3000u ? d->said == 9 ? "Kept. PRESETS has it" : "All 24 preset slots are full" : k_dice_held(a) ? HOLD_ON : TIP[drum][now / 2600u % 12u], d->said == 10 && age < 3000u ? th.rec : WHITE);
+         if (d->said < 9 || age >= 3000u) ui_text(CVW - 4 - g_text_w(GF_S, "OCT+: board"), 210, GF_S, "OCT+: board", 0x9CCBFF);
+-        snprintf(s, sizeof s, "%s", a->preset_name[st][0] ? a->preset_name[st] : d->said == 6 ? "Back" : d->said && d->said < 6 ? NEW[drum][d->said - 1] : "");
++        if (d->kk && now - d->kk_ms < 1600u) said_key(a, s, sizeof s, d->kd > 0 ? 1 : -1, d->kk < 13 && !drum);
++        else snprintf(s, sizeof s, "%s", a->preset_name[st][0] ? a->preset_name[st] : d->said == 6 ? "Back" : d->said && d->said < 6 ? NEW[drum][d->said - 1] : "");
+         ui_text(CVW - 4 - g_text_w(GF_S, s), 225, GF_S, s, th.text);
+         snprintf(s, sizeof s, "%d %s", st + 1, k_engine_at(se)->name); g_pix5(&cv, 4, 225, s, track_hue(st), 2);
+         return;
+     }
+     /* the foot: what it is, or what comes, and what to do */
+     {   static const char *const ASK[5] = {"Press or turn: it rolls", "PLAY: my last song", "SELECT: this genre only", "REC: LIVE, PRODUCTION", "HOME: the FM-1"},
+-            *const MORE_B[2][8] = {{"New ones come at once", "A key: all of it anew", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Press harder: wilder", "Black 6: the one before", "REC: LIVE, no stop"},
+-            {"The music never stops", "A key: the next song", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Press harder: wilder", "Black 6: BACK", "REC: PRODUCTION"}};
+-        const int over = k_dice_over(a), nx = d->nx ? (d->nx - 1) % K_DICE_OVER : -1, g = nx >= 0 ? nx : rolling && d->said == 5 && d->any ? (int)(now / 70u % K_DICE_GENRES) : d->genre;
+-        const char *say = d->sure ? now / 1500u & 1u ? "SAVE: go on   HOME: old song" : "The old song is not saved!" : d->made ? MORE_B[d->live][now / 2600u % 8u] : ASK[now / 2600u % 5u];
++            *const MORE_B[2][11] = {{"Each white key: one thing", "Soft: a little. Hard: far", "Again, soon: further on", "Four at once: a new song", "Black 11: a new song", "Black 10: to the tracks, and back", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Black 6: the one before", "REC: LIVE, no stop"},
++            {"Each white key: one thing", "Soft: a little. Hard: far", "Again, soon: further on", "Four at once: the next song", "Black 11: the next song", "Black 10: to the tracks, and back", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Black 6: BACK", "REC: PRODUCTION"}};
++        const int nx = d->nx ? (d->nx - 1) % K_DICE_OVER : -1, g = nx >= 0 ? nx : rolling && d->said == 5 && d->any ? (int)(now / 70u % K_DICE_GENRES) : d->genre;
++        const char *say = k_dice_held(a) ? HOLD_ON : d->sure ? now / 1500u & 1u ? "SAVE: go on   HOME: old song" : "The old song is not saved!" : nx >= 0 && d->live ? now / 2000u & 1u ? "Black 11 held: 8 bars" : "Black 11 again: sooner" : d->made ? MORE_B[d->live][now / 2600u % 11u] : ASK[now / 2600u % 5u];
+         static const char *const WILD_S[3] = {"", " !", " !!"};
+         ui_fill(0, 210, CVW, 30, 0x02120B);
+-        ui_text(4, 210, GF_S, say, d->sure ? th.rec : WHITE);
++        if (d->made && !d->sure && nx < 0 && d->kk && now - d->kk_ms < 1600u) { const uint8_t q = (d->tp ? d->tn : d->tw)[(d->kk - 1) & 15]; char w[32]; said_key(a, w, sizeof w, (q >> 3 & 1 ? 1 : -1) * ((q & 7) + 2) / 3, 1); ui_text(4, 210, GF_S, w, WHITE); }
++        else ui_text(4, 210, GF_S, say, d->sure ? th.rec : WHITE);
+         if (!d->sure) { const char *const to = now / 2600u % 3u == 2u ? "OCT-: sound" : "OCT+: song"; ui_text(CVW - 4 - g_text_w(GF_S, to), 210, GF_S, to, 0x9CCBFF); }   /* (always there, as OCT- is on the other screen) */
+         s[0] = 0;
+-        if (nx >= 0) snprintf(s, sizeof s, "IN %d", over > 1 ? 1 + (65 - over) / 16 : 4);
++        if (nx >= 0) snprintf(s, sizeof s, "IN %d", k_dice_bars(a));
+         else if (d->n_ld) snprintf(s, sizeof s, "ON THE ONE");
+         else if (d->made && !rolling) snprintf(s, sizeof s, "%s%s", k_dice_way(g, d->way), WILD_S[d->wild % 3]);
+         else if (!d->made && d->any) snprintf(s, sizeof s, "%s", a->song_name);   /* (the last song: PLAY) */
+         ui_text(CVW - 4 - g_text_w(GF_S, s), 225, GF_S, s, nx >= 0 || d->n_ld ? WHITE : th.text);
+         if (g >= K_DICE_GENRES) g_pix5(&cv, 4, 225, "ANY GENRE", SILK, 2);
+-        else if (d->n_ld) { x = 4; for (i = 0; i < d->n_ld; i++) x = 6 + g_pix5(&cv, x, 225, d->ld[i] == 21 ? "Back" : k_dice_role(a, d->ld[i] & 3), d->ld[i] == 21 ? WHITE : track_hue(d->ld[i] & 3), d->n_ld > 1 ? 1 : 2); }
++        else if (d->n_ld) { x = 4; for (i = 0; i < d->n_ld; i++) x = 6 + g_pix5(&cv, x, 225, d->ld[i] == 21 ? "Back" : d->ld[i] == K_DICE_FX_REC ? "Keys" : k_dice_role(a, d->ld[i] & 3), d->ld[i] > 20 ? WHITE : track_hue(d->ld[i] & 3), d->n_ld > 1 ? 1 : 2); }
+         else { x = g_pix5(&cv, 4, 225, nx >= 0 && now / 400u & 1u ? "> " : nx >= 0 ? "  " : "", WHITE, 2); g_pix5(&cv, x, 225, k_dice_genre(g), ui_ink(HUE[g]), 2); } }
+ }
+ static void die(int x, int y, int n, uint32_t c)   /* one of them, in pixels: n its eyes */
+@@ -303,7 +316,7 @@ static void loads(const KApp *a, uint32_t hue, int y)   /* (0.9.1) what is loade
+         const int k = d->ld[i], q = k & 31, t = q >= 16 && q < 20;
+         char s[16];
+         if (d->own && q < 20) snprintf(s, sizeof s, t ? "Track %d" : "Scene %d", t ? q - 15 : q + 1);
+-        else snprintf(s, sizeof s, "%s", t ? k_dice_role(a, q - 16) : q == 23 ? "All" : q == 21 ? "Back" : PART[q % 7]);
++        else snprintf(s, sizeof s, "%s", t ? k_dice_role(a, q - 16) : q == 23 ? "All" : q == 21 ? "Back" : q == K_DICE_FX_REC ? "Keys" : PART[q % 7]);
+         words(6, y, s, t ? track_hue(q - 16) : hue);
+         word_at(CVW - 30, y + 1, kind(d, i), th.text, 1);
+     }
+@@ -315,7 +328,7 @@ void dice_draw(const KApp *a)
+     const uint32_t hue = d->genre < K_DICE_GENRES ? HUE[g] : th.mid;
+     const uint32_t bt = beat_at(a);
+     const int rolling = k_dice_rolling(a), lights = a->playing || rolling;
+-    const int over = k_dice_over(a), ng = (d->nx ? d->nx - 1 : 0) % K_DICE_OVER, left = 1 + (65 - over) / 16;
++    const int over = k_dice_over(a), ng = (d->nx ? d->nx - 1 : 0) % K_DICE_OVER, left = k_dice_bars(a);
+     char s[40];
+     int i;
+     if (d->on != K_DICE_ROLL) { board(a); return; }
+diff --git a/tests/dice_next_test.c b/tests/dice_next_test.c
+index c0ecb6b..70988cc 100644
+--- a/tests/dice_next_test.c
++++ b/tests/dice_next_test.c
+@@ -106,8 +106,8 @@ static void board_live(void)   /* (0.9.5) LIVE, as it begins: nothing stops; a s
+     act(K_ACT_SELECT_DELTA, 1, 0); g = (a.dice.nx - 1) % K_DICE_OVER; assert(a.dice.nx > K_DICE_OVER && !a.dice.any); run(300); act(K_ACT_SELECT_DELTA, 1, 0); assert((a.dice.nx - 1) % K_DICE_OVER == (g + 1) % K_DICE_GENRES); g = (g + 1) % K_DICE_GENRES;   /* turned on: that one */
+     key(21, 60); assert(!a.dice.nx && a.playing && a.chain_play); v = part_of(1);   /* BACK: none of it */
+     act(K_ACT_SOUND_DELTA, 1, 0); assert(a.dice.nx); for (i = 0; i < 6 && a.dice.nx; i++) one(); assert(!a.dice.nx && a.playing && part_of(1) != v);
+-    key(3, 60); assert(a.dice.nx); act(K_ACT_OCTAVE_DELTA, 1, 0); assert(a.dice.on == K_DICE_ROLL && a.dice.nx > K_DICE_OVER && a.playing); for (i = 0; i < 6 && a.dice.nx; i++) one(); assert(!a.dice.nx && a.playing);   /* OCT+ on the way: it comes all the same */
+-    act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_BOARD && a.playing); act(K_ACT_REC, 0, 0); assert(!a.dice.live); t0 = a.play_ms; key(3, 60); assert(k_dice_rolling(&a) && !a.playing); run(1200); assert(a.playing && a.play_ms != t0);   /* PRODUCTION: at once */
++    key(26, 60); assert(a.dice.nx); act(K_ACT_OCTAVE_DELTA, 1, 0); assert(a.dice.on == K_DICE_ROLL && a.dice.nx > K_DICE_OVER && a.playing); for (i = 0; i < 6 && a.dice.nx; i++) one(); assert(!a.dice.nx && a.playing);   /* OCT+ on the way: it comes all the same */
++    act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_BOARD && a.playing); act(K_ACT_REC, 0, 0); assert(!a.dice.live); t0 = a.play_ms; key(26, 60); assert(k_dice_rolling(&a) && !a.playing); run(1200); assert(a.playing && a.play_ms != t0);   /* PRODUCTION: at once */
+     act(K_ACT_REC, 0, 0); assert(a.dice.live); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on && !a.playing && a.song_from == 2); m = k_song_save(&a, b2, sizeof b2); assert(n == m && !memcmp(b0, b2, n));   /* the old song, to the byte */
+     enter(); act(K_ACT_OCTAVE_DELTA, 1, 0); run(200); assert(a.dice.on == K_DICE_ROLL && a.dice.own && a.playing); act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_BOARD && !a.dice.own && !a.dice.made && a.song_from == 2);   /* its scenes, and back */
+     k_dice_quit(&a); assert(!a.dice.on && a.song_from == 2); enter(); key(4, 60); run(1500); assert(a.playing && a.dice.made); k_dice_quit(&a); assert(!a.dice.on && a.playing && !a.song_from);   /* asked for from outside: out, it plays on */
+@@ -138,9 +138,10 @@ static void noted(void)   /* (0.9.5) the dice's song in no slot is there again a
+     power_on(1); assert(!k_note_load(&a) && !a.dice.made); run(4000); assert(!written);   /* a flash never written: nothing, and nothing is written */
+     for (g = 0; g < 9; g++) for (r = 0; r < 4; r++) {
+         power_on(r & 1); a.tool_rng = (unsigned)(g * 31 + r * 7 + 1); pick(g); key(3, 60); run(1300);
++        if (r > 1) for (m = 0; m < 16; m += r) { key(m, 60); run(300); }   /* things turned by the white keys */
+         if (r > 0) { act(K_ACT_PARAM_DELTA, 1, 1); run(900); act(K_ACT_OCTAVE_DELTA, 1, 0); key(23, 60); run(200); act(K_ACT_KEY, 26, 100 << 8 | 1); key(3, 60); act(K_ACT_KEY, 26, 0); run(300); }   /* the bass, the effects, a part alone */
+         if (r > 1) { act(K_ACT_KEY, 26, 100 << 8 | 1); key(5, 60); key(18, 60); act(K_ACT_KEY, 26, 0); run(300); a.scene_fx[4].chord = (uint16_t)((a.scene_fx[4].chord & 0x8888u) | 0x0541); a.scene_fx[9].chord |= 0x0200; }   /* more, and chords by hand */
+-        if (r == 3) { act(K_ACT_REC, 0, 0); run(100); act(K_ACT_OCTAVE_DELTA, -1, 0); key(5, 60); for (m = 0; m < 6000 && a.dice.nx; m++) run(3); assert(!a.dice.nx && a.dice.fresh); run(500); }   /* one that came LIVE, in the key of the one before */
++        if (r == 3) { act(K_ACT_REC, 0, 0); run(100); act(K_ACT_OCTAVE_DELTA, -1, 0); key(26, 60); for (m = 0; m < 6000 && a.dice.nx; m++) run(3); assert(!a.dice.nx && a.dice.fresh); run(500); }   /* one that came LIVE, in the key of the one before */
+         written = 0; run(3000); assert(a.playing && !written); act(K_ACT_PLAY, 0, 0); run(5000); assert(!a.playing && written >= 1 && written <= 2);   /* never while it plays; once */
+         written = 0; run(5000); assert(!written);
+         kept_ = a; { const int gen = a.dice.genre, way = a.dice.way;
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 70cd9bc..0ded514 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -8,6 +8,7 @@
+ #include "kreisel_save.h"
+ #include <assert.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ static KApp a, back;
+ static uint8_t buf[4096], buf2[4096];
+@@ -69,7 +70,8 @@ static long d_read(void *c, int kind, int slot, uint8_t *b, size_t cap) { (void)
+ static int d_write(void *c, int kind, int slot, const uint8_t *b, size_t n) { (void)c; assert(kind == K_STORE_SONG && !a.playing); memcpy(disk[slot], b, n); disk_n[slot] = n; return 0; }
+ static void act(KActionType t, int x, int y) { k_dispatch(&a, (KAction){t, x, y, now}); }
+ static int heard[4];   /* the notes that sounded, a track */
+-static void wait_ms(int ms) { KNoteEv e; for (; ms > 0; ms -= 10) { now += 10; k_tick(&a, now); while (k_take_note(&a, &e)) if (e.vel) heard[e.track & 3]++; } }
++static int bars_on;   /* (the sound counts the bars, there is none here) */
++static void wait_ms(int ms) { KNoteEv e; for (; ms > 0; ms -= 10) { const int s = a.step; now += 10; k_tick(&a, now); if (bars_on && a.playing && a.step < s) a.bars_played++; while (k_take_note(&a, &e)) if (e.vel) heard[e.track & 3]++; } }
+ static void key(int id, int hold) { act(K_ACT_KEY, id, 100 << 8 | 1); wait_ms(hold); act(K_ACT_KEY, id, 0); }
+ static void enter(void) { act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_ARP, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_ARP, 0); act(K_ACT_HOME_UP, 0, 0); }
+ #define DOWN(id) act(K_ACT_KEY, id, 100 << 8 | 1)
+@@ -105,24 +107,79 @@ static void the_board(void)   /* (0.9.5) what is touched rolls: all of it, a tra
+ {
+     uint32_t v, c, b0, seen = 0; int i, g, w = 0;
+     k_init(&a); wait_ms(100); a.tool_rng = 9; enter(); pick(4); assert(a.dice.on == K_DICE_BOARD);
+-    for (i = 0; i < 12; i++) { hit(i, 100); assert(a.playing && a.dice.genre == 4 && a.dice.made && a.chain_play); v = sum(1); assert(v != seen); seen = v; }   /* each key a song, of the genre picked */
+-    hit(3, 90); assert(!a.dice.wild && !a.scene_fx[4].chord); hit(3, 110); assert(a.dice.wild == 1 && a.scene_fx[4].chord == 0x8000); hit(3, 126); assert(a.dice.wild == 2 && a.scene_fx[4].chord == 0x0888);   /* harder: wilder */
++    for (i = 0; i < 12; i++) { hit(i ? 26 : 7, 100); assert(a.playing && a.dice.genre == 4 && a.dice.made && a.chain_play); v = sum(1); assert(v != seen); seen = v; }   /* the first key, whichever: a song, of the genre picked; the last black one: another */
++    hit(26, 90); assert(!a.dice.wild && !a.scene_fx[4].chord); hit(26, 110); assert(a.dice.wild == 1 && a.scene_fx[4].chord == 0x8000); hit(26, 126); assert(a.dice.wild == 2 && a.scene_fx[4].chord == 0x0888);   /* harder: wilder */
+     b0 = sum(1); v = sum(2); c = sum(3); g = a.dice.way;
+     for (i = 0; i < 4 && sum(1) == b0; i++) hit(17, 100); assert(sum(1) != b0 && sum(2) == v && sum(3) == c && a.dice.way == g && a.dice.genre == 4);   /* black 2: the bass alone */
+     b0 = sum(1); for (i = 0; i < 4 && sum(2) == v; i++) { act(K_ACT_PARAM_DELTA, 2, 1); wait_ms(1300); } assert(sum(2) != v && sum(1) == b0 && sum(3) == c);   /* K3: the voice alone */
+-    v = sum(2); hit(5, 100); assert(sum(1) != b0); hit(21, 100); assert(sum(1) == b0 && sum(2) == v && a.playing);   /* BACK: the one before */
++    v = sum(2); hit(26, 100); assert(sum(1) != b0); hit(21, 100); assert(sum(1) == b0 && sum(2) == v && a.playing);   /* BACK: the one before */
+     act(K_ACT_SELECT_DELTA, 1, 0); wait_ms(1300); assert(a.dice.genre == 5 && a.playing); g = a.dice.way; act(K_ACT_SOUND_DELTA, 1, 0); wait_ms(1300); assert(a.dice.genre == 5 && a.dice.way != g && a.playing);
+-    DOWN(2); DOWN(4); DOWN(6); i = a.dice.had; v = sum(1); wait_ms(1500); UP(2); UP(4); UP(6); assert(i && sum(1) == v && a.playing && !a.dice.down);   /* a chord is one throw, holding it none */
++    v = sum(1); DOWN(2); DOWN(4); DOWN(6); assert(sum(1) == v); DOWN(9); i = a.dice.had; assert(sum(1) != v); v = sum(1); wait_ms(1500); DOWN(10); UP(2); UP(4); UP(6); UP(9); UP(10); assert(i && sum(1) == v && a.playing && !a.dice.down); for (i = 0; i < 16; i++) assert(!a.dice.tw[i] || i == 10);   /* four together: one new song, holding them none */
+     for (i = 0; i < K_DICE_SPARKS; i++) w += a.dice.sp[i].hue; assert(w); wait_ms(3000); for (i = w = 0; i < K_DICE_SPARKS; i++) w += a.dice.sp[i].hue; assert(!w);   /* the currents run out */
+     act(K_ACT_OCTAVE_DELTA, 1, 0); wait_ms(300); assert(a.dice.on == K_DICE_ROLL && a.playing && sum(1) == v); { size_t n = k_song_save(&a, buf, sizeof buf); assert(n && n <= 3584 && k_song_load(&back, buf, n) == K_SONG_OK); }
+     act(K_ACT_OCTAVE_DELTA, -1, 1); wait_ms(300); assert(a.dice.on == K_DICE_BOARD && a.playing && sum(1) == v);   /* a step back: it plays on */
+     act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
+     enter(); assert(a.dice.on == K_DICE_BOARD && a.dice.any); a.dice.live = 0; wait_ms(700);   /* no genre picked: the current picks it */
+-    for (i = 0, seen = 0; i < 40; i++) { a.meter.press = (uint16_t)(i * 777); a.meter.batt = (uint16_t)(20000 + i); g = a.dice.genre; hit(i % 16, 100); assert(a.dice.genre < K_DICE_GENRES && a.dice.genre != g && a.playing); seen |= 1u << a.dice.genre; }
++    for (i = 0, seen = 0; i < 40; i++) { a.meter.press = (uint16_t)(i * 777); a.meter.batt = (uint16_t)(20000 + i); g = a.dice.genre; hit(26, 100); assert(a.dice.genre < K_DICE_GENRES && a.dice.genre != g && a.playing); seen |= 1u << a.dice.genre; }
+     assert(seen == (1u << K_DICE_GENRES) - 1u);
+     act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
+     k_init(&a); k_song_clear(&a); enter(); act(K_ACT_OCTAVE_DELTA, 1, 0); wait_ms(1500); assert(a.dice.on == K_DICE_ROLL && !a.dice.own && a.playing && a.dice.genre < K_DICE_GENRES); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0);   /* no song there: one of any */
+ }
++static uint32_t part_sum(int what)   /* 0 .. 3 a pair of lanes, 4 the tones of track 1, 5 of 2, 6 of 3, 7 the tempo, the swing, the key, the space, 8 the sounds */
++{
++    uint32_t h = 7; int i, k, p;
++    if (what < 4) for (p = 0; p < 8; p++) for (i = 0; i < 8; i++) h = h * 31u + k_lanes(&a, 0, p)[i] + 7u * (uint32_t)a.plug_lane[0][p][i] + 5u * (uint32_t)a.lane_p[0][p][i];
++    else if (what < 7) h = sum(what - 3);
++    else if (what == 7) h = (uint32_t)a.bpm * 1000003u + (uint32_t)a.swing * 7919u + (uint32_t)a.params[1][K_PAGE_SCL][0] * 131u + (uint32_t)a.params[0][K_PAGE_BUS1][0];
++    else for (k = 1; k < 4; k++) for (i = 0; i < K_MAX_PARAMS; i++) h = h * 31u + (uint32_t)a.params[k][K_PAGE_SOUND][i] + 7u * (uint32_t)a.params[k][K_PAGE_FX][i];
++    return h;
++}
++static void the_keys(void)   /* (0.9.5) BOARD: each white key one thing of the song; BACK; again soon: farther; after power-off; LIVE on the one; the way over in 1, 2, 4, 8 bars */
++{
++    static const uint16_t MAY[16] = {0x10F, 0x10F, 0x10F, 0x10F, 0x010, 0x010, 0x100, 0x100, 0x020, 0x020, 0x040, 0x100, 0x080, 0x080, 0x080, 0x0F0};   /* what it may touch */
++    uint32_t v[9], w[9]; uint8_t note[128]; int g, i, k, y, n, all = 0;
++    for (g = 0; g < K_DICE_GENRES; g++) {
++        int did = 0;
++        k_init(&a); wait_ms(100); a.tool_rng = 77u + (uint32_t)g; enter(); pick(g); hit(26, 90); assert(a.playing);
++        for (i = 0; i < 16; i++) for (y = 0; y < 2; y++) {
++            for (k = 0; k < 9; k++) v[k] = part_sum(k);
++            hit(i, y ? 120 : 90); assert(a.playing && a.chain_play && (a.dice.tw[i] & 7) == (y ? 6 : 3));
++            for (k = 0, n = 0; k < 9; k++) { w[k] = part_sum(k); if (w[k] != v[k]) { n++; if (i != 10 && !(MAY[i] >> (k < 4 ? 0 : k) & 1)) { printf("key %d touched %d\n", i, k); assert(0); } } }
++            if (n) did |= 1 << i;
++            for (k = 1; k < 4; k++) { int j; for (j = 0; j < K_ROLL_NOTES; j++) { const KNote *q = &a.roll[k][j]; if (q->len) assert((q->at & 15) + q->len <= 16 && q->note >= 24 && q->note <= 100); } }
++            {   size_t z = k_song_save(&a, buf, sizeof buf); assert(z && z <= 3584 && k_song_load(&back, buf, z) == K_SONG_OK); }
++            hit(21, 100); for (k = 0; k < 9; k++) assert(part_sum(k) == v[k]);   /* BACK: as it was */
++            hit(21, 100); for (k = 0; k < 9; k++) assert(part_sum(k) == w[k]);   /* and forward: the same again */
++        }
++        all |= did; if ((did & 0xFDFF) != 0xFDFF) printf("%s: keys that did nothing: %04X\n", k_dice_genre(g), 0xFFFF & ~did);
++        assert(__builtin_popcount((unsigned)did) >= 14);
++        for (k = 0; k < 9; k++) v[k] = part_sum(k);   /* sixteen things turned: noted in 128 bytes, made again from them */
++        assert(k_dice_note(&a, note, sizeof note) == 128); k_init(&a); wait_ms(100); enter(); assert(k_dice_recall(&a, note, 128)); for (k = 0; k < 9; k++) assert(part_sum(k) == v[k]);
++    }
++    assert(all == 0xFFFF);
++    /* again soon: on the same way, farther each time */
++    k_init(&a); wait_ms(100); a.tool_rng = 5; enter(); pick(0); hit(26, 90); y = a.bpm; k = 0;
++    for (i = 0; i < 4; i++) { DOWN(12); wait_ms(150); UP(12); wait_ms(150); n = a.bpm - y; assert(n && (!k || ((n > 0) == (k > 0) && abs(n) >= abs(k)))); k = n; } assert((a.dice.tw[12] & 7) == 7 && abs(k) > 8);
++    assert(a.dice.glow[12] > 150); wait_ms(2500); assert(!a.dice.glow[12]);   /* it glows, and goes out */
++    v[0] = sum(1); hit(17, 100); assert(sum(1) != v[0] && (a.dice.tw[12] & 7) == 7);   /* the bass anew: the tempo stays */
++    hit(26, 90); for (i = 0; i < 16; i++) assert(!a.dice.tw[i]);   /* a new song: nothing turned */
++    /* LIVE: on the one, the clock goes on */
++    a.dice.live = 1; while (a.step != 3) wait_ms(10); v[4] = part_sum(4); DOWN(4); UP(4); wait_ms(100); assert(part_sum(4) == v[4] && a.dice.arm && a.dice.tp == 2 && a.dice.glow[4] == 200); while (a.step != 15) wait_ms(10); wait_ms(20); assert(part_sum(4) != v[4] && !a.dice.arm && !a.dice.tp && a.playing);
++    while (a.step != 3) wait_ms(10); v[4] = part_sum(4); DOWN(4); UP(4); wait_ms(100); hit(21, 90); assert(!a.dice.tp && !a.dice.n_ld && part_sum(4) == v[4]);   /* BACK before it: nothing */
++    bars_on = 1;   /* the way over */
++    for (i = 0; i < 4; i++) {   /* 4, 2, 1 bars, 8 held */
++        static const uint8_t LEN[4] = {4, 2, 1, 8};
++        while (a.step != 2) wait_ms(10);
++        n = a.bars_played; DOWN(26); if (i == 3) wait_ms(700); UP(26); wait_ms(20); assert(a.dice.nx >= K_DICE_OVER); for (k = 0; k < (i == 3 ? 0 : i); k++) { DOWN(26); UP(26); wait_ms(20); } assert(a.dice.nx_len == LEN[i] && k_dice_bars(&a) == LEN[i]);
++        for (y = 0; a.dice.nx && y < 4000; y++) { const int o = k_dice_over(&a); wait_ms(10); if (a.dice.nx && k_dice_over(&a) < o) { printf("%d: %d after %d, bar %d step %d end %d\n", i, k_dice_over(&a), o, a.bars_played, a.step, a.dice.nx_end); assert(0); } }
++        y = (uint16_t)(a.bars_played - n); if (!(y >= LEN[i] && y <= LEN[i] + 1 && a.playing)) { printf("over in %d, wanted %d\n", y, LEN[i]); assert(0); } wait_ms(4000); assert(a.playing && !a.mute && !a.live.on);
++    }
++    bars_on = 0; v[4] = part_sum(4);   /* black 10: out to the tracks while it plays, and back to the board */
++    DOWN(25); UP(25); wait_ms(50); assert(!a.dice.on && a.dice.out && a.stage && a.playing); a.params[1][K_PAGE_SOUND][4] = (KVal)(a.params[1][K_PAGE_SOUND][4] ? 0 : 1); y = a.params[1][K_PAGE_SOUND][4];
++    DOWN(25); UP(25); wait_ms(50); assert(a.dice.on == K_DICE_BOARD && a.dice.made && a.dice.hand && !a.stage && a.playing && !a.dice.out);
++    wait_ms(100); hit(4, 120); wait_ms(1200); assert(part_sum(4) != v[4] && a.params[1][K_PAGE_SOUND][4] == y && a.playing);   /* what the hand did stays */
++    act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
++}
+ static void roll_one(int g) { wait_ms(100); enter(); pick(g); wait_ms(100); act(K_ACT_OCTAVE_DELTA, 1, 0); wait_ms(1500); assert(a.dice.on == K_DICE_ROLL && a.chain_play); }
+ static void slots(void)   /* SAVE: the next free one after the old song's, in hand from then on; none free: asked */
+ {
+@@ -364,15 +421,19 @@ static void the_shop(void)   /* (0.9.5) OCT- from the board: one sound alone, ro
+     w = snd(1); wait_ms(300); act(K_ACT_KEY, 4, 90 << 8 | 1); act(K_ACT_KEY, 4, 0); assert(snd(1) != w); assert(!k_save_preset_load(&a, 0) && snd(1) == w);
+     for (i = 0; i < 4; i++) v[i] = snd(i);
+     act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on && !a.solo && a.song_from == 4); for (i = 0; i < 4; i++) assert(snd(i) == v[i]);   /* HOME: out, it stays */
++    /* black 10: out to the tracks, and back into the workshop; one's own song stays its slot's */
++    enter(); act(K_ACT_OCTAVE_DELTA, -1, 0); act(K_ACT_KEY, 17, 90 << 8 | 1); act(K_ACT_KEY, 17, 0); wait_ms(100); w = snd(1); DOWN(25); UP(25); wait_ms(100); assert(!a.dice.on && a.dice.out == 3 && a.stage && !a.solo && a.song_from == 4 && snd(1) == w);
++    DOWN(25); UP(25); wait_ms(100); assert(a.dice.on == K_DICE_SHOP && a.track == 1 && a.solo == 2 && !a.stage && snd(1) == w && a.song_from == 4); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on && !a.dice.out);
+     /* the dice's song, while it plays */
+     k_init(&a); wait_ms(100); a.tool_rng = 9; a.song_changed = 0; enter(); pick(2); a.dice.live = 0; hit(3, 90); assert(a.playing && a.dice.made); wait_ms(1500); a.track = 1; t0 = a.play_ms; act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_SHOP && a.playing && a.play_ms == t0 && a.solo == 2);
+     for (i = 0; i < 4; i++) v[i] = snd(i);
+     act(K_ACT_KEY, 7, 90 << 8 | 1); act(K_ACT_KEY, 7, 0); wait_ms(12000); assert(a.playing && k_dice_part(&a) == 5 && snd(1) != v[1] && snd(2) == v[2]);   /* the drop goes round */
+     act(K_ACT_SAVE, 0, 0); wait_ms(400); assert(a.playing && a.preset_slot[1] == 1); w = snd(1);   /* (kept, and it plays on) */
++    DOWN(25); UP(25); wait_ms(100); assert(!a.dice.on && a.dice.out == 3 && a.stage && a.playing && !a.solo && snd(1) == w); DOWN(25); UP(25); wait_ms(100); assert(a.dice.on == K_DICE_SHOP && a.playing && a.solo == 2 && snd(1) == w);
+     act(K_ACT_OCTAVE_DELTA, 1, 0); assert(a.dice.on == K_DICE_BOARD && a.dice.made && a.dice.hand && !a.solo && a.playing && snd(1) == w);
+     hit(18, 100); assert(snd(1) == w); act(K_ACT_OCTAVE_DELTA, 1, 0); wait_ms(300); assert(a.dice.on == K_DICE_ROLL); act(K_ACT_OCTAVE_DELTA, -1, 0); act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_SHOP); w = snd(1);   /* another voice: the bass stays */
+     act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_EDIT, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_EDIT, 0); assert(!a.dice.on && a.page == K_PAGE_SOUND && a.playing && !a.solo && snd(1) == w);
+     /* an unsaved song before: asked once */
+     k_init(&a); wait_ms(100); a.song_changed = 1; enter(); pick(2); hit(3, 90); a.dice.changed = 1; act(K_ACT_OCTAVE_DELTA, -1, 0); assert(a.dice.on == K_DICE_BOARD && a.dice.sure == 4); act(K_ACT_SAVE, 0, 0); assert(a.dice.on == K_DICE_SHOP); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_HOME_UP, 0, 0); assert(!a.dice.on);
+ }
+-int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); the_board(); the_shop(); longer(); slots(); alone(); once_more(); thought_better(); puts("dice ok"); return 0; }
++int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); the_board(); the_keys(); the_shop(); longer(); slots(); alone(); once_more(); thought_better(); puts("dice ok"); return 0; }
