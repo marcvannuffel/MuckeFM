@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.9.3 Beta** | `VERSION` (the package's identity follows: `FM-1_6633` + `000903`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.9.4 Beta** | `VERSION` (the package's identity follows: `FM-1_6633` + `000904`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 21 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 16 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 10 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.9.4** (2026-12-31): Song Dice: the way over to the next song fits the part it comes in at: a roll and a hit into a drop, straight on into a build, softly into a break or a beginning.
 - **0.9.3** (2026-12-31): Song Dice: the next song comes in at the part this one is in, or at the one picked with white 1-7; BACK says that it cancels; black 10 is called TrX.
 - **0.9.2** (2026-12-30): Song Dice: black 10 goes out to the live mode's four tracks and their pages, and back; what is loaded waits; held for a second it leaves Song Dice, the song plays on.
 - **0.9.1** (2026-12-30): Song Dice's studio mode and live mode (REC): in live mode tracks, parts, effects and the next song are loaded, and fired with the last black key; the tempo goes over as a DJ does it.

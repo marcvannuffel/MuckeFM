@@ -495,3 +495,10 @@ Song Dice: the next song comes in at the part this one is in, or at the one pick
 - GitHub release v0.9.3 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `2e1c77461d94afcd75213c04f19a7a4604bda933b74a03c75b925d4f9a11d4df`.
 - Resource hub: no comment yet (stands at 0.9.1).
+
+## 0.9.4 (2026-12-31)
+
+Song Dice: the way over to the next song fits the part it comes in at.
+- GitHub release v0.9.4 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `1c9fd8528bec85627abc543c97e71759b2ab82ab1ce183cd8f5f1206d00a0977`.
+- Resource hub: no comment yet (stands at 0.9.1).
