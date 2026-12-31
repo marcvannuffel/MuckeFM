@@ -24,5 +24,11 @@ for g in (3, 4, 8):      # the new ones: another style while it plays (studio mo
     for _ in range(24):
         d.wait(150); run = run + 1 if d.peak() == 0 else 0; best = max(best, run)
     bad += best > 2; print(("ok   " if best <= 2 else "FAIL ") + "genre %d plays (gap %d)" % (g, best), flush=True)
+d.press("W8", after=2600)   # Techno, by PRESETS once round: its five kinds (the four others and Belgian), each plays
+for i in range(5):
+    d.turn("PRESETS", 1, after=900); d.lcd_png(os.path.join(OUT, "t%d.png" % i)); d.wait(1500); run = best = 0; d.peak()
+    for _ in range(12):
+        d.wait(150); run = run + 1 if d.peak() == 0 else 0; best = max(best, run)
+    bad += best > 2; print(("ok   " if best <= 2 else "FAIL ") + "Techno kind %d plays (gap %d)" % (i + 1, best), flush=True)
 d.quit()
 sys.exit(bad > 0)

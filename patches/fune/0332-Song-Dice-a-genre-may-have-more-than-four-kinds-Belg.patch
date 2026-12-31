@@ -1,0 +1,392 @@
+From 26ddcb8f26fc80257f8e753130e8f0973e14740b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 12:04:17 +0100
+Subject: [PATCH 332/332] Song Dice: a genre may have more than four kinds;
+ Belgian is Techno's fifth
+
+The first four of a genre roll as before; what comes after them is a KIND
+of its own (MORE, KIND2). PRESETS, the next song and a new roll count them.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c     | 74 +++++++++++++++++++++++++-----------------
+ src/kreisel_dice.h     |  3 +-
+ src/presets_factory.c  |  3 ++
+ src/ui/draw_dice.c     |  4 +--
+ tests/dice_next_test.c |  4 +--
+ tests/dice_test.c      |  4 +--
+ tests/fuzz_test.c      |  2 +-
+ tests/roll_test.c      |  2 +-
+ 8 files changed, 57 insertions(+), 39 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index aeafd86..651ab96 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -145,6 +145,15 @@ static const Way WAY[K_DICE_GENRES][K_DICE_WAYS] = {
+      {"Cinema", 86, 13, 8, MIN, 0x88, 0, LOOP | 0x01, b(0) | b(8) | b(10), b(3), BACK, 0, b(7) | b(15), 0, 0, EV8, ODD, b(14), b(6), 0, b(3) | b(11),
+       b(0) | b(6) | b(8), b(11) | b(14), 3, 1, b(0) | b(8), 0, 8, 4, 40, 50, 50, 70, {14, 6, 15}, {1, 2, 12}, {1, 3, 12}, LFX_STOP, {5, 16, 6, 17}, 8}},
+ };
++/* (0.9.5) a genre may have more than four: those after the fourth, each with its genre; they are KINDs, and leave the four as they roll */
++static const uint8_t MORE_OF[] = {0};
++static const Way MORE[] = {
++    {"Belgian", 134, 6, 0, PHR, 0x01, F_PED | F_PUMP | F_FREE, CLUB, FOUR, 0, 0, 0, 0, BACK, b(15), EV8, ODD, OFF8, 0, 0, 0,
++      0xEEEE, 0, 1, 0, b(3), b(6), 1, 3, 35, 45, 45, 60, {5, 12, 2}, {15, 37, 10}, {14, 6, 12}, LFX_ROLL | LFX_GATE << 4, {0, 9, 14, 11}, 0}};
++int k_dice_ways(int g) { int i, n = K_DICE_WAYS; for (i = 0; i < (int)sizeof MORE_OF; i++) n += MORE_OF[i] == g % K_DICE_GENRES; return n; }
++static int more_at(int g, int w) { int i; w = w % k_dice_ways(g) - K_DICE_WAYS; for (i = 0; w >= 0 && i < (int)sizeof MORE_OF; i++) if (MORE_OF[i] == g % K_DICE_GENRES && !w--) return i; return -1; }   /* its place in MORE; -1 one of the four */
++static const Way *way_at(int g, int w) { const int i = more_at(g, w); return i < 0 ? &WAY[g % K_DICE_GENRES][w % k_dice_ways(g)] : &MORE[i]; }
++static uint32_t as_way(uint32_t seed, int g, int w) { const uint32_t n = (uint32_t)k_dice_ways(g); return seed - seed % n + (uint32_t)w % n; }   /* the seed that stands for that way */
+ /* what a sound "from anywhere" may still be of the ways that are no more (0.9.5): their bs, ld, pd; so the songs of the others stay as they were */
+ static const uint8_t GONE[6][9] = {{11, 2, 6, 12, 5, 10, 15, 8, 10}, {13, 11, 17, 5, 17, 15, 12, 1, 9}, {13, 8, 10, 9, 17, 1, 1, 9, 5}, {13, 8, 12, 5, 14, 9, 14, 8, 6}, {16, 11, 3, 5, 3, 12, 11, 12, 1}, {17, 2, 11, 3, 12, 10, 11, 0, 5}};
+ static unsigned rn(unsigned n);
+@@ -157,9 +166,9 @@ static const uint8_t *anywhere(void)
+ static const char *const GENRE[K_DICE_GENRES] = {"Techno", "DnB", "Goa Prog", "EDM", "Dub", "Jungle", "Ambient", "Industrial", "Trip Hop"};
+ const char *k_dice_genre(int g) { return GENRE[g % K_DICE_GENRES]; }
+ const char *k_dice_style(int s) { return s == 2 ? "Prog" : s == 3 ? "Goa" : s == 7 ? "Balearic" : GENRE[s % K_DICE_GENRES]; }   /* the sound dice's styles (kreisel_seqtool.c): as they were */
+-static int newer(int g) { g %= K_DICE_GENRES; return g == 2 || g == 3 || g == 7; }   /* (0.9.5) Goa Prog, EDM, Industrial: KIND */
+-static int fam_of(int g, int w) { return WAY[g % K_DICE_GENRES][w % K_DICE_WAYS].fam; }
+-const char *k_dice_way(int g, int w) { return WAY[g % K_DICE_GENRES][w % K_DICE_WAYS].name; }
++static int newer(int g, int w) { if (more_at(g, w) >= 0) return 1; g %= K_DICE_GENRES; return g == 2 || g == 3 || g == 7; }   /* (0.9.5) Goa Prog, EDM, Industrial and what came after the four: KIND */
++static int fam_of(int g, int w) { return way_at(g, w)->fam; }
++const char *k_dice_way(int g, int w) { return way_at(g, w)->name; }
+ 
+ /* ------------------------------------------------------------------------------------------------------------ the dice --- */
+ static uint32_t R;
+@@ -575,7 +584,7 @@ static const int8_t KIT[10][K_LANES][5] = {
+ /* and drums that are not Kiesel: Fune's machine, a piece a lane (BD B2 SD S2 CH OH LT RS: its piece, TUNE TONE DCAY LVL), its CRSH. In order: a techno
+  * machine, a fast one with a live kick and hats, a soft house one, a dub one, a break pitched up, a round one with shaker and conga, a dusty one pitched
+  * down, a slow deep one, an electro one */
+-static const uint8_t BOX[18][K_LANES][5] = {
++static const uint8_t BOX[19][K_LANES][5] = {
+     {{1, 60, 74, 58, 127}, {1, 52, 30, 40, 84}, {4, 60, 78, 50, 96}, {15, 64, 72, 56, 94}, {25, 62, 72, 42, 72}, {26, 60, 72, 60, 74}, {7, 46, 60, 60, 88}, {11, 66, 72, 50, 74}},
+     {{31, 66, 72, 50, 126}, {1, 60, 60, 40, 90}, {4, 78, 86, 56, 126}, {5, 74, 72, 44, 72}, {32, 76, 76, 44, 74}, {33, 74, 66, 44, 66}, {7, 50, 60, 50, 86}, {11, 74, 72, 40, 66}},
+     {{1, 56, 48, 70, 125}, {2, 60, 50, 40, 80}, {5, 60, 60, 50, 84}, {16, 62, 60, 60, 90}, {20, 64, 66, 48, 76}, {26, 58, 56, 48, 62}, {9, 50, 60, 60, 88}, {14, 60, 60, 50, 62}},
+@@ -594,8 +603,9 @@ static const uint8_t BOX[18][K_LANES][5] = {
+     {{1, 58, 80, 54, 127}, {1, 58, 60, 40, 80}, {4, 60, 70, 54, 86}, {15, 62, 66, 56, 90}, {25, 64, 56, 28, 48}, {26, 60, 60, 50, 70}, {7, 58, 60, 50, 70}, {27, 56, 50, 80, 40}},
+     {{1, 56, 96, 58, 127}, {1, 52, 60, 40, 80}, {4, 46, 82, 84, 127}, {16, 46, 60, 74, 110}, {20, 60, 80, 34, 92}, {25, 60, 80, 60, 60}, {8, 40, 70, 62, 100}, {18, 34, 90, 52, 100}},
+     {{0, 50, 50, 56, 118}, {0, 50, 40, 40, 80}, {4, 50, 78, 72, 127}, {16, 50, 60, 70, 80}, {20, 56, 64, 34, 66}, {26, 52, 60, 70, 60}, {6, 44, 50, 80, 104}, {12, 50, 60, 60, 70}},
+-    {{1, 54, 74, 68, 127}, {1, 52, 40, 40, 80}, {4, 56, 70, 58, 90}, {15, 62, 70, 58, 96}, {25, 60, 60, 34, 44}, {26, 58, 60, 52, 62}, {16, 46, 60, 74, 100}, {18, 34, 90, 52, 90}}};
+-static const uint8_t DUST[18] = {0, 0, 0, 0, 44, 0, 56, 0, 14};
++    {{1, 54, 74, 68, 127}, {1, 52, 40, 40, 80}, {4, 56, 70, 58, 90}, {15, 62, 70, 58, 96}, {25, 60, 60, 34, 44}, {26, 58, 60, 52, 62}, {16, 46, 60, 74, 100}, {18, 34, 90, 52, 90}},
++    {{1, 52, 84, 70, 127}, {1, 50, 40, 40, 80}, {4, 60, 60, 40, 84}, {15, 62, 70, 58, 94}, {25, 60, 60, 34, 46}, {26, 58, 60, 52, 64}, {7, 40, 50, 60, 70}, {28, 52, 60, 70, 46}}};
++static const uint8_t DUST[19] = {0, 0, 0, 0, 44, 0, 56, 0, 14};
+ static const uint8_t WHICH[12][4] = {{1, 9, 0, 1}, {2, 2, 0, 5}, {3, 0, 3, 9}, {0, 0, 1, 0}, {4, 4, 0, 4}, {5, 5, 2, 5}, {8, 0, 8, 0}, {6, 9, 6, 0}, {7, 7, 7, 0}, {0, 1, 0, 1}, {9, 1, 9, 0}, {7, 9, 7, 6}};   /* a genre's: 0 Kiesel, else BOX + 1 */
+ static void box(KApp *a, int k)
+ {
+@@ -841,7 +851,7 @@ static void jokers(KApp *a)
+ {
+     static const uint8_t FXS[6] = {LFX_GATE, LFX_SWEEP, LFX_HALF, LFX_ECHO, LFX_THROW, LFX_CRUSH};
+     int n = 1 + (int)rn(3), i, s, t;
+-    while (n--) switch (newer(a->dice.genre) ? 3 + rn(2) : rn(6)) {   /* (the newer kinds: only what stutters, and an effect) */
++    while (n--) switch (newer(a->dice.genre, a->dice.way) ? 3 + rn(2) : rn(6)) {   /* (the newer kinds: only what stutters, and an effect) */
+     case 0: a->params[1][K_PAGE_SCL][4] = (KVal)(pct(50) ? 11 : 13); break;
+     case 1: if (role(&a->dice, 2) == VOX) a->params[2][K_PAGE_SCL][5] = 1; break;
+     case 2: if (role(&a->dice, 3) == CHD) { KVal *v = a->params[3][K_PAGE_ARP]; v[0] = (KVal)(1 + rn(4)); v[1] = (KVal)(1 + rn(2)); v[2] = (KVal)rn(3); v[3] = (KVal)(30 + rn(60)); } break;
+@@ -940,7 +950,7 @@ static void replay(KApp *a);
+ static int tempo(const KDice *d, int g, int way, uint32_t seed)   /* a song's, out of its dice */
+ {
+     int v;
+-    W = &WAY[g % K_DICE_GENRES][way % K_DICE_WAYS];
++    W = way_at(g, way);
+     dice(seed); v = W->bpm + (int)rn(W->span);
+     return d->bpm && (d->bpm_g == g || (d->bpm + 9 > W->bpm && d->bpm < W->bpm + W->span + 9)) ? d->bpm : v;   /* (the tempo tapped: always in its genre, in another where it fits) */
+ }
+@@ -962,7 +972,8 @@ static const char FIG[][16] = {
+     "......1-........", "0---..0--.......", "0---....0---....", "0--...0-...0--..",    /* 38; 39 keys, a hand full */
+     "0---2---4---3---", "4-------2-------", "...0......0.....", "...0......0..D.0",    /* 42 the break's tune; 44 metal */
+     "......0...0.....", "4---............", "............4---", "..4...A...B...C.",    /* 46; 47 a cold line */
+-    "..2...A...4...2."};
++    "..2...A...4...2.", "00A.0206.0A01.04", "A0A6.C06A0.0B.04", "...A............",    /* 51 a low acid, in the drops; 53 one stab */
++    "...A..0........."};
+ typedef struct {
+     const char *in[3];                                  /* the bass, tracks 3 and 4: presets by their names */
+     uint8_t fx[3][6];                                   /* an effect and its three values, a second one and its first two (its third 50) */
+@@ -998,7 +1009,10 @@ static const Kind KIND[3][4] = {
+      {{"Cold Bass", "Frost", "Cold String"}, {{DIST, 60, 90, 96, 17, 4}, {CHOR, 40, 60, 70}, {PHAS, 6, 60, 50}}, P(VOX, CHD), 17, 0, 44, 24,
+       {25, 27, 26, 28}, {0, 48, 0, 0}, {47, 48}, {1, 1}, {69, 60}, {0, 2}, 35, 0, {94, 96, 79, 83}, {18, 74, 62}, {6, 70, 0}}}};
+ #undef P
+-static const Kind *kind(int g, int w) { g %= K_DICE_GENRES; return newer(g) ? &KIND[g == 7 ? 2 : g - 2][w % K_DICE_WAYS] : 0; }
++static const Kind KIND2[] = {   /* MORE's */
++    {{"Rumble Sub", "Low Acid", "Minor Stab"}, {{DIST, 92, 74, 100, 17, 4}, {DIST, 80, 80, 84}, {DIST, 92, 80, 100, 5, 94}}, 3 | 1 << 4, 18, 11, 60, 0,
++      {2, 19, 3, 2}, {29, 31, 51, 52}, {0, 30}, {53, 54}, {36, 38}, {0, 0}, 0, 0, {81, 100, 67, 95}, {10, 26, 66}, {0, 34, 62}}};
++static const Kind *kind(int g, int w) { const int i = more_at(g, w); g %= K_DICE_GENRES; return i >= 0 ? &KIND2[i] : newer(g, 0) ? &KIND[g == 7 ? 2 : g - 2][w % K_DICE_WAYS] : 0; }
+ static void figure(KApp *a, int t, int p, int ch, const char *f, int base, int nv, int most)
+ {
+     const Chord *c = &C[ch];
+@@ -1024,7 +1038,7 @@ static void part_of(KApp *a, int t, int p, int ch, const Kind *k)   /* pattern p
+     char f[16];
+     const int two = p > 1 && p != 4 && p != 5;
+     int i, free = room(a, t);
+-    const int most = cap_of ? cap_of : 16, few = most < 8 ? most : 8;
++    const int most = cap_of ? cap_of : 16, few = most < 8 ? most : k->none || p < 2 || p == 4 || p == 5 ? 8 : 13;   /* (a line that is always there may be busy in the drops) */
+     if (t == 1) {
+         const int r = (int)(a->dice.seed[1] >> 4 & 3), x = k->bas[(r + two) & 3], y = k->bas[(r + 2 - two) & 3], base = 31 + bup;
+         if (W->flags & F_PED) ch = 0;
+@@ -1038,7 +1052,7 @@ static void part_of(KApp *a, int t, int p, int ch, const Kind *k)   /* pattern p
+         return;
+     }
+     if (t == 3) { figure(a, t, p, ch, FIG[k->pad[p & 1]], k->reg[1], k->nv[1], few); return; }
+-    {   const int r = (int)(a->dice.seed[2] >> 4 & 1);
++    {   const int r = k->hook[2] > 50 ? 0 : (int)(a->dice.seed[2] >> 4 & 1);
+         i = p == 4 || p == 5 ? k->brk[p - 4] : k->hook[((r ^ two) << 1) | (p & 1)];
+         if (p < 4 && (a->dice.seed[2] >> 8) % 100u < k->none) i = 0;   /* (kept for the break and the second drop) */
+         figure(a, t, p, ch, FIG[i], k->reg[0], k->nv[0], few);
+@@ -1073,7 +1087,7 @@ static void make(KApp *a)
+     const int fam = fam_of(d->genre, d->way);
+     const Kind *const kd = kind(d->genre, d->way);
+     Beat q, r;
+-    W = &WAY[d->genre % K_DICE_GENRES][d->way % K_DICE_WAYS];
++    W = way_at(d->genre, d->way);
+     if (d->own || d->hand) {   /* (0.8.57) the song there was, and over it what was rolled */
+         k_save_song_back(a, (uint8_t *)a->snap_params, d->old_n);
+         d->drop = 0; a->hist_mute = 1; a->track = t0;
+@@ -1368,10 +1382,10 @@ static void replay(KApp *a)
+         if (p >= K_PATTERNS || did[t] >> p & 1 || !d->pr[t][p]) continue;
+         did[t] |= (uint8_t)b(p);
+         gseed = d->pr[t][p] * 40503u; fcap = cap[t];
+-        if (d->own || d->hand) W = &WAY[d->genre % K_DICE_GENRES][(d->way + (d->pr[t][p] >> 14)) % K_DICE_WAYS];   /* (0.8.58: another way of the genre each time, else a second roll is nearly the first) */
++        if (d->own || d->hand) W = way_at(d->genre, d->way + (d->pr[t][p] >> 14));   /* (0.8.58: another way of the genre each time, else a second roll is nearly the first) */
+         fdeg = deg[i][t]; k_dice_groove(a, t, p, 0, 4);
+     }
+-    W = &WAY[d->genre % K_DICE_GENRES][d->way % K_DICE_WAYS];
++    W = way_at(d->genre, d->way);
+     fit = 0; fcap = K_ROLL_NOTES;
+     if (d->fx) k_dice_fx(a, -1, d->genre, d->fx);
+     for (i = 0; i < 11; i++) if (d->fxn[i]) { if (i < 4) k_dice_fx(a, i, d->genre, d->fxn[i]); else part_fx(a, i - 4, d->fxn[i]); }
+@@ -1499,7 +1513,7 @@ static void taps(KDice *d)
+     uint32_t least = ~0u;
+     memset(d->hit, 0, sizeof d->hit); d->bpm = 0;
+     if (d->n_tap < 2) return;
+-    for (w = 0; w < K_DICE_WAYS; w++) { const Way *y = &WAY[d->genre % K_DICE_GENRES][w]; if (y->bpm < lo) lo = y->bpm; if (y->bpm + y->span > hi) hi = y->bpm + y->span; }
++    for (w = 0; w < k_dice_ways(d->genre); w++) { const Way *y = way_at(d->genre, w); if (y->bpm < lo) lo = y->bpm; if (y->bpm + y->span > hi) hi = y->bpm + y->span; }
+     for (t = lo; t < hi; t++) {
+         uint32_t off = (uint32_t)(2 * t > lo + hi ? 2 * t - lo - hi : lo + hi - 2 * t) / 4u;
+         for (i = 1; i < d->n_tap; i++) {
+@@ -1546,7 +1560,7 @@ static void to_step(KApp *a, int step, uint32_t ms)
+     if (was == K_DICE_TAP && !d->bpm) taps(d);
+     d->on = (uint8_t)step; d->sure = d->mine = d->fxk = d->own = d->hand = 0; d->said = 0; d->go = 0;
+     memset(d->new_hit, 0, sizeof d->new_hit);
+-    if (step == K_DICE_ROLL) { d->had = 0; reseed(a, -1); d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS); d->said = 5; d->syl_ms = ms; again(a, 1300, ms); return; }
++    if (step == K_DICE_ROLL) { d->had = 0; reseed(a, -1); d->way = (uint8_t)(d->seed[4] % (unsigned)k_dice_ways(d->genre)); d->said = 5; d->syl_ms = ms; again(a, 1300, ms); return; }
+     if (step == K_DICE_TYPE || was == K_DICE_TYPE || was == K_DICE_ROLL) stop(a, ms);
+     if (step < K_DICE_ROLL) d->fresh = 0;
+     if (step == K_DICE_TYPE) return;
+@@ -1614,7 +1628,7 @@ int k_dice_part_at(const KApp *a, int at)   /* a, b: the way in, after a drop th
+ }
+ int k_dice_part(const KApp *a) { return !a->dice.own && a->playing && a->chain_play ? k_dice_part_at(a, a->chain_pos < K_CHAIN ? a->chain_pos : 0) : -1; }
+ static void mark(KDice *d);
+-static void genre(KApp *a, int g, uint32_t ms) { if (a->dice.on == K_DICE_ROLL) mark(&a->dice); a->dice.hand = 0; a->dice.genre = (uint8_t)g; a->dice.way = (uint8_t)((a->clock_ms >> 3) % K_DICE_WAYS); if (a->dice.on == K_DICE_ROLL) { a->dice.said = a->dice.own ? 0 : 5; a->dice.syl_ms = ms; again(a, a->dice.own ? 60 : 900, ms); } }
++static void genre(KApp *a, int g, uint32_t ms) { if (a->dice.on == K_DICE_ROLL) mark(&a->dice); a->dice.hand = 0; a->dice.genre = (uint8_t)g; a->dice.way = (uint8_t)((a->clock_ms >> 3) % (unsigned)k_dice_ways(g)); if (a->dice.on == K_DICE_ROLL) { a->dice.said = a->dice.own ? 0 : 5; a->dice.syl_ms = ms; again(a, a->dice.own ? 60 : 900, ms); } }
+ static void mark(KDice *d) { if (d->fire) return; memcpy(d->seed0, d->seed, K_DICE_A_ROLL); d->had = 1; }   /* before another roll */
+ static void back(KApp *a, uint32_t ms)   /* the one before; again: this one */
+ {
+@@ -1735,15 +1749,15 @@ static void roll_in(KApp *a, unsigned in, int t, uint32_t ms)
+     uint8_t at[K_TRACKS];
+     uint16_t r;
+     int i, u, way = -1;
+-    const int all = in == ALL && t < 0;
++    const int all = in == ALL && t < 0, ways = k_dice_ways(d->genre);
+     mark(d);
+     a->tool_rng = a->tool_rng * 1664525u + 1013904223u; r = (uint16_t)(((a->tool_rng ^ ms * 2654435761u) >> 9 & 0x3FFFu) | 1u);
+-    if (all) d->way = (uint8_t)((d->way + 1 + r / 2 % (K_DICE_WAYS - 1)) % K_DICE_WAYS);   /* (0.8.58: never the way it was) */
++    if (all) d->way = (uint8_t)((d->way + 1 + r / 2 % (ways - 1)) % ways);   /* (0.8.58: never the way it was) */
+     for (i = 0; i < K_SCENES; i++) if (in >> i & 1 && k_dice_cell(a, i, at)) for (u = 0; u < 4; u++) if ((t < 0 || t == u) && has(a, u, at[u])) {
+         if (way < 0) way = all ? 0 : ((d->pr[u][at[u]] >> 14) + 1 + r / 2 % (K_DICE_WAYS - 1)) % K_DICE_WAYS;
+         d->pr[u][at[u]] = (uint16_t)(way << 14 | r);
+     }
+-    d->way1 = (uint8_t)((d->way + (way > 0 && (d->own || d->hand) ? way : 0)) % K_DICE_WAYS);
++    d->way1 = (uint8_t)((d->way + (way > 0 && (d->own || d->hand) ? way : 0)) % ways);
+     again(a, all ? 1300 : in == ALL ? 700 : 60, ms);
+     d->said = (uint8_t)(t < 0 ? 8 : t + 1); d->syl_ms = ms;
+ }
+@@ -1768,7 +1782,7 @@ static void all_new(KApp *a, uint32_t ms)
+     KDice *d = &a->dice;
+     if (d->own) { roll_in(a, ALL, -1, ms); d->said = 5; return; }
+     mark(d); reseed(a, -1); d->hand = 0;
+-    d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS);
++    d->way = (uint8_t)(d->seed[4] % (unsigned)k_dice_ways(d->genre));
+     again(a, 1300, ms);
+     d->said = 5; d->syl_ms = ms;
+ }
+@@ -1777,7 +1791,7 @@ static int next_bpm(KApp *a, uint32_t seed)   /* where the tempo goes on the way
+     KDice *d = &a->dice;
+     const uint8_t mine = d->bpm;
+     int v;
+-    d->bpm = 0; v = tempo(d, (d->nx - 1) % K_DICE_OVER, (int)(seed % K_DICE_WAYS), seed); d->bpm = mine;
++    d->bpm = 0; v = tempo(d, (d->nx - 1) % K_DICE_OVER, (int)(seed % (unsigned)k_dice_ways((d->nx - 1) % K_DICE_OVER)), seed); d->bpm = mine;
+     return v * 4 < a->bpm * 3 ? 2 * v : v * 2 > a->bpm * 3 ? v / 2 : v;
+ }
+ static void next_fit(KApp *a)   /* of eight songs of that way the one whose tempo goes best with this one's */
+@@ -1785,7 +1799,7 @@ static void next_fit(KApp *a)   /* of eight songs of that way the one whose temp
+     KDice *d = &a->dice;
+     uint32_t s = d->nx_seed;
+     int i, best = 999;
+-    for (i = 0; i < 8; i++) { const uint32_t q = s + (uint32_t)i * 0x3D4C4u; const int v = next_bpm(a, q) - a->bpm, by = v < 0 ? -v : v; if (by < best) { best = by; d->nx_seed = q; } }
++    for (i = 0; i < 8; i++) { const uint32_t q = s + (uint32_t)i * 0xF531u * (uint32_t)k_dice_ways(d->nx - 1); const int v = next_bpm(a, q) - a->bpm, by = v < 0 ? -v : v; if (by < best) { best = by; d->nx_seed = q; } }
+ }
+ static void next_song(KApp *a, int g)   /* in that genre: it waits, what sounds goes round */
+ {
+@@ -1799,7 +1813,7 @@ static void next_song(KApp *a, int g)   /* in that genre: it waits, what sounds
+     }
+     d->nx = (uint8_t)(1 + g); d->sure = d->n_ld = d->arm = d->jump = 0;
+     a->tool_rng = a->tool_rng * 1664525u + 1013904223u; d->nx_seed = (a->tool_rng ^ a->clock_ms * 2654435761u) >> 3;
+-    if (g == d->genre) d->nx_seed = (d->nx_seed & ~3u) | d->way;   /* (the same genre: near, the same way of it; PRESETS: farther) */
++    if (g == d->genre) d->nx_seed = as_way(d->nx_seed, g, d->way);   /* (the same genre: near, the same way of it; PRESETS: farther) */
+     next_fit(a);
+     a->chain_play = 0;
+ }
+@@ -1842,7 +1856,7 @@ static void next_tick(KApp *a, uint32_t ms)
+     hands(a); a->live.on |= (uint16_t)(b(soft ? LFX_LOW : LFX_HIGH) | (unsigned)echo << LFX_ECHO | (unsigned)(in == 5 && v > 51) << LFX_ROLL);   /* (on from the 16th before: the roll is of the one) */
+     if (v < 65 || a->step < 12 + (in == 4) || a->step > 14) return;
+     mark(d); reseed(a, -1);
+-    d->seed[4] = d->nx_seed; d->genre = (uint8_t)(d->nx - K_DICE_OVER - 1); d->way = (uint8_t)(d->nx_seed % K_DICE_WAYS);
++    d->seed[4] = d->nx_seed; d->genre = (uint8_t)(d->nx - K_DICE_OVER - 1); d->way = (uint8_t)(d->nx_seed % (unsigned)k_dice_ways(d->genre));
+     d->nx = d->own = d->hand = d->cell = d->sure = d->mine = 0;
+     d->fresh = (uint8_t)(1 + (a->params[0][K_PAGE_SCL][0] + (d->nx_seed >> 9 & 1 ? 0 : d->nx_seed >> 10 & 1 ? 7 : 5)) % 12);
+     a->mute = d->nx_m = 0;
+@@ -1904,9 +1918,9 @@ static void own_song(KApp *a, uint32_t ms)   /* the song there was, onto the tab
+     for (i = 0; i < K_SCENES && !k_dice_cell(a, i, at); i++) {}
+     if (i >= K_SCENES) return;   /* (there is nothing in it) */
+     reseed(a, -1);
+-    d->genre = (uint8_t)style; d->way = (uint8_t)(d->seed[4] % K_DICE_WAYS);
++    d->genre = (uint8_t)style; d->way = (uint8_t)(d->seed[4] % (unsigned)k_dice_ways(d->genre));
+     d->on = K_DICE_ROLL; d->own = 1; d->cell = d->had = d->said = d->rk = 0; d->go = 1; d->go_ms = ms; d->wait = 60;
+-    W = &WAY[d->genre][d->way];
++    W = way_at(d->genre, d->way);
+ }
+ static void key_down(KApp *a, int id, uint32_t ms)
+ {
+@@ -2026,8 +2040,8 @@ int k_dice_dispatch(KApp *a, KAction e)   /* 1: taken (everything but the volume
+         break;
+     case K_ACT_SOUND_DELTA:
+         if (roll && e.a && d->live && a->playing && !d->nx) next_song(a, d->genre);
+-        if (roll && d->nx) { if (d->nx < K_DICE_OVER) { d->nx_seed = (d->nx_seed & ~3u) | ((d->nx_seed + (uint32_t)(e.a > 0 ? 1 : 3)) & 3u); next_fit(a); } break; }   /* (0.9.0: the next song's) */
+-        if (roll && e.a) { mark(d); d->hand = 0; d->way = (uint8_t)((d->way + (e.a > 0 ? 1 : K_DICE_WAYS - 1)) % K_DICE_WAYS); d->said = d->own ? 0 : 5; d->syl_ms = e.time_ms; again(a, d->own ? 60 : 700, e.time_ms); } break;
++        if (roll && d->nx) { if (d->nx < K_DICE_OVER) { const int g = d->nx - 1, n = k_dice_ways(g); d->nx_seed = as_way(d->nx_seed, g, (int)(d->nx_seed % (unsigned)n) + (e.a > 0 ? 1 : n - 1)); next_fit(a); } break; }   /* (0.9.0: the next song's) */
++        if (roll && e.a) { mark(d); d->hand = 0; d->way = (uint8_t)((d->way + (e.a > 0 ? 1 : k_dice_ways(d->genre) - 1)) % k_dice_ways(d->genre)); d->said = d->own ? 0 : 5; d->syl_ms = e.time_ms; again(a, d->own ? 60 : 700, e.time_ms); } break;
+     case K_ACT_PARAM_DELTA:
+         if ((d->on == K_DICE_TAP || d->on == K_DICE_SING) && e.b && e.a >= 0 && (e.time_ms - d->go_ms > 250u || e.a == 0)) { knob(a, e.a, e.b > 0, e.time_ms); break; }
+         if (roll && e.b && e.a >= 0 && e.a < 4 && e.time_ms - d->go_ms > 250u) key_down(a, 16 + e.a, e.time_ms); break;   /* (a turn, a roll) */
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index a883dd4..3cf44fc 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -21,7 +21,8 @@
+ #define K_DICE_EV 32          /* the notes sung, at most: one a 16th */
+ #define K_DICE_TAPS 64        /* the taps of the first take */
+ #define K_DICE_GENRES 9
+-#define K_DICE_WAYS 4         /* a genre's */
++#define K_DICE_WAYS 4         /* a genre's; some have more (0.9.5): k_dice_ways */
++int k_dice_ways(int g);
+ #define K_DICE_LOADS 4
+ #define K_DICE_OVER 128
+ #define K_DICE_TAP_MS 500u    /* the roll key, or FX: a tap up to here */
+diff --git a/src/presets_factory.c b/src/presets_factory.c
+index 6566266..9e18785 100644
+--- a/src/presets_factory.c
++++ b/src/presets_factory.c
+@@ -110,6 +110,7 @@ static const KFactory FACTORY[] = {
+     {KU('K','A','N','L'), "Arena Bass",  "WAVE1=SAW WAVE2=SAW DTN=16 SUB=70 SUBP=-1 LEVEL=127 CUT=66 RES=28 ENV=80 DRV=60 A=0 D=38 S=10 R=8"},
+     {KU('K','T','R','I'), "Deep Rubber", "W1=PLS PW=50 W2=TRI INT2=-12 LVL2=120 LVL3=0 CUT=62 RES=50 ENV=86 DRV=84 LEVEL=127 KTR=60 A=0 D=36 S=30 R=12"},
+     {KU('K','T','R','I'), "Torn Sync",   "LEVEL=127 MOD=SYNC W1=SAW W2=SAW INT2=17 LVL3=0 CUT=76 RES=44 ENV=88 DRV=50 A=0 D=52 S=20 R=30"},
++    {KU('K','T','R','I'), "Minor Stab",  "W1=SAW W2=SAW W3=PLS INT2=3 INT3=10 DTN=8 LVL2=120 LVL3=110 LEVEL=127 CUT=72 RES=40 ENV=80 DRV=80 A=0 D=36 S=0 R=36"},
+     {KU('K','F','M','2'), "Spiral",      "RATIO=1/2 INDEX=96 FEED=84 ENV=40 DRIVE=30 A=70 D=70 S=80 R=70 L.RATE=14 L.FLT=44"},
+     {KU('K','F','M','2'), "Far Bell",    "RATIO=4 TUNE=9 INDEX=34 ENV=120 MIX=20 A=0 D=78 S=0 R=70 VEL=90"},
+     {KU('K','F','M','2'), "Beach Keys",  "RATIO=1 INDEX=40 ENV=118 FEED=8 A=0 D=68 S=10 R=50 VEL=120"},
+@@ -121,6 +122,8 @@ static const KFactory FACTORY[] = {
+     {KU('m','o','p','s'), "Body Bite",   "OCT1=2 WAV1=1 OCT2=3 WAV2=2 DET2=4 LV2=110 OCT3=2 WAV3=3 DET3=-3 LV3=120 NOIS=0 MOD=0 CUT=66 EMPH=84 CONT=60 KTRK=1 FATK=0 FDCY=34 FSUS=0 GLID=0 A=0 D=34 S=30 R=8"},
+     {KU('m','o','p','s'), "Cold Bass",   "OCT1=2 WAV1=1 OCT2=2 WAV2=3 DET2=3 LV2=90 OCT3=2 WAV3=0 DET3=0 LV3=70 NOIS=0 MOD=0 CUT=62 EMPH=20 CONT=50 KTRK=2 FATK=0 FDCY=52 FSUS=14 GLID=0 A=0 D=74 S=40 R=22"},
+     {KU('m','o','p','s'), "Cold Line",   "OCT1=2 WAV1=3 OCT2=3 WAV2=1 DET2=5 LV2=90 LV3=0 OCT3=2 NOIS=0 MOD=0 CUT=70 EMPH=26 CONT=44 KTRK=3 FATK=0 FDCY=48 FSUS=10 GLID=0 A=0 D=60 S=0 R=40"},
++    {KU('m','o','p','s'), "Rumble Sub",  "OCT1=1 WAV1=0 OCT2=2 WAV2=1 DET2=4 LV2=84 LV3=0 OCT3=2 NOIS=0 MOD=0 CUT=56 EMPH=26 CONT=44 KTRK=0 FATK=0 FDCY=40 FSUS=6 GLID=0 A=0 D=46 S=20 R=12"},
++    {KU('m','o','p','s'), "Low Acid",    "OCT1=2 WAV1=1 LV2=0 LV3=0 NOIS=0 MOD=0 CUT=40 EMPH=104 CONT=66 KTRK=1 FATK=0 FDCY=40 FSUS=0 GLID=34 A=0 D=60 S=60 R=8 L.RATE=8 L.FLT=34"},
+     {KU('m','u','t','r'), "Steel",       "FRQ1=14 EG1=20 FRQ2=33 EG2=0 FM=90 SYNC=0 WAVE=3 LV1=60 LV2=110 NOIS=20 CUT=96 RES=30 MODE=0 VEG=30 FDCY=36 VDCY=20 ADCY=42 ATK=0"},
+     {KU('n','e','b','l'), "Sea Haze",    "OCT=1 WAV2=0 INTV=0 DTUN=9 LV2=90 SUB=0 ENS=120 RATE=40 MODE=2 BRIT=62 LOW=60 ATK=78 DCY=100 SUS=110 REL=96 DRFT=40"},
+     {KU('n','e','b','l'), "Night Bank",  "OCT=0 WAV2=1 INTV=1 DTUN=22 LV2=120 SUB=40 PWM=60 DRFT=50 ENS=100 RATE=40 MODE=2 BRIT=62 FENV=10 LOW=36 ATK=70 DCY=100 SUS=110 REL=92"},
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 174b253..3816301 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -186,7 +186,7 @@ void dice_draw(const KApp *a)
+         }
+         const int ty = top + (d->on == K_DICE_ROLL ? 36 : 20);
+         if (d->n_ld) loads(a, hue, ty + 1);
+-        else if (d->nx && !over) { snprintf(s, sizeof s, "%s %s", k_dice_genre(ng), k_dice_way(ng, (int)(d->nx_seed & 3u))); title(a, s, ng, HUE[ng], 0, ty, floor_y - 18); }   /* (loaded: its name) */
++        else if (d->nx && !over) { snprintf(s, sizeof s, "%s %s", k_dice_genre(ng), k_dice_way(ng, (int)(d->nx_seed % 60u))); title(a, s, ng, HUE[ng], 0, ty, floor_y - 18); }   /* (loaded: its name) */
+         else if (over) title(a, 0, ng, HUE[ng], 50 + over * 3, ty, floor_y - 18);   /* (0.9.0: the next one comes together out of the dust) */
+         else title(a, nm ? s : 0, g, nm && t < 4 ? track_hue(t) : hue, nm ? age < 800u ? 1 + (int)age * 255 / 800 : 0 : one ? 90 + (int)(age - 2300u) * 166 / 300 : rolling, ty, floor_y - 18);
+         if (rolling) dice_roll(a, rolling, g, floor_y);
+@@ -216,7 +216,7 @@ void dice_draw(const KApp *a)
+         g_pix5(&cv, 6, top + 1, d->live ? "LIVE MODE" : "STUDIO MODE", d->live ? WHITE : th.mid, 2);
+     }
+     if (k_dice_held(a)) snprintf(s, sizeof s, HOLD_ON);
+-    else if ((d->nx || d->n_ld) && d->rk != 1 && d->on == K_DICE_ROLL) snprintf(s, sizeof s, over ? "Next: %s %s" : d->arm ? "It comes on the one" : d->nx ? (now / 3000u) & 1u ? "White 1-7: from where   BACK: cancel" : "Song. FIRE: black 11  PRESETS: kind" : "FIRE: black 11   BACK: none of it", k_dice_genre(ng), k_dice_way(ng, (int)(d->nx_seed & 3u)));
++    else if ((d->nx || d->n_ld) && d->rk != 1 && d->on == K_DICE_ROLL) snprintf(s, sizeof s, over ? "Next: %s %s" : d->arm ? "It comes on the one" : d->nx ? (now / 3000u) & 1u ? "White 1-7: from where   BACK: cancel" : "Song. FIRE: black 11  PRESETS: kind" : "FIRE: black 11   BACK: none of it", k_dice_genre(ng), k_dice_way(ng, (int)(d->nx_seed % 60u)));
+     else if (d->on == K_DICE_ROLL) snprintf(s, sizeof s, "%s", rolling ? "..." : d->rk ? d->own ? "Only one: 1-4 track, white scene" : "Only one: 1-4 track, white part" : d->fxk ? d->own ? "FX of one: 1-4 track" : "FX of one: 1-4 track, white part" : d->sure ? (now / 1500u) & 1u ? "SAVE: go on   HOME: old song" : "The old song is not saved!" : (now / 3000u) % 4u == 3 ? d->live ? "Load what you like, then fire" : "REC: live mode, load and fire" : (now / 3000u) % 4u == 1 ? "SAVE: a free slot   HOME: back" : (now / 3000u) % 4u == 2 ? "EDIT: work on this song" : (now / 3000u) % 4u == 3 ? d->own ? "SELECT, PRESETS: the style" : "PRESETS: another way" : a->song_name);
+     else if ((now / 3000u) % 3u == 2) snprintf(s, sizeof s, "%s", d->on == K_DICE_TYPE ? "HOME: leave" : "OCT-: a step back   HOME: leave");   /* (0.8.32: the ways out, in turn) */
+     else if (d->on == K_DICE_TYPE && d->genre < K_DICE_GENRES) snprintf(s, sizeof s, "Again: this one");
+diff --git a/tests/dice_next_test.c b/tests/dice_next_test.c
+index fa065c0..8012bea 100644
+--- a/tests/dice_next_test.c
++++ b/tests/dice_next_test.c
+@@ -255,14 +255,14 @@ int main(int argc, char **argv)
+         next(to); scene = a.scene_now; assert(a.dice.nx && !a.chain_play && a.playing);
+         bar = a.bars_played; run(12000); assert(a.scene_now == scene && a.bars_played > bar + 2 && a.bpm == bpm);        /* it waits, the scene goes round */
+         key(21, 30); run(6000); assert(!a.dice.nx && a.playing && a.chain_play && k_song_mark(&a) == m1);   /* BACK: on with this one, nothing changed */
+-        next(to); run(500); { const int w = (int)(a.dice.nx_seed & 3); assert(to != g || own || w == a.dice.way); act(K_ACT_SOUND_DELTA, 1, 0); assert((int)(a.dice.nx_seed & 3) == ((w + 1) & 3) && a.playing); act(K_ACT_SOUND_DELTA, -1, 0); assert((int)(a.dice.nx_seed & 3) == w); }
++        next(to); run(500); { const unsigned wn = (unsigned)k_dice_ways(a.dice.nx - 1); const int w = (int)(a.dice.nx_seed % wn); assert(to != g || own || w == a.dice.way); act(K_ACT_SOUND_DELTA, 1, 0); assert(a.dice.nx_seed % wn == (unsigned)(w + 1) % wn && a.playing); act(K_ACT_SOUND_DELTA, -1, 0); assert((int)(a.dice.nx_seed % wn) == w); }
+         key(26, 40); assert(a.dice.nx > K_DICE_OVER); run(4000); assert(k_dice_over(&a) > 4 && a.live.on & (1 << LFX_HIGH | 1 << LFX_LOW));
+         act(K_ACT_PLAY, 0, 0); run(100); assert(a.dice.nx && a.dice.nx < K_DICE_OVER && a.bpm == bpm && !a.live.on && !a.playing && k_song_mark(&a) == m1);   /* stopped on the way: as before, and it waits still */
+         act(K_ACT_PLAY, 0, 0); run(1500); key(26, 40); bar = a.dice.nx_end; bt = a.dice.nx_b1; assert(a.dice.nx > K_DICE_OVER);
+         quiet = longest = 0; loud = 0;
+         for (i = 0; i < 40000 && a.dice.nx; i++) { run(3); assert(a.playing); }
+         assert(!a.dice.nx && a.bars_played == bar && a.step >= 12 && a.rest == 15 && (a.bpm == bt || a.bpm / 2 == bt || a.bpm == bt / 2 || a.bpm == 2 * bt) && !a.dice.own);
+-        assert((unsigned)a.dice.way == (a.dice.nx_seed & 3)); assert(a.dice.genre == (own ? (a.dice.genre0 + 1) % 9 : to));
++        assert(a.dice.way == a.dice.nx_seed % (unsigned)k_dice_ways(a.dice.genre)); assert(a.dice.genre == (own ? (a.dice.genre0 + 1) % 9 : to));
+         for (i = 0; i < 4000 && a.bars_played == bar; i++) { run(3); assert(a.playing); }
+         assert(a.bars_played == bar + 1 && a.chain_play && (!own || a.chain_pos == 0) && a.scene_now == a.chain[a.chain_pos].scene && a.dice.fresh && a.rest != 15 && !a.live.on && au.current_step < 2);
+         run(9000); assert(a.playing && a.chain_play && loud > .05);
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 1dbb3b3..3247506 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -23,12 +23,12 @@ static void sing(KDice *d, int kind)
+     d->n_ev = 8;
+ }
+ static int notes(int t, int p) { int i, n = 0; for (i = 0; i < K_ROLL_NOTES; i++) n += a.roll[t][i].len && a.roll[t][i].at >> 4 == p; return n; }
+-#define NEWER(g) ((g) == 2 || (g) == 3 || (g) == 7)
++#define NEWER(g) ((g) == 2 || (g) == 3 || (g) == 7 || w >= K_DICE_WAYS)
+ static void rolls(int say)
+ {
+     int g, w, r, t, i, p;
+     size_t most = 0;
+-    for (g = 0; g < K_DICE_GENRES; g++) for (w = 0; w < K_DICE_WAYS; w++) {
++    for (g = 0; g < K_DICE_GENRES; g++) for (w = 0; w < k_dice_ways(g); w++) {
+         static uint32_t seen[120][3];
+         int differ = 0, pairs = 0;
+         for (r = 0; r < 120; r++) {
+diff --git a/tests/fuzz_test.c b/tests/fuzz_test.c
+index dc07575..bcddfc8 100644
+--- a/tests/fuzz_test.c
++++ b/tests/fuzz_test.c
+@@ -64,7 +64,7 @@ static void song(int kind)
+     int i;
+     k_init(&a); a.clock_ms = now; memset(held, 0, sizeof held);
+     if (kind == 1) k_song_clear(&a);
+-    if (kind >= 2) { a.dice.genre = (uint8_t)rn(9); a.dice.way = (uint8_t)rn(4); for (i = 0; i < 5; i++) a.dice.seed[i] = rn(1u << 28); k_dice_make(&a); memset(&a.dice, 0, sizeof a.dice); }
++    if (kind >= 2) { a.dice.genre = (uint8_t)rn(9); a.dice.way = (uint8_t)rn(k_dice_ways(a.dice.genre)); for (i = 0; i < 5; i++) a.dice.seed[i] = rn(1u << 28); k_dice_make(&a); memset(&a.dice, 0, sizeof a.dice); }
+     a.tool_rng = R; a.song_from = 0; a.song_changed = 0;
+ }
+ static void differ(void)   /* where a and b, loaded from it, are not the same */
+diff --git a/tests/roll_test.c b/tests/roll_test.c
+index 61a0044..c73a9c3 100644
+--- a/tests/roll_test.c
++++ b/tests/roll_test.c
+@@ -49,7 +49,7 @@ int main(int argc, char **argv)
+     long in = 0, all = 0, chord = 0, strong = 0, moved = 0, tries = 0, few = 0, same = 0, key = 0, kicks = 0, hard = 0;
+     int g, w, r, s, t, i, n, q;
+     audit_plugins();
+-    for (g = 0; g < K_DICE_GENRES; g++) for (w = 0; w < K_DICE_WAYS; w++) for (r = 0; r < 8; r++) {
++    for (g = 0; g < K_DICE_GENRES; g++) for (w = 0; w < k_dice_ways(g); w++) for (r = 0; r < 8; r++) {
+         uint32_t keep, p0[4][8]; unsigned pcs;
+         song(g, w, r); s = r * 2 % 16; k_scene_apply(&a, s); a.track = r & 3; a.tool_rng = (uint32_t)(r + 5) * 7919u; a.tool_x[K_TOOL_GROOVE] = (int16_t)g;
+         if (r & 1) { a.off[0] = (KNote){3, 1, 60, 100, 0}; a.off_t[0] = 1; a.n_off = 1; }
