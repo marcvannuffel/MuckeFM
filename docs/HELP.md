@@ -169,7 +169,7 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Song Dice** (0.8.25): touch the FM-1 and it throws you a whole song. It is there after power-on (0.9.5), and with **HOME + ARP**; **HOME** goes to the FM-1's pages. Two screens, **OCT+** on, **OCT-** back, the music
+- **Song Dice** (0.8.25): touch the FM-1 and it throws you a whole song. It is there after power-on (0.9.5), and with **HOME + ARP**; **HOME** goes to the FM-1's pages. Three screens in a row, *one sound - the board - the song*: **OCT-** to the left, **OCT+** to the right, the music
   plays on; both say so. **SAVE** puts the song into a slot, on both. **REC** switches between two ways of working, the sign at the top left says which:
   - **LIVE** (red, as it begins): the music never stops. A new song comes over four bars, a track or a part on the one.
   - **PRODUCTION** (blue): what you roll is there at once.
@@ -180,6 +180,12 @@ Not tried by us; follow their instructions.
      **SAVE** keeps it, **EDIT** goes out to its pages to work on it (it plays on), **HOME** leaves it and goes back to the song before. Switched off without SAVE, the last throw is there again: it is noted a few
      seconds after the music stands still, so press PLAY to stop first. Nothing thrown? After power-on your last song is there, its name at the bottom right: **PLAY** plays it, and in LIVE the first key goes over from it. OCT+ then takes that song to the other screen.
      Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song.
+  0. **One sound** (OCT- from the board, 0.9.5): a workshop for one instrument. You hear one track alone while the music plays; standing still, the white keys sound. Any **white key** makes a new sound of
+     the same instrument: the wave of one of its presets, the filter of another, the envelope of a third, and then moved on. **Soft** stays close to the sound you have, **hard** goes to the extreme. **K1-K4** roll
+     only a part, *wave, filter, envelope, effects* (on drums *kick, snares, hats, the rest*); to the left only a little. **Black 1-4** the track, **black 5** alone or with all, **black 6** the one before.
+     **SELECT** another instrument, **PRESETS** its presets. The bars in the chip are the sound's values, in the colour of their knob. **SAVE** keeps it as a preset of your own, in the next free of the 24 slots: from
+     then on PRESETS has it in every song. The sound you made stays in the song: **OCT+** goes back to the board with it, **EDIT** out to its page, **HOME** out. It works on your own songs too: with nothing thrown yet,
+     OCT- takes the song that was there.
   2. **The song** (OCT+): the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. While it plays their light shows how loud that track sounds just now, up at each hit, down as it dies away (0.8.34). White 1–7 jump to a part

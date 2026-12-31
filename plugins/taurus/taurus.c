@@ -92,7 +92,7 @@ static int32_t tau_amp(track_t *t, voice_t *v, int32_t adsr)
         const int32_t f = vi + (((4096 - vi) * clamp(P(T_VEL), 0, 127)) >> 7);   /* Q12: 127 / vel .. 1 */
         v->env = 1 << 24;
         if (v->stage == 0) v->stage = 2;
-        return (32767 * f) >> 12;
+        return 8 * f - ((f + 4095) >> 12);   /* (32767 f / 4096, which a very soft note took over 32 bits) */
     }
     v->active = 0; v->stage = 0; v->env = 0;
     return 0;

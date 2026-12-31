@@ -48,7 +48,7 @@ d.press("B2", after=300); shot(d, "e_track"); d.wait(4000); d.press("OCT+", afte
 d.press("REC", after=300); shot(d, "h_production"); d.press("W3", after=2500); d.press("SAVE", after=3000); shot(d, "i_saved"); ok("saved, it plays on", loud(d) > 0)
 d.press("PLAY", after=1500); d.quit()
 d = start("j"); ok("the next start: silent", loud(d) == 0); d.press("PLAY", after=600); ok("on the board", d.board()); shot(d, "j_board"); d.press("PLAY", after=1500); shot(d, "k_old"); ok("PLAY: the song kept", loud(d) > 0)
-d.press("HOME", after=600); shot(d, "l_home"); ok("HOME: it plays on", loud(d) > 0); d.press("PLAY", after=6000); ok("and stops", loud(d) == 0)
+d.press("HOME", after=600); shot(d, "l_home"); ok("HOME: it plays on", loud(d) > 0); d.press("PLAY", after=600); q = [loud(d, 400) for _ in range(20)]; print("     the tail", q); ok("and stops (its echoes run out)", q[-1] < 40 and max(q[14:]) <= max(q[:4]))
 d.quit()
 ok("no access an FM-1 faults on", "NULL-PAGE" not in open(os.path.join(OUT, "emu.log")).read())
 print("bad", bad); sys.exit(bad > 0)

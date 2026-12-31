@@ -1,0 +1,377 @@
+From 4d6f1f94f57559e40a8c2305cb09629dfbf25995 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:05:59 +0100
+Subject: [PATCH 340/341] FM-1: 7 KB of room: what is copied to RAM at power-on
+ lies packed in the flash
+
+The flash driver, the sound's busiest code and .data, 21.9 KB, in 14.6 KB, without loss (fm1_pack.py unpacks what it made and compares, at every build).
+fm1_cstart unpacks into RAM not in use yet and copies from there by words as before: the same bytes at the same places.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/app.ld       |   2 +-
+ platforms/fm1hw/fm1_main.c   |  14 ++-
+ platforms/fm1hw/fm1_unpack.h |  47 +++++++++
+ tools/fm1_image.py           |  31 +++---
+ tools/fm1_pack.py            | 196 +++++++++++++++++++++++++++++++++++
+ 5 files changed, 272 insertions(+), 18 deletions(-)
+ create mode 100644 platforms/fm1hw/fm1_unpack.h
+ create mode 100644 tools/fm1_pack.py
+
+diff --git a/platforms/fm1hw/app.ld b/platforms/fm1hw/app.ld
+index bd6d763..974b84b 100644
+--- a/platforms/fm1hw/app.ld
++++ b/platforms/fm1hw/app.ld
+@@ -8,7 +8,7 @@
+  * 0x01C7FD50.. is reserved (boot info, mailbox, vector table). */
+ MEMORY
+ {
+-    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
++    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x92000    /* the slot is 0x8DFBC: tools/fm1_image.py packs what is copied to RAM and checks it */
+     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x6000
+     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 0x6C000   /* 432 KiB, up to the user stack's guard band (0x01C74000) */
+     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index d82cdb7..5612960 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -162,7 +162,8 @@ static RAMFN void fm1_clock_320_ram(void)   /* (fm1_clock_set_stock_ram's steps:
+ #endif
+ #define OUT_SCALE 4194304.0f      /* 1.0 -> 2^22: 24-bit samples with a -6 dBFS ceiling (as Felucca) */
+ 
+-extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
++#include "fm1_unpack.h"
++extern uint32_t _data_start[], _data_end[], _bss_start[], _bss_end[];
+ extern uint32_t _rt_start[], _rt_end[], _rt_load[];   /* code that runs from RAM: the flash driver (fm1_flash.h) */
+ 
+ static volatile uint32_t ms;
+@@ -1735,12 +1736,15 @@ void fm1_cstart(void)
+         kdiag.stage = KS_CSTART;
+     }
+     fm1_irq_init();
+-    for (d = _bss_start; d < _bss_end; d++)
+-        *d = 0;
+-    for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
++    /* (MuckeFM 0.9.5) they lie packed in the flash (fm1_unpack.h): unpacked where .bss will be, nothing of it is used yet, then copied by words as ever */
++    fm1_unpack((const uint8_t *)_rt_load, (uint8_t *)_bss_start, (uint32_t)((_rt_end - _rt_start) + (_data_end - _data_start)) * 4u);
++    s = _bss_start;
++    for (d = _rt_start; d < _rt_end; s++, d++)  /* the flash driver and the sound's busiest code (hot.txt), run from RAM */
+         *d = *s;
+-    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)    /* the flash driver and the sound's busiest code (hot.txt), run from RAM */
++    for (d = _data_start; d < _data_end; s++, d++)
+         *d = *s;
++    for (d = _bss_start; d < _bss_end; d++)
++        *d = 0;
+     fm1_mailbox_clear();                        /* boot info and mailbox (before the guard protects the top) */
+     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+     app_main();
+diff --git a/platforms/fm1hw/fm1_unpack.h b/platforms/fm1hw/fm1_unpack.h
+new file mode 100644
+index 0000000..d61c80e
+--- /dev/null
++++ b/platforms/fm1hw/fm1_unpack.h
+@@ -0,0 +1,47 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* What fm1_cstart copies into RAM lies packed in the flash (tools/fm1_pack.py says how, and proves at every build that it comes back as it was): n bytes of
++ * it to d. No globals, ~1.3 KB of stack. */
++#ifndef KREISEL_FM1_UNPACK_H
++#define KREISEL_FM1_UNPACK_H
++#include <stdint.h>
++typedef struct { const uint8_t *s; uint32_t range, code; uint16_t p[4 + 1 + 64 + 64 + 512]; } FM1Unpack;
++static __attribute__((noinline)) uint32_t fm1_unpack_bit(FM1Unpack *u, uint32_t i)
++{
++    const uint32_t p = u->p[i], bound = (u->range >> 12) * p;
++    uint32_t b = 0;
++    if (u->code < bound) { u->range = bound; u->p[i] = (uint16_t)(p + ((4096u - p) >> 5)); }
++    else { u->range -= bound; u->code -= bound; u->p[i] = (uint16_t)(p - (p >> 5)); b = 1; }
++    while (u->range < 1u << 24) { u->range <<= 8; u->code = u->code << 8 | *u->s++; }
++    return b;
++}
++static __attribute__((noinline)) uint32_t fm1_unpack_num(FM1Unpack *u, uint32_t at)
++{
++    uint32_t v = 1, k = at;
++    while (fm1_unpack_bit(u, k)) k += 2;
++    while (k != at) { k -= 2; v = v << 1 | fm1_unpack_bit(u, k + 1); }
++    return v;
++}
++static void fm1_unpack(const uint8_t *s, uint8_t *d, uint32_t n)
++{
++    FM1Unpack u;
++    uint32_t i, was = 0, last = 0;
++    for (i = 0; i < sizeof u.p / sizeof u.p[0]; i++) u.p[i] = 2048;
++    u.range = 0xFFFFFFFFu;
++    u.code = (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3];
++    u.s = s + 4;
++    for (i = 0; i < n;) {
++        if (!fm1_unpack_bit(&u, 2 * was + (i & 1))) {
++            uint32_t m = 1;
++            while (m < 256) m = m << 1 | fm1_unpack_bit(&u, 133 + 256 * (i & 1) + m);
++            d[i++] = (uint8_t)m;
++            was = 0;
++        } else {
++            uint32_t k;
++            if (was || !fm1_unpack_bit(&u, 4)) last = fm1_unpack_num(&u, 5);
++            for (k = fm1_unpack_num(&u, 69) + 1; k && i < n; k--, i++) d[i] = d[i - last];
++            was = 1;
++        }
++    }
++}
++#endif
+diff --git a/tools/fm1_image.py b/tools/fm1_image.py
+index ecf14af..7698f99 100644
+--- a/tools/fm1_image.py
++++ b/tools/fm1_image.py
+@@ -6,14 +6,17 @@
+   fm1_image.py BUILD_DIR OUT.bin     BUILD_DIR holds kreisel.sym (objdump -t), text.bin, data.bin, rt.bin,
+                                      hot.bin
+ 
+-The image starts at 0x02000120 (the XIP map; the SPL jumps there). .ram_text (the flash driver, run from RAM) and
+-.data follow .text at their load addresses; fm1_cstart copies them by words. The layout is that of
++The image starts at 0x02000120 (the XIP map; the SPL jumps there). .ram_text (the flash driver, run from RAM), .hot_text and
++.data follow .text packed (0.9.5: fm1_pack.py); fm1_cstart unpacks and copies them. The layout is that of
+ third_party/felucca-bsp/examples/hwtest/build.sh. Checks: the entry point, the slot size, the RAM left over.
+ """
+ import re
+ import sys
+ from pathlib import Path
+ 
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from fm1_pack import pack   # noqa: E402
++
+ APP_XIP = 0x02000120
+ APP_SLOT = 0x8DFBC          # fm1pkg.py APP_SLOT
+ RAM_ORIGIN, RAM_LEN = 0x01C08000, 0x6C000
+@@ -35,16 +38,20 @@ def main(argv):
+     if sym("_start") != APP_XIP:
+         raise SystemExit(f"fm1_image: _start is {sym('_start'):#x}, not {APP_XIP:#x}")
+     img = bytearray((d / "text.bin").read_bytes())
+-    parts = [(sym("_rt_load"), (d / "rt.bin").read_bytes()), (sym("_hot_load"), (d / "hot.bin").read_bytes()),
+-             (sym("_data_load"), (d / "data.bin").read_bytes())]
+-    for at, blob in sorted(parts):
+-        if not blob:
+-            continue
+-        if at % 4:
+-            raise SystemExit(f"fm1_image: load address {at:#x} is not word aligned")
+-        if at - APP_XIP < len(img):
+-            raise SystemExit("fm1_image: sections overlap")
+-        img += b"\xff" * (at - APP_XIP - len(img)) + blob
++    # what is copied to RAM, one after the other as fm1_cstart takes it, packed (fm1_pack.py: it proves itself), at _rt_load
++    ram = b""
++    for f, start, end in (("rt.bin", "_rt_start", "_hot_start"), ("hot.bin", "_hot_start", "_rt_end"), ("data.bin", "_data_start", "_data_end")):
++        blob = (d / f).read_bytes()
++        n = sym(end) - sym(start)
++        if len(blob) > n or n % 4:
++            raise SystemExit(f"fm1_image: {f} is {len(blob)} B, its place {n} B")
++        ram += blob + b"\0" * (n - len(blob))
++    at = sym("_rt_load") - APP_XIP
++    if at < len(img):
++        raise SystemExit("fm1_image: sections overlap")
++    packed = pack(ram)
++    print(f"packed: {len(ram)} B that run from RAM in {len(packed)} B")
++    img += b"\xff" * (at - len(img)) + packed + bytes(4)
+     img += b"\xff" * (-len(img) % 4)
+     if len(img) > APP_SLOT:
+         raise SystemExit(f"fm1_image: {len(img)} B does not fit the {APP_SLOT} B app slot")
+diff --git a/tools/fm1_pack.py b/tools/fm1_pack.py
+new file mode 100644
+index 0000000..ab6bb4c
+--- /dev/null
++++ b/tools/fm1_pack.py
+@@ -0,0 +1,196 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MPL-2.0
++# Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
++"""What the FM-1 copies from its flash into RAM at power-on (the flash driver, the sound's busiest code, .data), packed without loss.
++
++  pack(data) -> bytes      unpack(blob, n) -> data      fm1_pack.py FILE...   (says how small)
++
++An adaptive binary range coder (12-bit chances, 32-bit range) over literals and matches; platforms/fm1hw/fm1_unpack.h reads it. A step:
++one bit, a match or not (its chance by the step before and by the byte's parity: the code is halfwords); a literal, eight bits down a tree (a tree a
++parity); a match: after a literal one bit, the last distance again; else the distance; the length - 1. Numbers >= 1 in Elias gamma, every bit with its chance."""
++import math
++import sys
++
++NP = 4 + 1 + 64 + 64 + 512     # the chances: a match (4), again (1), the distance's bits, the length's, two literal trees
++REP, DIST, LEN, LIT = 4, 5, 69, 133
++SH = 5                         # how fast a chance moves
++
++
++class Enc:
++    def __init__(self):
++        self.low, self.rng, self.cache, self.n, self.out = 0, 0xFFFFFFFF, 0, 1, bytearray()
++        self.p = [2048] * NP
++
++    def shift(self):
++        if self.low < 0xFF000000 or self.low > 0xFFFFFFFF:
++            c = self.low >> 32
++            while self.n:
++                self.out.append((self.cache + c) & 255)
++                self.cache = 255
++                self.n -= 1
++            self.cache = (self.low >> 24) & 255
++        self.n += 1
++        self.low = (self.low << 8) & 0xFFFFFFFF
++
++    def bit(self, i, b):
++        q = self.p[i]
++        bound = (self.rng >> 12) * q
++        if b:
++            self.low += bound
++            self.rng -= bound
++            self.p[i] = q - (q >> SH)
++        else:
++            self.rng = bound
++            self.p[i] = q + ((4096 - q) >> SH)
++        while self.rng < 1 << 24:
++            self.rng = (self.rng << 8) & 0xFFFFFFFF
++            self.shift()
++
++    def done(self):
++        for _ in range(5):
++            self.shift()
++        return bytes(self.out[1:])
++
++
++def gamma(base, v):            # the bits of v >= 1: (chance, bit)
++    k = v.bit_length() - 1
++    r = [(base + 2 * i, 1) for i in range(k)] + [(base + 2 * k, 0)]
++    return r + [(base + 2 * i + 1, v >> i & 1) for i in range(k - 1, -1, -1)]
++
++
++def literal(at, c):
++    r, m = [], 1
++    for i in range(7, -1, -1):
++        b = c >> i & 1
++        r.append((LIT + 256 * (at & 1) + m, b))
++        m = m << 1 | b
++    return r
++
++
++def bits(steps, d):            # every bit of a parse, in order
++    at, was, last = 0, 0, 0
++    for n, o in steps:
++        yield 2 * was + (at & 1), int(n > 0)
++        if not n:
++            yield from literal(at, d[at])
++            at, was = at + 1, 0
++            continue
++        if not was:
++            yield REP, int(o == last)
++        if was or o != last:
++            yield from gamma(DIST, o)
++        yield from gamma(LEN, n - 1)
++        at, was, last = at + n, 1, o
++
++
++def parse(d, cost):            # the cheapest way through, the chances taken as they stood on average the round before
++    n = len(d)
++    INF = 1e18
++    best = [[(INF, None, 0)] * 2 for _ in range(n + 1)]
++    best[0][0] = (0.0, None, 0)
++    g = {}
++    sm = lambda bs: sum(cost[i][b] for i, b in bs)
++    gl = [0, 0] + [sm(gamma(LEN, k - 1)) for k in range(2, 260)]
++    gd = {}
++    for at in range(n):
++        here = g.setdefault(d[at:at + 2], [])
++        cand = here[-160:][::-1]
++        lit = sm(literal(at, d[at]))
++        for was in (0, 1):
++            c, _, last = best[at][was]
++            if c >= INF:
++                continue
++            q = c + cost[2 * was + (at & 1)][0] + lit
++            if q < best[at + 1][0][0]:
++                best[at + 1][0] = (q, (at, was, 0, 0), last)
++            m = c + cost[2 * was + (at & 1)][1]
++            seen = 1
++            for o in ([last] if last and not was else []) + [at - x for x in cand]:
++                k = 0
++                lim = min(n - at, 259)
++                while k < lim and d[at + k] == d[at + k - o]:
++                    k += 1
++                if k < 2 or (k <= seen and not (o == last and not was)):
++                    continue
++                if o not in gd:
++                    gd[o] = sm(gamma(DIST, o))
++                h = m + (cost[REP][1] if o == last and not was else gd[o] + (0 if was else cost[REP][0]))
++                for j in range(2, k + 1):
++                    q = h + gl[j]
++                    if q < best[at + j][1][0]:
++                        best[at + j][1] = (q, (at, was, j, o), o)
++                seen = max(seen, k)
++        here.append(at)
++    at, was, r = n, int(best[n][1][0] < best[n][0][0]), []
++    while at:
++        _, (pa, pw, k, o), _ = best[at][was]
++        r.append((k, o))
++        at, was = pa, pw
++    return r[::-1]
++
++
++def pack(d):
++    d = bytes(d)
++    cost = [(1.0, 1.0)] * NP
++    out = None
++    for _ in range(4):
++        steps = parse(d, cost)
++        e, cnt = Enc(), [[0.4, 0.4] for _ in range(NP)]
++        for i, b in bits(steps, d):
++            e.bit(i, b)
++            cnt[i][b] += 1
++        blob = e.done()
++        out = blob if out is None or len(blob) < len(out) else out
++        cost = [(-math.log2(a / (a + b)), -math.log2(b / (a + b))) for a, b in cnt]
++    if unpack(out, len(d)) != d:
++        raise SystemExit("fm1_pack: does not come back as it was")
++    return out
++
++
++def unpack(s, n):              # as fm1_unpack.h
++    s = bytes(s) + bytes(8)
++    p, rng, code, at, out = [2048] * NP, 0xFFFFFFFF, int.from_bytes(s[:4], "big"), 4, bytearray()
++
++    def bit(i):
++        nonlocal rng, code, at
++        bound = (rng >> 12) * p[i]
++        if code < bound:
++            rng, b = bound, 0
++            p[i] += (4096 - p[i]) >> SH
++        else:
++            rng, code, b = rng - bound, code - bound, 1
++            p[i] -= p[i] >> SH
++        while rng < 1 << 24:
++            rng, code, at = rng << 8, (code << 8 | s[at]) & 0xFFFFFFFF, at + 1
++        return b
++
++    def num(base):
++        k, v = 0, 1
++        while bit(base + 2 * k):
++            k += 1
++        while k:
++            k -= 1
++            v = v << 1 | bit(base + 2 * k + 1)
++        return v
++    was = last = 0
++    while len(out) < n:
++        a = len(out) & 1
++        if not bit(2 * was + a):
++            m = 1
++            while m < 256:
++                m = m << 1 | bit(LIT + 256 * a + m)
++            out.append(m & 255)
++            was = 0
++            continue
++        if was or not bit(REP):
++            last = num(DIST)
++        for _ in range(num(LEN) + 1):
++            out.append(out[-last])
++        was = 1
++    return bytes(out)
++
++
++if __name__ == "__main__":
++    for f in sys.argv[1:]:
++        q = open(f, "rb").read()
++        print(f, len(q), "->", len(pack(q)))

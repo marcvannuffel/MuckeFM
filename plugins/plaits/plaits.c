@@ -324,11 +324,13 @@ static void abd_start(Abd *a, int32_t f0, int32_t tone, int32_t decay, int32_t h
     a->h = a->res.h;
 }
 /* the resonator follows f (Q30): g (tan, dirty); r = 1 / (1 + q f) and h = 1 / (1 + r g + g^2) by one Newton step from the last */
-static inline void abd_follow(Abd *a, int32_t f)
+static __attribute__((noinline, cold)) void abd_leapt(Abd *a, int32_t f) { a->r = recip((1 << 15) + mq(f, a->q8, 23), 15, 30); }   /* (f leapt: one step would lead away from it) */
+static inline __attribute__((always_inline)) void abd_follow(Abd *a, int32_t f)
 {
     const int32_t g = tan_dirty(clamp(f, 0, F30(0.4)));
     int32_t e = mq((1 << 15) + mq(f, a->q8, 23), a->r, 16) << 1;
-    a->r += mq(a->r, Q30 - e, 30);
+    if ((uint32_t)e > 0x60000000u) abd_leapt(a, f);
+    else a->r += mq(a->r, Q30 - e, 30);
     e = mq((1 << 28) + mq(a->r, g, 30) + mq(g, g, 28), a->h, 28);
     a->h += mq(a->h, Q30 - e, 30);
     a->res.g = g; a->res.rg = g + (a->r >> 2); a->res.h = a->h;
