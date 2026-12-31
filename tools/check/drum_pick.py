@@ -30,7 +30,7 @@ def band():
 
 d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
 d.press("W5", after=200)
-for _ in range(3):
+for _ in range(2):
     d.press("SAVE", after=250)
 d.wait(2500); d.press("REC", after=300); d.press("B10", after=400); d.press("B5", after=300)
 d.press("W2", after=4500)

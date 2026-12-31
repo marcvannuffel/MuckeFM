@@ -169,27 +169,25 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Song Dice** (0.8.25): tap and whistle the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP** (HOME held a moment shows it); the screen
+- **Song Dice** (0.8.25): spray the FM-1 a picture with the keys, it makes a whole song of it. Hold **HOME + ARP** (HOME held a moment shows it); the screen
   asks, the keys that do something are lit, and the first line says in turn how to go back or out:
   1. **Pick your type**: white 1–9 (Techno, DnB, Goa Prog, EDM, Dub, Jungle, Ambient, Industrial, Trip Hop). Nothing plays: the genre's name moves to its
      groove, each breaking in its own way; every key hits it. The same key again, or the last black key (*OK*): on.
-  2. **Tap a beat** with wooden sticks, in silence, in your own tempo: left low, the middle, right high (in the song: kicks, snares, hats). Stop, and what
-     you tapped goes round, two bars. A tap over it takes the place of what stood exactly there, everything else stays; keys pressed together are one moment, so a kick and a hat go in at once. **K1** (0.8.31): *as you play* keeps your timing, in the loop and in the song (snares and hats; the kick
-     stays on the beat), *on the grid* puts all of it on the 16ths. The black key before
-     the last (*CLEAR*) wipes it. The last black key: on.
-  3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round; a note played over it replaces only the one it lands on or covers, *CLEAR* wipes it.
-     **K1** how long it is (0.8.31): 2, 4 (the start) or 8 bars; your beat goes round under it. **K2** *stretch*: the melody at half its speed or at twice. **K3** the sticks: soft, loud or none. In the song
-     the first two bars sung are the hook, the next ones come in the drops and the break.
-     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song. What you whistled is always played, and a chord you played is heard as you gripped it wherever chords play.
-     Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
-     key: on.
-  4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
+  2. **Spray** (0.9.5): the wall is two bars wide and sixteen keys high. The can moves over it by itself, to and fro. Hold a **white key** and it sprays a line at that height, right is high;
+     press another and the line bends there. **Black 1–4** the colour: *Drums* (low a kick, the middle a snare, high hats; a line held is a roll), *Bass*, *Voice*, *Chords*. **K1** *near* (loud and dry, it drips) to
+     *far* (soft, in the reverb); **K2** the corners: *sharp*, *round* (the notes glide), *loops*; **K3** *chaos*: none, *some* (every fourth bar flies apart), *much* (three bars do, the fourth brings it back). **OCT-** and **OCT+**
+     send the can one way only, both together to and fro again. Black 6 *BACK* takes the last stroke off, black 10 *CLEAR* all of them.
+     All this in silence, until the last black key (*DICE*) rolls a song under the picture: its two bars go round, and from now on every stroke is heard at once. *DICE* again: another song under the same picture; SELECT
+     another genre, PRESETS another way of it. **SAVE**: this is the one. The dice make the whole song of your picture, its drums and its voice are the theme, and the picture itself, whole, comes in the drop. SAVE without
+     a stroke: a song of the dice alone. **OCT-** in step 3: back to the wall, the picture is still there.
+     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song.
+  3. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. While it plays their light shows how loud that track sounds just now, up at each hit, down as it dies away (0.8.34). White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four, Techno five).
      Black 6 *BACK* (before 0.8.34 black 5): the roll before this one, again: this one. The button **EDIT** (before 0.8.34 black 6): the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 8 *FX* (before black 7; the button FX too), a short press: only other effects,
      reverb and delay, as the genre wears them; notes, sounds and drums stay and the song plays on.
-     A beat you tapped comes back in a fill and in the second drop. Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
+     Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
 
   **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
   1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes

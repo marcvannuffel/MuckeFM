@@ -15,7 +15,7 @@ bad = 0
 d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
 for g in range(1, 10):   # the names, before the dice
     d.press("W%d" % g, after=700); d.lcd_png(os.path.join(OUT, "n%d.png" % g))
-for _ in range(3):
+for _ in range(2):
     d.press("SAVE", after=250)
 d.wait(2500)
 for g in (3, 4, 8):      # the new ones: another style while it plays (studio mode: heard at once)
