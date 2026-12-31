@@ -1,0 +1,106 @@
+From 652b34ac9cc30077c804c9e2c39f9ef5ceb64677 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 17:54:15 +0100
+Subject: [PATCH 339/339] Song Dice: the newer genres play Stier, Mutter and
+ Kiesel too
+
+About every other roll of eight kinds (two of goa prog, three of EDM, two industrial, the Belgian techno) has its bass or acid line on Stier, its metal on
+Mutter, its drums on a Kiesel kit, each with its fader set by measurement. k_factory_named finds an instrument's own presets as well. Where an instrument
+is not installed the kind sounds as before. The other kinds make the same songs as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c    | 24 ++++++++++++++++++------
+ src/presets_factory.c | 14 +++++++-------
+ 2 files changed, 25 insertions(+), 13 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 7cd3f2c..0bffc35 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -985,17 +985,29 @@ static void part_of(KApp *a, int t, int p, int ch, const Kind *k)   /* pattern p
+         figure(a, t, p, ch, FIG[i], k->reg[0], k->nv[0], few);
+     }
+ }
++/* the same kinds on MuckeFM's own instruments, every other roll or so: the bass on Stier, the metal on Mutter, the drums on Kiesel. A kind (as KIND lies, then KIND2): bass, track 3, kit; 0 none, else 1 + a name,
++ * and by how much its fader goes down */
++static const struct { char name[11]; int8_t by; } OWN[] = {{"Psy Gallop", 19}, {"Main Stage", 26}, {"Neuro", 22}, {"Body Punch", 11}, {"Iron Works", 13}, {"Acid Pedal", -3}, {"Anvil", 9}, {"Goa", 1}, {"EDM", 17}, {"Factory", 17}};
++static const uint8_t OWNS[13][3] = {{1, 0, 8}, {1, 0, 8}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 9}, {3, 0, 9}, {2, 0, 9}, {4, 7, 10}, {0, 0, 0}, {5, 7, 10}, {0, 0, 0}, {0, 6, 10}};
++static int8_t own_db[4];   /* what of them is on, by that much */
++static int own_of(const KApp *a, const Kind *k, int what)   /* what: 0 the bass, 1 track 3, 2 the drums; 1 + its place in OWN, 0 as KIND says */
++{
++    const int i = k >= KIND2 && k < KIND2 + sizeof KIND2 / sizeof KIND2[0] ? 12 : (int)(k - KIND[0]);
++    return (a->dice.seed[what == 2 ? 0 : what + 1] >> 19) % 100u < 55u ? OWNS[i][what] : 0;
++}
+ static void put_on(KApp *a, int t, const Kind *k, int sing)   /* its sound: the preset, each roll a little another, and its effects */
+ {
+     static const struct { char l[5]; uint8_t by; } NEAR[] = {{"CUT", 7}, {"RES", 8}, {"EMPH", 8}, {"CONT", 7}, {"FDCY", 5}, {"DRV", 9}, {"DTN", 3}, {"DET2", 3}, {"DTUN", 5}, {"BRIT", 8}, {"DRFT", 12}, {"INDEX", 7}, {"FEED", 8}, {"DCW1", 5}, {"PWM", 14}, {"FM", 10}, {"NOIS", 6}};
+-    const char *name = k->in[t - 1];
++    const int own = t < 3 ? own_of(a, k, t - 1) : 0;
++    const char *name = own ? OWN[own - 1].name : k->in[t - 1];
+     const uint8_t *q = k->fx[t - 1];
+     KVal *v = a->params[t][K_PAGE_FX];
+     unsigned i;
+     int e;
+     if (sing && k->cast % 16 == PRC) name = "Cold Line";   /* (a tune on struck metal is none) */
+     a->track = (uint8_t)t; a->missing[t].uid = 0;
+-    if (k_factory_named(a, t, name) < 0) { k_track_engine(a, t, k_engine_find(K_UID('K', 'A', 'N', 'L'))); k_factory_apply(a, t, t == 1 ? 0 : t == 2 ? 4 : 3); }   /* (its instrument is not installed) */
++    own_db[t] = 0;
++    if (own && k_factory_named(a, t, name) == 0) own_db[t] = OWN[own - 1].by; else if (k_factory_named(a, t, own ? k->in[t - 1] : name) < 0) { k_track_engine(a, t, k_engine_find(K_UID('K', 'A', 'N', 'L'))); k_factory_apply(a, t, t == 1 ? 0 : t == 2 ? 4 : 3); }   /* (its instrument is not installed) */
+     e = a->sound[t];
+     for (i = 0; i < sizeof NEAR / sizeof NEAR[0]; i++) {
+         const int at = label_at(e, NEAR[i].l), by = NEAR[i].by;
+@@ -1083,15 +1095,15 @@ static void make(KApp *a)
+         if (W->flags & F_WOB && b(g) & TE) d->cast = (uint8_t)((d->cast & 0xF0) | ACD);   /* (their filter ways: always the acid line) */
+         if (b(g) & TE && d->cast >> 4 != CHD && pct(50) && k_engine_find(K_UID('m', 'u', 't', 'r')) >= 0) d->cast = (uint8_t)(KCK << 4 | (d->cast & 15));
+         if (d->cast >> 4 == PRC && (d->cast & 15) == PRC) d->cast = (uint8_t)(DRN << 4 | PRC); }
+-    dice(d->seed[0]); a->track = 0;
+-    if (kd) bag(a, kd->box);
++    dice(d->seed[0]); a->track = 0; own_db[0] = 0;
++    if (kd && (i = own_of(a, kd, 2)) && k_factory_named(a, 0, OWN[i - 1].name) == 0) { LN = LANES[0]; in_box = 0; own_db[0] = OWN[i - 1].by; } else if (kd) bag(a, kd->box);
+     else {
+     sound(a, 0, fam, 1);
+     LN = LANES[k_engine_uid(a->sound[0]) != ROLE[0] ? 2 : b(fam) & (TE | DB | JU) ? 1 : 0];
+         const int k = WHICH[pct(15) ? (int)rn(9) : fam][rn(4)];
+         if (LN == LANES[2]) box(a, k ? k - 1 : 0); else if (k && role(d, 3) != KCK) box(a, k - 1); else kit(a, fam); }
+     i = (int)(kd ? pct(50) ? kd->chain : (unsigned)"\0\13\10\12\14"[rn(5)] : pct(20) ? rn(13) : THRU[fam][rn(4)]);
+-    through(a, 0, CHAIN[i]); box_db = (LN == LANES[2] ? BOXDB[in_box] : KITDB[in_box]) + CHAINDB[i];
++    through(a, 0, CHAIN[i]); box_db = (own_db[0] ? own_db[0] : LN == LANES[2] ? BOXDB[in_box] : KITDB[in_box]) + CHAINDB[i];
+     beat(&q, 0); r = q; put(a, 0, 0, &q);
+     r.on[RS] = (uint16_t)(W->r | some(W->ro, 50)); r.on[CH] ^= (uint16_t)some(W->ho & ~q.on[OH], 25); r.on[BD] = (uint16_t)(W->k | some(W->ko, X(60))); put(a, 0, 1, &r);
+     fill(a, 0, 2, &q); thin(a, 0, 3, &q, 0); thin(a, 0, 6, &q, 2); thin(a, 0, 7, &q, 3);
+@@ -1170,7 +1182,7 @@ static void make(KApp *a)
+         const int ro = role(d, t), side = t == 2 ? 44 + (int)rn(13) : 50;
+         mix(a, t, fader(a, t, ro, fam), ro == PRC ? 34 + 32 * (t & 1) : side, ro == KCK ? 0 : ro == ACD ? W->verb / 3 : W->verb * (t == 2 ? 2 : 3) / 3, ro == KCK ? 0 : ro == CHD ? W->dly : W->dly * 2 / 3);
+     }
+-    if (kd) for (t = 0; t < 4; t++) mix(a, t, kd->lv[t] - (t ? 0 : box_db), t == 2 ? 42 + (int)rn(17) : t == 3 ? 56 : 50, t ? kd->verb[t - 1] : 14 + W->verb / 4, t ? kd->dly[t - 1] : 0);
++    if (kd) for (t = 0; t < 4; t++) mix(a, t, kd->lv[t] - (t ? own_db[t] : box_db), t == 2 ? 42 + (int)rn(17) : t == 3 ? 56 : 50, t ? kd->verb[t - 1] : 14 + W->verb / 4, t ? kd->dly[t - 1] : 0);
+     if (W->qlen == 1 && !kd && role(d, 3) == CHD) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
+     throws(a); jokers(a); afford(a, -1);
+     a->params[0][K_PAGE_BUS1][0] = (KVal)(30 + W->verb / 2); a->params[0][K_PAGE_BUS1][1] = (KVal)(25 + W->verb * 2 / 3); a->params[0][K_PAGE_BUS1][2] = 50;
+diff --git a/src/presets_factory.c b/src/presets_factory.c
+index 9e18785..bbd8b63 100644
+--- a/src/presets_factory.c
++++ b/src/presets_factory.c
+@@ -244,14 +244,14 @@ static void factory_set(KApp *a, int t, const char *set)
+         while (*p == ' ') p++;
+     }
+ }
+-int k_factory_named(KApp *a, int t, const char *name)   /* (0.9.5) a preset by its name: its engine and its settings onto track t; 0 done, -1 not here */
++int k_factory_named(KApp *a, int t, const char *name)   /* (0.9.5) a preset by its name, the host's or an instrument's own: its engine and its settings onto track t; 0 done, -1 not here */
+ {
+-    int i, k, n;
+-    for (i = 0; i < K_FACTORY_N && strcmp(FACTORY[i].name, name); i++) {}
+-    if (i == K_FACTORY_N || (k = k_engine_find(FACTORY[i].uid)) < 0) return -1;
+-    k_track_engine(a, t, k);
+-    for (n = k_factory_count(FACTORY[i].uid); n-- && factory_at(FACTORY[i].uid, n) != i;) {}
+-    return k_factory_apply(a, t, n);
++    int e, n;
++    for (e = 0; e < k_engine_count(); e++) {
++        const uint32_t uid = k_engine_uid(e);
++        for (n = k_factory_count(uid); n--;) if (!strcmp(k_factory_name(uid, n), name)) { k_track_engine(a, t, e); return k_factory_apply(a, t, n); }
++    }
++    return -1;
+ }
+ #ifndef KREISEL_FM1_AUDIO   /* (the tests' only: its scratch app is ~17 KB of RAM the FM-1 has not) */
+ /* every factory preset applied to a scratch app: the words that set nothing, in all (0: every line is right); its first in `bad` */

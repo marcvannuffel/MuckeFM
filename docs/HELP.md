@@ -595,13 +595,18 @@ Since 0.8.5 Mutter, Stier, Mops and Nebel glide a turned knob over about 120 ms 
 sweep; a fast flick glides too); a jump larger than 24 (a stored value, a lock, a preset) lands at once. Their ladder filters round correctly at a low
 cutoff: no faint tail or DC left hanging after a note.
 
-Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
+Presets (PRESETS on the SYNTH page): Mutter 28, Stier 26, Mops 26, Nebel 22, Kiesel 13 kits. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
 kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick* (their pitch fixed: a kick on any note); Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
 Bass, Trance Bass, Jungle Sub*, and four fat basses *Fat Saw, Fat Octave, Thick Square, Drive Bass*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
 Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
 (since 0.8.7) nine kits, each setting its eight lanes: *Classic*, then one for each of Groove's styles in Groove's order, *Techno,
 DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic*: Groove writes the beat, PRESETS the kit that goes with it.
+
+New in 0.9.5, for goa prog, EDM, industrial and body music, hard on purpose: Stier *Psy Gallop, Main Stage, Body Punch, Iron Works,
+Acid Pedal, Neuro*; Mutter *Stage Kick, Gabber, Anvil, Body Snare, Steam, Body Seq, Laser Tom, Steel*; Kiesel the kits *Trip Hop, EDM,
+Factory, Electro*. Song Dice plays them too: in these genres about every other roll has its bass on Stier, its metal on Mutter or its
+drums on Kiesel.
 
 **About the instruments (legal):** MuckeFM's five instruments are our own software. Each is modelled on the sound and the way of
 working of a kind of classic instrument (a semi-modular analog drum synthesizer, a 1970s bass-pedal synthesizer, a three-oscillator

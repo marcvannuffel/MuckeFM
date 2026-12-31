@@ -266,6 +266,19 @@ static const KPreset TAU_PRESETS[] = {
     {"Thick Square", "OCT=-1 INTV=0 BEAT=11 BAL=64 WAVE=Sqr DRV=95 GLID=0 LVL=127 CUT=38 EMPH=82 CAMT=88 KTRK=Full FATK=0 FDCY=26 FSUS=10 REL=0 LATK=0 LDCY=46 LSUS=60"},
     {"Drive Bass", "OCT=-1 INTV=7 BEAT=9 BAL=50 WAVE=Saw DRV=127 GLID=8 LVL=90 CUT=46 EMPH=50 CAMT=60 KTRK=Full FATK=0 FDCY=40 FSUS=35 REL=0 LATK=0 LDCY=60 LSUS=112"},
     {"Dirty Roll", "OCT=-1 INTV=0 BEAT=28 BAL=64 WAVE=Saw DRV=96 GLID=15 LVL=100 CUT=55 EMPH=78 CAMT=104 KTRK=Full FATK=0 FDCY=36 FSUS=14 REL=1 LATK=0 LDCY=70 LSUS=115 L.RATE=9 L.FLT=40"},
+    /* (0.9.5) goa prog, EDM, industrial, body music, drum and bass: driven to the stop, the filter wide open or singing */
+    {"Psy Gallop", "OCT=0 INTV=0 BEAT=3 BAL=64 WAVE=Saw DRV=120 GLID=0 LVL=127 CUT=40 EMPH=96 CAMT=120 KTRK=Full FATK=0 FDCY=38 FSUS=0 "
+        "REL=0 LATK=0 LDCY=52 LSUS=50"},
+    {"Main Stage", "OCT=-1 INTV=12 BEAT=30 BAL=64 WAVE=Saw DRV=127 GLID=0 LVL=110 CUT=84 EMPH=30 CAMT=80 KTRK=Full FATK=0 FDCY=50 FSUS=60 "
+        "REL=1 LATK=0 LDCY=70 LSUS=120"},
+    {"Body Punch", "OCT=-1 INTV=12 BEAT=3 BAL=80 WAVE=S+Q DRV=127 GLID=0 LVL=127 CUT=60 EMPH=74 CAMT=110 KTRK=Full FATK=0 FDCY=38 FSUS=0 "
+        "REL=0 LATK=0 LDCY=56 LSUS=60"},
+    {"Iron Works", "OCT=0 INTV=6 BEAT=50 BAL=64 WAVE=Sqr DRV=127 GLID=0 LVL=110 CUT=64 EMPH=110 CAMT=90 KTRK=Full FATK=0 FDCY=56 FSUS=40 "
+        "REL=0 LATK=0 LDCY=70 LSUS=118 L.RATE=60 L.FLT=60"},
+    {"Acid Pedal", "OCT=0 INTV=0 BEAT=0 BAL=0 WAVE=Saw DRV=127 GLID=40 LVL=88 CUT=40 EMPH=122 CAMT=120 KTRK=Full FATK=0 FDCY=50 FSUS=0 "
+        "REL=0 LATK=0 LDCY=70 LSUS=100"},
+    {"Neuro", "OCT=-1 INTV=0 BEAT=60 BAL=64 WAVE=S+Q DRV=127 GLID=20 LVL=110 CUT=60 EMPH=100 CAMT=30 KTRK=Full FATK=20 FDCY=70 "
+        "FSUS=70 REL=1 LATK=0 LDCY=80 LSUS=127 L.RATE=50 L.FLT=80"},
 };
 
 #include "../common/mfm_pic.h"
@@ -352,7 +365,7 @@ static const KPluginExt TAU_EXT = {
     .live = ta_live,
 };
 
-static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 17, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
+static const KPlugin TAU = {sizeof(KPlugin), K_PLUGIN_ABI, 18, K_PLUG_SYNTH, &TAU_DESC, &TAU_DSP,
                             FS, MFM_DRIFT_RAM + MFM_SM_RAM, 65, 0, 0, &TAU_EXT};   /* fm1-emu: ~19.2 k instructions a block, >= 60 us (measure/taurus.txt) */
 
 KREISEL_PLUGIN_EXPORT const KPlugin *kreisel_plugin(void) { return &TAU; }
