@@ -169,17 +169,15 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Song Dice** (0.8.25): spray the FM-1 a picture with the keys, it makes a whole song of it. Hold **HOME + ARP** (HOME held a moment shows it); the screen
+- **Song Dice** (0.8.25): touch the FM-1 and it throws you a whole song. Hold **HOME + ARP** (HOME held a moment shows it); the screen
   asks, the keys that do something are lit, and the first line says in turn how to go back or out:
   1. **Pick your type**: white 1–9 (Techno, DnB, Goa Prog, EDM, Dub, Jungle, Ambient, Industrial, Trip Hop). Nothing plays: the genre's name moves to its
      groove, each breaking in its own way; every key hits it. The same key again, or the last black key (*OK*): on.
-  2. **Spray** (0.9.5): the wall is two bars wide and sixteen keys high. The can moves over it by itself, to and fro. Hold a **white key** and it sprays a line at that height, right is high;
-     press another and the line bends there. **Black 1–4** the colour: *Drums* (low a kick, the middle a snare, high hats; a line held is a roll), *Bass*, *Voice*, *Chords*. **K1** *near* (loud and dry, it drips) to
-     *far* (soft, in the reverb); **K2** the corners: *sharp*, *round* (the notes glide), *loops*; **K3** *chaos*: none, *some* (every fourth bar flies apart), *much* (three bars do, the fourth brings it back). **OCT-** and **OCT+**
-     send the can one way only, both together to and fro again. Black 6 *BACK* takes the last stroke off, black 10 *CLEAR* all of them.
-     All this in silence, until the last black key (*DICE*) rolls a song under the picture: its two bars go round, and from now on every stroke is heard at once. *DICE* again: another song under the same picture; SELECT
-     another genre, PRESETS another way of it. **SAVE**: this is the one. The dice make the whole song of your picture, its drums and its voice are the theme, and the picture itself, whole, comes in the drop. SAVE without
-     a stroke: a song of the dice alone. **OCT-** in step 3: back to the wall, the picture is still there.
+  2. **The board** (0.9.5): the FM-1 from inside, its chip, its tracks, its contacts, live. Whatever you touch sends a current to the chip, and the dice roll. A **white key** (or the last
+     black key, ALGORITHM): a whole new song; press harder and it gets wilder (whole bars fly apart: every fourth, *!*, or three of four, *!!*). **K1-K4** (or black 1-4): only the drums, the bass, the voice or
+     the chords anew. **SELECT** the genre, **PRESETS** the kind of it. Black 6: the song before. The voltage of the battery, your finger's pressure, the knob and the moment itself are in the dice, and you see
+     them: volts, the CPU's load, the ports and the sound as bits. No type in mind? **SAVE** in step 1, and the current picks the genre too. **SAVE**: this is my song, it plays on into step 3. **OCT-** there:
+     back to the board, it plays on. (Where the parts lie on the picture is drawn; the values are measured.)
      Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song.
   3. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
