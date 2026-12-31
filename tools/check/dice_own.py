@@ -34,19 +34,20 @@ def tracker(name):
 
 
 def enter():
-    d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
+    d.press("HOME", after=200); d.dice()
 
 
+d.press("PLAY", after=400)   # (the QR code goes)
 t0 = tracker("0_song")
-enter(); d.wait(400); shot("1_type")
-d.press("B11", after=900); shot("2_own")
+enter(); d.wait(400); shot("1_board")
+d.press("OCT+", after=900); shot("2_own")
 d.press("W1", after=900); shot("3_scene")
 d.hold("B11", after=300); shot("4_held"); d.press("W1", after=200); d.release("B11", after=700); shot("5_rolled")
 d.hold("B11", after=100); d.press("B2", after=100); d.release("B11", after=700); shot("6_track")
 d.press("B6", after=700); shot("7_back")
 d.press("HOME", after=600)
 ok("HOME: the song as it was", tracker("8_song_again") == t0)
-enter(); d.press("B11", after=500); d.hold("B11", after=60); d.press("W1", after=60); d.release("B11", after=500)
+enter(); d.press("OCT+", after=500); d.hold("B11", after=60); d.press("W1", after=60); d.release("B11", after=500)
 d.press("EDIT", after=800); d.press("PLAY", after=300)
 ok("EDIT: the rolled one is the song", tracker("9_edit") != t0)
 # a song of the dice, one part of it alone

@@ -39,10 +39,7 @@ def gap(ms):
     return best
 
 
-d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
-d.press("W1", after=200)
-for _ in range(2):
-    d.press("SAVE", after=250)
+d.press("HOME", after=200); d.dice(0)
 d.wait(2500); d.press("ARP", after=300); d.press("W4", after=300); shot("1_dice"); k = keys()
 ok("dice: the chord's key the brightest of the seven", k[3] > 2 * max(k[0:3] + k[4:7]))
 ok("dice: ARP lit", d.leds()["ARP"] > .05)

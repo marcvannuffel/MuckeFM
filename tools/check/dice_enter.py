@@ -32,10 +32,7 @@ def where():   # the line under the white keys
     return d.lcd_hash(x=0, y=226, w=110, h=14)
 
 
-d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
-d.press("W1", after=200)
-for _ in range(2):
-    d.press("SAVE", after=250)
+d.press("HOME", after=200); d.dice(0)
 d.wait(2000); d.press("REC", after=300); shot("0_live"); a = names(); w0 = where()
 d.press("W6", after=2600); shot("1_drop")
 d.press("W11", after=300); shot("2_loaded"); w1 = where(); ok("a song loaded: it says from where", w1 != w0)

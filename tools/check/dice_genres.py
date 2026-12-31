@@ -12,11 +12,10 @@ if os.path.exists(fl):
 d = FM1(FW, fl)
 d.wait(6000 - d.ms())
 bad = 0
-d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
-for g in range(1, 10):   # the names, before the dice
-    d.press("W%d" % g, after=700); d.lcd_png(os.path.join(OUT, "n%d.png" % g))
-for _ in range(2):
-    d.press("SAVE", after=250)
+d.press("HOME", after=200); d.dice()
+for g in range(1, 10):   # the names, on the board, before anything is rolled
+    d.turn("SELECT", 1, after=300); d.lcd_png(os.path.join(OUT, "n%d.png" % g))
+d.press("OCT+", after=300)
 d.wait(2500)
 for g in (3, 4, 8):      # the new ones: another style while it plays (studio mode: heard at once)
     d.press("W%d" % (g + 7), after=2600); d.lcd_png(os.path.join(OUT, "p%d.png" % g)); d.peak()

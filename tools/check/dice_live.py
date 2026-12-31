@@ -44,10 +44,7 @@ def gap(p):
     return best
 
 
-d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
-d.press("W1", after=200)
-for _ in range(2):
-    d.press("SAVE", after=250)
+d.press("HOME", after=200); d.dice(0)
 d.wait(2500); shot("0_studio"); a = names()
 d.press("REC", after=300); shot("1_live")
 d.press("B2", after=300); shot("2_track")

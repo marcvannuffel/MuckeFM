@@ -47,10 +47,7 @@ def step(name, act, ms=1200):
     act(); shot(name); p = listen(ms); ok("%s: no gap (%d x 0.15 s)" % (name, gap(p)), gap(p) < 2)
 
 
-d.press("HOME", after=200); d.hold("HOME", after=60); d.press("ARP", after=60); d.release("HOME", after=300)
-d.press("W5", after=200)
-for _ in range(2):
-    d.press("SAVE", after=250)
+d.press("HOME", after=200); d.dice(4)
 d.wait(2500); d.press("REC", after=300); shot("0_live")
 step("1_tracks", lambda: d.press("B10", after=300))
 step("2_back", lambda: d.press("B10", after=300))

@@ -81,6 +81,26 @@ class FM1:
         self.call("FM1.turnEncoder", encoder=ENCODERS.index(enc), clicks=clicks)
         self.wait(after)
 
+    def pixel(self, x, y):
+        import base64
+        r = self.call("FM1.getLcd"); i = (y * r["w"] + x) * 4
+        return tuple(base64.b64decode(r["data"])[i:i + 3])
+
+    def board(self):   # (0.9.5) Song Dice's board is up (it is after power-on; a QR code over it goes with the first key): its green
+        r, g, b = self.pixel(1, 150)
+        return r < 8 and 20 < g < 40 and 8 < b < 28
+
+    def dice(self, g=None, live=False):   # (0.9.5) HOME + ARP: the board; g: a genre (0 Techno ..) picked and rolled, on to its song (OCT+)
+        if not self.board():
+            self.hold("HOME", after=60); self.press("ARP", after=60); self.release("HOME", after=300)
+        p = self.pixel(3, 8)
+        if live != (p[0] > p[2]):   # (the sign: red LIVE, blue PRODUCTION; it stays from one time to the next)
+            self.press("REC", after=200)
+        if g is not None:
+            for _ in range(g + 1):
+                self.turn("SELECT", 1, after=80)
+            self.press("OCT+", after=2800)
+
     def leds(self):
         """{name: level 0..1} for the buttons, W1..W16 and B1..B11"""
         v = self.call("FM1.getLeds")["leds"]
