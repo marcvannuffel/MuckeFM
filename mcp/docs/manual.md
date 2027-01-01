@@ -66,13 +66,13 @@ The top line of the screen shows:
 - the preset's name
 - the tempo
 - the meters
-- the page (MuckeFM: on the FM-1 the sound pages show only the instrument, the lit page button says the page; other pages a short subtitle, *Insert 1*, *Levels*, *Scale*; SAVE, the settings, PAGES and the live mode their name; where a page button has two or three pages, small stacked bars left of the tempo, the one shown white)
+- the page (MuckeFM: on the FM-1 the sound pages show only the instrument, the lit page button says the page; other pages a short subtitle, *Insert 1*, *Scale*; SAVE, the settings, PAGES and the live mode their name; where a page button has two or three pages, small stacked bars left of the tempo, the one shown white)
 
 ## Tracks and the mixer
 
-- **HOME** opens the mixer: one row per track, with its level, pan and the sends to BUS 1 and BUS 2.
-- **HOME again** shows the track's four macros, its most-used values. A third press goes back to the mixer.
-- **Change track**: HOME held + SELECT. On HOME and the mixer, SELECT alone does it.
+- **HOME** opens the mixer: a strip per track, its meter and its level; the knobs LEVEL PAN BUS1 BUS2 of the track in hand.
+- **HOME again** (0.9.5: one desk): its next panel on the knobs, round, as SELECT: *Mix*, *EQ*, *Sound* (the track's four macros, its most-used values), *More* (four others). Black 1-4 mute, 5-8 and OCT pick the track.
+- **Change track**: OCT+ / OCT-, or HOME held + SELECT.
 - **Mute and solo**: GLO held + a black key: 1–4 (MuckeFM 0.8.35) switch tracks 1–4 off and on in the scene sounding (the song's; with no scene: a mute; the live mode's mutes leave the song alone), 6–9 solo them (the mutes' layout an octave up; 5 does nothing).
 - **A drum lane's mute**: on a drum track, SEQ held + the lane's black key (again: back). The lane is dimmed and its steps
   are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
@@ -134,7 +134,7 @@ turn is DRUM, then the tracker view.
     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
   - Motion recording (MuckeFM): with REC on while it plays, turning a value of the track's sound, its level or pan (a knob, a
     MIDI control) keeps the move as locks on the steps the track plays meanwhile. They play back from the start of their step,
-    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off. PRESETS on a held step (STEP, DRUM) brings the mixer's level, pan and sends onto the knobs, turned back the sound's.
+    whether a note starts there or not, so a filter sweep runs over held notes too. (0.9.5) The last black key held + that knob takes every one of them off in the pattern in hand (a drum track: the lane in hand's), its value kept; HOME + REC has them back. HOME + K1–K4 on a held step takes one off. PRESETS on a held step (STEP, DRUM) brings the mixer's level, pan and sends onto the knobs, turned back the sound's.
   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
 - **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum
@@ -212,17 +212,17 @@ FX, ARP, GLO) leaves it too, onto that page. Every other control has one job the
 | White keys 1–16 | launch scene 1–16 (playing: at the next bar) |
 | Black keys 1–4 | mute track 1–4 |
 | Black keys 5–8 | pick track 1–4 |
-| K1–K4 | the picked track's four macros |
+| K1–K4 | the mixer's panel in hand (0.9.5: the live mode is the mixer) |
 | ALGORITHM | the picked track's pattern A–D (playing: at the next bar; shown as A>C until then) |
-| SELECT | the track before or after |
-| Black keys 9, 10 | the set: the song slot before / after (top right: its number and name) |
+| SELECT | the mixer's panels: Mix, EQ, Sound, More |
+| OCT- / OCT+ | the track before or after (they blink) |
+| Black keys 9, 10 | the set: the song slot before / after (its name over the strips for a moment) |
 | Black key 11 | load that song: stopped at once; playing, it waits (blinking) and loads at the stop; again: let go |
 | REC | a mark: the sound of all four tracks kept (values, effects, mixer; REC pulses, the screen says REC: ZURUECK). Turn what you like, here or on the pages; REC in the live mode again: everything back as it was. Tempo, key and length stay as they are now. (Motion recording: on the pages, not here) |
 | PLAY, PRESETS, MASTER, SAVE | as everywhere |
 | FX held + white keys | Live FX (Duck = the pump on the kick, Rpt/Roll = stutters, Low/High = filters…), tap twice = locked; FX held + black keys and K1–K4 as on any page. FX let go alone: out, onto the FX page |
 
-The screen shows the scene sounding and the one waiting, and a row a track: its engine, pattern, steps (as long as the track,
-the playhead in them), M when muted and its level.
+The screen is the mixer; the title says LIVE, the scene sounding and the one waiting. A line over the strips comes when there is something to say: the chords, the live effects that play, the next song, the sound marked with REC.
 
 ## Sounds
 
@@ -328,11 +328,10 @@ bass notes, another chord voicing) on the same parts.
 A drum track gets all eight lanes, a synth track what
 its engine is for, in the track's key: a bassline (Stier, Acid, Mops, the others), chords (Nebel), a percussion line (Mutter).
 
-**Song Dice (MuckeFM 0.8.25)**, HOME held + ARP: a song out of what is sung on the keys. White 1-9 the genre (the same again: on); a beat
-tapped in silence with sticks, which goes round (its tempo and hits are the song's); a melody whistled over it, three keys and more a chord; played
-over, both are replaced, the black key before the last clears, the last goes on. Then ALGORITHM rolls whole songs: sounds, drums with fills, bass, voice, chords,
-effects, scenes and the chain. Black 1-4 (K1-K4) only the drums, bass, voice, chords, their light how loud each sounds just now (MuckeFM 0.8.34); PRESETS another of the genre's four ways; white 1-7 a part, 8-16 another genre.
-Black 8 (or FX) other effects; held with black 1-4 only that track's, with white 1-7 another Live FX for that part (MuckeFM 0.8.34). SAVE keeps it in the next free slot (none: it asks which one goes), HOME brings the old song back, OCT- a step back. SAVE breathes while the song is in no slot, after EDIT (the button: work on it) too, until it is saved; until then HOME + ARP goes back to its dice (MuckeFM 0.8.34).
+**Song Dice (MuckeFM 0.8.25; 0.9.5 the board)**, after power-on and with HOME held + ARP: a key gives a whole song. Three screens, OCT- and OCT+ between them while it plays: *one sound*, *the board*, *the song*.
+On the board white 1-4 change the drums, 5-8 the bass, 9-12 the melody and the chords, 13-16 tempo, swing, space and key: soft a little, hard far; K1-K4 (black 1-4) the drums, bass, voice, chords anew; the last black key a new song, black 6 the one before; SELECT the genre, PRESETS its kind.
+One sound: each white key a value of the instrument, the last black key a new sound, SAVE a preset of your own. The song: white 1-7 a part, 8-16 another genre, the last black key held + white 1-7 that part alone, black 8 other effects (held with black 1-4 only that track's, with white 1-7 another Live FX for that part).
+REC goes between LIVE (nothing stops: what is pressed is loaded, the last black key fires it, a new song asks first) and PRODUCTION (at once). ARP: the white keys are chords for the whole song. Black 10 goes out to the four tracks and back. SAVE keeps it in the next free slot (none: it asks which one goes), EDIT goes to its pages, HOME brings the old song back.
 
 The tools act on the pattern: Fill, Euclid, Random, Shift, Reverse, Duplicate, Dynamite (the clear) and others, depending on the page.
 (MuckeFM 0.8.18) Duplicate: K1 TO the pattern it goes to (the whole pattern, a drum track's too; there K2 WHAT Lane: the lane alone); kept with SAVE, the track

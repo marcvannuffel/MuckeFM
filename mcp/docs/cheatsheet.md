@@ -13,7 +13,7 @@ Rather watch it? First steps, in a minute → · Steps and notes → · all how-
  ALGORITHM next instrument
  OCT− track beforeOCT+ next track
  K1 1st valueK2 2nd valueK3 3rd valueK4 4th value
- FX effectsSEL soundENV envelopesLFO movementEDIT more soundGLO scenes, song
+ FX effectsSEL soundENV envelopesLFO movementEDIT more sound, drum mixerGLO scenes, song
  HOME mixerSAVE save, loadARP arp, scaleSEQ steps, notesPLAY start, stopREC record
  1 2 3 4 5 6 7 8 9 10 11
  1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
@@ -91,13 +91,13 @@ black 11 edit the song with the keys: see F
 ### Live mode to start: hold HOME, press GLO. To leave: HOME
 white 1–16 play a scene
 black 1–4 mute track 1–4. The song stays as it is
-black 5–8 choose track 1–4
-K1–K4 the four main values of its sound
+black 5–8 choose track 1–4. OCT does too, it blinks
+K1–K4 the mixer. SELECT: the EQ, then the sound
 FX + white 1–16 an effect while you hold it: see C
 REC remember the sound. REC again: back to it
 ### The other pages press the button
-HOME the mixer. SELECT the track, K1 loudness, K2 left or right, K3 reverb, K4 delay
-EDIT more values of the instrument
+HOME the mixer. OCT the track, K1 loudness, K2 left or right, K3 reverb, K4 delay. SELECT: the EQ, then the sound. black 1–4 mute
+EDIT more values of the instrument. Kiesel and Drum: a mixer for the eight drums
 ENV how a note starts and fades away
 LFO a value that moves up and down by itself
 ARP a held chord plays note by note
@@ -130,20 +130,18 @@ Choose one: fill, random, duplicate …
 Set it with K1–K4. You hear it at once.
 SAVE does it. HOME cancels.
 Not good after all? HOME + REC undoes it.guide → tools, dice and undo
-### ESong Dice: a whole song for you
-HOME + ARP opens it. white 1–9 chooses the genre, the same key again goes on. black 11 instead: roll your own song.
-Tap a beat: left is low, right is high. It repeats, tap over it to change it. black 11 goes on.
-Play a melody on the keys. Three keys together are a chord. black 11 goes on.
-Wrong? black 10 empties it, OCT− goes a step back.
-Now the song plays. black 11 makes another one, black 6 brings the last one back.
-New for one track only: black 1 drums, black 2 bass, black 3 voice, black 4 chords.
-One part alone: hold black 11 + white 1–7. One track in it: + black 1–4.
-Live: REC on. Now every key loads and nothing stops: white 8–16 the next song (then white 1–7: from which part), black 1–4 a track. black 11 fires it, black 6 cancels.
+### ESong Dice: the song factory
+It is there after power-on, and with HOME + ARP. Press any key: a whole song.
+Each white key is one thing: white 1–4 drums, 5–8 bass, 9–12 melody and chords, 13–16 tempo, swing, space, key. Soft: a little. Hard: a lot.
+K1–K4: the drums, the bass, the voice, the chords all new.
+black 11: a new song. black 6: the one before. SELECT the genre, PRESETS its kind.
+It begins LIVE, nothing stops. A new song asks first: black 11 yes, black 6 no. REC: PRODUCTION, all of it at once.
+OCT− one sound: white keys shape it, black 11 throws a new one, SAVE keeps it as your preset.
+OCT+ the song: white 1–7 intro, main, voice, break, build, drop, outro. white 8–16 another genre, in LIVE the next song: black 11 fires it.
+There, one part alone: hold black 11 + white 1–7. One track in it: + black 1–4. Other effects: black 8.
+ARP: the white keys are chords for the whole song, white 1 is home.
 Turn the tracks: black 10 goes to the live mode, black 10 comes back. Held for a second: Dice is over, the song plays on.
-Jump to a part: white 1–7 intro, main, voice, break, build, drop, outro.
-Another genre: white 8–16. Another kind of the same genre: PRESETS.
-Other effects: black 8. For one track FX + black 1–4, for one part FX + white 1–7.
-SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice · film → song dice · film → load and fire
+SAVE keeps the song, EDIT lets you change it first, HOME brings your old song back.guide → song dice · film → load and fire
 ### FEdit the song with the keys
 GLO, then black 11: now the keys edit the song. The same again: back to the knobs.
 white 9–16: choose a place in the song. black 9 black 10: eight places back, on.
@@ -191,14 +189,20 @@ REL Off: let go = gone in 8 ms. VEL 0 = no velocity, like the original.
 ### Kiesel drum kit · 8 lanes
 HITvelDENSchance
 BDB2SDS2CHOHLTRSΣ
-- SEL: per lane: TONE DCAY CHAR TUNE / LVL DENS
-- EDIT: per lane: FX (1+2 · 2 · Dry) BUS1 BUS2
+- SEL: per lane: TONE DCAY CHAR TUNE / DENS
+- EDIT: the mixer, per lane: LVL LOW MID HIGH / FX (1+2 · 2 · Dry) BUS1 BUS2
 - ENV: not needed: each lane rings by itself.
 - live: TONE · DCAY · DENS · TUNE
 black keys pick the lane, white keys set its steps.
 DENS under 100 % drops hits by chance: thin the hats live on K3.
 TONE / DCAY / CHAR at 50 % = the lane as built. CHAR: BD punch + drive, snares snap, hats noise.
 A CH hit chokes the OH. Swing comes from the SEQ card.
+### Drum drum kit · 8 drums, 41 sounds
+- SEL: the whole kit: KTUN KDCY CRSH HUMN / one drum: PIECE TUNE TONE DCAY / its hit: CLIK ATK PDEP PTIM
+- EDIT: the mixer, per drum: LVL LOW MID HIGH / FX PAN BUS1 BUS2
+On the kit a black key goes straight to its drum.
+LVL past 100 % adds up to +12 dB.
+Fat kicks: PUNCH, DEEP, KNOCK, DRIVE, RUMBLE, RAGE. Kits with them: Club, Deep, Warehouse, Hard.
 ### Mops mono · 3 OSC + ladder
 OSC1OSC2OSC3NOISMIX
 DRV

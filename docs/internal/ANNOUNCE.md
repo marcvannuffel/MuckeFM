@@ -502,3 +502,10 @@ Song Dice: the way over to the next song fits the part it comes in at.
 - GitHub release v0.9.4 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `1c9fd8528bec85627abc543c97e71759b2ab82ab1ce183cd8f5f1206d00a0977`.
 - Resource hub: no comment yet (stands at 0.9.1).
+
+## 0.9.5 (2027-01-01)
+
+The Song Factory: Song Dice on the board, one sound, the song; new genres; the mixers; landscapes.
+- GitHub release v0.9.5 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `1aecb092bfa6c959c1831d6edc498226928035b2a02b21e3bcae9d66082e6bf2`.
+- Resource hub: no comment yet (stands at 0.9.1).

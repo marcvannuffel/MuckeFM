@@ -23,9 +23,14 @@ const text = html.replace(/<h1[^>]*>/g, "\n# ").replace(/<h2[^>]*>/g, "\n## ").r
 out("cheatsheet.md", "# Cheatsheet (MuckeFM)\n" + text.slice(text.indexOf("\n")) + "\n");
 
 // how the styles are built: docs/PRODUCTION.md, with Song Dice's own table in its places
-const st = await styles(readFileSync(at("build/fune-src/src/kreisel_dice.c"), "utf8"));
-out("production.md", readFileSync(at("docs/PRODUCTION.md"), "utf8").replace(/\r\n/g, "\n").replace(/<!-- ways (.+?) -->/g, (_, g) => { if (!st[g]) throw new Error(`no style ${g}`); const t = st[g]; delete st[g]; return t; }));
-if (Object.keys(st).length) throw new Error(`docs/PRODUCTION.md lacks ${Object.keys(st).join(", ")}`);
+// (0.9.5: Song Dice's levels and its newer genres are no table a guide can be read from any more; then the guide stays as it was written)
+const dice = readFileSync(at("build/fune-src/src/kreisel_dice.c"), "utf8");
+if (!dice.includes("LV[3][20]")) console.log("mcp/docs/production.md: kept as it is (kreisel_dice.c has no table of levels)");
+else {
+  const st = await styles(dice);
+  out("production.md", readFileSync(at("docs/PRODUCTION.md"), "utf8").replace(/\r\n/g, "\n").replace(/<!-- ways (.+?) -->/g, (_, g) => { if (!st[g]) throw new Error(`no style ${g}`); const t = st[g]; delete st[g]; return t; }));
+  if (Object.keys(st).length) throw new Error(`docs/PRODUCTION.md lacks ${Object.keys(st).join(", ")}`);
+}
 
 // the instruments' own notes (German)
 const ins = ["dfam", "taurus", "plaits", "mops", "nebel"].filter((p) => existsSync(at(`plugins/${p}/README.md`)))
