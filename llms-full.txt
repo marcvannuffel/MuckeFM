@@ -45,7 +45,7 @@ Not tried by us; follow their instructions.
 
 ## Quick controls people look for
 
-- **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. On HOME and the mixer SELECT alone.
+- **Change the track on any page** (FX, SYNTH, ENV ...): hold HOME + turn SELECT; the page stays. OCT+ / OCT- alone does too. (On HOME SELECT alone did before 0.9.5; there it now walks the mixer's panels.)
 - **Solo a track to hear it alone**: hold GLO + black key 6–9 (tracks 1–4: the mutes' layout, an octave up); the same again: back as before (solo does not touch the mutes).
   **A track off and on**: GLO + black key 1–4 (since 0.8.35). It switches the track off in the scene that sounds, and on again with the pattern
   it had: the song itself, heard at once, kept when you save. The screen says it: *Track 2 off in scene 3*. With no scene sounding it is a mute.
@@ -73,7 +73,7 @@ Not tried by us; follow their instructions.
   then FX 2 and its second row. ALGORITHM puts an effect into the slot of the row you are on; **PRESETS** turns through that effect's
   presets (3 or 4 each: DIST *Warm, Crunch, Hard*, DLY *Slap, 1/8, Dotted, Dub*, REV *Room, Hall, Plate, Big*, AMP *Clean, Crunch,
   Lead* ...), its values and its MIX set, the name shown.
-- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). While it is on, the sign at the top
+- **Live mode**: hold HOME + GLO; leave with HOME (or HOME + GLO again, or any page key). Since 0.9.5 it is the **mixer with keys of its own**: SELECT walks *Mix, EQ, Sound, More*, the white keys launch scenes, black 1–4 mute, OCT (blinking) or black 5–8 pick the track. HOME ends the keys' jobs, the mixer stays. A line over the strips comes only when there is something to say: the chords (ARP), the live effects that play, the next song (black 9, 10), the sound marked with REC. While it is on, the sign at the top
   takes the colour of the pitch the track in hand plays (low warm red, high cool violet), and its first tip says how to leave it.
 - **Quick save**: hold HOME + SAVE, on any page: the song goes into its own slot (the one it was loaded from or last saved in) under
   its name, without the SAVE screen. Playing, it waits for the stop. A new song that has no slot yet: the SAVE screen opens to pick one.
@@ -122,10 +122,16 @@ Not tried by us; follow their instructions.
 - **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
   song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
   scene. Otherwise it shows the steps of the track in hand's pattern (16, or its length), lit up to the step that plays.
+- **The sound landscape** (0.9.5): turn a knob and the whole sound of the track lies over the four knobs as a relief that swings slowly to and fro, lows at the left in red, highs at the right in blue;
+  under it stand the knobs' names, and at the one you turn its value; the picture above stays free. The bright line in front is the sound now, behind it lie the last four seconds. Between that line and how it was before, **gold** is what your turn added,
+  **blue** what it took away, up to where it was. Two and a half seconds after your last turn the knobs are back. On SEL, EDIT, ENV, LFO, FX,
+  and the mixer's panels *Sound* and *More*, in the live mode too. Only while the track sounds.
 - **What the top line names**: on SEL, EDIT, ENV and LFO only the track's instrument (*Stier*); elsewhere a short subtitle (FX
-  *Insert 1*, the mixer *Levels*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
+  *Insert 1*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
   SAVE, the settings, PAGES and the live mode keep their name. A page with two or three presses of its button (SEQ, GLO, ENV, ARP)
-  shows them as small stacked bars left of the tempo, the one shown white.
+  shows them as small stacked bars left of the tempo, the one shown white (not ENV since 0.9.5: its dots at the picture's foot count all its rows). Turn SELECT, and for a moment the page's rows stand over the picture by name.
+- **Where the song is** (0.9.5): while the song's chain plays, the line along the very top is the whole song, a piece an entry, as long as its bars; the white piece sounds now. It is there on every page, on all three screens of Song Dice too, and while a part goes round. The line under the title bar is, as before, the scene.
+- **The song as a hill** (0.9.5, GLO's page): over the lanes the whole song, the four tracks one on the other, each as thick as much goes on in it: the intro climbs, a break is a valley, a drop a summit. What sounds now is bright, what was is dim; the line under the hill shows which eight steps the lanes have. There a pattern's block is filled as high as much goes on in it.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
   its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is a
   slim upright bar, the battery a slim upright case.
@@ -150,11 +156,21 @@ Not tried by us; follow their instructions.
   steps you tap next get its note; tap, hold or change a step that is there and they get that step's. On STEP or DRUM a step held + ALGORITHM: its ratchet; held a moment: all its values.
 - **One step into the reverb** (0.8.31): on STEP or DRUM hold a step and turn PRESETS (0.8.32): the knobs are now the mixer's for this step, K1 level, K2 pan, K3 what it alone sends to the reverb and K4 to the delay; PRESETS the other way: the sound's again. A snare
   thrown into the echo, the rest dry. With *LOWS* on *Dry* a kick on the same step stays out of it. Steps in patterns E–H take their own values too now (they were refused up to 0.8.30).
-- **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT (Drum: EDIT twice), a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
-  alone, *Dry* past them; K2 *BUS1* and K3 *BUS2* what this lane alone sends to the reverb and the delay. The picture shows all eight. *FX 1 alone* does not exist: what leaves FX 1 is one signal. So
+- **Drum and Kiesel: SEL is the sound, EDIT the mixer** (0.9.5). **Drum's SEL** has three rows (SEL again or SELECT): the **whole kit** first, *All eight drums*: *KTUN* all of them higher or lower, *KDCY* shorter or longer, *CRSH* rougher, *HUMN* a little off the beat, as by hand; then **one drum**, *PIECE TUNE TONE DCAY*; then **its hit**, *CLIK ATK PDEP PTIM*. On the kit's row **black 1–8** takes its drum and turns to that drum's values at once; within three seconds of turning one of the kit's knobs it stays, so the drums can be tried while the kit is set. On a drum's rows the row stays and the drum changes. **Kiesel's SEL**: *TONE DCAY CHAR TUNE*, then *DENS*. Level, pan, EQ, effects and sends are all on EDIT.
+- **The drums' mixer** (0.9.5, Kiesel and Drum): EDIT: a strip for each of the eight drums, how loud each one leaves (the meter), its level (the white cap). Black 1-8 or a hit picks the drum, **K1** its level, **K2 K3 K4** its *LOW MID HIGH*: 0 as it is, down to nearly gone, up to some 9 dB more. EDIT again, or SELECT: the panel *FX* on the same strips, K1 the drum's way through the inserts (*1+2*, *2*, *DRY*), K2 its pan (Drum), K3 and K4 what it sends to bus 1 and 2; turned, the middle of its fader shows for a moment what goes through, and the ring of the knob lights up with what goes through. **Black 9** mutes that drum on both panels, a red *M* on its strip (SEQ + black 1-8 does on every page). Saved with the song, for every pattern; an older firmware plays it without.
+- **The tracks' mixer** (0.9.5): **HOME** is one desk for the four tracks, in place of the three screens before. A strip a track, its instrument written up along the fader: how loud it is and its level. Four panels for the track in hand, **SELECT** or **HOME** again walks them, the dots at the foot and the small word beside them say which: *Mix* (LEVEL PAN BUS1 BUS2), *EQ* (LEVEL LOW MID HIGH), *Sound* and *More* (eight values of its instrument). While you turn a knob the middle of that track's fader is the knob's and shows what it does to the sound, its edges stay the meter's: the pan how loud left and right are, a bus dim how far it is open and bright how much goes through just now, *LOW MID HIGH* more or less from the middle. On *Sound* and *More* the sound landscape lies over the knobs, as on SEL. The rings of LEVEL, BUS1 and BUS2 light up with what goes through. **OCT** or black 5-8 pick the track, **black 1-4** mute it, on every panel (with the white keys set to notes the black ones of a synth track play notes too).
+- **More gain** (0.9.5): a drum's *LVL* (**EDIT**, *EQ*, Drum and Kiesel alike) turns on past 100 %, and from there it says what it adds, up to *+12.0 dB*: that drum alone. A track's *LEVEL* goes to *+12.0 dB* too (it ended at +6). Both are saved with the song; a song sounds as it did until you turn one. A MIDI controller's whole way ends where it always did.
+- **More sounds in the newer music** (0.9.5): in Goa Prog, EDM, Industrial and Belgian techno each track has three further sounds beside its own, all set to the same loudness, and other figures; its own come most often.
+- **Song Dice balances itself** (0.9.5): of a new song each track is heard for its first bars, and its fader glides to where that kind of music wants it; then it stays. Turn a *LEVEL* yourself and that track is left alone. The basses have more body, and where the kick was thin there is a fuller one.
+- **Drum's bass drums** (0.9.5): six of our own beside the four it had, louder and fuller, each for its music: *PUNCH* short and hard (techno, electro), *DEEP* long and low (deep house, dub), *KNOCK*
+  with wood in it (house), *DRIVE* driven (hard techno, EBM), *RUMBLE* with a tail under the beat (dark techno), *RAGE* very hard and long (industrial). SEL and the drum's black key, **K1** *PIECE*; *TUNE* its
+  note, *TONE* how far it falls (*DEEP*, *DRIVE*: the click), *DCAY* its length, *LOW* on the mixer more or less under it. Ready with matching drums: PRESETS *Club, Deep, Warehouse, Hard*. In all kits the kick leads now, snare
+  and hats are under it.
+- **A drum lane on its own way** (since 0.8.43, Kiesel and Drum): EDIT twice, *FX*, a row for the lane in hand: K1 *FX* *1+2* through both inserts of the track, *2* through FX 2
+  alone, *Dry* past them; K2 *PAN* (Drum); K3 *BUS1* and K4 *BUS2* what this lane alone sends to the reverb and the delay. The picture shows all eight. *FX 1 alone* does not exist: what leaves FX 1 is one signal. So
   the effect for a single lane goes into FX 1 and the others on *Dry* or *2*. The lane's sends leave before the inserts (the track's B1 and B2 after them) and are not touched by *LOWS*, nor is a lane on *2* or *Dry*.
   They are the track's, for every pattern, and saved with the song; an older firmware plays it without them.
-- **One hit through the effects, or past them** (0.8.43): on DRUM hold a step and turn PRESETS two clicks: K2 *FX* for this hit of the lane in hand, *1+2*, *2* or *Dry*; HOME + K2: the lane's again.
+- **One hit through the effects, or past them** (0.8.43): on DRUM hold a step and turn PRESETS two clicks: K2 *FX* for this hit of the lane in hand, *1+2*, *2* or *Dry* (Drum: K3 its *PAN*, 0.9.5); HOME + K2: the lane's again.
 - **Other effects by the dice** (0.8.31), in any song: the FX page's tools (hold FX + turn SELECT), *Dice*: K1 the style, K2 this track or all of them; ALGORITHM rolls again, heard at once, SAVE keeps
   it, Undo brings the old ones back. The rules are Song Dice's: the genre's effects, drums and bass with *LOWS* on *Dry*, no reverb on the bass, never more than the FM-1 can run.
 - **Live FX** (like a performance effect pad): hold FX + a white key 1–16 while it plays; tap twice to lock. Key 16 *Duck* is the pump.
@@ -169,27 +185,37 @@ Not tried by us; follow their instructions.
   **Keep them**: REC does not record Live FX. Lock them, then keep a scene (GLO held + an empty white key, or SONG's *Store*
   for a used one): whenever the scene plays, from a key or the song, they play with it. Save the song.
 - **Snapshot in the live mode**: REC marks the sound of all four tracks; turn what you like; REC again: everything back.
-- **Song Dice** (0.8.25): tap and whistle the FM-1 something on the keys, it makes a whole song of it. Hold **HOME + ARP** (HOME held a moment shows it); the screen
-  asks, the keys that do something are lit, and the first line says in turn how to go back or out:
-  1. **Pick your type**: white 1–9 (Techno, DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic, Trip Hop). Nothing plays: the genre's name moves to its
-     groove, each breaking in its own way; every key hits it. The same key again, or the last black key (*OK*): on.
-  2. **Tap a beat** with wooden sticks, in silence, in your own tempo: left low, the middle, right high (in the song: kicks, snares, hats). Stop, and what
-     you tapped goes round, two bars. A tap over it takes the place of what stood exactly there, everything else stays; keys pressed together are one moment, so a kick and a hat go in at once. **K1** (0.8.31): *as you play* keeps your timing, in the loop and in the song (snares and hats; the kick
-     stays on the beat), *on the grid* puts all of it on the 16ths. The black key before
-     the last (*CLEAR*) wipes it. The last black key: on.
-  3. **Whistle**: your sticks go round, play a melody on the keys; it comes back each round; a note played over it replaces only the one it lands on or covers, *CLEAR* wipes it.
-     **K1** how long it is (0.8.31): 2, 4 (the start) or 8 bars; your beat goes round under it. **K2** *stretch*: the melody at half its speed or at twice. **K3** the sticks: soft, loud or none. In the song
-     the first two bars sung are the hook, the next ones come in the drops and the break.
-     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song. What you whistled is always played, and a chord you played is heard as you gripped it wherever chords play.
-     Three keys and more together are the chord (the key, major or minor); without one the melody sets the key. Low notes shape the bass. The last black
-     key: on.
-  4. **Roll**: the dice roll and the name flies apart, then the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
+- **Song Dice** (0.8.25): touch the FM-1 and it throws you a whole song. It is there after power-on (0.9.5), and with **HOME + ARP**; **HOME** goes to the FM-1's pages. Three screens in a row, *one sound - the board - the song*: **OCT-** to the left, **OCT+** to the right, the music
+  plays on; both say so. **SAVE** puts the song into a slot, on both. **REC** switches between two ways of working, the sign at the top left says which:
+  - **LIVE** (red, as it begins): the music never stops. A new song comes over four bars (or 1, 2, 8), a track, a part or what a white key turned on the one.
+  - **PRODUCTION** (blue): what you roll is there at once (the dice you hear first are on the song's screen only).
+  1. **The board** (0.9.5): the FM-1 from inside, its chip, its tracks, its contacts, live. Whatever you touch sends a current to the chip, and the dice roll. The first key gives you a song. From then on
+     **each white key is one thing of it**: *1-4* kick, snare, hats, percussion; *5-8* the bass, its notes, rhythm, brightness, drive; *9-12* the melody, its rhythm, the chords, how bright they are; *13-16* tempo, swing,
+     space (reverb and echo), key. Their lights show the fours: bright, dim, bright, dim. **Soft** changes it a little, **hard** goes far. **Several at once**: all of them. **The same key again within two seconds, or held**: further on the same way; later it starts anew from the song as it came. Its name lights up at the left, and the chip's legs turn bright gold, clockwise, the further round the harder you pressed; they dim as the time runs out in which the same key goes on from there. Each contact shows how far its thing is turned. What the keys do is printed beside them. The key glows on after you let go, and in LIVE it stays lit until
+     the change comes, on the one. A **new song**: the last black key, or **four white keys at once** (or ALGORITHM); harder is wilder (whole bars fly apart: every fourth, *!*, or three of four, *!!*). **K1-K4** (or black 1-4): only the
+     drums, the bass, the voice or the chords anew. The current picks the genre too, until you do: **SELECT** the genre, **PRESETS** the kind of it; the line at the foot names both. **In LIVE a new song or another genre asks first** (*EDM?*): the last black key says yes and it comes, black 6 no; not answered in six seconds, nothing happens. **Black 6**: the one before, or none of what is coming. **Black 10**: out to the four
+     tracks and their pages while it plays, and back. The voltage of the battery, your finger's pressure, the knob and the moment itself are in the dice, and you see them: volts, the CPU's load. In the chip the song runs through: a lane a track, every note where its pitch is, as long as it lasts; what you just rolled lights up, and dim between them the ports and the sound as
+     bits. (Where the parts lie on the picture is drawn; the values are measured.)
+     **How long the way over is** (LIVE), once you said yes: four bars. Again: two. Again: one. Held: eight. The other screen has it too, once the next song is on its way.
+     **SAVE** keeps it, **EDIT** goes out to its pages to work on it (it plays on), **HOME** leaves it and goes back to the song before. Switched off without SAVE, the last throw is there again: it is noted a few
+     seconds after the music stands still, so press PLAY to stop first. Nothing thrown? After power-on your last song is there, its name at the bottom right: **PLAY** plays it, and in LIVE the first key goes over from it. OCT+ then takes that song to the other screen.
+     Who plays is rolled too: beside the drums and the bass a voice, chords, a second drummer (*Perc*, now and then in twelve steps against the sixteen), an acid line that opens over the song, or a drone, as the genre has it; the screen names them over the keys that roll them anew. The drums change too: Kiesel through effects, a drum machine or a break, or Mutter as the kick. One to three surprises a song.
+  0. **One sound** (OCT- from the board, 0.9.5): a workshop for one instrument. You hear one track alone while the music plays; standing still, each key lets you hear it. **Each white key is one value** of
+     the sound: *1-4* of the wave, *5-8* of the filter, *9-12* of the envelope, *13-16* the two effects, which one and how it is set. On drums two keys a piece: its sound, its pitch and length. **Soft** moves it a little, **hard** far, several at once
+     together, the same key again soon: further on. The screen names it. The **last black key** makes a whole new sound of the same instrument: the wave of one of its presets, the filter of another, the envelope of a third, and then moved on;
+     soft stays close to the sound you have, hard goes to the extreme. **K1-K4** roll
+     only a part, *wave, filter, envelope, effects* (on drums *kick, snares, hats, the rest*); to the left only a little. **Black 1-4** the track, **black 5** alone or with all, **black 6** the one before.
+     **SELECT** another instrument (in LIVE it asks first: the last black key, and it comes on the one), **PRESETS** its presets. The bars in the chip are the sound's values, in the colour of their knob. **SAVE** keeps it as a preset of your own, in the next free of the 24 slots: from
+     then on PRESETS has it in every song. The sound you made stays in the song: **OCT+** goes back to the board with it, **EDIT** out to its page, **HOME** out, **black 10** out to the four tracks and back. It works on your own songs too: with nothing thrown yet,
+     OCT- takes the song that was there.
+  2. **The song** (OCT+): over the keys the whole song as a landscape (0.9.5), lows at the left in red, highs at the right in blue, now in front, what was running to the back; it swings slowly to and fro, so you see it from all sides. Roll something anew
+     and the old one pales, a white line runs to the back and the new sound comes in from the front; dashed, for a moment, how it was. The whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. While it plays their light shows how loud that track sounds just now, up at each hit, down as it dies away (0.8.34). White 1–7 jump to a part
-     (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four).
+     (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four, Techno five).
      Black 6 *BACK* (before 0.8.34 black 5): the roll before this one, again: this one. The button **EDIT** (before 0.8.34 black 6): the song is the one in hand, in no slot yet, and plays on; change what you like, SAVE asks where to when you want to keep it. Black 8 *FX* (before black 7; the button FX too), a short press: only other effects,
      reverb and delay, as the genre wears them; notes, sounds and drums stay and the song plays on.
-     A beat you tapped comes back in a fill and in the second drop. Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
+     Now and then one snare is thrown into the reverb or the delay while the rest stays dry.
 
   **SAVE keeps it**: in the next free song slot, which is the song in hand from then on, and it plays on. All six full: it asks which one goes (white
   1–6, the same again replaces it; HOME: none). If the song before was not saved, SAVE asks once first. HOME brings that song back as it was. OCT- goes
@@ -198,30 +224,33 @@ Not tried by us; follow their instructions.
   **One part or one track alone** (0.8.57): hold the last black key (*ROLL*) and press white 1–7: only that part is rolled anew, all else stays, and it plays from there; or black 1–4: only that track, in the part that sounds.
   A tap on the key alone rolls the whole song, when you let it go; held longer than half a second with nothing chosen it rolls nothing (0.9.0; black 8 *FX* the same). *BACK* takes either back. Parts share patterns (the main part and the voice, say): what they share changes in both. What you rolled
   alone stays when you then roll another track everywhere (black 1–4), and goes with a new song.
-  What you rolled alone shows its name in big letters for two seconds, the style it came from and what it is (*DETROIT BASS*, *ACID DROP*); the music goes on meanwhile (0.9.0).
-  **Studio mode and live mode** (0.9.1): REC switches between them, its light is on in live mode, and the screen says which it is.
-  *STUDIO MODE*: what you press is heard at once. For finding and building.
-  *LIVE MODE*: what you press is **loaded** and nothing stops; the last black key (*FIRE*) brings it in. While it plays:
+  What you rolled alone is named at the bottom right (*NEW BASS*), and you see in the landscape what it did to the song.
+  **PRODUCTION and LIVE** (0.9.1; before 0.9.5 *studio mode* and *live mode*, now it begins LIVE): REC switches between them, its light is on in live mode, and the screen says which it is.
+  *PRODUCTION*: what you press is heard at once. For finding and building.
+  *LIVE*: what you press is **loaded** and nothing stops; the last black key (*FIRE*) brings it in. While it plays:
   - black 1–4 load a new track; the last black key held + white 1–7 (your own song: a scene) a new part, + black 1–4 a track in what sounds; black 8 other effects (held + black 1–4 or white 1–7: of one).
     Up to four at a time, a list on the screen says what (*TRACK LOADED*, *3 LOADED*), the keys blink. The same key again takes it out, *BACK* all of it. *FIRE*: all together on the next bar, the song goes on where it is.
   - white 8–16 load **the next song** in that style, and the part that sounds goes round until you fire. Its name is on the screen (*DUB STEPPERS*, *SONG LOADED*). The style that plays now gives its own kind again (*Detroit* on *Detroit*),
     PRESETS another kind of it, another white key another style. With nothing loaded the last black key loads one of the style that plays. On your own song SELECT picks the style.
-    *FIRE*: four bars over to it, counted down (*IN 4* … *IN 1*), the last beat is a breath, and the new song comes in on the one. It has nothing of the beat and the melody you gave the first one; its key is the same or a fifth away. So on and on.
+    *FIRE*: four bars over to it, counted down (*IN 4* … *IN 1*), the last beat is a breath, and the new song comes in on the one. Its key is the same or a fifth away. So on and on.
     **Where it comes in** (0.9.3): at the part you are in, a drop on a drop, a break on a break; the line under the keys says it (*From: Drop*). While the song is loaded white 1–7 pick another part for it, white 1 its beginning. From an outro, and from your own song, it begins at its beginning.
     **The way over fits it** (0.9.4), always four bars. Into the *drop*: a roll in the last bar, faster and faster, a beat of silence, and it hits. Into the *main* part and the *voice*: the lows go, a breath, the one. Into the *build*: the lows go, no breath, an echo holds it together.
     Into the *break* and the *beginning*: softly; the sound darkens, the drums go, then the bass, the rest runs out in an echo that rings on into the new song. Tracks you muted stay muted until it is there.
     **Not after all?** Black 6 (*BACK*) at any time: loaded, or already on the way over, the song is gone again and this one plays on, tempo and all. When it is there already, *BACK* and the song before comes back.
   - white 1–7, with no song loaded, jump to a part on the next bar (your own song: white 1–16 a scene, again: the whole song); *BACK* takes the last thing fired back, on the bar too.
   **The tempo on the way**, as a DJ does it: of the songs it could be, the one that lies nearest is taken. Up to a sixth apart the tempo slides over; half or twice counts as near (174 to 87: the beat is the same). Farther off, the tempo changes in the breath; into the main part and the voice the drums go first and the rest runs out in the
-  echo. HOME still brings your old song back. In studio mode the last black key held + white 8–16 loads the next song as well (0.9.0).
-  **Out to the tracks, and back** (0.9.2): **black 10** (*TrX*) goes from Song Dice to the live mode with its four tracks, and black 10 again comes back; the music plays on. There K1–K4, the mutes, the tracks, the scenes and Live FX work as always,
+  echo. HOME still brings your old song back. In PRODUCTION the last black key held + white 8–16 loads the next song as well (0.9.0).
+  **Out to the tracks, and back** (0.9.2): **black 10** (*OUT* on the screens, before 0.9.5 *TrX*) goes from Song Dice to the live mode with its four tracks, and black 10 again comes back; the music plays on. Out again, you are on the page, the track and the row you left; **HOME** brings you from there to the four tracks (0.9.5; in any song HOME + GLO does). You land in the mixer: **SELECT** walks its panels, *Mix, EQ, Sound, More* (on a drum track the last is the drum in hand's LVL LOW MID HIGH). OCT+ / OCT-, which blink, and black 5–8 pick the track. There K1–K4, the mutes, the tracks, the scenes and Live FX work as always,
   and FX, SEL, EDIT, ENV, LFO open their pages; black 10 comes back from any of them. While you are out a red *DICE* stands at the top of every page and black 10 blinks. What was loaded stays loaded, what you changed stays in the song (one track rolled anew: only that one is new).
+  **Chords over the whole song** (0.9.5): in Song Dice and in the live mode **ARP** turns the white keys into chords and back, its light is on. White 1–7 are the seven chords of the song's key, 1 its home: every track but the drums goes over to it, what is held too. It stays until another one, or the same key again. White 9–12 are the four bars of the part that sounds: a press puts the chord played last there, again takes it out; they go round with the part.
+  Nothing in the patterns changes. The chords are saved with the song, a roll keeps them, and the next song takes them over in its own key. On any other page: hold ARP + white 1–7, as long as the key is held.
+  **Pick a drum without a sound** (0.9.5): while the music plays, black 1–8 on a drum track only pick the drum for the knobs, in every song; the one in hand, pressed again, sounds. With REC on, or stopped, every press sounds, as ever.
   Fired, or a song on its way over: black 10 waits until it is there. If the song before Song Dice was not saved, it asks once: SAVE or black 10 goes on. **Held for a second** (*Hold: leave Dice*) black 10 leaves Song Dice, from inside or from outside: the song plays on, *DICE* goes, and
   HOME + ARP still brings you back without a stop, until the song is in a slot. Saving it, or loading another one, ends it too. While you are out black 10 plays no note and picks no song of the set (black 9 still does); with FX held it is Live FX's key.
-  **A song of your own** (0.8.57): HOME + ARP, and before you pick a type the last black key (*MY SONG*): the song you had, on the dice. White 1–16 are its scenes: a press and that one goes round, again: the whole song (a song without scenes:
+  **A song of your own** (0.8.57): power on, or HOME + ARP, and **OCT+** before anything is rolled: the song you had, on the dice. White 1–16 are its scenes: a press and that one goes round, again: the whole song (a song without scenes:
   its patterns A to H). The last black key held + a scene: only that one anew; + black 1–4: only that track in it; a tap alone: all of it. Black 1–4 alone: that track everywhere. SELECT picks the style, PRESETS a way of it, black 8 other effects. The rolls go by your
   song's key and chords; its sounds, tempo, scenes and empty patterns stay. Each roll takes another way of the style, so the tenth changes as much as the first (0.8.58). HOME: your song as it was, to the last note. SAVE: the rolled one in a free slot, yours stays in its own; EDIT: work on it.
-  **Back to the dice** (0.8.34): while the song from *EDIT* is in no slot, HOME + ARP goes back to step 4 with your beat and melody, and the song as you worked on it plays on. One part, one track or the effects are rolled over the song as you worked on it: all else stays as you made it (0.8.58). A whole new roll takes its place, BACK or HOME brings it back. Anew: OCT- to the first step. Without MuckeFM's instruments it uses Fune's engines.
+  **Back to the dice** (0.8.34): while the song from *EDIT* is in no slot, HOME + ARP goes back to its screen, and the song as you worked on it plays on. One part, one track or the effects are rolled over the song as you worked on it: all else stays as you made it (0.8.58). A whole new roll takes its place, BACK or HOME brings it back. Without MuckeFM's instruments it uses Fune's engines.
 - **Clear and Groove at once** (0.8.12): hold SEQ + REC: the pattern in hand is cleared (a drum track: every lane). Hold SEQ + turn
   PRESETS: Groove writes the pattern anew in the style it had last, a new one each detent (since 0.8.25 by Song Dice's rules: soft and hard hits, three ways a style). HOME + REC takes either back.
 - **Roll one track anew, or a whole part, in a finished song** (0.8.56). *One track*: hold SEQ + turn PRESETS, as before, but the new pattern now fits the song: it goes by the notes that are
@@ -307,6 +336,9 @@ Not tried by us; follow their instructions.
   Kept until the FM-1 is switched off or another song is loaded, 32 notes at most (the oldest go first). While off its values are not heard.
 - **Delete** (0.8.50): hold the last black key and tap a step: empty at once, nothing kept (a drum track: the hit of the drum in hand). On ROLL the last black key held + a key: that note of the
   step in the box, the others stay. HOME + REC has the notes back.
+- **Delete a knob's moves** (0.9.5): what you turned with REC on comes back with the pattern. Hold the last black key and turn that knob a little: its moves in this pattern are gone
+  (*PITCH: moves gone*); its value, the notes and the other knobs' moves stay. On a drum track: of the drum in hand. HOME + REC has them back. A song of several parts keeps
+  them pattern by pattern: delete them in the part where you hear them. The same goes for values locked on steps by hand or by Song Dice.
 - **The values of a step** (0.8.47; the step menu): hold its key a moment, on every page whose keys are steps (not ROLL).
   A box opens and stays. SELECT shows the next four values; HOME + K: that value as on every other step (0.8.50: PROB, VEL, LEN, RTCH and TIME too);
   HOME + the step's own key: the whole step so, its notes stay (0.8.50). HOME, SAVE or any step's key: done.
@@ -326,7 +358,7 @@ Since 0.8.5 every page of the FM-1 is built the same way, top to bottom (the gui
 
 1. **The top line**, one line: the track's number in its colour, the instrument's sign (play and stop, the song's step), the scene pill
    (*2A › 3B*), then the page's words: on SEL, EDIT, ENV and LFO **only the instrument** (*Stier*; the lit page button says which page),
-   elsewhere a short subtitle (*Insert 1*, *Levels*, *Scale*, *Reverb*, a pattern's letter); SAVE, the settings, PAGES and the live
+   elsewhere a short subtitle (*Insert 1*, *Scale*, *Reverb*, a pattern's letter); SAVE, the settings, PAGES and the live
    mode keep their name. Left of the tempo, small **stacked bars** where a page button has two or three pages (SEQ: ROLL, STEP, the
    tracker; GLO: SONG, BUS 1, BUS 2; ENV 1 and 2; ARP and SCL), the one shown white. Then the tempo, a slim **level meter** and the
    battery.
@@ -439,7 +471,7 @@ tempo, with a faint line at each 16th (each beat brighter; a long envelope gets 
 the top (A, D, R), the sustain at its level. Play a note and a beam draws what that note's envelope did – a key let go early falls
 early, a small mark on the foot line where the key went up; the note before stays beside it. Since 0.8.11 the traces fade by their age as a scope's trace does (the newest bright, the older dimmer, in the track's colour), and the picture holds still: its time axis only grows while you play (a knob turned or another track sets it anew), the filled shape takes the hold of the last note let go, and a new note keeps the old trace until its own begins. Turn a knob afterwards and the
 shape changes while the note's trace stays, to compare. Mops' contour runs by its own laws: its ENV 1 shows the notes' traces only
-(the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: AMT sets how high the curve
+(the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: its first row is DLY HOLD AMT LVL since 0.9.5, CRV the second. AMT sets how high the curve
 reaches (-100 to +100 %, 0 none; under 0 it pulls down, the curve hung from the top); until it does something the page says what is missing (*no effect yet: turn AMT*, *no target yet: SELECT*); on a drum track the level it moves stands at the top right.
 
 **Our instruments' pictures move with the sound**: the filter shows where the contour has it now (a dashed upright line and a dot,
@@ -586,7 +618,7 @@ Their rows of four (SELECT walks them; the most used first):
 | Mops | Filter (CUT EMPH CONT KTRK), Contour (FATK FDCY FSUS GLID), Mixer (LV2 LV3 NOIS MOD) | Osc 1+2 (OCT1 WAV1 OCT2 WAV2), Osc 3 (DET2 OCT3 WAV3 DET3) |
 | Stier | Filter (CUT EMPH CAMT KTRK), Filt Env (FATK FDCY FSUS REL), VCO (OCT INTV BEAT BAL) | Drive (WAVE DRV GLID LVL), Amp Env (LATK LDCY LSUS VEL) |
 | Nebel | Filter (BRIT LOW FENV KTRK), Env (ATK DCY SUS REL), Ensemble (ENS RATE MODE VEL) | Osc (OCT WAV2 INTV DTUN), Mix (LV2 SUB PWM DRFT) |
-| Kiesel | the lanes as pills, then Tone (TONE DCAY CHAR TUNE), Level (LVL DENS) | the lane's way out (FX BUS1 BUS2) |
+| Kiesel | the lanes as pills, then the hit (TONE DCAY CHAR TUNE), the density (DENS) | the lanes' mixer (LVL LOW MID HIGH), then FX BUS1 BUS2 |
 
 Since 0.8.5 (this order): songs, presets and step locks keep their values (they find a value by its name); a track's own MIDI
 CCs set before 0.8.5 on Mutter, Mops, Nebel or Stier point elsewhere: set them again (MIDI learn or `fm1_midi_setup`).
@@ -595,13 +627,18 @@ Since 0.8.5 Mutter, Stier, Mops and Nebel glide a turned knob over about 120 ms 
 sweep; a fast flick glides too); a jump larger than 24 (a stored value, a lock, a preset) lands at once. Their ladder filters round correctly at a low
 cutoff: no faint tail or DC left hanging after a note.
 
-Presets (PRESETS on the SYNTH page): Mutter 20, Stier 19, Mops 18, Nebel 17. Besides the originals' own sounds, sounds for
+Presets (PRESETS on the SYNTH page): Mutter 28, Stier 26, Mops 26, Nebel 22, Kiesel 13 kits. Besides the originals' own sounds, sounds for
 the genres MuckeFM is for: Mutter *Rumble Kick, Rim, Cowbell, Shaker, Snap, Dub Tom, Goa Zap, Industrial*, and four hard techno
 kicks *Hard Kick, Berlin Kick, Distorted Kick, Punch Kick* (their pitch fixed: a kick on any note); Stier *Rumble, Dub Sub, Reese, Goa Roll, Electro, Blip, House, Techno
 Bass, Trance Bass, Jungle Sub*, and four fat basses *Fat Saw, Fat Octave, Thick Square, Drive Bass*; Mops *Acid Line, Goa Lead, Dub Stab, Hoover, Sunset, Drone, Acid Squelch, Techno Stab, Rave Stab,
 Trance Lead*; Nebel *Dub Chord, Trance Pad, Weite, Balearic, Rave Strings, Grau, Techno Chord, Deep Chord, Ambient Wash*. Kiesel
 (since 0.8.7) nine kits, each setting its eight lanes: *Classic*, then one for each of Groove's styles in Groove's order, *Techno,
 DnB, Prog, Goa, Dub, Jungle, Ambient, Balearic*: Groove writes the beat, PRESETS the kit that goes with it.
+
+New in 0.9.5, for goa prog, EDM, industrial and body music, hard on purpose: Stier *Psy Gallop, Main Stage, Body Punch, Iron Works,
+Acid Pedal, Neuro*; Mutter *Stage Kick, Gabber, Anvil, Body Snare, Steam, Body Seq, Laser Tom, Steel*; Kiesel the kits *Trip Hop, EDM,
+Factory, Electro*. Song Dice plays them too: in these genres one roll in six or so has its bass on Stier, its metal on Mutter or its
+drums on Kiesel.
 
 **About the instruments (legal):** MuckeFM's five instruments are our own software. Each is modelled on the sound and the way of
 working of a kind of classic instrument (a semi-modular analog drum synthesizer, a 1970s bass-pedal synthesizer, a three-oscillator
