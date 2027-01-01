@@ -122,8 +122,9 @@ Not tried by us; follow their instructions.
 - **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
   song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
   scene. Otherwise it shows the steps of the track in hand's pattern (16, or its length), lit up to the step that plays.
-- **The sound landscape** (0.9.5): turn a knob and the whole sound of the track comes up over the picture, lows at the left in red, highs at the right in blue: the front line is the sound now, the lines behind it how it came
-  there, the **dashed white line** how it was before you turned. A word says it too: *Brighter, Darker, Louder, Softer, Fuller, Thinner*. The more you turn the clearer it gets, and it goes away at the pace of your hand. On SEL, EDIT, ENV, LFO, FX,
+- **The sound landscape** (0.9.5): turn a knob and the whole sound of the track rises as a small mountain at the picture's bottom right, lows at the left in red, highs at the right in blue.
+  The front is the sound now, behind it lie the last four seconds, grey from before you turned. **Gold** is what your turn added, **blue** what it took away, and the **dashed white line**
+  how it would sound without it. The picture shines through, and two and a half seconds after your last turn it goes away. On SEL, EDIT, ENV, LFO, FX,
   and the live mode; a mixer shows it small, in the fader of the track you turn. Only while the track sounds.
 - **What the top line names**: on SEL, EDIT, ENV and LFO only the track's instrument (*Stier*); elsewhere a short subtitle (FX
   *Insert 1*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
