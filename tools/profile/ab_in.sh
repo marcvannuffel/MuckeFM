@@ -14,8 +14,9 @@ make_one "$1" base; make_one "$2" new
 P=build/plugins/plugins
 for w in base new; do
   /tmp/ab.$w $P songs web/demo/*.krs > $O/$w.songs 2> $O/$w.err &
-  for q in 0 1 2; do /tmp/ab.$w $P fuzz $((q * $3 / 3)) $(($3 / 3)) > $O/$w.$q 2>> $O/$w.err & done; wait
-  cat $O/$w.songs $O/$w.0 $O/$w.1 $O/$w.2 > $O/$w.txt
+  for q in 0 1 2; do /tmp/ab.$w $P fuzz $((q * $3 / 3)) $(($3 / 3)) > $O/$w.$q 2>> $O/$w.err & done
+  /tmp/ab.$w $P board 0 24 > $O/$w.board 2>> $O/$w.err & wait
+  cat $O/$w.songs $O/$w.0 $O/$w.1 $O/$w.2 $O/$w.board > $O/$w.txt
 done
 tail -4 $O/new.err; wc -l < $O/new.txt
 if cmp -s $O/base.txt $O/new.txt; then echo "the same: $(awk '{for(i=1;i<=NF;i++) if($i=="pictures)") p+=$(i-1)} END {print p}' $O/new.txt) pictures, every sample"; else diff $O/base.txt $O/new.txt | head -20; exit 1; fi

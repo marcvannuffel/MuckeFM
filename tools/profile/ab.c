@@ -3,7 +3,8 @@
 /* The same sound and the same pictures? Built once against each of two Fune trees with the FM-1's own settings (ab.sh), run alike, the lines
  * compared: each holds the hash of every sample (and the meters) and of every picture of one round.
  *   ab PLUGIN_DIR songs SONG.krs ...     each scene of a demo song, as it is and with values turned
- *   ab PLUGIN_DIR fuzz FROM ROUNDS       songs of every kind, instruments, effects, lanes' EQ, sends, pans at random; the panel played, a picture a step */
+ *   ab PLUGIN_DIR fuzz FROM ROUNDS       songs of every kind, instruments, effects, lanes' EQ, sends, pans at random; the panel played, a picture a step
+ *   ab PLUGIN_DIR board FROM ROUNDS      Song Dice: its board and the screens beside it, what the FM-1 measures at random */
 #include "kreisel.h"
 #include "kreisel_audio.h"
 #include "kreisel_engine.h"
@@ -146,6 +147,24 @@ int main(int argc, char **argv)
                 run(100);
                 line(argv[r], turned);
             }
+        }
+    } else if (!strcmp(argv[2], "board")) {
+        const int from = atoi(argv[3]), rounds = argc > 4 ? atoi(argv[4]) : 20;
+        for (r = from; r < from + rounds; r++) {
+            static int32_t wave[512];
+            R = (uint32_t)r * 2246822519u | 1u; for (i = 0; i < 5; i++) rn(2);
+            k_init(&a); a.clock_ms = now; memset(held, 0, sizeof held); a.tool_rng = R; k_audio_init(&au, 44100); k_dice_start(&a, now);
+            for (i = 0; i < 420; i++) {
+                KMeter *const m = &a.meter;
+                if (!a.dice.on && !rn(12)) { letgo(); k_dice_start(&a, now); }
+                if (i % 3 == 0) { if (rn(4)) { const int id = (int)rn(27); if (held[id]) act(K_ACT_KEY, id, 0); else act(K_ACT_KEY, id, (int)(1 + rn(127)) << 8 | 1); held[id] = !held[id]; } else press(); }
+                m->batt = (uint16_t)rn(40000); m->knob = (uint16_t)rn(33000); m->press = (uint16_t)rn(33000); m->load = (uint16_t)(rn(6) ? rn(9300) : 9300 + rn(700)); m->loop = (uint16_t)rn(60000);
+                m->pk[0] = (uint16_t)rn(40000); m->pk[1] = (uint16_t)rn(40000); m->btn = (uint16_t)(rn(3) ? 32768 : rn(65536)); m->rounds = rn(3000); m->clk = rn(1u << 28); m->wave = wave;
+                for (t = 0; t < 3; t++) m->pin[t] = rn(1u << 28);
+                run(1 + (int)rn(4)); picture();
+            }
+            letgo();
+            line("board", r);
         }
     } else {
         const int from = atoi(argv[3]), rounds = argc > 4 ? atoi(argv[4]) : 100;
