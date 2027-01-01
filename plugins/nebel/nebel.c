@@ -88,8 +88,11 @@ static uint32_t nb_rcp(int32_t p)
     return (uint32_t)NEBEL_RCP[i - o * 192u] << (10u - o);
 }
 
-/* the polyBLEP correction near a saw's wrap (0 elsewhere): subtract it from the plain saw (Q15, a fall of 65536 at the wrap) */
-static inline int32_t nb_blep(uint32_t ph, uint32_t inc, uint32_t rcp)
+/* the polyBLEP correction near a saw's wrap (0 elsewhere): subtract it from the plain saw (Q15, a fall of 65536 at the wrap). Out of
+ * line: the loops call it only beside a wrap (nb_near: a taken branch costs the FM-1 as much as three multiplies) */
+#define NB_RARE(x) __builtin_expect(!!(x), 0)
+static inline int nb_near(uint32_t ph, uint32_t inc) { return ph + inc < inc + inc; }   /* (within a step of it; inc < 2^31) */
+static __attribute__((noinline)) int32_t nb_blep(uint32_t ph, uint32_t inc, uint32_t rcp)
 {
     int32_t x;
     if (ph < inc) {                                   /* just after the wrap */
@@ -106,7 +109,54 @@ static inline int32_t nb_blep(uint32_t ph, uint32_t inc, uint32_t rcp)
 }
 static inline int32_t nb_saw(uint32_t ph, uint32_t inc, uint32_t rcp)
 {
-    return (int32_t)(ph >> 16) - 32768 - nb_blep(ph, inc, rcp);
+    const int32_t y = (int32_t)(ph >> 16) - 32768;
+    return NB_RARE(nb_near(ph, inc)) ? y - nb_blep(ph, inc, rcp) : y;
+}
+
+/* The voice's loops: a pass each for OSC 1 with the SUB, OSC 2, the low-pass with the VCA, over a block's buffer (in one loop most
+ * values went to the stack and back every sample). n samples, n even (the host's blocks: CTL) */
+/* OSC 1 and the SUB: one edge correction for both (the SUB flips at OSC 1's wraps). gs the SUB's level, *half its half (1 high); the phase after it */
+static __attribute__((noinline)) uint32_t nb_osc1(int32_t *y, uint32_t ph, uint32_t u, uint32_t rcp, int32_t gs, int *half, uint32_t n)
+{
+    int32_t sub;
+    if (!*half) gs = -gs;
+    sub = 32767 * gs;
+#define NB_O1 do {                                                                                \
+        int32_t x = ((int32_t)(ph >> 16) - 32768) * NB_G1 + sub;                                  \
+        if (NB_RARE(nb_near(ph, u))) {                                                            \
+            const int32_t c = nb_blep(ph, u, rcp);                                                \
+            x -= c * NB_G1;                                                                       \
+            if (ph < u) x += c * gs;                                                              \
+            else { x -= c * gs; gs = -gs; sub = -sub; *half ^= 1; }   /* (it wraps with this step) */ \
+        }                                                                                         \
+        *y++ = x;                                                                                 \
+        ph += u;                                                                                  \
+    } while (0)
+    do { NB_O1; NB_O1; } while (n -= 2);
+#undef NB_O1
+    return ph;
+}
+static __attribute__((noinline)) void nb_osc2(int32_t *y, uint32_t ph, uint32_t u, uint32_t rcp, int pulse, uint32_t pw, int32_t g, uint32_t n)
+{
+    if (pulse) do { *y++ += ((nb_saw(ph, u, rcp) - nb_saw(ph + pw, u, rcp)) >> 1) * g; ph += u; } while (--n);
+    else do {
+        *y++ += nb_saw(ph, u, rcp) * g; ph += u;
+        *y++ += nb_saw(ph, u, rcp) * g; ph += u;
+    } while (n -= 2);
+}
+/* two one-poles (Q8 over the signal), the VCA */
+static __attribute__((noinline)) void nb_lp(int32_t *out, const int32_t *x, int32_t *s, int32_t g, int32_t dg, int32_t a, int32_t da, uint32_t n)
+{
+    int32_t y1 = s[0], y2 = s[1];
+#define NB_LP do {                                                                                \
+        y1 += (((*x++ >> 15) - (y1 >> 8)) * g) >> 6;                                              \
+        y2 += (((y1 >> 8) - (y2 >> 8)) * g) >> 6;                                                 \
+        *out++ += ((y2 >> 8) * a) >> 15;                                                          \
+        g += dg; a += da;                                                                         \
+    } while (0)
+    do { NB_LP; NB_LP; } while (n -= 2);
+#undef NB_LP
+    s[0] = y1; s[1] = y2;
 }
 
 static void nebel_note_on(track_t *t, voice_t *v)
@@ -177,9 +227,9 @@ static void nebel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     const int32_t p1 = clamp(m->pitch16 + (clamp(P(N_OCT), 0, 2) - 1) * 192, 0, 2047);
     const int32_t p2 = clamp(p1 + INTV_16[clamp(P(N_INTV), 0, 3)], 0, 2047);
     const int32_t kd = (clamp(P(N_DTUN), 0, 50) * 1212) >> 10;         /* half the cents each way, 1/4096 (1 ct = 2.367 / 4096) */
-    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], u1, u2, r1, r2, pw = 0x80000000u, i;
-    int32_t fl = v->s[3], y1 = v->s[0], y2 = v->s[1], g, dg, a, da, dr;
-    int sub = (fl & F_SUB) != 0;
+    uint32_t u1, u2, r1, r2, pw = 0x80000000u;
+    int32_t g, dg, a, da, dr, y[CTL];
+    int sub = (v->s[3] & F_SUB) != 0;
 
     /* the drift: a leaky random walk a block (time constant ~0.4 s), DRFT up to ~3.5 ct of spread */
     {
@@ -223,36 +273,11 @@ static void nebel_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         a = (((a0 * VOICE_FS) >> 15) * NB_OUT) >> 12;
         da = (((((a1 * VOICE_FS) >> 15) * NB_OUT) >> 12) - a) >> 5;
     }
-    for (i = 0; i < n; i++) {
-        int32_t c = 0, cs = 0, x, mix, o2;
-        const uint32_t q = ph1;
-        /* OSC 1 and the SUB: one edge correction for both (the SUB flips at OSC 1's wraps) */
-        if (q < u1) {
-            x = (int32_t)(((q >> 12) * r1) >> 15);
-            if (x > 32767) x = 32767;
-            c = x + x - ((x * x) >> 15) - 32768; cs = -c;
-        } else if (~q < u1) {
-            x = (int32_t)((((~q) >> 12) * r1) >> 15);
-            if (x > 32767) x = 32767;
-            c = ((x * x) >> 15) - x - x + 32768; cs = c;
-        }
-        mix = ((int32_t)(q >> 16) - 32768 - c) * NB_G1;
-        if (gs) mix += (sub ? 32767 - cs : cs - 32767) * gs;
-        /* OSC 2 */
-        o2 = nb_saw(ph2, u2, r2);
-        if (pulse) o2 = (o2 - nb_saw(ph2 + pw, u2, r2)) >> 1;
-        mix = (mix + o2 * g2) >> 15;
-        ph1 += u1; ph2 += u2;
-        if (ph1 < u1) sub ^= 1;
-        /* two one-poles (Q8 over the signal), the VCA */
-        y1 += ((mix - (y1 >> 8)) * g) >> 6;
-        y2 += (((y1 >> 8) - (y2 >> 8)) * g) >> 6;
-        out[i] += ((y2 >> 8) * a) >> 15;
-        g += dg; a += da;
-    }
-    v->ph[0] = ph1; v->ph[1] = ph2;
-    v->s[0] = y1; v->s[1] = y2;
-    v->s[3] = (fl & ~F_SUB) | (sub ? F_SUB : 0);
+    v->ph[0] = nb_osc1(y, v->ph[0], u1, r1, gs, &sub, n);
+    if (g2) nb_osc2(y, v->ph[1], u2, r2, pulse, pw, g2, n);
+    v->ph[1] += n * u2;                                                   /* (LV2 0: it runs on unheard) */
+    nb_lp(out, y, v->s, g, dg, a, da, n);
+    v->s[3] = (v->s[3] & ~F_SUB) | (sub ? F_SUB : 0);
 }
 
 /* ---------------------------------------------------------------------------------------- the ensemble (once a part) --- */
@@ -271,7 +296,7 @@ static uint32_t nebel_post(track_t *t, int32_t *out, uint32_t n)
     int32_t glow;                                                         /* the low cut, Q15 */
     const int32_t gd = 4096 - ens * 28, gw = ens * 24;   /* dry, wet (Q12; the wet is three taps at half scale). (MuckeFM) ENS at the
                                                         * top almost all delayed (an eighth dry), as the string machines' ensemble */
-    int32_t d0, d1, d2, s0, s1, s2, lp, any = 0;
+    int32_t d0, d1, d2, s0, s1, s2, lp, wlp, any = 0;
     uint32_t wr, i;
     if (!q) return 0;
     {   /* (Nebel 8) LOW as it glides to its stored value (a new note: at once), between the table's values while it moves */
@@ -296,7 +321,7 @@ static uint32_t nebel_post(track_t *t, int32_t *out, uint32_t n)
         s0 = (dn[0] - d0) >> 5; s1 = (dn[1] - d1) >> 5; s2 = (dn[2] - d2) >> 5;
         q->d[0] = dn[0]; q->d[1] = dn[1]; q->d[2] = dn[2];
     }
-    lp = q->lp; wr = q->wr;
+    lp = q->lp; wlp = q->wlp; wr = q->wr;
     for (i = 0; i < n; i++) {
         int32_t x = out[i], w, r, a, b, f;
         any |= x;
@@ -309,12 +334,12 @@ static uint32_t nebel_post(track_t *t, int32_t *out, uint32_t n)
         w += a + (((b - a) * f) >> 8);
         r = (int32_t)(wr - ((uint32_t)d2 >> 16)) & NB_DM; f = (d2 >> 8) & 255; a = q->buf[r]; b = q->buf[(r - 1) & NB_DM];
         w += a + (((b - a) * f) >> 8);
-        q->wlp += ((((w << 8) - q->wlp) >> 9) * 23700) >> 6;   /* (MuckeFM) the bucket-brigade lines' top cut, ~9 kHz (one pole; 32 bits: |w| < 2^17) */
-        w = q->wlp >> 8;
+        wlp += ((((w << 8) - wlp) >> 9) * 23700) >> 6;   /* (MuckeFM) the bucket-brigade lines' top cut, ~9 kHz (one pole; 32 bits: |w| < 2^17) */
+        w = wlp >> 8;
         out[i] = (x * gd + w * gw) >> 12;
         wr = (wr + 1u) & NB_DM;
     }
-    q->lp = lp; q->wr = (uint16_t)wr;
+    q->lp = lp; q->wlp = wlp; q->wr = (uint16_t)wr;
     if (any) q->tail = NB_TAIL;
     else if (q->tail) q->tail--;
     return q->tail != 0;
