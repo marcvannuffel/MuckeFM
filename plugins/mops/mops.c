@@ -97,26 +97,33 @@ static __attribute__((noinline)) int32_t mops_edge(uint32_t ph, uint32_t inc, ui
     if (x > 32767) x = 32767;
     return y - (((x * x) >> 15) - x - x + 32768);
 }
-static inline int32_t mops_saw(uint32_t ph, uint32_t inc, uint32_t rcp) { return mfm_near(ph, inc) ? mops_edge(ph, inc, rcp) : (int32_t)(ph >> 16) - 32768; }
+static inline int32_t mops_saw(uint32_t ph, uint32_t inc, uint32_t rcp) { return MFM_RARE(mfm_near(ph, inc)) ? mops_edge(ph, inc, rcp) : (int32_t)(ph >> 16) - 32768; }
+static __attribute__((noinline)) int32_t mops_pls_edge(uint32_t ph, uint32_t pw, uint32_t inc, uint32_t rcp, int32_t l)
+{
+    return mulq15(mops_saw(ph, inc, rcp) - mops_saw(ph + pw, inc, rcp), l);
+}
 
 /* an oscillator over the block, 2 n samples added into y at the level l (Q15, 32768 as it is); the phase after it. Its samples are
  * about +-32768 (the narrow pulse -8192 .. 57344, no DC). The triangle is the plain one: its corners' alias is far down at twice
  * the rate */
 static __attribute__((noinline)) uint32_t mops_run(int32_t *y, uint32_t ph, int32_t inc, int32_t di, uint32_t rcp, int w, int32_t l, uint32_t n)
 {
-    int j;
     if (w == W_OFF || !l) return mfm_phase_on(ph, inc, di, n);
 #define MOPS_RUN(WAVE) do {                                                                       \
         const uint32_t u = (uint32_t)inc;                                                         \
-        for (j = 0; j < 2; j++) { *y++ += mulq15(WAVE, l); ph += u; }                             \
+        *y++ += WAVE; ph += u; *y++ += WAVE; ph += u;                                             \
         inc += di;                                                                                \
     } while (--n)
-    if (w == W_TRI) MOPS_RUN(osc_tri(ph));
-    else if (w == W_SAW) MOPS_RUN(mops_saw(ph, u, rcp));
-    else if (w == W_RSAW) MOPS_RUN(-mops_saw(ph, u, rcp));
-    else {
-        const uint32_t pw = w == W_SQR ? 0x80000000u : MOPS_PW;
-        MOPS_RUN(mops_saw(ph, u, rcp) - mops_saw(ph + pw, u, rcp));
+    if (w == W_TRI) MOPS_RUN(mulq15((int32_t)((ph ^ (uint32_t)((int32_t)ph >> 31)) >> 15) - 32768, l));   /* (osc_tri) */
+    else if (w == W_SAW) MOPS_RUN(mulq15(mops_saw(ph, u, rcp), l));
+    else if (w == W_RSAW) MOPS_RUN(mulq15(-mops_saw(ph, u, rcp), l));
+    else if (w == W_SQR) {   /* between its edges one of two values, at the level */
+        const int32_t lo = mulq15(-32768, l), d = mulq15(32768, l) - lo;
+        MOPS_RUN(MFM_RARE(mfm_near2(ph, u)) ? mops_pls_edge(ph, 0x80000000u, u, rcp, l) : lo + (((int32_t)ph >> 31) & d));
+    } else {   /* (the same: high in the cycle's last eighth) */
+        const int32_t lo = mulq15(-(int32_t)(MOPS_PW >> 16), l), d = mulq15(65536 - (int32_t)(MOPS_PW >> 16), l) - lo;
+        MOPS_RUN(MFM_RARE(mfm_near(ph, u) || mfm_near(ph + MOPS_PW, u)) ? mops_pls_edge(ph, MOPS_PW, u, rcp, l)
+                 : lo + (((int32_t)(ph & (ph << 1) & (ph << 2)) >> 31) & d));
     }
 #undef MOPS_RUN
     return ph;
@@ -133,10 +140,14 @@ static __attribute__((noinline)) int32_t mops_noise(int32_t *y, int32_t pk, int 
     mops_seed = st;
     return pk;
 }
-/* the mixer's clip and the ladder's input level */
+/* the mixer's clip and the ladder's input level: 2 n samples */
 static __attribute__((noinline)) void mops_mix(int32_t *y, int32_t gin, uint32_t n)
 {
-    do { *y = (softclip(*y >> 1) * gin) >> MOPS_IN; y++; } while (--n);
+    do {
+        y[0] = (mfm_clip(y[0] >> 1) * gin) >> MOPS_IN;
+        y[1] = (mfm_clip(y[1] >> 1) * gin) >> MOPS_IN;
+        y += 2;
+    } while (--n);
 }
 
 /* OSC 3 in LO: its plain waveform at a phase, Q15 */
@@ -218,7 +229,7 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     int32_t fl = v->s[3] & ~MOPS_PMASK, pk = v->s[2];
     int32_t eF0 = v->s[6], eL0 = v->s[7], eF1, eL1;
     int32_t y[4] = {v->s[0], v->s[1], v->s[4], v->s[5]}, x[2 * CTL];
-    uint32_t ph3 = v->ph[2], r1, r2, r3, i;
+    uint32_t ph3 = v->ph[2], r1, r2, r3;
     int32_t p0 = v->s[3] & MOPS_PMASK, p1, i1, i2, i3, di1, di2, di3, g, dg, a, da;
     uint32_t k;                                                               /* the feedback at this block's cutoff */
     int32_t mf0 = 0, mf1 = 0, mp0 = 0, mp1 = 0;                               /* OSC 3's modulation: filter (octaves Q8), pitch */
@@ -270,12 +281,12 @@ static void mops_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         g = g0; dg = (g1 - g0) >> 5;
         a = eL0 >> 9; da = ((eL1 >> 9) - a) >> 5;                                     /* Q15 */
     }
-    for (i = 0; i < 2 * n; i++) x[i] = 0;
+    mfm_clear(x, 2 * n);
     v->ph[0] = mops_run(x, v->ph[0], i1, di1, r1, w1, 32768, n);
     v->ph[1] = mops_run(x, v->ph[1], i2, di2, r2, w2, l2, n);
     v->ph[2] = mops_run(x, ph3, i3, di3, r3, w3, l3, n);
     if (ln) pk = mops_noise(x, pk, pink, ln, 2 * n);
-    mops_mix(x, (int32_t)gin, 2 * n);
+    mops_mix(x, (int32_t)gin, n);
     mfm_ladder_run(x, y, g, dg, (int32_t)k, n);
     mfm_vca_run(out, x, a, da, m, n);
     v->s[0] = y[0]; v->s[1] = y[1]; v->s[4] = y[2]; v->s[5] = y[3];
