@@ -1,0 +1,602 @@
+From ce453e368e6f6587e3c29f5282a2abaae8993f0b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 04:12:54 +0100
+Subject: [PATCH 362/363] The sound landscape: a turn shows what it did to the
+ whole sound, over the page's picture
+
+While a knob turns something that shapes a track, its finished sound (after the engine, the filter, the inserts, the EQ, as its
+fader lets it through) lies translucent over SEL, EDIT, ENV, LFO, FX, both desks and the live mode's track list: the front ridge
+now, nine behind it how it came there, dashed how it was before, a word for it. Small inside the chip of Song Dice's board (the
+whole mix) and workshop. The scope averages its four samples instead of taking each fourth.
+draw_dice: the compiler's choices found again, 448 B less.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt            |  13 +++
+ platforms/fm1hw/build.sh  |   2 +-
+ platforms/fm1hw/small.txt |   3 +-
+ platforms/platforms.toml  |   2 +-
+ src/kreisel.c             |   4 +-
+ src/kreisel.h             |   1 +
+ src/kreisel_audio.c       |  34 +++++--
+ src/kreisel_audio.h       |   1 +
+ src/ui/draw_dice.c        |   2 +
+ src/ui/draw_frame.c       |   3 +
+ src/ui/draw_int.h         |   1 +
+ src/ui/draw_land.c        | 200 ++++++++++++++++++++++++++++++++++++++
+ src/ui/draw_land.h        |  12 +++
+ tests/land_test.c         |  90 +++++++++++++++++
+ 14 files changed, 358 insertions(+), 10 deletions(-)
+ create mode 100644 src/ui/draw_land.c
+ create mode 100644 src/ui/draw_land.h
+ create mode 100644 tests/land_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a5e5148..b8e55b2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -466,6 +466,19 @@ if(KREISEL_BUILD_UI)
+     target_link_libraries(kreisel_plug_list_test PRIVATE m)
+   endif()
+   add_test(NAME kreisel_plug_list_test COMMAND kreisel_plug_list_test)
++  # (MuckeFM) the sound landscape (tests/land_test.c)
++  add_executable(kreisel_land_test tests/land_test.c ${K_SRC_core} ${K_SRC_audio} ${K_SRC_fx} ${K_SRC_ui})
++  add_dependencies(kreisel_land_test kreisel_fonts kreisel_fx_tables)
++  target_include_directories(kreisel_land_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/ui" "${KREISEL_GEN_DIR}"
++                             "${K_FX_GEN_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pendel-dsp")
++  if(KREISEL_SAMPLES)
++    target_compile_definitions(kreisel_land_test PRIVATE K_WITH_SAMPLES=1)
++    target_link_libraries(kreisel_land_test PRIVATE kreisel_sample)
++  endif()
++  if(UNIX AND NOT APPLE)
++    target_link_libraries(kreisel_land_test PRIVATE m)
++  endif()
++  add_test(NAME kreisel_land_test COMMAND kreisel_land_test)
+   # (MuckeFM) the display frame as drawn (tests/frame_draw_test.c): the UI built again with G_RECORD, its drawing read as shapes
+   add_executable(kreisel_frame_draw_test tests/frame_draw_test.c ${K_SRC_core} ${K_SRC_audio} ${K_SRC_fx} ${K_SRC_ui})
+   add_dependencies(kreisel_frame_draw_test kreisel_fonts kreisel_fx_tables)
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 8b4d7bc..1017735 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -96,7 +96,7 @@ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
+     # (MuckeFM 0.8.25) what neither makes the sound nor fills pixels in a loop as small as it goes (-Oz): the menus, the songs, the tools, Song Dice
+     case "$(basename "$f" .c)" in
+         kreisel_plugin_load|kreisel_play|kreisel_live|kreisel_clock|engine_tiles|pagedefs|theme|kreisel_plugin_image|kreisel|kreisel_dice|kreisel_seqtool|kreisel_save|kreisel_song|kreisel_label|kreisel_chain|kreisel_frame|kreisel_cue|kreisel_step|kreisel_scene|\
+-        kreisel_io|kreisel_link|kreisel_param|draw|draw_engines|draw_skin|draw_synth|draw_seq|draw_cards|draw_frame|draw_formant|draw_livefx|draw_dice|draw_input|draw_sheets|draw_labels|draw_song|draw_mixer|draw_header|draw_fx) SMALL=-Oz ;;
++        kreisel_io|kreisel_link|kreisel_param|draw|draw_engines|draw_skin|draw_synth|draw_seq|draw_cards|draw_frame|draw_formant|draw_livefx|draw_dice|draw_input|draw_sheets|draw_labels|draw_song|draw_mixer|draw_header|draw_fx|draw_land) SMALL=-Oz ;;
+         *) SMALL= ;;
+     esac
+     # (MuckeFM 0.8.57) and the choices of the compiler that come out shortest for that file (small.txt): the same code
+diff --git a/platforms/fm1hw/small.txt b/platforms/fm1hw/small.txt
+index 15e9453..acaaa28 100644
+--- a/platforms/fm1hw/small.txt
++++ b/platforms/fm1hw/small.txt
+@@ -18,7 +18,7 @@ draw_seq -disable-lsr -simplifycfg-dup-ret -disable-machine-licm -enable-pre=0 -
+ draw_frame -disable-machine-licm -enable-load-pre=0 -disable-block-placement -tail-merge-size=2
+ kreisel_param -jump-threading-threshold=0 -bonus-inst-threshold=0 -enable-pre=0 -disable-machine-licm -disable-lsr -tail-merge-size=2 -simplifycfg-dup-ret
+ draw_song -disable-lsr -disable-machine-licm -disable-machine-cse -jump-threading-threshold=1 -disable-block-placement
+-draw_dice -disable-lsr -disable-machine-licm -disable-early-taildup -bonus-inst-threshold=0 -disable-block-placement -tail-merge-size=2 -enable-pre=0 -simplifycfg-sink-common=0
++draw_dice -disable-lsr -disable-machine-licm -disable-early-taildup -disable-block-placement -tail-merge-size=2 -phi-node-folding-threshold=1 -jump-threading-threshold=1 -simplifycfg-dup-ret -enable-load-pre=0 -enable-pre=0
+ kreisel_scene -inline-threshold=-20 -simplifycfg-dup-ret -tail-merge-size=1 -bonus-inst-threshold=3 -phi-node-folding-threshold=1 -enable-pre=0 -disable-machine-licm
+ kreisel_step -bonus-inst-threshold=0 -inline-threshold=-20 -enable-pre=0
+ kreisel_chain -disable-machine-licm -simplifycfg-dup-ret -phi-node-folding-threshold=1 -tail-merge-size=1 -disable-block-placement
+@@ -37,3 +37,4 @@ kreisel_plugin_image -bonus-inst-threshold=0 -phi-node-folding-threshold=1 -disa
+ pagedefs -enable-load-pre=0 -phi-node-folding-threshold=1 -tail-merge-size=2
+ engine_tiles -jump-threading-threshold=0 -disable-lsr -disable-machine-licm -enable-pre=0 -inline-threshold=8 -speculate-one-expensive-inst=0 -disable-machine-cse
+ fm1_main -simplifycfg-dup-ret -disable-machine-licm -disable-block-placement -tail-merge-size=1 -enable-pre=0 -bonus-inst-threshold=0 -phi-node-folding-threshold=1
++draw_land -enable-pre=0 -jump-threading-threshold=0 -simplifycfg-sink-common=0 -disable-lsr -inline-threshold=40 -disable-machine-licm
+diff --git a/platforms/platforms.toml b/platforms/platforms.toml
+index f21c217..4abc989 100644
+--- a/platforms/platforms.toml
++++ b/platforms/platforms.toml
+@@ -26,7 +26,7 @@ fx = ["src/kreisel_fx.c", "src/fx_kanal.c", "third_party/pendel-dsp/pd_core.c",
+       "third_party/pendel-dsp/pd_modules.c", "third_party/pendel-dsp/pd_effects.c"]
+ ui = ["src/ui/gfx.c", "src/ui/draw.c", "src/ui/draw_input.c", "src/ui/draw_labels.c", "src/ui/draw_header.c",
+       "src/ui/draw_cards.c", "src/ui/draw_seq.c", "src/ui/draw_synth.c", "src/ui/draw_skin.c", "src/ui/draw_wide.c",
+-      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c", "src/ui/draw_dice.c", "src/ui/draw_frame.c",
++      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c", "src/ui/draw_dice.c", "src/ui/draw_frame.c", "src/ui/draw_land.c",
+       "src/ui/pixfont.c", "src/ui/pixfont8.c"]
+ store_file = ["src/kreisel_store_file.c", "src/kreisel_ctl.c"]
+ plugin_load = ["src/kreisel_plugin_load.c"]
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 39a31fb..5a62c6e 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -3826,7 +3826,9 @@ static void dispatch(KApp *a,KAction e) {
+             if(a->page==K_PAGE_FX&&e.a>=0&&e.a<4){int sl=0;k_fx_item(a,a->win,&sl,0);if(k_fx_row_nocpu(a,sl)){if(e.b<0)k_fx_cpu_off(a,e.a,e.time_ms);break;}}   /* (0.8.17) NO CPU: a knob turned left takes that insert to MIX 0 */
+             if(e.a>=0 && e.a<k_params_visible(a)) {   /* e.a is the knob's place in the window */
+                 int i,p=a->win+e.a;
+-                add_param(a,a->page,p,a->turn_steps?a->turn_steps:e.b);   /* (a device's knob: slow one a detent, fast more) */
++                const int by=a->turn_steps?a->turn_steps:e.b;
++                add_param(a,a->page,p,by);   /* (a device's knob: slow one a detent, fast more) */
++                a->turned=(uint16_t)(a->turned+abs(by));
+                 if(a->page==K_PAGE_MIXER){a->lock_page=K_PAGE_MIXER;a->lock_win=0;}   /* (a held step's cards: the level and the pan next) */
+                 a->touched|=(uint64_t)1<<p;a->touch_ms[p]=e.time_ms;
+                 for(i=0;i<a->focus_count;i++)   /* focus follows the knob last turned */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index a37c9c5..7636e93 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -472,6 +472,7 @@ typedef struct KApp {
+     unsigned lay;           /* K_LAY_*: how the device's screen joins pages (k_set_layout) */
+     uint64_t touched;       /* bit i: parameter i was touched or turned, at touch_ms[i]; knobs turn together, so several cards open. */
+     uint32_t touch_ms[K_ITEM_SLOTS];
++    uint16_t turned;        /* (MuckeFM) the steps the knobs turned values of the page in hand, all added up (the sound landscape reads how far, how fast) */
+     uint32_t knob_ms[8];    /* each knob's last turn and its way (k_knob_accel: a fast turn moves more) */
+     int8_t knob_dir[8];
+     int16_t turn_steps;     /* the knob turn being dispatched, in steps (0: none; K_ACT_KNOB_TURN) */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index c53f756..a698745 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -348,19 +348,26 @@ static int harm_stays(const KAudio *a, int t) { return is_drum(a->sound[t]) || i
+ #define SCOPE_N 512   /* (MuckeFM: 512, was 128: room for the longer windows, k_audio_scope_step) */
+ static int8_t scope_buf[SCOPE_N];
+ static uint8_t scope_sh[SCOPE_N / 64];   /* (0.8.36) each 64 points' scale (a point << it: the sound's own size), so a loud track keeps its shape in 8 bits */
+-static int scope_at(int i) { return scope_buf[i & (SCOPE_N - 1)] * (1 << scope_sh[(i & (SCOPE_N - 1)) >> 6]); }
++K_SMALL __attribute__((noinline)) static int scope_at(int i) { return scope_buf[i & (SCOPE_N - 1)] * (1 << scope_sh[(i & (SCOPE_N - 1)) >> 6]); }
+ static volatile uint16_t scope_w;
+-static uint8_t scope_t, scope_d;
++static uint8_t scope_t, scope_d;   /* (scope_t K_TRACKS: the whole mix, for Song Dice's board) */
++static int32_t scope_s;
++/* (MuckeFM) 128 samples in a row at the full rate, taken when the screen asks (k_audio_land): the highs, which the scope has not */
++static int16_t snap_buf[128];
++static volatile uint16_t snap_n;
+ static void scope_take(const int32_t *b, uint32_t n)
+ {
+     uint32_t i;
+     uint16_t w = scope_w;
+     uint8_t d = scope_d;
+     for(i = 0; i < n; i++) {
++        int32_t x = b[i] > 32767 ? 32767 : b[i] < -32767 ? -32767 : b[i], m;
++        if(snap_n < 128) { snap_buf[snap_n] = (int16_t)x; snap_n++; }
++        scope_s += x;
+         if(++d < 4) continue;
+         d = 0;
++        x = scope_s / 4; m = x < 0 ? -x : x; scope_s = 0;   /* (the four's average: what lies over its 5.5 kHz does not fold down into it) */
+         {
+-            const int32_t x = b[i] > 32767 ? 32767 : b[i] < -32767 ? -32767 : b[i], m = x < 0 ? -x : x;
+             const uint32_t at = w & ~63u;
+             uint32_t s = scope_sh[w >> 6], j;
+             if(at == w) { s = scope_sh[((w >> 6) - 1) & (SCOPE_N / 64 - 1)]; s -= s > 0; }   /* (a new stretch: a step finer than the last) */
+@@ -400,7 +407,7 @@ int k_audio_env_now(int t, int *stage)
+ }
+ int k_audio_scope(int8_t *dst, int n) { return k_audio_scope_step(dst, n, 1); }
+ /* n points, each step-th of the buffer's (every 4th sample): a window of 4 n step samples, from a rising zero crossing */
+-int k_audio_scope_step(int8_t *dst, int n, int step)
++K_SMALL int k_audio_scope_step(int8_t *dst, int n, int step)
+ {
+     const int w = scope_w;
+     int k, start = 0, got, span;
+@@ -418,13 +425,23 @@ int k_audio_scope_step(int8_t *dst, int n, int step)
+     for(got = 0; got < n; got++) { const int x = scope_at(w + start + got * step) >> 5; dst[got] = (int8_t)(x > 127 ? 127 : x < -127 ? -127 : x); }   /* (a loud track flattens at the top: the picture, not the sound) */
+     return got;
+ }
+-int k_audio_wave(int k)   /* (MuckeFM 0.8.36) point k (0 .. 127) of a 23 ms window from a rising zero crossing, as loud as it is; k 0 finds the window */
++K_SMALL int k_audio_wave(int k)   /* (MuckeFM 0.8.36) point k (0 .. 127) of a 23 ms window from a rising zero crossing, as loud as it is; k 0 finds the window */
+ {
+     static uint16_t at;
+     int i;
+     if(!k) { const int w = scope_w; for(i = 1; i < SCOPE_N / 2 && !(scope_buf[(w + i - 1) & (SCOPE_N - 1)] < 0 && scope_buf[(w + i) & (SCOPE_N - 1)] >= 0); i++) {} at = (uint16_t)(w + i); }
+     return scope_at(at + 2 * k);
+ }
++K_SMALL int k_audio_land(int16_t *z)   /* (MuckeFM) the newest sound, for its spectrum: 46 ms at 5.5 kHz (256 points), then 3 ms at 44.1 kHz (128); 0: not there yet */
++{
++    const int w = scope_w;
++    int i;
++    if(snap_n < 128) return 0;
++    for(i = 0; i < 256; i++) z[i] = (int16_t)((scope_at(w + 2 * i) + scope_at(w + 2 * i + 1)) / 2);
++    memcpy(z + 256, snap_buf, sizeof snap_buf);
++    snap_n = 0;
++    return 1;
++}
+ 
+ /* the chain's entry in hand sounds: its scene's patterns (an unused scene: every track rests), its bars counted */
+ static void chain_cells(KAudio *a)
+@@ -627,7 +644,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+         }
+         lfx_merge(a, a->lfx_step);
+     }
+-    scope_t = (uint8_t)(p->track >= 0 && p->track < K_TRACKS ? p->track : 0); /* effect instances and synth voices share the same single-audio-owner rule */
++    scope_t = (uint8_t)(p->dice.on == K_DICE_BOARD ? K_TRACKS : p->track >= 0 && p->track < K_TRACKS ? p->track : 0); /* effect instances and synth voices share the same single-audio-owner rule */
+     for(i = 0; i < 2; i++) {   /* the buses' TONE and RTN (BUS 1 / BUS 2's third and fourth: one pair for the song) */
+         const KVal *bp = p->params[0][i ? K_PAGE_BUS2 : K_PAGE_BUS1];
+         a->bus_tone_q15[i] = 1500 + bound(bp[2], 0, 100) * 312;   /* 0: dark (~350 Hz) .. 100: open */
+@@ -2049,6 +2066,11 @@ static void mix_block(KAudio *a)
+             for(i = 0; i < CTL; i++) { ml = least(ml, a->bl[i] < 0 ? -a->bl[i] : a->bl[i]); mr = least(mr, a->br[i] < 0 ? -a->br[i] : a->br[i]); }
+             a->pk_out[0] = (uint16_t)least(a->pk_out[0], ml >> 7); a->pk_out[1] = (uint16_t)least(a->pk_out[1], mr >> 7);   /* (the meters in Q15) */
+         }
++        if(scope_t == K_TRACKS) {   /* (Song Dice's board: the whole song, Q15) */
++            int32_t mid[CTL];
++            for(i = 0; i < CTL; i++) mid[i] = (a->bl[i] + a->br[i]) >> 8;
++            scope_take(mid, CTL);
++        }
+     }
+ }
+ 
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 43222f8..2aa75d8 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -242,6 +242,7 @@ void k_audio_note(KAudio *audio, int track, int note, int velocity, int on);
+ /* the scope: the track in hand's sound (after its engine and inserts), n points (64 at most) from a rising zero crossing; how many */
+ int k_audio_scope(int8_t *dst, int n);
+ int k_audio_wave(int k);   /* (MuckeFM 0.8.36) the same sound, point k of 128 over 23 ms, not flattened; ask 0 first */
++int k_audio_land(int16_t *z);   /* (MuckeFM) the newest samples, 256 for the lows and 128 for the highs (the sound landscape, draw_land.c); 0: not yet */
+ int k_audio_scope_step(int8_t *dst, int n, int step);   /* (MuckeFM) each step-th point: a longer window (the setting Scope) */
+ uint32_t k_audio_lfo_phase(int track, int32_t *fade);   /* (MuckeFM) the track's LFO now: phase (2^32 a cycle), fade-in 0 .. 32767 */
+ uint32_t k_audio_lfo_cycles(int track);   /* (MuckeFM) the cycles it has ended so far (the LFO picture's sweep) */
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 8016e2c..b8c3e91 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -4,6 +4,7 @@
+  * the beat; the dice blow the name apart and it comes together as the new song. Under it the keys as they lie, with what
+  * each does in this step. All from the app's own state: nothing kept here. Integers only */
+ #include "draw_int.h"
++#include "draw_land.h"
+ #include "kreisel_save.h"
+ #include <stdio.h>
+ #include <string.h>
+@@ -299,6 +300,7 @@ static void board(const KApp *a)
+         for (i = 0; i < 18; i++) r |= (i < 5 ? m->pin[0] >> (i + 4) & 1u : i < 7 ? m->pin[1] >> (i + 1) & 1u : i < 10 ? m->pin[2] >> i & 1u : i < 14 ? m->clk >> i & 1u : w >> (23 - (i - 14) * 2) & 1u) << i;
+         bits[at = (at + 1u) % 11u] = r;
+         for (k = 0; k < 11; k++) for (i = 0; i < 18; i++) ui_fill(CX0 + 5 + i * 3, CY0 + 28 + k * 3, 2, 2, bits[k] >> i & 1 ? XHUE[i < 5 ? 0 : i < 7 ? 4 : i < 10 ? 2 : i < 14 ? 1 : 3] : 0x23272B); }
++    land_frame(a, (KRect){CX0 + 2, CY0 + 26, CS - 4, CS - 28}, 5);   /* (the sound landscape, over the bits or the bars) */
+     ui_rrf(CX0 + 1, CY0 + 1, CS - 2, 24, 2, k_mix(0x23272B, 0xFF2E74, load > 80 ? 100 : 20 + load), CHIP);
+     snprintf(s, sizeof s, "%d%%", load);
+     g_pix5(&cv, CX0 + 8, CY0 + 6, s, WHITE, 2);
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 157293e..fa3434b 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -14,6 +14,7 @@
+  *   toast  over the band's foot: a status (Saved, a question) while it lasts, else a page's key hint when it is not the common
+  *          pair (SELECT row, PRESETS preset) for 2 s after the page opens (frame_chrome) */
+ #include "draw_int.h"
++#include "draw_land.h"
+ #include "kreisel_plugin_ui.h"
+ #include "kreisel_audio.h"
+ 
+@@ -600,6 +601,8 @@ void frame_close(KApp *a, const KBand *b)
+     if (!((a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT) && k_plugin_layout(a->sound[a->track], a->page == K_PAGE_EDIT ? K_LPAGE_EDIT : K_LPAGE_SOUND, k_screen_kind(CVW, CVH))))
+         foot_preset(a, pic.y + pic.h - g_text_h(GF_S) - 1, pic.x + pic.w - 8);   /* (MuckeFM: a sound page with no chain: its preset at the foot all the
+                                                  * same; not over a plugin's own layout, which draws to the picture's foot: its toast says it) */
++    {   const int y = pic.y - 1 + (a->stage ? 34 : 0);   /* (the live mode: under the scene's number) */
++        land_frame(a, (KRect){0, (int16_t)y, (int16_t)CVW, (int16_t)(r.y - y)}, 9); }   /* (the sound landscape, over the picture) */
+     fpre_done = 0;
+     fch_on = 0;   /* (the frame closed: no chain for a picture drawn after it, draw_rows called alone) */
+     draw_band(a, b, r);
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 8a4d79e..68db2b8 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -241,6 +241,7 @@ int dialogs_drawn(void);   /* 1: this device answers them with keys, the box dra
+ void draw_header(const KApp *a);
+ int dice_where(const KApp *a, char *s, size_t n);   /* (draw_dice.c) */
+ void ui_strip(KRect r, int level, int m, const KVal *eq, int on, int off, uint32_t hue);   /* (draw_synth.c) */
++uint32_t low_high(int p);   /* (draw_synth.c) a colour from low (0) to high (255) */
+ void dice_worn(const KApp *a);
+ void dice_draw(const KApp *a);   /* (draw_dice.c) */
+ /* draw_cards.c */
+diff --git a/src/ui/draw_land.c b/src/ui/draw_land.c
+new file mode 100644
+index 0000000..0bc2bd0
+--- /dev/null
++++ b/src/ui/draw_land.c
+@@ -0,0 +1,200 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* (MuckeFM) The sound landscape: what a turn did to the whole sound, not to the knob's value. While a hand turns something the finished
++ * sound's spectrum (after the engine, the filter, the envelope, the inserts: k_audio_land) lies translucent over the picture, low at the
++ * left, high at the right: the front ridge the sound now, behind it how it came there, a dashed white line how it was before the turn.
++ * The more was turned the denser; gone at the tempo of the hand. Over the desks too, in the live mode over the track list. On Song Dice's board and in its workshop small, inside the chip.
++ * Integers only. Levels in a quarter of a dB, 0 .. 255 */
++#include "draw_land.h"
++
++#define N LAND_N
++#define ROWS 10   /* (the front one, and nine behind it) */
++#define SLOTS 3
++#define ROW_MS 80u
++static struct {
++    uint32_t at, move_ms, row_ms, heard_ms;
++    int key, loud, loud_ms, amt, op, gone_ms, seen, k, warm, head, due, src, lvl;   /* (lvl: its fader before the turn) */
++    uint8_t before[N], row[ROWS][N];   /* (row[head]: now; while nothing is turned how it sounds over a second or two) */
++    uint8_t slot[SLOTS][N];     /* the loudest of each band, in the last stretches of sound */
++} L;
++
++/* the bands of z: 256 points at 5.5 kHz (the lows), 128 at 44.1 kHz (the highs); five an octave from 50 Hz. Each band a tone's
++ * filter (Goertzel's) over ten of its waves, or all there are, faded in and out: as wide as the bands lie apart, a noise as even as a tone */
++int land_bands(const int16_t *z, uint8_t *out)
++{
++    int i, m = 7, up = 0, most = 0, at = 594 * 16;   /* (at: 50 Hz in waves in 256 samples, Q12; each band 1.148 of the last) */
++    for (i = 0; i < 384; i++) if (abs(z[i]) > m) m = abs(z[i]);
++    while (m << up < 16384) up++;
++    for (i = 0; i < N; i++, at = at * 147 >> 7) {
++        const int high = i > 27, c = at >> 4 + 3 * high, all = 655360 / c, all_z = 256 >> high, n = all > all_z ? all_z : all, step = 131072 / n, cs = g_isin(((uint32_t)c << 16) + 0x40000000u);
++        int s1 = 0, s2 = 0, j, v;
++        for (j = 0; j < n; j++) {
++            const int q = (2 * j < n ? j : n - j) * step >> 8, x = (z[256 * high + (all_z - n) / 2 + j] * (1 << up) >> 2) * (q * q * (384 - q) >> 9) >> 14, s = x + k_mulsh(cs, s1, 13) - s2;
++            s2 = s1; s1 = s;
++        }
++        s1 = (s1 - k_mulsh(cs, s2, 14)) * 16 / n; s2 = k_mulsh(g_isin((uint32_t)c << 16), s2, 14) * 16 / n;
++        v = ((g_log2((uint32_t)(s1 * s1 + s2 * s2) | 1u) >> 16) + 4096) * 12 / 256 - 24 * up - 130;
++        if (v > 0) v += i * 13 >> 3;   /* (2 dB an octave: as an ear weighs it, and the eye) */
++        v = v < 0 ? 0 : v > 255 ? 255 : v;
++        if (v > most) most = v;
++        out[i] = (uint8_t)v;
++    }
++    return most;
++}
++/* what became of it, in a word; 0: too little to say */
++int land_word(const uint8_t *was, const uint8_t *is, int least)
++{
++    int d[2] = {0, 0}, w[2] = {4, 4}, i, lo, hi;
++    for (i = 0; i < N; i++) { d[i >= N / 2] += is[i] - was[i]; w[i >= N / 2] += (is[i] | was[i]) != 0; }   /* (where there is sound) */
++    lo = d[0] / w[0]; hi = d[1] / w[1];
++    if (w[0] < 8) lo = hi;   /* (next to nothing in that half: as the other) */
++    if (w[1] < 8) hi = lo;
++    if (abs(lo) < least && abs(hi) < least) return 0;
++    if ((lo > 0) == (hi > 0) && 6 * abs(hi - lo) < abs(lo + hi)) return lo > 0 ? LAND_LOUDER : LAND_SOFTER;
++    if (abs(hi) >= abs(lo)) return hi > 0 ? LAND_BRIGHTER : LAND_DARKER;
++    return lo > 0 ? LAND_FULLER : LAND_THINNER;
++}
++static void listen(int lvl, int span)   /* the spectrum, when new sound is there: the loudest of the last SLOTS spans of sound, lvl louder; its average while nothing is turned */
++{
++    int16_t z[384];
++    uint8_t b[N], *const line = L.row[L.head];
++    int i, j, slow, e, dt = (int)(now - L.at);
++    if ((unsigned)dt < (L.amt ? 25u : 60u) || !k_audio_land(z)) return;
++    if ((unsigned)dt > 80u) dt = 80;
++    L.at = now;
++    e = land_bands(z, b);
++    L.loud -= dt / (e <= 24 ? 16 : L.amt ? 6 : 8);   /* (30 dB a second; slower in a rest, faster after a hand) */
++    if (e > L.loud) L.loud = e;
++    if (e > L.loud - 48) {   /* where it sounds, not where it dies away: so a rhythm stands still */
++        uint8_t *s = L.slot[L.k];
++        if ((L.loud_ms += dt) > span) { L.loud_ms = 0; L.k = L.k ? L.k - 1 : SLOTS - 1; memset(s = L.slot[L.k], 0, N); }
++        for (i = 0; i < N; i++) if (b[i] > s[i]) s[i] = b[i];
++        if (e > 24) L.heard_ms = now;
++    }
++    if (e > 24) L.warm += L.warm < 20;
++    else if (!L.amt) return;
++    for (i = 0; i < N; i++) {
++        int v = 0;
++        slow = L.amt ? 2 : L.warm;
++        for (j = 0; j < SLOTS; j++) if (L.slot[j][i] > v) v = L.slot[j][i];
++        v = !v || v + lvl < 0 ? 0 : v + lvl > 255 ? 255 : v + lvl;
++        v -= line[i];
++        if (v > 0 && slow > 5) slow = 5;   /* (a note after a rest: soon; down: slowly) */
++        line[i] = (uint8_t)(line[i] + (v + (v > 0 ? slow - 1 : 1 - slow)) / slow);
++    }
++}
++
++/* a pixel towards c, a of 32 */
++#ifdef KREISEL_PX16
++static uint32_t ink(uint32_t c) { c = GPIX(c); return (c | c << 16) & 0x07E0F81Fu; }
++static void tint(gpix_t *p, uint32_t c, int a) { const uint32_t d = (*p | (uint32_t)*p << 16) & 0x07E0F81Fu, v = (d * (uint32_t)(32 - a) + c * (uint32_t)a) >> 5 & 0x07E0F81Fu; *p = (gpix_t)(v | v >> 16); }
++static void dim(int x0, int y, int w, int h, int a)   /* the picture there darker: two pixels at a time */
++{
++    const uint32_t m = 0x07E0F81Fu, k = (uint32_t)(32 - a);
++    for (; h; h--, y++) {
++        uint32_t *p = (uint32_t *)(void *)(cv.px + y * cv.w + x0);
++        int x;
++        for (x = w / 2; x; x--, p++) { const uint32_t v = *p; *p = ((v & m) * k >> 5 & m) | (((v & ~m) >> 5) * k & ~m); }
++    }
++}
++#else
++static void dim(int x0, int y, int w, int h, int a) { g_rrect_a(&cv, x0, y, w, h, 0, 0, a * 8); }
++static uint32_t ink(uint32_t c) { return c; }
++static void tint(gpix_t *p, uint32_t c, int a) { *p = GPIX(k_mix(GPIX_RGB(*p), c, a * 25 / 8)); }
++#endif
++static int at(const uint8_t *v, int i) { return (unsigned)i < N ? v[i] : 0; }
++static int height(const uint8_t *v, int u)   /* the line at u (a band, Q8): a smooth one through its bands (a quadratic B-spline), out to nothing at both ends; a quarter of a dB, Q4 */
++{
++    const int f = u & 255, g = 256 - f, i = (u >> 8) - 1;
++    return (at(v, i - 1) * g * g + at(v, i + 1) * f * f + at(v, i) * (131072 - g * g - f * f)) >> 13;
++}
++static void draw(const KRect *r, int n, int lvl)
++{
++    int16_t sky[240];   /* over what a ridge is seen, a column: the nearer ones' tops */
++    const int X = r->x, W = r->w, H = r->h, end = r->y + H, op = L.op, late = (int)(now - L.row_ms) * 256 / (int)ROW_MS;
++    int i, k, x, y, top = 130, span;
++    for (i = 0; i < N; i++) if (L.before[i] + 40 > top) top = L.before[i] + 40;   /* (10 dB of room over it) */
++    span = top < 220 ? top : 220;   /* (55 dB at most) */
++    for (i = 0; i < 240; i++) sky[i] = (int16_t)end;
++    dim(X, r->y, W, H, op * 14 >> 8);   /* the picture under it: still plain to see */
++    for (k = 0; k <= n + 1; k++) {   /* from the front to the back, each only over those before it; at last the sound before, where the front is */
++        const int front = !k, dashed = k > n, t = front || dashed ? 256 : 256 - ((k - 1) * 256 + (late > 256 ? 256 : late)) / n;   /* t: 256 the front, 0 the farthest */
++        const int w = W * (175 + (60 * t >> 8)) >> 8, foot = end - (H * (124 - (102 * t >> 8)) >> 8), h = H * (80 + (90 * t >> 8)) / span;   /* (h: Q8) */
++        const int a = op * (front ? 32 : dashed ? 30 : 3 + (25 * t >> 8)) >> 8, half = (front ? 17 : dashed ? 11 : 6 + (5 * t >> 8)) + 8, du = ((N + 2) << 16) / w, fade = 6000 / H;   /* half: half its width and its soft edge, 1/16 px */
++        const uint8_t *const v = dashed ? L.before : L.row[(L.head + k) % ROWS];
++        int u = 0, y0 = foot * 16, dash = 0, step = 0, len = 0, near = 0;
++        uint32_t hue = 0x07E0F81Fu;
++        for (i = 0, x = (W - w) / 2; i < w; i++, x++, u += du, y0 += step) {
++            int low, d, c;
++            const int up = y0 >> 4;
++            gpix_t *p;
++            if (!(i & 1)) {   /* (its height each second column, straight between) */
++                c = height(v, (u + 2 * du) >> 8) - (top - span) * 16;
++                step = (foot * 16 - (c > 0 ? c * h >> 8 : 0) - y0) / 2; c = abs(step);
++                len = 16 + c * c / (c + 20); near = 4096 / len;   /* (a pixel across is so long a way along it, 1/16) */
++                if (!dashed) hue = ink(low_high(u * 6 >> 16));
++            }
++            dash += len;
++            low = dashed ? end : sky[x];
++            if (up < sky[x]) sky[x] = (int16_t)up;
++            if (dash & 128 & -dashed) continue;
++            d = half * len >> 4; c = front ? foot : ((y0 + d) >> 4) + 1;
++            if (c < low) low = c;
++            y = ((y0 - d) >> 4) - 5 * front;
++            if (y < r->y) y = r->y;
++            p = cv.px + y * cv.w + X + x;
++            for (d = y * 16 + 8 - y0; y < low; y++, d += 16, p += cv.w) {
++                const int m = abs(d) * near >> 8;
++                c = (half - m) * 2;
++                if (front) {   /* its glow; under it its colour, darker to the foot */
++                    if (m < 80) { const int glow = (80 - m) * (80 - m) >> 9; if (glow > c) c = glow; }
++                    if (d > 0) { const int fill = 2 + ((foot - y) * fade >> 8); if (fill > c) c = fill; }
++                }
++                if (c > 0) tint(p, hue, (c > 32 ? 32 : c) * a >> 5);
++            }
++        }
++    }
++    if (W > 200) {
++        static const char SAY[7][9] = {"", "Brighter", "Darker", "Louder", "Softer", "Fuller", "Thinner"};
++        const uint32_t c = ui_faint(op > 100 ? 100 : op);
++        dim(0, r->y, 240, 20, op * 27 >> 8);
++        ui_text(9, r->y + 3, GF_M, SAY[lvl > L.lvl + 9 ? LAND_LOUDER : lvl < L.lvl - 9 ? LAND_SOFTER : land_word(L.before, L.row[L.head], 9)], c);
++        ui_right(230, r->y + 5, "-- before", c);
++    }
++}
++void land_frame(const KApp *a, KRect r, int n)
++{
++    const KDice *const d = &a->dice;
++    const int src = d->on == K_DICE_BOARD ? K_TRACKS : a->track, steps = (uint16_t)(a->turned - L.seen), key = (int)(d->kk_ms ^ d->kn_ms << 1 ^ d->syl_ms << 2);
++    int amount = 0, speed = 0, age, i;
++    const int lvl = src < K_TRACKS ? (a->params[src][K_PAGE_MIXER][0] - 90) * 2 : 0;   /* (the track as its fader lets it through: half a dB a step) */
++    if (!ui_framed() || cv.s > 1) return;
++    if (src != L.src) { memset(&L, 0, sizeof L); L.src = src; L.key = key; }
++    if (key != L.key && d->said < 9) L.due = 256;
++    L.seen = a->turned; L.key = key;
++    listen(lvl, src == K_TRACKS || k_is_drum(a, src) ? 170 : 100);   /* (a rhythm: a beat long) */
++    age = (int)(now - L.move_ms);
++    if (age < 800 && (int)(L.heard_ms - L.move_ms) < 80) age = 0;   /* (no note since: it waits for one) */
++    if (L.amt && age > L.gone_ms + 500) L.amt = L.warm = 0;   /* (the turn is over: the next has a "before" of its own) */
++    if (!L.heard_ms || (now - L.heard_ms > 2500u && !a->playing) ||   /* (a rest of a song that plays: how it last was) */
++        (!d->on && (!(k_desk(a) || (a->stage && a->page == K_PAGE_HOME) || 1u << a->page & (1u << K_PAGE_SOUND | 1u << K_PAGE_EDIT | 1u << K_PAGE_ENV1 | 1u << K_PAGE_ENV2 | 1u << K_PAGE_LFO | 1u << K_PAGE_FX)) || a->hold_step >= 0 || a->tools_open ||
++                    a->smenu_open || a->group_held >= 0 || k_asks(a)))) { L.amt = L.due = 0; return; }
++    if (d->on) {
++        if (d->on == K_DICE_SHOP || !(d->tp || d->n_ld || d->nx)) { amount = L.due; L.due = 0; }   /* (when it takes effect, not while it waits for the one) */
++    } else if (steps) { amount = (L.amt ? 0 : 70) + steps * 7; speed = steps * 30000 / (age + 20); }   /* (40 steps a second: fast) */
++    if (amount) {
++        if (!L.amt) {
++            memcpy(L.before, L.row[L.head], N);
++            for (i = 0; i < ROWS; i++) memcpy(L.row[i], L.before, N);
++            L.op = 0; L.lvl = lvl; L.gone_ms = 1200; L.row_ms = now;
++        }
++        amount += L.amt; L.amt = amount > 256 ? 256 : amount;
++        L.gone_ms = d->on ? 1900 : (L.gone_ms + 1200 - (speed > 850 ? 850 : speed)) / 2;
++        L.move_ms = now; age = 0;
++    }
++    if (!L.amt) return;
++    i = L.amt * (L.gone_ms - age) * 2 / L.gone_ms; i = i > L.amt ? L.amt : i < 0 ? 0 : i;   /* (whole for half its time, then down) */
++    L.op = i > L.op ? (L.op + i + 1) >> 1 : i;
++    if (now - L.row_ms >= ROW_MS) { uint8_t *const was = L.row[L.head]; L.head = L.head ? L.head - 1 : ROWS - 1; memcpy(L.row[L.head], was, N); L.row_ms = now; }
++    if (L.op > 8) draw(&r, n, lvl);
++}
+diff --git a/src/ui/draw_land.h b/src/ui/draw_land.h
+new file mode 100644
+index 0000000..594e055
+--- /dev/null
++++ b/src/ui/draw_land.h
+@@ -0,0 +1,12 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* (MuckeFM) the sound landscape (draw_land.c): what a turn did to the whole sound, over the picture that is there */
++#ifndef KREISEL_DRAW_LAND_H
++#define KREISEL_DRAW_LAND_H
++#include "draw_int.h"
++#define LAND_N 40   /* bands, five an octave from 50 Hz */
++enum { LAND_BRIGHTER = 1, LAND_DARKER, LAND_LOUDER, LAND_SOFTER, LAND_FULLER, LAND_THINNER };
++void land_frame(const KApp *a, KRect r, int n);   /* once a frame: listens, and after a turn draws it in r with n ridges, 11 at most (words: in a wide r) */
++int land_bands(const int16_t *z, uint8_t *out);   /* (z: k_audio_land's 384) the bands, a quarter of a dB a step; the highest */
++int land_word(const uint8_t *was, const uint8_t *is, int least);   /* LAND_*; 0: less than least quarters of a dB */
++#endif
+diff --git a/tests/land_test.c b/tests/land_test.c
+new file mode 100644
+index 0000000..f92c065
+--- /dev/null
++++ b/tests/land_test.c
+@@ -0,0 +1,90 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* (MuckeFM) The sound landscape (src/ui/draw_land.c): a tone's ridge at its place, as loud as it is; the words; drawn after a turn
++ * while it sounds and over the picture alone, gone again, and never without a turn. */
++#include "kreisel.h"
++#include "draw_land.h"
++#include <assert.h>
++#include <math.h>
++
++static void tone(double hz, double amp, uint8_t *b)   /* as k_audio_land gives it */
++{
++    int16_t z[384];
++    int i;
++    for (i = 0; i < 256; i++) z[i] = (int16_t)(hz < 2700 ? amp * sin(6.283185307 * hz * i / 5512.5) : 0);
++    for (i = 0; i < 128; i++) z[256 + i] = (int16_t)(amp * sin(6.283185307 * hz * i / 44100.0 + 1));
++    land_bands(z, b);
++}
++static int peak(const uint8_t *b) { int i, p = 0; for (i = 1; i < LAND_N; i++) if (b[i] > b[p]) p = i; return p; }
++static KApp a;
++static KAudio au;
++static uint32_t t = 100000;
++static float out[2 * 706];
++static void frames(int n, int sound)   /* n pictures of 60 a second, the sound with them */
++{
++    static KCursorVisual c;
++    while (n-- > 0) {
++        t += 16; a.clock_ms = t;
++        k_audio_sync(&au, &a);
++        if (sound) k_audio_render(&au, out, 706);
++        ui_draw(&a, &c, t);
++    }
++}
++static void land_keep(gpix_t *p) { memcpy(p, cv.px, 240 * 240 * sizeof *p); }
++static int differs(const gpix_t *p, int y0, int y1) { int i, n = 0; for (i = y0 * 240; i < y1 * 240; i++) n += cv.px[i] != p[i]; return n; }
++
++int main(void)
++{
++    static const double HZ[] = {100, 200, 400, 1000, 2500, 5000, 9000};
++    setvbuf(stdout, 0, _IONBF, 0);
++    uint8_t x[LAND_N], y[LAND_N];
++    int i;
++    static int16_t z[384];
++    for (i = 0; i < 7; i++) {
++        const int want = (int)lround(5 * log2(HZ[i] / 50));
++        tone(HZ[i], 12000, x);
++        printf("%5.0f Hz: band %d (%d), %d\n", HZ[i], peak(x), want, x[peak(x)]); { int j; for (j = 0; j < LAND_N; j++) printf("%d ", x[j]); printf("\n"); }
++        assert(abs(peak(x) - want) <= 1);
++        assert(x[want > 12 ? want - 12 : want + 14] + 100 < x[want]);   /* (25 dB and more under it two octaves on) */
++        tone(HZ[i], 3000, y);
++        printf("  a quarter of it: %d less\n", x[want] - y[want]);
++        assert(abs(x[want] - y[want] - 48) <= 6);   /* 12 dB */
++    }
++    memset(z, 0, sizeof z); land_bands(z, x); assert(!x[peak(x)]); { int j; for (j = 0; j < LAND_N; j++) printf("%d ", x[j]); printf("\n"); }
++    /* the words */
++    for (i = 0; i < LAND_N; i++) x[i] = (uint8_t)(200 - 4 * i);
++#define SAYS(w, e) do { for (i = 0; i < LAND_N; i++) { const int v = x[i] + (e); y[i] = (uint8_t)(v < 0 ? 0 : v); } assert(land_word(x, y, 10) == (w)); } while (0)
++    SAYS(0, 0); SAYS(0, 6); SAYS(0, i > 20 ? 8 : 0);
++    SAYS(LAND_BRIGHTER, i > 20 ? 50 : 0); SAYS(LAND_DARKER, i > 20 ? -50 : 0);
++    SAYS(LAND_LOUDER, 24); SAYS(LAND_SOFTER, -24);
++    for (i = 0; i < 24; i++) x[i] = 0;
++    SAYS(LAND_SOFTER, i < 24 ? 0 : -24);   /* (highs alone, and less of them) */
++    for (i = 0; i < 24; i++) x[i] = (uint8_t)(200 - 4 * i);
++    SAYS(LAND_FULLER, i < 16 ? 40 : 0); SAYS(LAND_THINNER, i < 16 ? -40 : 0);
++    /* the picture: a held note on a synth, its page; nothing turned: as it was; a turn: over the picture, never the title or the band */
++    {
++        const KProfile *const fm1 = k_profile_find("fm1");
++        static gpix_t none[240 * 240];
++        int mid, far;
++        assert(fm1 && ui_draw_init(fm1, K_THEME_DARK));
++        k_init(&a); k_set_shown(&a, 4); k_set_layout(&a, K_LAY_FM1);
++        k_audio_init(&au, 44100);
++        a.track = 1; a.sound[1] = (KVal)k_engine_find(K_UID('K', 'A', 'N', 'L'));
++        k_open_page(&a, K_PAGE_FX);
++        frames(2, 1); k_audio_note(&au, 1, 45, 100, 1);
++        frames(90, 1); land_keep(none);
++        k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 0, t}); frames(1, 1);
++        assert(differs(none, 27, 167) == 0);   /* (no turn) */
++        k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
++        mid = differs(none, 27, 167); printf("one step: %d points of the picture\n", mid);
++        assert(mid > 2000);
++        for (i = 0; i < 10; i++) { k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, i & 1 ? 4 : -4, t}); frames(2, 1); }
++        frames(4, 1); far = differs(none, 27, 167); printf("turned far: %d\n", far); assert(far >= mid - 50);
++        frames(90, 1); land_keep(none); frames(3, 1);
++        assert(differs(none, 27, 167) == 0);   /* (gone) */
++        k_audio_note(&au, 1, 45, 0, 0); frames(400, 1); land_keep(none);
++        k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
++        assert(differs(none, 40, 120) == 0);   /* (silent: none) */
++    }
++    return 0;
++}

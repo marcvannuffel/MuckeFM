@@ -50,10 +50,11 @@ d.press("HOME", after=200); d.dice()
 for _ in range(3):
     d.turn("SELECT", 1, after=80)   # Goa Prog
 d.press("W3", after=3000); ok("a song plays", loud() > 0); d.press("OCT-", after=600); ok("OCT-: the sound alone", shop() and loud() > 0); shot("1_shop")
-d.press("B2", after=1500); s = bars(); d.press("W5", after=1200); ok("a key: another sound, it plays on", bars() != s and loud() > 0); shot("2_new")
-s2 = bars(); d.press("B6", after=700); ok("BACK: the one before", bars() == s); d.press("B6", after=700); ok("BACK again: forward", bars() == s2)
+d.press("B2", after=3200); s = bars(); d.press("W5", after=1200); ok("a key: another sound, it plays on", bars() != s and loud() > 0); shot("2_new")
+d.wait(2200); s2 = bars(); d.press("B6", after=2900); ok("BACK: the one before", bars() == s); d.press("B6", after=2900);   # (the sound landscape over the bars is gone by then)
+ok("BACK again: forward", bars() == s2)
 for k in range(1, 5):
-    s = bars(); d.turn("K%d" % k, 1, after=300); shot("3_K%d" % k); d.wait(700); ok("K%d%s" % (k, ": its values" if k < 4 else ": effects, the values stay"), (bars() != s) == (k < 4) and loud() > 0)
+    s = bars(); d.turn("K%d" % k, 1, after=300); shot("3_K%d" % k); d.wait(2600); ok("K%d%s" % (k, ": its values" if k < 4 else ": effects, the values stay"), (bars() != s) == (k < 4) and loud() > 0)
 run = best = 0; d.peak()
 for i in range(8):
     d.press("W%d" % (i + 1), ms=60, after=0)
