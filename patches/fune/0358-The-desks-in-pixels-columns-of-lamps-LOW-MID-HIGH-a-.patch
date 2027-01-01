@@ -1,0 +1,299 @@
+From 23932c97ec7001191a32a5cbd7f60e3683def954 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 03:19:48 +0100
+Subject: [PATCH 358/361] The desks in pixels: columns of lamps, LOW MID HIGH a
+ stepped line from warm to cool; the drum recipes hold only what they have: 3
+ KB less of the flash, every sound bit for bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/drum_kreisel.c  | 129 ++++++++++++++++++++++----------------------
+ src/ui/draw_mixer.c |   4 +-
+ src/ui/draw_synth.c |  44 +++++++++------
+ 3 files changed, 96 insertions(+), 81 deletions(-)
+
+diff --git a/src/drum_kreisel.c b/src/drum_kreisel.c
+index e0a2e8a..546f56a 100644
+--- a/src/drum_kreisel.c
++++ b/src/drum_kreisel.c
+@@ -30,7 +30,8 @@ typedef struct { dpf_t f; int16_t lvl; dpe_t e; uint8_t teeth; } dpn_t;
+ typedef struct { uint8_t n, sine, duty, xr; uint16_t hz[8]; dpf_t f; int16_t lvl; uint8_t drive; dpe_t e; } dpm_t;
+ typedef struct {
+     const char *name; char lab[3];
+-    dpo_t o[3]; dpn_t n[2]; const dpm_t *m;                 /* (MuckeFM: only where a piece has metal: 1 KB of the flash) */
++    uint8_t no, nn; const dpo_t *o; const dpn_t *n; const dpm_t *m;   /* (MuckeFM 0.9.5: only the oscillators and noises a piece has: 3 KB of the flash) */
++                                                                            /* (MuckeFM: only where a piece has metal: 1 KB of the flash) */
+     uint8_t clip, cdrive; uint16_t lp, hp;                 /* the clip and its drive (x 4), the output filters (Hz; 0 none) */
+     uint8_t tone; uint16_t tlo, thi;                       /* what TONE moves, and between what */
+     uint8_t range;                                         /* TUNE: +- semitones */
+@@ -66,93 +67,93 @@ static const dteeth_t DP_TEETH[2] = {
+ #pragma GCC diagnostic ignored "-Wmissing-field-initializers"   /* (a piece names only the parts it has) */
+ static const dpiece_t DP[] = {
+     /* kicks */
+-    {"T8 BD", "BD", {OSC(DW_SINE, 52, 1.0, 1.4, 1.5, EXPD(65))}, {{NOF}}, 0, DC_SOFT, 6, 2028, 0, TK_TILT, 304, 300, 7, 0, LV(1.1)},
+-    {"T9 BD", "BD", {OSC(DW_TRI, 49, 1.0, 4.5, 17, ENV(0, 0, 40, 44, 0, 0, DE_DECAY))},
+-        {NOI(FLT(DF_LP, 6000, .7, DF_NONE, 0, 0), .5, ENV(0, 0, 1.5, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 7, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.0)},
+-    {"K5 BD", "BD", {OSC(DW_SINE, 55.5, 1.0, .4, 4, ENV(0, 0, 0, 26, 45, 82, DE_DECAY))},
+-        {NOI(FLT(DF_HP, 4200, .7, DF_LP, 5200, .7), .3, EXPD(1.6), 0)}, 0, DC_SOFT, 5, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.6)},
++    {"T8 BD", "BD", 1, 0, (const dpo_t[]){OSC(DW_SINE, 52, 1.0, 1.4, 1.5, EXPD(65))}, 0, 0, DC_SOFT, 6, 2028, 0, TK_TILT, 304, 300, 7, 0, LV(1.1)},
++    {"T9 BD", "BD", 1, 1, (const dpo_t[]){OSC(DW_TRI, 49, 1.0, 4.5, 17, ENV(0, 0, 40, 44, 0, 0, DE_DECAY))},
++        (const dpn_t[]){NOI(FLT(DF_LP, 6000, .7, DF_NONE, 0, 0), .5, ENV(0, 0, 1.5, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 7, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.0)},
++    {"K5 BD", "BD", 1, 1, (const dpo_t[]){OSC(DW_SINE, 55.5, 1.0, .4, 4, ENV(0, 0, 0, 26, 45, 82, DE_DECAY))},
++        (const dpn_t[]){NOI(FLT(DF_HP, 4200, .7, DF_LP, 5200, .7), .3, EXPD(1.6), 0)}, 0, DC_SOFT, 5, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.6)},
+     /* snares */
+-    {"T8 SD", "SD", {OSC(DW_SINE, 173.4, .8, 0, 0, EXPD(15)), OSC(DW_SINE, 336, .55, 0, 0, EXPD(10))},
+-        {NOI(FLT(DF_HP, 2750, .7, DF_LP, 5500, .7), .9, EXPD(30), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.5)},
+-    {"T9 SD", "SD", {OSC(DW_TRI, 180, .8, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY)), OSC(DW_TRI, 285, .35, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY))},
+-        {NOI(FLT(DF_HP, 4050, 1.3, DF_NONE, 0, 0), .5, EXPD(4), 0), NOI(FLT(DF_LP, 8500, 1.9, DF_HP, 1540, .7), .7, ENV(0, 0, 24, 40, 0, 0, DE_DECAY), 0)},
++    {"T8 SD", "SD", 2, 1, (const dpo_t[]){OSC(DW_SINE, 173.4, .8, 0, 0, EXPD(15)), OSC(DW_SINE, 336, .55, 0, 0, EXPD(10))},
++        (const dpn_t[]){NOI(FLT(DF_HP, 2750, .7, DF_LP, 5500, .7), .9, EXPD(30), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.5)},
++    {"T9 SD", "SD", 2, 2, (const dpo_t[]){OSC(DW_TRI, 180, .8, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY)), OSC(DW_TRI, 285, .35, .045, 20, ENV(2, 0, 0, 32, 0, 0, DE_DECAY))},
++        (const dpn_t[]){NOI(FLT(DF_HP, 4050, 1.3, DF_NONE, 0, 0), .5, EXPD(4), 0), NOI(FLT(DF_LP, 8500, 1.9, DF_HP, 1540, .7), .7, ENV(0, 0, 24, 40, 0, 0, DE_DECAY), 0)},
+         0, DC_SOFT, 6, 0, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
+-    {"K7 SD", "SD", {OSC(DW_SINE, 226, .7, 0, 0, EXPD(37))},
+-        {NOI(FLT(DF_HP, 2400, .7, DF_LP, 12000, .7), 1.0, ENV(0, 0, 0, 45, 90, 12, DE_DECAY), 0)}, 0, DC_SOFT, 6, 7100, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
++    {"K7 SD", "SD", 1, 1, (const dpo_t[]){OSC(DW_SINE, 226, .7, 0, 0, EXPD(37))},
++        (const dpn_t[]){NOI(FLT(DF_HP, 2400, .7, DF_LP, 12000, .7), 1.0, ENV(0, 0, 0, 45, 90, 12, DE_DECAY), 0)}, 0, DC_SOFT, 6, 7100, 0, TK_NOISE, 0, 0, 7, 0, LV(1.0)},
+     /* toms, conga */
+-    {"T8 TOM", "TM", {OSC(DW_SINE, 125, 1.0, .2, 3, EXPD(60))},
+-        {NOI(FLT(DF_LP, 380, .7, DF_NONE, 0, 0), .35, EXPD(75), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 12, 0, LV(1.0)},
+-    {"T9 TOM", "TM", {OSC(DW_TRI, 110, 1.0, .1, 180, EXPD(110)), OSC(DW_TRI, 198, .55, .1, 180, EXPD(50)), OSC(DW_TRI, 330, .42, .1, 180, EXPD(22))},
+-        {NOI(FLT(DF_BP, 3000, 1.2, DF_NONE, 0, 0), .6, EXPD(2), 0)}, 0, DC_SOFT, 5, 0, 0, TK_TILT, 200, 1500, 12, 0, LV(.9)},   /* (TONE
++    {"T8 TOM", "TM", 1, 1, (const dpo_t[]){OSC(DW_SINE, 125, 1.0, .2, 3, EXPD(60))},
++        (const dpn_t[]){NOI(FLT(DF_LP, 380, .7, DF_NONE, 0, 0), .35, EXPD(75), 0)}, 0, DC_SOFT, 4, 0, 0, TK_NOISE, 0, 0, 12, 0, LV(1.0)},
++    {"T9 TOM", "TM", 3, 1, (const dpo_t[]){OSC(DW_TRI, 110, 1.0, .1, 180, EXPD(110)), OSC(DW_TRI, 198, .55, .1, 180, EXPD(50)), OSC(DW_TRI, 330, .42, .1, 180, EXPD(22))},
++        (const dpn_t[]){NOI(FLT(DF_BP, 3000, 1.2, DF_NONE, 0, 0), .6, EXPD(2), 0)}, 0, DC_SOFT, 5, 0, 0, TK_TILT, 200, 1500, 12, 0, LV(.9)},   /* (TONE
+                                                                          * the 2 ms stick noise's level was hardly heard: a tilt) */
+-    {"K7 TOM", "TM", {OSC(DW_SINE, 129, 1.0, .19, 60, EXPD(88))},
+-        {NOI(FLT(DF_BP, 774, 1.1, DF_NONE, 0, 0), .15, EXPD(12), 0)}, 0, DC_SOFT, 4, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.0)},
+-    {"T8 CNG", "CG", {OSC(DW_SINE, 250, 1.0, .2, 2, EXPD(40))}, {{NOF}}, 0, DC_SOFT, 4, 2700, 0, TK_TILT, 611, 1000, 12, 0, LV(1.0)},
++    {"K7 TOM", "TM", 1, 1, (const dpo_t[]){OSC(DW_SINE, 129, 1.0, .19, 60, EXPD(88))},
++        (const dpn_t[]){NOI(FLT(DF_BP, 774, 1.1, DF_NONE, 0, 0), .15, EXPD(12), 0)}, 0, DC_SOFT, 4, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.0)},
++    {"T8 CNG", "CG", 1, 0, (const dpo_t[]){OSC(DW_SINE, 250, 1.0, .2, 2, EXPD(40))}, 0, 0, DC_SOFT, 4, 2700, 0, TK_TILT, 611, 1000, 12, 0, LV(1.0)},
+     /* rims, claves */
+-    {"T8 RS", "RS", {OSC(DW_SINE, 455, 1.0, 0, 0, EXPD(2.2)), OSC(DW_SINE, 1667, .2, 0, 0, EXPD(2.2))}, {{NOF}}, {0},
++    {"T8 RS", "RS", 2, 0, (const dpo_t[]){OSC(DW_SINE, 455, 1.0, 0, 0, EXPD(2.2)), OSC(DW_SINE, 1667, .2, 0, 0, EXPD(2.2))}, 0, {0},
+         DC_ASYM, 12, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.7)},
+-    {"T9 RS", "RS", {OSC(DW_SINE, 221, 1.0, 0, 0, EXPD(17)), OSC(DW_SINE, 459, .6, 0, 0, EXPD(8.3))},
+-        {NOI(FLT(DF_HP, 3000, .7, DF_NONE, 0, 0), .12, EXPD(1), 0)}, 0, DC_ASYM, 30, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.6)},
+-    {"K5 RS", "RS", {OSC(DW_SINE, 500, 1.0, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)), OSC(DW_SINE, 1467, .22, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)),
+-        OSC(DW_SINE, 2400, .07, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY))}, {{NOF}}, 0, DC_SOFT, 6, 0, 0, TK_TILT, 300, 3000, 7, 0, LV(.9)},
+-    {"T8 CL", "CL", {OSC(DW_SINE, 2420, 1.0, 0, 0, EXPD(7.6))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
+-    {"K5 CL", "CL", {OSC(DW_SINE, 2470, 1.0, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)), OSC(DW_SINE, 6897, .025, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)),
+-        OSC(DW_SINE, 11506, .05, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
++    {"T9 RS", "RS", 2, 1, (const dpo_t[]){OSC(DW_SINE, 221, 1.0, 0, 0, EXPD(17)), OSC(DW_SINE, 459, .6, 0, 0, EXPD(8.3))},
++        (const dpn_t[]){NOI(FLT(DF_HP, 3000, .7, DF_NONE, 0, 0), .12, EXPD(1), 0)}, 0, DC_ASYM, 30, 0, 150, TK_TILT, 300, 3000, 7, 0, LV(.6)},
++    {"K5 RS", "RS", 3, 0, (const dpo_t[]){OSC(DW_SINE, 500, 1.0, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)), OSC(DW_SINE, 1467, .22, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY)),
++        OSC(DW_SINE, 2400, .07, 0, 0, ENV(0, .5, 5.2, 3.6, 0, 0, DE_DECAY))}, 0, 0, DC_SOFT, 6, 0, 0, TK_TILT, 300, 3000, 7, 0, LV(.9)},
++    {"T8 CL", "CL", 1, 0, (const dpo_t[]){OSC(DW_SINE, 2420, 1.0, 0, 0, EXPD(7.6))}, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
++    {"K5 CL", "CL", 3, 0, (const dpo_t[]){OSC(DW_SINE, 2470, 1.0, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)), OSC(DW_SINE, 6897, .025, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY)),
++        OSC(DW_SINE, 11506, .05, 0, 0, ENV(0, 0, 3, 2, 0, 0, DE_DECAY))}, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 600, 8000, 7, 0, LV(.8)},
+     /* claps */
+-    {"T8 CP", "CP", {{0}}, {NOI(FLT(DF_BP, 1000, 1, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 3, 0, 0, 0), 1),
++    {"T8 CP", "CP", 0, 2, 0, (const dpn_t[]){NOI(FLT(DF_BP, 1000, 1, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 3, 0, 0, 0), 1),
+         NOI(FLT(DF_BP, 1000, 1, DF_LP, 2200, .7), .7, ENV(30, 0, 0, 20, 50, 170, DE_DECAY), 0)}, 0, DC_SOFT, 6, 0, 0, TK_BAND, 0, 0, 7, 0, LV(2.6)},
+-    {"K7 CP", "CP", {{0}}, {NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), 1.0, ENV(0, 0, 0, 6, 0, 0, 0), 2),
++    {"K7 CP", "CP", 0, 2, 0, (const dpn_t[]){NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), 1.0, ENV(0, 0, 0, 6, 0, 0, 0), 2),
+         NOI(FLT(DF_HP, 765, .7, DF_BP, 1450, .74), .5, ENV(57, 0, 0, 70, 0, 0, DE_DECAY), 0)}, 0, DC_SOFT, 7, 10100, 0, TK_BAND, 0, 0, 7, 0, LV(1.7)},
+     /* bells, shakers */
+-    {"T8 CB", "CB", {{0}}, {{NOF}}, &(const dpm_t){2, 0, 43, 0, {824, 558}, FLT(DF_BP, 960, 3, DF_NONE, 0, 0), LV(1.0), 0, ENV(0, 0, 0, 4.5, 5, 88, DE_DECAY)},
++    {"T8 CB", "CB", 0, 0, 0, 0, &(const dpm_t){2, 0, 43, 0, {824, 558}, FLT(DF_BP, 960, 3, DF_NONE, 0, 0), LV(1.0), 0, ENV(0, 0, 0, 4.5, 5, 88, DE_DECAY)},
+         DC_SOFT, 4, 0, 0, TK_TILT, 250, 3000, 7, 0, LV(1.4)},
+-    {"K5 CB", "CB", {{0}}, {{NOF}}, &(const dpm_t){2, 0, 50, 1, {731, 3946}, FLT(DF_HP, 400, .7, DF_LP, 10000, .7), LV(1.3), 0, ENV(0, 0, 0, 30, 0, 0, DE_DECAY)},
++    {"K5 CB", "CB", 0, 0, 0, 0, &(const dpm_t){2, 0, 50, 1, {731, 3946}, FLT(DF_HP, 400, .7, DF_LP, 10000, .7), LV(1.3), 0, ENV(0, 0, 0, 30, 0, 0, DE_DECAY)},
+         DC_SOFT, 4, 0, 0, TK_TILT, 250, 4000, 7, 0, LV(1.0)},
+-    {"T8 MA", "MA", {{0}}, {NOI(FLT(DF_HP, 6500, .7, DF_LP, 15000, .7), 1.0, ENV(0, 10, 19, 2.2, 0, 0, DE_DECAY), 0)}, {0},
++    {"T8 MA", "MA", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 6500, .7, DF_LP, 15000, .7), 1.0, ENV(0, 10, 19, 2.2, 0, 0, DE_DECAY), 0)}, {0},
+         DC_NONE, 0, 0, 0, TK_TILT, 1500, 12000, 7, 0, LV(1.2)},
+-    {"V1 SHA", "SH", {{0}}, {NOI(FLT(DF_LP, 9500, .7, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 34.8, 160, .3, DE_DECAY), 0)}, {0},
++    {"V1 SHA", "SH", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_LP, 9500, .7, DF_NONE, 0, 0), 1.0, ENV(0, 0, 0, 34.8, 160, .3, DE_DECAY), 0)}, {0},
+         DC_NONE, 0, 0, 0, TK_TILT, 1000, 9000, 7, 0, LV(1.0)},
+     /* hats, cymbals */
+-    {"T8 CH", "CH", {{0}}, {{NOF}}, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 9000, .7), LV(0.9), 16, ENV(0, .3, 0, 16, 0, 0, DE_DECAY)},
++    {"T8 CH", "CH", 0, 0, 0, 0, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 9000, .7), LV(0.9), 16, ENV(0, .3, 0, 16, 0, 0, DE_DECAY)},
+         DC_NONE, 0, 17000, 0, TK_METAL, 0, 0, 7, 1, LV(1.3)},
+-    {"T8 OH", "OH", {{0}}, {{NOF}}, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 5500, .7), LV(0.9), 16, ENV(0, .3, 0, 295, 340, 4, DE_DECAY)},
++    {"T8 OH", "OH", 0, 0, 0, 0, &(const dpm_t){6, 0, 48, 0, T8_METAL, FLT(DF_BP, 7100, 1.5, DF_HP, 5500, .7), LV(0.9), 16, ENV(0, .3, 0, 295, 340, 4, DE_DECAY)},
+         DC_NONE, 0, 16000, 0, TK_METAL, 0, 0, 7, 2, LV(.85)},
+-    {"K5 CH", "CH", {{0}}, {NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 13, 25, 45, DE_DECAY), 0)},
++    {"K5 CH", "CH", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 13, 25, 45, DE_DECAY), 0)},
+         &(const dpm_t){6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 13, 25, 45, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 1, LV(1.2)},
+-    {"K5 OH", "OH", {{0}}, {NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 400, 170, 25, DE_DECAY), 0)},
++    {"K5 OH", "OH", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 16000, .7, DF_NONE, 0, 0), 1.2, ENV(0, 0, 0, 400, 170, 25, DE_DECAY), 0)},
+         &(const dpm_t){6, 1, 50, 0, K5_METAL, NOF, LV(.8), 0, ENV(0, 0, 0, 400, 170, 25, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 2, LV(.8)},
+-    {"K7 CH", "CH", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 100, 0, 0, DE_DECAY), 0)},
++    {"K7 CH", "CH", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 100, 0, 0, DE_DECAY), 0)},
+         &(const dpm_t){6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 100, 0, 0, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 1, LV(.75)},
+-    {"K7 OH", "OH", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 200, 900, 150, DE_DECAY), 0)},
++    {"K7 OH", "OH", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 5200, .7, DF_LP, 16500, .7), .25, ENV(0, 0, 0, 200, 900, 150, DE_DECAY), 0)},
+         &(const dpm_t){6, 0, 43, 0, K7_RING, FLT(DF_HP, 2600, .7, DF_LP, 15500, .7), LV(.8), 6, ENV(0, 0, 0, 200, 900, 150, DE_DECAY)}, DC_SOFT, 6, 0, 0, TK_METAL, 0, 0, 7, 2, LV(1.0)},
+-    {"K5 CY", "CY", {{0}}, {NOI(FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), .9, ENV(0, 0, 0, 14, 25, 145, DE_DECAY), 0)},
++    {"K5 CY", "CY", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), .9, ENV(0, 0, 0, 14, 25, 145, DE_DECAY), 0)},
+         &(const dpm_t){6, 1, 50, 0, K5_METAL, FLT(DF_HP, 9000, .7, DF_NONE, 0, 0), LV(.8), 0, ENV(0, 0, 0, 14, 25, 145, DE_DECAY)}, DC_NONE, 0, 0, 0, TK_METAL, 0, 0, 7, 0, LV(1.4)},
+-    {"K7 CY", "CY", {{0}}, {NOI(FLT(DF_HP, 5200, .7, DF_NONE, 0, 0), .15, ENV(0, 0, 0, 40, 60, 500, DE_DECAY), 0)},
++    {"K7 CY", "CY", 0, 1, 0, (const dpn_t[]){NOI(FLT(DF_HP, 5200, .7, DF_NONE, 0, 0), .15, ENV(0, 0, 0, 40, 60, 500, DE_DECAY), 0)},
+         &(const dpm_t){6, 0, 44, 0, {3650, 4184, 5032, 9676, 11615, 13474}, FLT(DF_HP, 2500, .7, DF_LP, 16500, .7), LV(.9), 7, ENV(0, 0, 0, 40, 60, 500, DE_DECAY)},
+         DC_SOFT, 7, 0, 0, TK_METAL, 0, 0, 7, 0, LV(1.0)},
+     /* digital */
+-    {"V1 PO", "PO", {OSC(DW_SQR, 769, .6, 0, 0, ENV(0, 0, 0, 9.4, 30, .2, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 300, 3000, 12, 0, LV(1.4)},
+-    {"V1 PI", "PI", {OSC(DW_SQR, 1667, .6, 0, 0, ENV(0, 0, 0, 6.25, 20, .2, DE_DECAY))}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 500, 6000, 12, 0, LV(1.4)},
++    {"V1 PO", "PO", 1, 0, (const dpo_t[]){OSC(DW_SQR, 769, .6, 0, 0, ENV(0, 0, 0, 9.4, 30, .2, DE_DECAY))}, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 300, 3000, 12, 0, LV(1.4)},
++    {"V1 PI", "PI", 1, 0, (const dpo_t[]){OSC(DW_SQR, 1667, .6, 0, 0, ENV(0, 0, 0, 6.25, 20, .2, DE_DECAY))}, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 500, 6000, 12, 0, LV(1.4)},
+     /* samples (assets/drums: the owner's, after Virtuosity Drums, CC0): TUNE the speed (+-12 st), TONE a tilt, DCAY shortens (its
+      * middle and over: as recorded) */
+-    {"SP BD", "BD", {{0}}, {{NOF}}, 0, DC_NONE, 0, 4725, 0, TK_TILT, 299, 400, 12, 0, LV(1.0), 1},
+-    {"SP CH", "CH", {{0}}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 1, LV(1.5), 2},
+-    {"SP OH", "OH", {{0}}, {{NOF}}, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 2, LV(2.2), 3},
++    {"SP BD", "BD", 0, 0, 0, 0, 0, DC_NONE, 0, 4725, 0, TK_TILT, 299, 400, 12, 0, LV(1.0), 1},
++    {"SP CH", "CH", 0, 0, 0, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 1, LV(1.5), 2},
++    {"SP OH", "OH", 0, 0, 0, 0, 0, DC_NONE, 0, 0, 0, TK_TILT, 5700, 8000, 12, 2, LV(2.2), 3},
+     /* TP-1 ("Techno Pop 1": no machine, the owner's): a zap, a sine dropping ~3 octaves in ~20 ms; TONE how far it falls */
+-    {"TP ZP", "ZP", {OSC(DW_SINE, 120, 1.0, 7.9, 18, EXPD(140))}, {{NOF}}, 0, DC_SOFT, 3, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.2)},
++    {"TP ZP", "ZP", 1, 0, (const dpo_t[]){OSC(DW_SINE, 120, 1.0, 7.9, 18, EXPD(140))}, 0, 0, DC_SOFT, 3, 0, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.2)},
+     /* (MuckeFM 0.9.5) kicks of our own, louder and fuller than the machines': a short hard one, a low round one, a driven one, one with a knock for four on the floor, a
+      * very hard long one, one with a tail under the beat. TONE how far they fall, on DEEP and DRIVE the click */
+-    {"PUNCH", "BD", {OSC(DW_SINE, 51, 1.0, 4.6, 11, ENV(0, 0, 45, 55, 0, 0, DE_DECAY)), OSC(DW_SINE, 102, .22, 2, 8, EXPD(22))},
+-        {NOI(FLT(DF_BP, 3400, .8, DF_NONE, 0, 0), .55, ENV(0, 0, 1, 2.5, 0, 0, 0), 0)}, 0, DC_SOFT, 14, 0, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.45)},
+-    {"DEEP", "BD", {OSC(DW_SINE, 43, 1.0, 2.4, 16, ENV(0, 0, 70, 130, 0, 0, DE_DECAY))},
+-        {NOI(FLT(DF_LP, 1800, .7, DF_NONE, 0, 0), .3, ENV(0, 0, 2, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 11, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.5)},
+-    {"DRIVE", "BD", {OSC(DW_TRI, 48, 1.0, 5.5, 13, ENV(0, 0, 60, 60, 0, 0, DE_DECAY)), OSC(DW_SINE, 96, .3, 1, 10, EXPD(45))},
+-        {NOI(FLT(DF_BP, 2600, .7, DF_NONE, 0, 0), .6, ENV(0, 0, 2, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 34, 6000, 0, TK_CLICK, 0, 0, 7, 0, LV(1.25)},
+-    {"KNOCK", "BD", {OSC(DW_SINE, 57, 1.0, 2.8, 8, ENV(0, 0, 30, 42, 0, 0, DE_DECAY)), OSC(DW_SINE, 190, .4, .6, 6, EXPD(9))},
+-        {NOI(FLT(DF_BP, 5200, .7, DF_NONE, 0, 0), .4, EXPD(1.6), 0)}, 0, DC_SOFT, 12, 0, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.5)},
+-    {"RAGE", "BD", {OSC(DW_TRI, 54, 1.0, 7, 26, ENV(0, 0, 110, 60, 0, 0, DE_DECAY))}, {{NOF}}, 0, DC_SOFT, 110, 5200, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.15)},
+-    {"RUMBLE", "BD", {OSC(DW_SINE, 46, 1.0, 4, 13, ENV(0, 0, 40, 50, 0, 0, DE_DECAY)), OSC(DW_TRI, 46, .42, 0, 0, ENV(60, 60, 60, 190, 0, 0, DE_DECAY))},
+-        {{NOF}}, 0, DC_SOFT, 20, 3200, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.35)},
++    {"PUNCH", "BD", 2, 1, (const dpo_t[]){OSC(DW_SINE, 51, 1.0, 4.6, 11, ENV(0, 0, 45, 55, 0, 0, DE_DECAY)), OSC(DW_SINE, 102, .22, 2, 8, EXPD(22))},
++        (const dpn_t[]){NOI(FLT(DF_BP, 3400, .8, DF_NONE, 0, 0), .55, ENV(0, 0, 1, 2.5, 0, 0, 0), 0)}, 0, DC_SOFT, 14, 0, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.45)},
++    {"DEEP", "BD", 1, 1, (const dpo_t[]){OSC(DW_SINE, 43, 1.0, 2.4, 16, ENV(0, 0, 70, 130, 0, 0, DE_DECAY))},
++        (const dpn_t[]){NOI(FLT(DF_LP, 1800, .7, DF_NONE, 0, 0), .3, ENV(0, 0, 2, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 11, 0, 0, TK_CLICK, 0, 0, 7, 0, LV(1.5)},
++    {"DRIVE", "BD", 2, 1, (const dpo_t[]){OSC(DW_TRI, 48, 1.0, 5.5, 13, ENV(0, 0, 60, 60, 0, 0, DE_DECAY)), OSC(DW_SINE, 96, .3, 1, 10, EXPD(45))},
++        (const dpn_t[]){NOI(FLT(DF_BP, 2600, .7, DF_NONE, 0, 0), .6, ENV(0, 0, 2, 4, 0, 0, 0), 0)}, 0, DC_SOFT, 34, 6000, 0, TK_CLICK, 0, 0, 7, 0, LV(1.25)},
++    {"KNOCK", "BD", 2, 1, (const dpo_t[]){OSC(DW_SINE, 57, 1.0, 2.8, 8, ENV(0, 0, 30, 42, 0, 0, DE_DECAY)), OSC(DW_SINE, 190, .4, .6, 6, EXPD(9))},
++        (const dpn_t[]){NOI(FLT(DF_BP, 5200, .7, DF_NONE, 0, 0), .4, EXPD(1.6), 0)}, 0, DC_SOFT, 12, 0, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.5)},
++    {"RAGE", "BD", 1, 0, (const dpo_t[]){OSC(DW_TRI, 54, 1.0, 7, 26, ENV(0, 0, 110, 60, 0, 0, DE_DECAY))}, 0, 0, DC_SOFT, 110, 5200, 0, TK_SWEEP, 0, 0, 12, 0, LV(1.15)},
++    {"RUMBLE", "BD", 2, 0, (const dpo_t[]){OSC(DW_SINE, 46, 1.0, 4, 13, ENV(0, 0, 40, 50, 0, 0, DE_DECAY)), OSC(DW_TRI, 46, .42, 0, 0, ENV(60, 60, 60, 190, 0, 0, DE_DECAY))},
++        0, 0, DC_SOFT, 20, 3200, 0, TK_SWEEP, 0, 0, 7, 0, LV(1.35)},
+ };
+ #pragma GCC diagnostic pop
+ #define DP_COUNT ((int)(sizeof DP / sizeof DP[0]))
+@@ -396,7 +397,7 @@ K_SMALL static void drum_on(KAudio *a, int t, int lane)
+         v->pan_l = (int16_t)(pn <= 50 ? 4096 : (100 - pn) * 4096 / 50);
+         v->pan_r = (int16_t)(pn >= 50 ? 4096 : pn * 4096 / 50);
+     }
+-    for (i = 0; i < 3; i++) {
++    for (i = 0; i < P->no; i++) {
+         const dpo_t *o = &P->o[i];
+         int32_t lvl = o->lvl, pamt = o->pamt;
+         if (!o->f4 || !lvl) continue;
+@@ -413,14 +414,14 @@ K_SMALL static void drum_on(KAudio *a, int t, int lane)
+         v->kp[i] = dkblock(k_umulsh(o->ptau ? o->ptau : MS(3), dexp2_q16((lp[K_LANE_ENV + 2] - 50) * 2621), 16) + 1u);   /* PTIM */
+         denv_start(&v->e[i], &o->e, dk);
+     }
+-    for (i = 0; i < 2; i++) {
++    for (i = 0; i < P->nn; i++) {
+         const dpn_t *n = &P->n[i];
+         int32_t lvl = n->lvl;
+         uint32_t f1 = n->f.f1, f2 = n->f.f2;
+         if (!lvl) continue;
+         if (P->tone == TK_NOISE || P->tone == TK_CLICK) lvl = (lvl * tone) >> 6;
+         if (P->tone == TK_METAL) lvl = (lvl * (128 - tone)) >> 6;
+-        if (!P->o[0].f4) { f1 = k_umulsh(f1, tr2, 16); f2 = k_umulsh(f2, tr2, 16); }   /* (no oscillator: TUNE moves the noise, half as far) */
++        if (!P->no) { f1 = k_umulsh(f1, tr2, 16); f2 = k_umulsh(f2, tr2, 16); }   /* (no oscillator: TUNE moves the noise, half as far) */
+         if (P->tone == TK_BAND) { const uint32_t b = dexp2_q16((tone - 64) * 1024); f1 = k_umulsh(f1, b, 16); f2 = k_umulsh(f2, b, 16); }
+         v->nlvl[i] = (int16_t)lvl;
+         v->nm[i][0] = n->f.m1; v->nm[i][1] = n->f.m2;
+@@ -432,12 +433,12 @@ K_SMALL static void drum_on(KAudio *a, int t, int lane)
+     if (P->m) {
+         const dpm_t *m = P->m;
+         int32_t lvl = m->lvl;
+-        if (P->tone == TK_METAL && P->n[0].lvl) lvl = (lvl * tone) >> 6;   /* (with a noise path: TONE balances them) */
++        if (P->tone == TK_METAL && P->nn) lvl = (lvl * tone) >> 6;   /* (with a noise path: TONE balances them) */
+         v->mlvl = (int16_t)lvl;
+         v->mn = m->n; v->msine = m->sine; v->mxor = m->xr;
+         uint32_t f1 = k_umulsh(m->f.f1, tr2, 16), f2 = k_umulsh(m->f.f2, tr2, 16);   /* (TUNE moves the metal, its filters half as far) */
+         v->mdrive = m->drive;
+-        if (P->tone == TK_METAL && !P->n[0].lvl) {   /* (no noise path: TONE moves the filters, -1 .. +2/3 octave) */
++        if (P->tone == TK_METAL && !P->nn) {   /* (no noise path: TONE moves the filters, -1 .. +2/3 octave) */
+             const uint32_t b = dexp2_q16((tone - 64) * (tone < 64 ? 1024 : 683));
+             f1 = k_umulsh(f1, b, 16); f2 = k_umulsh(f2, b, 16);
+         }
+@@ -592,7 +593,7 @@ static int drum_block1(KDrumVoice *v, int32_t *out)
+         uint32_t ph = v->ph[c];
+         int32_t g = a0[c], d = da[c];
+         const int32_t l = v->lvl[c];
+-        const int w = P->o[c].wave;
++        const int w = c < P->no ? P->o[c].wave : 0;
+         if (!inc[c]) continue;
+         if (v->e[c].t <= v->e[c].dly) { v->ph[c] = 0; continue; }       /* (waits, its phase at 0: the shell's late start) */
+         if (w == DW_SQR)   /* (band-limited: its two edges a polyBLEP each, as RETRO's pulse; +-26000 as the plain one was) */
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index 9f8b98c..23195d1 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -825,8 +825,8 @@ void mixer_framed(KApp *a)
+             const KRect q = {(int16_t)(r.x + r.w * t / K_TRACKS), (int16_t)(r.y + 16), (int16_t)(r.w / K_TRACKS), (int16_t)(r.h - 16)};
+             const int mine = t == a->track, lvl = track_meter(a, t) > 100 ? 100 : track_meter(a, t);
+             char n[16];
+-            snprintf(n, sizeof n, "%d %.8s", t + 1, k_track_missing(a, t) ? gone_word(a, t) : k_engine_at(a->sound[t])->name);
+-            text_fit(q.x + 3, r.y + 1, GF_S, n, q.w - 5, mine ? track_hue(t) : th.mid);
++            snprintf(n, sizeof n, "%d %.7s", t + 1, k_track_missing(a, t) ? gone_word(a, t) : k_engine_at(a->sound[t])->name);
++            g_pix5(&cv, q.x + 3, r.y + 4, n, mine ? track_hue(t) : th.mid, 1);
+             k_set_bounds(a, K_NODE_TRACK, t, q);
+             ui_strip(q, mix_val(a, t, K_P_LEVEL), lvl * 64 / 100, a->lane_eq[K_TRACKS][t], mine, a->mute >> t & 1, track_hue(t));
+         }
+diff --git a/src/ui/draw_synth.c b/src/ui/draw_synth.c
+index 9a5925b..d3056dd 100644
+--- a/src/ui/draw_synth.c
++++ b/src/ui/draw_synth.c
+@@ -748,21 +748,35 @@ static void wave_badge(KApp *a, KRect s, const char *txt, int kind)
+     text_fit(x + 8 + 12 + 5, s.y + (s.h - lh) / 2, GF_S, txt, w - 8 - 12 - 5 - 6, th.text);
+ }
+ /* (0.8.43) a drum's lanes, where each goes: its way through FX in a word, its sends to BUS 1 and 2 as bars; the lane in hand in the track's colour */
+-/* (0.9.5) one strip of a little desk, the drums' and the tracks': how loud it leaves (m 0..64), its level (the cap, 0..100), its LOW MID HIGH up or down from flat */
+-void ui_strip(KRect r, int level, int m, const KVal *eq, int on, int off, uint32_t hue)   /* off: muted */
+-{
+-    const int wide = r.w > 40, sw = wide ? 10 : 6, h = r.h - 36, y0 = r.y + 3, ye = y0 + h + 17, mx = r.x + r.w / 2, cap = wide ? 30 : 18, bw = wide ? 11 : 6;
+-    const int lit = h * m / 64, top = h * 54 / 64, cy = y0 + h - h * (level < 0 ? 0 : level > 100 ? 100 : level) / 100;
+-    int k;
+-    if (on) ui_rr(r.x + 1, r.y, r.w - 2, r.h, 4, ui_faint(13));
+-    ui_fill(mx - sw / 2, y0, sw, h, ui_faint(9));
+-    ui_fill(mx - sw / 2, y0 + h - lit, sw, lit, 0x35D07F); if (lit > top) ui_fill(mx - sw / 2, y0 + h - lit, sw, lit - top, 0xFFD23E);
+-    ui_rr(mx - cap / 2, cy - 2, cap, 4, 1, on ? th.text : th.mid);
+-    if (off) { ui_rr(mx - 7, y0 + h / 2 - 8, 15, 15, 3, th.rec); ui_box(mx - 7, y0 + h / 2 - 8, 15, 15, GF_S, "M", 0xFFFFFF, 0); }
+-    for (k = 0; k < 3; k++) {
+-        const int v = eq[k], f = (v < 0 ? -v : v) * 14 / 64 + (v != 0), bx = mx - (3 * bw + 2) / 2 + (bw + 1) * k;
+-        ui_fill(bx, ye, bw, 1, ui_faint(40));
+-        if (v) ui_fill(bx, v > 0 ? ye - f : ye + 1, bw, f, on ? hue : th.mid);
++/* (0.9.5) one strip of a little desk, the drums' and the tracks', in pixels as Song Dice's board: how loud it leaves (m 0..64) as a column of lamps, its level (the cap, 0..100), its
++ * LOW MID HIGH as one stepped line, up or down from flat, warm where it is low, cool where it is high, as the sound landscape (draw_land.c); off: muted */
++uint32_t low_high(int p)   /* a colour from low (0) to high (255) */
++{
++    static const uint32_t C[5] = {0xFF2E50, 0xFF7A1A, 0xFFD23E, 0x50DCBE, 0x5A96FF};
++    const int q = p < 0 ? 0 : p > 255 ? 255 : p;
++    return q > 254 ? C[4] : k_mix(C[q >> 6], C[(q >> 6) + 1], (q & 63) * 100 / 63);
++}
++void ui_strip(KRect r, int level, int m, const KVal *eq, int on, int off, uint32_t hue)
++{
++    enum { P = 4, D = 3 };   /* a lamp each P pixels, D of them lit; the EQ's pixels as large */
++    const int wide = r.w > 40, cols = wide ? 5 : 3, sw = cols * P - 1, n = (r.h - 38) / P, y0 = r.y + 3, h = n * P, ye = y0 + h + 17, mx = r.x + (r.w - sw) / 2, cap = sw + (wide ? 14 : 6);
++    const int lit = n * m / 64, cy = y0 + h - h * (level < 0 ? 0 : level > 100 ? 100 : level) / 100, ec = (r.w - 5) / P, ex = r.x + (r.w - ec * P + 1) / 2;
++    int k, j;
++    if (on) { ui_fill(r.x + 1, r.y, r.w - 2, r.h, ui_faint(12)); ui_fill(r.x + 1, r.y, r.w - 2, 1, hue); ui_fill(r.x + 1, r.y + r.h - 1, r.w - 2, 1, hue); }
++    for (k = 0; k < n; k++) {
++        const int q = k * 100 / n, y = y0 + h - (k + 1) * P + 1;
++        const uint32_t c = k >= lit ? ui_faint(on ? 20 : 11) : q > 92 ? th.rec : q > 80 ? 0xFFD23E : k_mix(k_mix(th.bg, hue, 45), hue, q);
++        for (j = 0; j < cols; j++) ui_fill(mx + j * P, y, D, D, c);
++    }
++    ui_fill(mx - (cap - sw) / 2, cy - 3, cap, 5, th.bg);   /* the cap: a block with its notch, a dark edge off the lamps */
++    ui_fill(mx - (cap - sw) / 2, cy - 2, cap, 3, on ? th.text : th.mid);
++    ui_fill(mx + sw / 2 - 1, cy - 2, 3, 3, hue);
++    if (off) { ui_fill(mx + sw / 2 - 8, y0 + h / 2 - 9, 17, 17, th.bg); ui_fill(mx + sw / 2 - 7, y0 + h / 2 - 8, 15, 15, th.rec); g_pix5(&cv, mx + sw / 2 - 2, y0 + h / 2 - 4, "M", 0xFFFFFF, 1); }
++    for (k = 0; k < ec; k++) {   /* LOW to the first sixth, MID in the middle, HIGH from the last, smooth between them; three pixels up, three down */
++        const int p = k * 768 / (ec > 1 ? ec - 1 : 1) - 128, b = p < 0 ? 0 : p > 511 ? 1 : p >> 8, t = p < 0 ? 0 : p > 511 ? 256 : p & 255;
++        const int v = (eq[b] * (256 - t) + eq[b + 1] * t) / 256, st = (v < 0 ? -v : v) * 3 + 32, up = st / 64;
++        const uint32_t c = low_high(k * 255 / (ec > 1 ? ec - 1 : 1));
++        for (j = 0; j <= up; j++) ui_fill(ex + k * P, ye + (v < 0 ? j : -j) * P, D, D, j == up ? k_mix(th.bg, c, on ? 100 : 55) : k_mix(th.bg, c, on ? 45 : 25));
+     }
+     plug_scope_on = 1;   /* (the meters run) */
+ }

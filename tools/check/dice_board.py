@@ -26,7 +26,7 @@ def shot(name):
 
 
 def loud(ms=800):
-    m = 0
+    m = 0; d.peak(); d.wait(50); d.peak()   # (the largest sample since the last call: what sounded before is let go)
     for _ in range(ms // 100):
         d.wait(100); m = max(m, d.peak() or 0)
     return m

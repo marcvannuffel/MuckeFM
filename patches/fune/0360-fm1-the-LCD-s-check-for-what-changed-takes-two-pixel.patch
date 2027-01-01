@@ -1,0 +1,42 @@
+From 60e483126355b136bb5ddbd0667b9562f86fc243 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 03:21:58 +0100
+Subject: [PATCH 360/361] fm1: the LCD's check for what changed takes two
+ pixels a word
+
+The sums alone are others; 715 000 changed blocks of 4.7 million, none missed. 1.2 to 0.5 ms a picture in the emulator.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index 2401e71..946194f 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -415,6 +415,8 @@ static void lcd_present(const GCanvas *cv)
+      * converted and sent (2026-11-12: a playhead, a vertical line, changed every band, and each band went out whole: ~77 ms a
+      * frame on ROLL and STEP while playing; now a column or two). */
+     const uint32_t BW = SW / CBLK;
++    typedef uint32_t __attribute__((may_alias)) px2_t;
++    _Static_assert(SW / CBLK % 10u == 0 && sizeof(gpix_t) == 2, "a column's sum: two pixels a word, five words a step");
+     uint32_t b, i, buf = 0;
+     for (b = 0; b < SW / BAND; b++) {
+         const gpix_t *src = cv->px + b * BAND * SW;
+@@ -422,10 +424,13 @@ static void lcd_present(const GCanvas *cv)
+         for (k = 0; k < CBLK; k++) {
+             uint32_t s = 0x9E3779B9u + k, t = 0, r;              /* two sums, by add (carries: alike changes do not cancel) and by */
+             for (r = 0; r < BAND; r++) {                         /* position (no multiply: it is slow here) */
+-                const gpix_t *q = src + r * SW + k * BW;
+-                for (i = 0; i < BW; i += 2) {
++                const px2_t *q = (const px2_t *)(src + r * SW + k * BW);   /* (two pixels a word: BW is even) */
++                for (i = 0; i < BW / 2u; i += 5) {
+                     s = ((s << 5) | (s >> 27)) + q[i];     t += s;
+                     s = ((s << 5) | (s >> 27)) + q[i + 1]; t += s;
++                    s = ((s << 5) | (s >> 27)) + q[i + 2]; t += s;
++                    s = ((s << 5) | (s >> 27)) + q[i + 3]; t += s;
++                    s = ((s << 5) | (s >> 27)) + q[i + 4]; t += s;
+                 }
+             }
+             s ^= (t << 16) | (t >> 16);

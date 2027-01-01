@@ -1,0 +1,446 @@
+From b3b68051a52e685641c0cbaded63dc171130cded Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:27:59 +0100
+Subject: [PATCH 352/361] A drum lane's equalizer, LOW MID HIGH, and the lanes'
+ meter (the sound, the song, the tests; no screen yet)
+
+KApp.lane_eq, each -64 (gone) .. 0 (flat) .. 63 (+9 dB), for DRUM and for a plugin drum. Split at 220 Hz and 2 kHz, integers and
+shifts only, run twice: LOW gone is -26 dB at 50 Hz, HIGH gone -23 dB at 8 kHz. A flat lane goes the way it always went, bit for
+bit. Saved as LNEQ when something is turned (an older firmware skips it), kept by k_snap. KApp.lane_pk: how loud each lane
+leaves, 0 .. 64 over 48 dB.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt       |   4 ++
+ src/kreisel.c        |  13 +++--
+ src/kreisel.h        |   3 ++
+ src/kreisel_audio.c  |  90 +++++++++++++++++++++++++------
+ src/kreisel_audio.h  |   5 ++
+ src/kreisel_song.c   |  17 +++---
+ tests/lane_eq_test.c | 126 +++++++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 231 insertions(+), 27 deletions(-)
+ create mode 100644 tests/lane_eq_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 057df0c..a5e5148 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -307,6 +307,10 @@ add_executable(kreisel_lane_out_test tests/lane_out_test.c)   # (0.8.43) a drum'
+ target_include_directories(kreisel_lane_out_test PRIVATE sdk)
+ target_link_libraries(kreisel_lane_out_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_lane_out_test COMMAND kreisel_lane_out_test)
++add_executable(kreisel_lane_eq_test tests/lane_eq_test.c)   # (0.9.5) a drum lane's LOW MID HIGH, and its meter
++target_include_directories(kreisel_lane_eq_test PRIVATE sdk)
++target_link_libraries(kreisel_lane_eq_test PRIVATE kreisel_core m)
++add_test(NAME kreisel_lane_eq_test COMMAND kreisel_lane_eq_test)
+ add_executable(kreisel_hint_test tests/hint_test.c)   # what it says when something is not heard; GLO + a black key switches the track in the scene
+ target_link_libraries(kreisel_hint_test PRIVATE kreisel_core m)
+ add_test(NAME kreisel_hint_test COMMAND kreisel_hint_test)
+diff --git a/src/kreisel.c b/src/kreisel.c
+index fad11c4..d6dfa0f 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -949,7 +949,7 @@ void k_snap(KApp *a, int on)   /* (MuckeFM) the live mode's REC: a mark to come
+     if (on) {
+         for (t = 0; t < K_TRACKS; t++) a->snap_sound[t] = (int8_t)a->sound[t];
+         memcpy(a->snap_params, a->params, sizeof a->params);
+-        memcpy(a->snap_lane, a->lane_p, sizeof a->lane_p); memcpy(a->snap_plug, a->plug_lane, sizeof a->plug_lane); memcpy(a->snap_out, a->lane_out, sizeof a->lane_out);
++        memcpy(a->snap_lane, a->lane_p, sizeof a->lane_p); memcpy(a->snap_plug, a->plug_lane, sizeof a->plug_lane); memcpy(a->snap_out, a->lane_out, sizeof a->lane_out); memcpy(a->snap_eq, a->lane_eq, sizeof a->lane_eq);
+         a->snap_on = 1;
+         return;
+     }
+@@ -958,7 +958,7 @@ void k_snap(KApp *a, int on)   /* (MuckeFM) the live mode's REC: a mark to come
+     for (t = 0; t < K_TRACKS; t++)
+         for (pg = 0; pg < K_PAGE_COUNT; pg++)
+             if (pg != K_PAGE_CLOCK && pg != K_PAGE_SCL) memcpy(a->params[t][pg], a->snap_params[t][pg], sizeof a->params[t][pg]);   /* (tempo, key, length: as they are now) */
+-    memcpy(a->lane_p, a->snap_lane, sizeof a->lane_p); memcpy(a->plug_lane, a->snap_plug, sizeof a->plug_lane); memcpy(a->lane_out, a->snap_out, sizeof a->lane_out);
++    memcpy(a->lane_p, a->snap_lane, sizeof a->lane_p); memcpy(a->plug_lane, a->snap_plug, sizeof a->plug_lane); memcpy(a->lane_out, a->snap_out, sizeof a->lane_out); memcpy(a->lane_eq, a->snap_eq, sizeof a->lane_eq);
+     a->snap_on = 0;
+     layout(a);
+ }
+@@ -1287,7 +1287,7 @@ void k_track_defaults(KApp *a,int t) {   /* (0.8.25: Song Dice's too) */
+         a->params[t][K_PAGE_MIXER][0]=K_LEVEL_0DB;   /* the level at 0 dB (kreisel_level.h) */
+         a->params[t][K_PAGE_BUS1][3]=a->params[t][K_PAGE_BUS2][3]=K_LEVEL_0DB;   /* the buses' RTN: 0 dB */
+         a->params[t][K_PAGE_MIXER][2]=a->params[t][K_PAGE_MIXER][3]=0;   /* B1, B2: sending nothing (a bus runs only while sent to) */
+-        memset(a->lane_out[t],0,sizeof a->lane_out[t]);
++        memset(a->lane_out[t],0,sizeof a->lane_out[t]);memset(a->lane_eq[t],0,sizeof a->lane_eq[t]);
+         engine_defaults(a,t);
+         {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_SCL?7:pg==K_PAGE_ARP||pg==K_PAGE_MASTER?8:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
+ }
+@@ -1618,6 +1618,13 @@ void k_arp_note(KApp *a,int t,int note,uint32_t ms) {
+     if((unsigned)t>=K_TRACKS||note<0||note>127)return;
+     a->arp_hist[t][a->arp_n[t]&7]=(uint8_t)note;a->arp_n[t]=(uint8_t)(a->arp_n[t]==255?248:a->arp_n[t]+1);   /* (never back to 0, "none yet": 248 is 256 mod 8) */a->arp_ms[t]=ms;a->tone[t]=(uint8_t)note;
+ }
++void k_set_lane_peaks(KApp *a,uint8_t (*pk)[K_LANES],uint32_t ms) {
++    const uint32_t dt=ms-a->trk_ms;
++    const int fall=dt>600u?64:(int)((dt*13u+64u)>>7);   /* (as the tracks', ~77 dB a second) */
++    int i;
++    uint8_t *v=a->lane_pk[0],*k=pk[0];
++    for(i=0;i<K_TRACKS*K_LANES;i++){const int n=peak_level(k[i]<<7)*41>>6,o=v[i]-fall;v[i]=(uint8_t)(n>o?n:o<0?0:o);k[i]=0;}
++}
+ void k_set_track_peaks(KApp *a,const uint16_t *pk,uint32_t ms) {   /* (up at once, down ~77 dB a second: a hit gone in ~0.6 s; at ~30 dB
+                                                  * a second, as the output's, it seemed to hold) */
+     const uint32_t dt=ms-a->trk_ms;
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 773fc9a..cfc1704 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -615,6 +615,8 @@ typedef struct KApp {
+ #endif
+     uint8_t stage;          /* (MuckeFM) the live mode (Bühne): HOME's page, a fixed layout of the keys (k_stage) */
+     int8_t set_sel, set_next;   /* (MuckeFM) the live mode's set: the song slot picked (black keys 9, 10), the one to load at the stop (11), -1 none */
++    KVal lane_eq[K_TRACKS][K_LANES][3], snap_eq[K_TRACKS][K_LANES][3];   /* (0.9.5) a drum lane's equalizer: LOW MID HIGH, -64 (gone) .. 0 (flat, as if not there) .. 63 (+9 dB) */
++    uint8_t lane_pk[K_TRACKS][K_LANES];   /* how loud each lane leaves, after its level and its EQ, before the inserts and the fader: 0 .. 64 over 48 dB, falling (k_audio_take_peaks) */
+ } KApp;
+ 
+ void k_init(KApp *app);
+@@ -850,6 +852,7 @@ void k_open_page(KApp *app, KPage page);
+ void k_set_battery(KApp *app, int level, int charging);   /* from the platform; level -1 hides it */
+ void k_arp_note(KApp *app, int track, int note, uint32_t ms);   /* from the platform: the arp just played `note` on `track` */
+ void k_set_track_peaks(KApp *app, const uint16_t *peaks, uint32_t ms);   /* from the audio: each track's peak since the last call (0..32767) */
++void k_set_lane_peaks(KApp *app, uint8_t (*pk)[K_LANES], uint32_t ms);   /* (0.9.5) the drum lanes' (peaks / 256), then cleared; before k_set_track_peaks, whose clock it reads */
+ void k_set_out_peak(KApp *app, int left, int right, uint32_t ms);   /* from the platform: the output's peaks since the last call, 0..32767
+                                                  * (32767 the ceiling); the meter rises at once and falls ~30 dB a second */
+ void k_set_shown(KApp *app, int n);        /* from the device's profile, after k_init */
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index f0860e0..47a484c 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -686,6 +686,12 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+             if(w != a->lane_fx[t][lane]) a->lane_way[t][lane] = a->lane_fx[t][lane] = (uint8_t)w;
+             for(s = 0; s < 2; ++s) a->lane_snd[t][lane][s] = (uint16_t)(on ? bound(o[1 + s], 0, 100) * 4096 / 100 : 0);
+         }
++        {   /* (0.9.5) the lanes' EQ: one on till it is flat again and has got there */
++            const KVal *e = p->lane_eq[t][0];
++            int8_t *q = a->eq_to[t][0];
++            const int on = k_is_drum(p, t);
++            for(s = 0; s < K_LANES * 3; ++s) if((*q++ = (int8_t)(on ? bound(e[s], -64, 63) : 0)) != 0) a->eq_on[t] |= (uint8_t)(1u << s / 3);
++        }
+         {   /* the track's notes, every pattern's, packed (a zero length after the last): a song changes pattern at the bar, in here */
+             int n = 0;
+             for(s = 0; s < K_ROLL_NOTES; ++s) {
+@@ -1333,7 +1339,7 @@ static void lfo_tick(track_t *t)
+  * ln_use: bits 0, 1 a bus sent to, 2 the second insert's */
+ static int32_t ln_out[K_TRACKS][4][CTL], par_dl[K_TRACKS][CTL], par_dr[K_TRACKS][CTL];
+ static uint8_t ln_use[K_TRACKS], ln_fx[K_TRACKS];   /* ln_fx: the track has an insert running (else every way is the same) */
+-static int lane_apart(const KAudio *a, int t, int l) { return (ln_fx[t] && a->lane_way[t][l]) || (a->lane_snd[t][l][0] | a->lane_snd[t][l][1]); }
++static int lane_apart(const KAudio *a, int t, int l) { return (ln_fx[t] && a->lane_way[t][l]) || (a->lane_snd[t][l][0] | a->lane_snd[t][l][1]) || (a->eq_on[t] >> l & 1u); }
+ K_SMALL static int32_t *lane_one(int t)
+ {
+     uint32_t i;
+@@ -1345,18 +1351,68 @@ static void lane_use(int t, int k)   /* (a block's first there: from silence) */
+     if(!(ln_use[t] >> k & 1u)) memset(ln_out[t][k], 0, sizeof ln_out[t][k]);
+     ln_use[t] |= (uint8_t)(1u << k);
+ }
+-K_SMALL static void lane_mix(const KAudio *a, int t, int l, int32_t *b, int32_t pl, int32_t pr)
++/* (0.9.5) a lane's peak for the meter: what a voice added to b, at four points of the block (28 blocks a picture: enough, and it costs
++ * nothing like a buffer of its own); b before it in p. The lane sounds in this block */
++#define PK_AT(k) ((k) * 8 + 7)
++static inline void pk_was(int32_t *p, const int32_t *b) { int k; for(k = 0; k < 4; k++) p[k] = b[PK_AT(k)]; }
++K_SMALL static void lane_peak(KAudio *a, int t, int l, const int32_t *b, const int32_t *p)
++{
++    int32_t m = a->pk_lane[t][l] << 8;
++    int k;
++    for(k = 0; k < 4; k++) { int32_t x = b[PK_AT(k)] - p[k]; if(x < 0) x = -x; if(x > m) m = x; }
++    a->pk_lane[t][l] = (uint8_t)(m > 65535 ? 255 : m >> 8);
++    a->lane_now[t] |= (uint8_t)(1u << l);
++}
++/* (0.9.5) a lane's EQ on a voice's block x (|x| <= 2^18): two one-pole splits, 220 Hz and 2 kHz (shifts), the three bands scaled and summed
++ * back: flat they are the input again, bit for bit, whatever the filters hold, so it comes in and goes out without a step. Run twice, each
++ * time half the decibels: twice as steep (LOW gone: -26 dB at 50 Hz). A value's gain each time, Q10: -64 0, 0 1, 63 1.68 (+4.5 dB); the values
++ * go at most 8 a block to where they are turned, the gains in between every four samples; what comes out is held at twice full scale. The
++ * filters are linear: a lane's second voice in the block (a cut hit's tail) goes from rest, and what it leaves in them is added */
++K_SMALL static void lane_eq(KAudio *a, int t, int l, int32_t *x)
++{
++    int32_t c[3], d[3], s[4], *z = a->eq_z[t][l];
++    const int again = a->lane_now[t] >> l & 1, was = a->lane_was[t] >> l & 1;
++    int i, j, k, any = 0;
++    for(k = 0; k < 4; k++) { const int32_t o = z[k]; z[k] = again ? o : 0; s[k] = was && !again ? o : 0; }   /* (silent before it: from rest, and the values at once) */
++    for(k = 0; k < 3; k++) {
++        const int to = a->eq_to[t][l][k], v = was | again ? a->eq_v[t][l][k] : to, n = again ? v : v + clamp(to - v, -8, 8);
++        a->eq_v[t][l][k] = (int8_t)n;
++        c[k] = 1024 + v * (v < 0 ? 16 : 11); d[k] = 1024 + n * (n < 0 ? 16 : 11) - c[k]; c[k] *= 8;
++        any |= n | to;
++    }
++    for(k = 0; k < 2; k++) { c[k] -= c[k + 1]; d[k] -= d[k + 1]; }   /* (low + mid + high = x: three products, each the step from one band to the next) */
++    for(i = 0; i < CTL; i += 4, x += 4) {
++        for(k = 0; k < 3; k++) c[k] += d[k];
++        for(k = 0; k < 4; k += 2) {
++            int32_t lo = s[k], hi = s[k + 1];
++            const int32_t g0 = c[0] >> 3, g1 = c[1] >> 3, g2 = c[2] >> 3;
++            for(j = 0; j < 4; j++) {
++                int32_t y = x[j];
++                lo += (y * 256 - lo) >> 5; hi += (y * 256 - hi) >> 2;
++                y = (y * g2 + (hi >> 8) * g1 + (lo >> 8) * g0 + 512) >> 10;
++                x[j] = clamp(y, -65535, 65535);
++            }
++            s[k] = lo; s[k + 1] = hi;
++        }
++    }
++    for(k = 0; k < 4; k++) z[k] += s[k];
++    if(!any) a->eq_on[t] &= (uint8_t)~(1u << l);   /* (flat again: past it from the next block) */
++}
++K_SMALL static void lane_mix(KAudio *a, int t, int l, int32_t *b, int32_t pl, int32_t pr)
+ {
+-    const int32_t *x = ln_out[t][3];
++    static const int32_t none[4];
++    int32_t *x = ln_out[t][3];
+     const int w = ln_fx[t] ? a->lane_way[t][l] : (pl & pr) == 4096 ? 0 : 2;   /* (a panned lane: past them, as ever with no insert) */
+     int k;
+     uint32_t i;
++    if(a->eq_on[t] >> l & 1u) lane_eq(a, t, l, x);
++    lane_peak(a, t, l, x, none);
+     for(k = 0; k < 2; k++) if(a->lane_snd[t][l][k]) {
+         lane_use(t, k);
+         for(i = 0; i < CTL; i++) ln_out[t][k][i] += k_mulsh(x[i], a->lane_snd[t][l][k], 12);
+     }
+     if(w == 1) { lane_use(t, 2); b = ln_out[t][2]; }
+-    if(w == 2) for(i = 0; i < CTL; i++) { par_dl[t][i] += k_mulsh(x[i], pl, 12); par_dr[t][i] += k_mulsh(x[i], pr, 12); }
++    if(w == 2) for(i = 0; i < CTL; i++) { par_dl[t][i] += (x[i] * pl) >> 12; par_dr[t][i] += (x[i] * pr) >> 12; }
+     else for(i = 0; i < CTL; i++) b[i] += x[i];
+ }
+ static uint32_t track_block(KAudio *a, int ti, int32_t *out)
+@@ -1438,7 +1494,12 @@ static uint32_t track_block(KAudio *a, int ti, int32_t *out)
+             if(lanes && lane_apart(a, ti, t->lane[i] % K_LANES)) {
+                 e->render(t, v, lane_one(ti), CTL, &m);
+                 lane_mix(a, ti, t->lane[i] % K_LANES, out, 4096, 4096);
+-            } else e->render(t, v, out, CTL, &m);
++            } else {
++                int32_t p[4];
++                if(lanes) pk_was(p, out);
++                e->render(t, v, out, CTL, &m);
++                if(lanes) lane_peak(a, ti, t->lane[i] % K_LANES, out, p);
++            }
+             nr++;
+         }
+         for(i = 0; i < (uint32_t)lanes; i++) t->p[P_E0 + i] = tpe(a, ti, i);   /* (lane 1's again: the post hook's) */
+@@ -1719,6 +1780,7 @@ static void render_tracks(KAudio *a, unsigned mask)
+         int32_t *b = par_b[t], *dl = par_dl[t], *dr = par_dr[t];
+         const uint32_t p0 = PROF_NOW();
+         if(!(mask >> t & 1u)) continue;
++        a->lane_was[t] = a->lane_now[t]; a->lane_now[t] = 0;
+         for(k = 0; k < NVOICE; k++) any |= trk[t].v[k].active;
+         if(track_quiet(a, t, any)) {
+             track_idle(a, t); par_state[t] = PAR_QUIET;
+@@ -1739,20 +1801,13 @@ static void render_tracks(KAudio *a, unsigned mask)
+             const int split = !ln_fx[t];
+             for(k = 0; k < K_DRUM_POOL; k++) {
+                 KDrumVoice *v = &a->drum[k];
++                const int l = v->lane & (K_LANES - 1);
++                int32_t p[4];
+                 if(!v->active || v->track != t) continue;
+-                if(lane_apart(a, t, v->lane & (K_LANES - 1))) {   /* (0.8.43) past an insert, or into a bus by itself */
++                if(lane_apart(a, t, l) || (split && (v->pan_l & v->pan_r) != 4096)) {   /* (0.8.43) past an insert, or into a bus by itself; its EQ; panned */
+                     nr += (uint32_t)drum_block(v, lane_one(t));
+-                    lane_mix(a, t, v->lane & (K_LANES - 1), b, v->pan_l, v->pan_r);
+-                    continue;
+-                }
+-                if(!split || (v->pan_l == 4096 && v->pan_r == 4096)) { nr += (uint32_t)drum_block(v, b); continue; }
+-                {
+-                    int32_t one[CTL];
+-                    const int32_t pl = v->pan_l, pr = v->pan_r;
+-                    for(i = 0; i < CTL; i++) one[i] = 0;
+-                    nr += (uint32_t)drum_block(v, one);
+-                    for(i = 0; i < CTL; i++) { dl[i] += (one[i] * pl) >> 12; dr[i] += (one[i] * pr) >> 12; }
+-                }
++                    lane_mix(a, t, l, b, v->pan_l, v->pan_r);
++                } else { pk_was(p, b); nr += (uint32_t)drum_block(v, b); lane_peak(a, t, l, b, p); }
+             }
+             nr += (uint32_t)drum_tails(a, t, b);   /* (a stolen hit's last bit falling away, on its own track) */
+         }
+@@ -2545,6 +2600,7 @@ void k_audio_take_peaks(KAudio *a, KApp *p, uint32_t ms, int out)
+     p->gr_m = a->gr_m; a->gr_m = 0;   /* (0.8.15: the hold-down meters) */
+     for(t = 0; t < K_TRACKS; t++) { p->gr_t[t] = a->gr_t[t]; a->gr_t[t] = 0; }
+     memcpy(&p->live.scope, &a->lv.scope, sizeof p->live.scope);   /* (Live FX's waveform and spectrum, for the screens) */
++    k_set_lane_peaks(p, a->pk_lane, ms);
+     k_set_track_peaks(p, pk, ms);
+     if(out) { k_set_out_peak(p, a->pk_out[0], a->pk_out[1], ms); a->pk_out[0] = a->pk_out[1] = 0; }
+ }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 8ffb091..0e37041 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -213,6 +213,11 @@ typedef struct {
+     uint8_t mo_cont;                  /* the run began with Continue (HOME + PLAY): 0xFB instead of Start */
+     int64_t mo_clk_q16;               /* frames to the next clock (F8, 24 a quarter), Q16 */
+     KLiveSound lv;                    /* Live FX (kreisel_live_dsp.h): what plays, the sequence's and the sound's state */
++    /* (0.9.5) a lane's EQ: the values wanted and those reached, its four filters' states (Q8); a bit a lane: not flat, sounding in this block, in the last */
++    int8_t eq_to[K_TRACKS][K_LANES][3], eq_v[K_TRACKS][K_LANES][3];
++    int32_t eq_z[K_TRACKS][K_LANES][4];
++    uint8_t eq_on[K_TRACKS], lane_now[K_TRACKS], lane_was[K_TRACKS];
++    uint8_t pk_lane[K_TRACKS][K_LANES];          /* the lanes' peaks / 256 since the last k_audio_take_peaks */
+ } KAudio;
+ 
+ void k_audio_init(KAudio *audio, uint32_t sample_rate);
+diff --git a/src/kreisel_song.c b/src/kreisel_song.c
+index 50ff6b0..266a0d7 100644
+--- a/src/kreisel_song.c
++++ b/src/kreisel_song.c
+@@ -617,15 +617,16 @@ static void wsounds(W *w, const KApp *a)
+         if (m) w8(w, (unsigned)m);
+         for (l = 0; l < K_LANES; l++) for (i = 0; i < m; i++) wbias(w, s->kit[l][i]);
+     }
+-    {   /* (0.8.43) LOUT: a drum's lanes' FX BUS1 BUS2, a track's 24 after its number; an older firmware skips it */
++    {   /* (0.8.43) LOUT: a drum's lanes' FX BUS1 BUS2, a track's 24 after its number; (0.9.5) LNEQ: their LOW MID HIGH, biased; an older firmware skips them */
+         int t;
+-        for (t = 0; t < K_TRACKS; t++) {
+-            const KVal *v = a->lane_out[t][0];
++        for (t = 0; t < K_TRACKS * 2; t++) {
++            const int eq = t & 1;
++            const KVal *v = eq ? a->lane_eq[t / 2][0] : a->lane_out[t / 2][0];
+             int x = 0;
+             for (i = 0; i < K_LANES * 3; i++) x |= v[i];
+             if (!x) continue;
+-            wtag(w, TAG('L', 'O', 'U', 'T')); w16(w, 1 + K_LANES * 3); w8(w, (unsigned)t);
+-            for (i = 0; i < K_LANES * 3; i++) w8(w, (unsigned)clampi(v[i], 0, 100));
++            wtag(w, eq ? TAG('L', 'N', 'E', 'Q') : TAG('L', 'O', 'U', 'T')); w16(w, 1 + K_LANES * 3); w8(w, (unsigned)t / 2);
++            for (i = 0; i < K_LANES * 3; i++) w8(w, (unsigned)(eq ? clampi(v[i], -64, 63) + 128 : clampi(v[i], 0, 100)));
+         }
+     }
+     if (!any) return;
+@@ -1041,9 +1042,11 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
+         } else if (tag == TAG('G', 'S', 'N', 'D')) load_gsnd(a, d, len);
+         else if (tag == TAG('S', 'S', 'N', 'D') && len >= K_SCENES * K_TRACKS / 2) load_ssnd(a, d);
+         else if (tag == TAG('P', 'S', 'N', 'D') && len >= K_TRACKS * K_PATTERNS / 2) load_psnd(a, d);
+-        else if (tag == TAG('L', 'O', 'U', 'T') && len >= 1 + K_LANES * 3 && d[0] < K_TRACKS) {
++        else if ((tag == TAG('L', 'O', 'U', 'T') || tag == TAG('L', 'N', 'E', 'Q')) && len >= 1 + K_LANES * 3 && d[0] < K_TRACKS) {
++            const int eq = tag == TAG('L', 'N', 'E', 'Q');
++            KVal *v = eq ? a->lane_eq[d[0]][0] : a->lane_out[d[0]][0];
+             int q;
+-            for (q = 0; q < K_LANES * 3; q++) a->lane_out[d[0]][q / 3][q % 3] = (KVal)clampi(d[1 + q], 0, q % 3 ? 100 : 2);
++            for (q = 0; q < K_LANES * 3; q++) v[q] = (KVal)(eq ? clampi(unbias(d[1 + q]), -64, 63) : clampi(d[1 + q], 0, q % 3 ? 100 : 2));
+         }
+         else if (tag == TAG('T', 'R', 'A', 'K')) load_trak(a, d, len);   /* (the old song's SCNS and SONG: skipped) */
+         else if (tag == TAG('S', 'T', 'E', 'P')) load_step(a, d, len);
+diff --git a/tests/lane_eq_test.c b/tests/lane_eq_test.c
+new file mode 100644
+index 0000000..16ec020
+--- /dev/null
++++ b/tests/lane_eq_test.c
+@@ -0,0 +1,126 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* A drum lane's equalizer (0.9.5), LOW MID HIGH: flat it is not there, each band its decibels and the others left alone, no step as it is
++ * turned, no overflow, its own lane alone, saved, kept by k_snap; the lanes' meter. The built-in DRUM and a plugin drum */
++#undef NDEBUG
++#include "kreisel.h"
++#include "kreisel_audio.h"
++#include "kreisel_engine.h"
++#include "kreisel_frame.h"
++#include "kreisel_plugin.h"
++#include "kreisel_song.h"
++#include "kreisel_sdk.h"
++#include <assert.h>
++#include <complex.h>
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#define N 44100
++static KApp a, b;
++static KAudio au;
++static uint8_t f1[1 << 16];
++static float base[2 * N], x[2 * N], y[2 * N];
++static uint32_t g_inc = 1u << 24;   /* the plugin drum's pitch: a plain tone */
++static int g_loud = 1;
++static void kit_on(track_t *t, voice_t *v) { (void)t; v->ph[0] = 0; }
++static void kit_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m) { uint32_t i; (void)t; for (i = 0; i < n; i++) { out[i] += voice_amp(sine_i(v->ph[0]), m, i) * g_loud; v->ph[0] += g_inc; } }
++static const engine_t KIT_DSP = {.name = "QKIT", .note_on = kit_on, .render = kit_render};
++static KEngine KIT = {.name = "QKIT", .uid = K_UID('q','k','i','t'), .page_title = {"HIT", "MORE", ""}, .nparams = 6, .page2 = 6, .drum = 1, .lanes = {"BD","SD","CH","OH","CP","LT","HT","RS"}, .macro = {0, 1, 2, 3},
++    .edit = {{"LVL", KF_PCT, 0, 127, 100, 0, 0}, {"PIT", KF_INT, -24, 24, 0, 0, "st"}, {"TWO", KF_PCT, 0, 100, 50, 0, 0}, {"TRE", KF_PCT, 0, 100, 50, 0, 0}, {"FOR", KF_PCT, 0, 100, 50, 0, 0}, {"FIV", KF_PCT, 0, 100, 50, 0, 0}}};
++static const KPlugin QKIT = {sizeof(KPlugin), K_PLUGIN_ABI, 1, K_PLUG_SYNTH, &KIT, &KIT_DSP, FS, 0, 4, 0};
++static const KVal *flat(const void *v) { return v; }
++static void eq(int l, int lo, int mi, int hi) { a.lane_eq[0][l][0] = (KVal)lo; a.lane_eq[0][l][1] = (KVal)mi; a.lane_eq[0][l][2] = (KVal)hi; }
++static void start(void) { k_audio_init(&au, 44100); a.playing = 0; k_audio_sync(&au, &a); a.playing = 1; }
++static void run(float *o, int from, int to) { int i; for (i = from; i < to; i += 441) { k_audio_sync(&au, &a); k_audio_render(&au, o + 2 * i, 441); } }
++static void play(float *o) { start(); run(o, 0, N); a.playing = 0; }
++static void lanes(int m) { int l; for (l = 0; l < K_LANES; l++) k_lanes_mut(&a, 0, 0)[l] = m >> l & 1 ? 0x1111 : 0; }
++static double diff(const float *p, const float *q) { double e = 0; int i; for (i = 0; i < 2 * N; i++) e += fabs((double)p[i] - q[i]); return e; }
++static double rms(const float *p) { double e = 0; int i; for (i = 0; i < 2 * N; i++) e += (double)p[i] * p[i]; return sqrt(e / (2 * N)); }
++static double db(const float *p, const float *q) { return 20 * log10(rms(p) / rms(q)); }
++static double gain1(int v) { return v < 0 ? (64 + v) / 64. : 1 + v * 11 / 1024.; }
++/* what the EQ should do at a frequency (its two rounds of two one-pole splits), dB */
++static double want(double hz, int lo, int mi, int hi)
++{
++    const double complex z = cexp(-I * 2 * M_PI * hz / 44100), l = (1 / 32.) / (1 - 31 / 32. * z), h = .25 / (1 - .75 * z);
++    return 40 * log10(cabs(gain1(hi) * (1 - h) + gain1(mi) * (h - l) + gain1(lo) * l) + 1e-9);
++}
++static double step(const float *p, int from, int to) { double m = 0; int i; for (i = 2 * from + 2; i < 2 * to; i++) if (fabs((double)p[i] - p[i - 2]) > m) m = fabs((double)p[i] - p[i - 2]); return m; }
++static void fresh(int dr) { k_init(&a); k_set_shown(&a, 4); a.track = 0; k_track_engine(&a, 0, dr); a.params[0][K_PAGE_MIXER][0] = 50; a.master = 60; lanes(1); }
++static void both(int dr)
++{
++    size_t n, n0; int i, l;
++    fresh(dr); play(base); assert(rms(base) > 1e-4);
++    /* another lane's, and one turned and brought back before it sounds: not a bit */
++    eq(1, 63, -64, 20); play(x); assert(diff(base, x) == 0.); eq(1, 0, 0, 0);
++    eq(0, 30, 0, 0); k_audio_init(&au, 44100); k_audio_sync(&au, &a); eq(0, 0, 0, 0); play(x); assert(diff(base, x) == 0.);
++    /* turned and back while it plays: past the way back the same bits again, out by itself */
++    start(); run(x, 0, 4410); eq(0, 40, -30, 20); run(x, 4410, 8820); eq(0, 0, 0, 0); run(x, 8820, N); a.playing = 0; assert(au.eq_on[0] == 0 && diff(base, x) > 0);
++    for (i = 2 * 22050; i < 2 * N; i++) assert(fabs((double)x[i] - base[i]) < 1e-5);
++    /* all three the same is a level: all gone is silence, all up +9 dB */
++    eq(0, -64, -64, -64); play(x); assert(rms(x) < 1e-5);
++    eq(0, 63, 63, 63); play(x); assert(fabs(db(x, base) - 9) < .3);
++    /* a panned lane and one into a bus take it too */
++    if (dr == k_engine_find(K_UID('D','R','U','M'))) { a.lane_p[0][0][K_LANE_PAN] = 0; eq(0, 0, 0, 0); play(y); eq(0, 63, 63, 63); play(x); assert(fabs(db(x, y) - 9) < .3); a.lane_p[0][0][K_LANE_PAN] = 50; }
++    a.lane_out[0][0][1] = 60; eq(0, -64, -64, -64); play(x); assert(rms(x) < 1e-5); a.lane_out[0][0][1] = 0;
++    /* saved only when something is turned; back as it was; an older song, or an older firmware's, is flat */
++    eq(0, 0, 0, 0); n0 = k_song_save(&a, f1, sizeof f1); k_init(&b); b.lane_eq[2][3][1] = 9; assert(k_song_load(&b, f1, n0) == K_SONG_OK); for (i = 0; i < K_TRACKS * K_LANES * 3; i++) assert(!flat(b.lane_eq)[i]);
++    for (l = 0; l < K_LANES; l++) eq(l, -64 + l, 63 - l, l - 3);
++    n = k_song_save(&a, f1, sizeof f1); assert(n > n0 && n - n0 < 40); k_init(&b); assert(k_song_load(&b, f1, n) == K_SONG_OK && !memcmp(a.lane_eq, b.lane_eq, sizeof a.lane_eq));
++    /* k_snap brings it back */
++    k_snap(&a, 1); eq(0, 5, 5, 5); k_snap(&a, 0); assert(!memcmp(a.lane_eq, b.lane_eq, sizeof a.lane_eq));
++    /* a fresh track: flat */
++    k_track_defaults(&a, 0); for (i = 0; i < K_LANES * 3; i++) assert(!flat(a.lane_eq)[i]);
++}
++static void meter(int dr)
++{
++    int i, was;
++    fresh(dr); lanes(1); start(); k_audio_sync(&au, &a); k_audio_render(&au, x, 2205); k_audio_take_peaks(&au, &a, 50, 0);
++    was = a.lane_pk[0][0]; printf("meter: %d\n", was); assert(was > 30 && was <= 64); for (i = 1; i < K_TRACKS * K_LANES; i++) assert(!((const uint8_t *)a.lane_pk)[i]);
++    a.playing = 0; k_audio_init(&au, 44100); k_audio_take_peaks(&au, &a, 100, 0); assert(a.lane_pk[0][0] < was && a.lane_pk[0][0] > 0); k_audio_take_peaks(&au, &a, 1100, 0); assert(!a.lane_pk[0][0]);
++    eq(0, -64, -64, -64); start(); k_audio_sync(&au, &a); k_audio_render(&au, x, 2205); k_audio_take_peaks(&au, &a, 1200, 0); assert(!a.lane_pk[0][0]);   /* (after the EQ) */
++}
++int main(void)
++{
++    static const int SET[][3] = {{-64, 0, 0}, {-32, 0, 0}, {63, 0, 0}, {0, -64, 0}, {0, -32, 0}, {0, 63, 0}, {0, 0, -64}, {0, 0, -32}, {0, 0, 63}, {40, -20, 30}, {63, -64, 63}};
++    static const double HZ[6] = {50, 100, 800, 3000, 8000, 14000};
++    const int drum = k_engine_find(K_UID('D','R','U','M')), kit = k_plugin_register(&QKIT);
++    int i, k;
++    setvbuf(stdout, 0, _IONBF, 0);
++    assert(kit >= 0);
++    both(drum); both(kit); meter(drum); meter(kit);
++    /* each band by its decibels, tone by tone */
++    fresh(kit);
++    for (k = 0; k < 6; k++) {
++        g_inc = (uint32_t)(HZ[k] / 44100 * 4294967296.); eq(0, 0, 0, 0); play(base);
++        for (i = 0; i < (int)(sizeof SET / sizeof *SET); i++) {
++            double got, w = want(HZ[k], SET[i][0], SET[i][1], SET[i][2]);
++            eq(0, SET[i][0], SET[i][1], SET[i][2]); play(x); got = db(x, base);
++            printf("%6.0f Hz  %3d %3d %3d: %6.1f dB (%6.1f)\n", HZ[k], SET[i][0], SET[i][1], SET[i][2], got, w);
++            assert(fabs(got - w) < (w < -20 ? 2.5 : .5));
++        }
++    }
++    assert(want(50, -64, 0, 0) < -24 && want(800, -64, 0, 0) > -1 && want(50, 63, 0, 0) > 8 && want(10000, 63, 0, 0) < .2 && want(800, 0, -64, 0) < -24 && want(10000, 0, 0, -64) < -18 && want(100, 0, 0, -64) > -.2);
++    /* turned to its ends as a low tone sounds: no step steeper than the louder tone with its rise in 11 ms */
++    g_inc = (uint32_t)(60 / 44100. * 4294967296.); eq(0, 0, 0, 0); lanes(0); k_lanes_mut(&a, 0, 0)[0] = 1;
++    for (i = 0; i < 3; i++) {
++        start(); eq(0, 0, 0, 0); run(x, 0, 2205); eq(0, i == 1 ? -64 : 63, i == 1 ? 0 : 63, i == 2 ? -64 : 0); run(x, 2205, 4410); a.playing = 0;
++        eq(0, 0, 0, 0); play(base); printf("turned: %g, as it is %g\n", step(x, 1800, 4410), step(base, 441, 4410));
++        assert(step(x, 1800, 4410) < step(base, 441, 4410) * (i == 1 ? 2 : 3.2));   /* (a jump would be some 50 times it) */
++    }
++    /* all up, as loud as a voice comes and far past it: held at the top, never turned over */
++    for (g_loud = 2; g_loud < 9; g_loud *= 2) {
++        double c = 0, p = 0, q = 0; eq(0, 0, 0, 0); play(base); eq(0, 63, 63, 63); play(x);
++        for (i = 0; i < 2 * N; i++) { c += (double)x[i] * base[i]; p += (double)x[i] * x[i]; q += (double)base[i] * base[i]; } printf("loud %d: %g\n", g_loud, c / sqrt(p * q)); assert(c / sqrt(p * q) > .85); }
++    g_loud = 1;
++    fresh(drum); lanes(255); for (i = 0; i < K_LANES; i++) { a.lane_p[0][i][4] = 127; eq(i, 63, 63, 63); } a.params[0][K_PAGE_MIXER][0] = 100; play(x); for (i = 0; i < 2 * N; i++) assert(fabs(x[i]) <= 1.001);
++    /* DRUM's kick and hat: LOW takes the one, HIGH the other */
++    fresh(drum); eq(0, 0, 0, 0); play(base); eq(0, -64, 0, 0); play(x); printf("kick, LOW gone %.1f dB", db(x, base)); assert(db(x, base) < -8); eq(0, 0, 0, -64); play(x); printf(", HIGH gone %.1f\n", db(x, base)); assert(db(x, base) > -1.5);
++    eq(0, 0, 0, 0); lanes(4); play(base); eq(2, -64, 0, 0); play(x); printf("hat, LOW gone %.1f dB", db(x, base)); assert(db(x, base) > -.5); eq(2, 0, 0, -64); play(x); printf(", HIGH gone %.1f\n", db(x, base)); assert(db(x, base) < -10);
++    /* a long kick struck again on itself (its cut tail and the new one in one block): no step the flat one has not */
++    lanes(0); k_lanes_mut(&a, 0, 0)[0] = 0xFFFF; a.lane_p[0][0][3] = 127; eq(2, 0, 0, 0); play(base); eq(0, 40, 0, 0); play(x); printf("struck again: %g, flat %g\n", step(x, 0, N), step(base, 0, N)); assert(step(x, 0, N) < step(base, 0, N) * 2.2);
++    /* every track's, all lanes: the song still fits its slot */
++    { int t; k_init(&a); for (t = 0; t < K_TRACKS; t++) { k_track_engine(&a, t, drum); for (i = 0; i < K_LANES * 3; i++) { a.lane_eq[t][i / 3][i % 3] = (KVal)(i - 64); a.lane_out[t][i / 3][i % 3] = 1; } } i = (int)k_song_save(&a, f1, sizeof f1); printf("four drums, all of it: %d bytes\n", i); assert(i > 0 && (size_t)i <= k_song_max_size()); }
++    puts("lane eq: ok");
++    return 0;
++}

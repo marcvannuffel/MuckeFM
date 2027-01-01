@@ -1,0 +1,163 @@
+From 6072a920f420ca0ea8b3c10011661eb3d161c93c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 03:21:58 +0100
+Subject: [PATCH 359/361] gfx: text and corners look a blended pixel up while
+ the ground is the same one, two pixels a word in a fill, a blend without
+ branches
+
+The same pixels, bit for bit. A picture's drawing about 45 % shorter in the emulator (keller 6.7 to 3.7 ms).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/ui/gfx.c | 88 ++++++++++++++++++++++++++++++----------------------
+ 1 file changed, 51 insertions(+), 37 deletions(-)
+
+diff --git a/src/ui/gfx.c b/src/ui/gfx.c
+index eb985b3..e4177aa 100644
+--- a/src/ui/gfx.c
++++ b/src/ui/gfx.c
+@@ -89,22 +89,42 @@ void g_clear(GCanvas *c, uint32_t col)
+ }
+ /* v / 255 rounded, for 0 <= v <= 255 * 255, with a shift and an add (the FM-1 has no divide instruction: a division is a library call) */
+ static inline int div255(int v) { v += 128; return (v + (v >> 8)) >> 8; }
+-static inline int blend_ch(int p, int q, int a) { return p + (q > p ? div255((q - p) * a) : -div255((p - q) * a)); }   /* p -> q by a / 255 */
++static inline int blend_ch(int p, int q, int a) { const int x = (q - p) * a, s = x >> 31, v = div255((x ^ s) - s); return p + ((v ^ s) - s); }   /* p -> q by a / 255, alike up and down (no branch: a taken one costs the FM-1 seven cycles) */
++static __attribute__((noinline)) uint32_t rr_blend(uint32_t d, uint32_t col, int a)   /* col over a pixel by a / 255 (a 1 .. 254): per channel */
++{
++    const int r = blend_ch((int)(d >> 16 & 255u), (int)(col >> 16 & 255u), a), g = blend_ch((int)(d >> 8 & 255u), (int)(col >> 8 & 255u), a), b = blend_ch((int)(d & 255u), (int)(col & 255u), a);
++    return 0xFF000000u | (uint32_t)(r << 16 | g << 8 | b);
++}
++/* one colour over pixels by a few strengths (k, 0 .. 16): what came out is kept as long as the pixel under it is the same one. Text and
++ * corners lie on one ground nearly everywhere: a pixel of theirs is a look, not a blend */
++typedef struct { uint32_t col, have; gpix_t under, out[17]; } mix_t;
++static __attribute__((noinline)) void mix_make(mix_t *m, gpix_t d, int k, int a)
++{
++    if (d != m->under) { m->under = d; m->have = 0; }
++    m->have |= 1u << k;
++    m->out[k] = GPIX(rr_blend(GPIX_RGB(d), m->col, a));
++}
++static inline gpix_t mix_px(mix_t *m, gpix_t d, int k, int a) { if (d != m->under || !(m->have >> k & 1u)) mix_make(m, d, k, a); return m->out[k]; }
+ static void put(GCanvas *c, int x, int y, uint32_t col, int a, int max)   /* a / max of col over what is there */
+ {
+-    uint32_t d;
+-    int sh, out = 0;
++    gpix_t *q;
+     if ((unsigned)x >= (unsigned)c->w || (unsigned)y >= (unsigned)c->h || a <= 0) return;
+     if (a > max) a = max;
+     if (max != 255) a = max == 1 ? 255 : a * 255 / max;
+-    d = GPIX_RGB(c->px[y * c->w + x]);
+-    if (a >= 255) { c->px[y * c->w + x] = GPIX(col); return; }
+-    for (sh = 16; sh >= 0; sh -= 8)
+-        out |= blend_ch((int)((d >> sh) & 255u), (int)((col >> sh) & 255u), a) << sh;
+-    c->px[y * c->w + x] = GPIX((uint32_t)out);
++    q = &c->px[y * c->w + x];
++    *q = a >= 255 ? GPIX(col) : GPIX(rr_blend(GPIX_RGB(*q), col, a));
+ }
+-static inline void fill32(gpix_t *p, int n, gpix_t v)   /* n pixels of one colour: eight a step (a plain loop was the panels' cost) */
++static void fill32(gpix_t *p, int n, gpix_t v)   /* n pixels of one colour: eight a step (a plain loop was the panels' cost) */
+ {
++#ifdef KREISEL_PX16   /* two pixels a word, sixteen a step */
++    typedef uint32_t __attribute__((may_alias)) px2_t;
++    const uint32_t vv = v | (uint32_t)v << 16;
++    px2_t *q;
++    if (n > 0 && ((uintptr_t)p & 2u)) { *p++ = v; n--; }
++    for (q = (px2_t *)p; n >= 16; n -= 16, q += 8) { q[0] = vv; q[1] = vv; q[2] = vv; q[3] = vv; q[4] = vv; q[5] = vv; q[6] = vv; q[7] = vv; }
++    for (; n >= 2; n -= 2) *q++ = vv;
++    p = (gpix_t *)q;
++#endif
+     while (n >= 8) { p[0] = v; p[1] = v; p[2] = v; p[3] = v; p[4] = v; p[5] = v; p[6] = v; p[7] = v; p += 8; n -= 8; }
+     while (n-- > 0) *p++ = v;
+ }
+@@ -178,13 +198,6 @@ static const uint8_t *rr_table(int r)   /* r x r coverages, row jq at jq * r; 0
+         for (iq = 0; iq < r; iq++) t[jq * r + iq] = (uint8_t)rr_cov_at(r, iq, jq);
+     return t;
+ }
+-/* col over a pixel by a / 255 (a 1 .. 254): per channel, as put() */
+-static inline uint32_t rr_blend(uint32_t d, uint32_t col, int a)
+-{
+-    int sh, out = 0;
+-    for (sh = 16; sh >= 0; sh -= 8) out |= blend_ch((int)((d >> sh) & 255u), (int)((col >> sh) & 255u), a) << sh;
+-    return 0xFF000000u | (uint32_t)out;
+-}
+ static void rr_span(gpix_t *row, int i0, int i1, uint32_t col, int a)   /* pixels i0 .. i1 - 1 of a row */
+ {
+     int i;
+@@ -219,6 +232,8 @@ static void rr_hole(GCanvas *c, int x, int y, int w, int h, int r, uint32_t top,
+ {
+     int i, j, j0, j1, hr, gstep = h > 1 ? 65536 / (h - 1) : 0;   /* the gradient's step per row, 8.8 fixed: one divide a call, none a row */
+     const uint8_t *tab;
++    mix_t m;
++    m.col = m.have = 0; m.under = 0;
+     if (w <= 0 || h <= 0) return;
+     if (r > w / 2) r = w / 2;
+     if (r > h / 2) r = h / 2;
+@@ -234,32 +249,30 @@ static void rr_hole(GCanvas *c, int x, int y, int w, int h, int r, uint32_t top,
+         const uint32_t col = top == bot ? top : lerp256(top, bot, (j * gstep) >> 8);
+         gpix_t *row = c->px + (y + j) * c->w + x;   /* (indexed by i: x + i is the column) */
+         const int jq = j < r ? j : h - 1 - j, corner = jq < r;
+-        int lo = x < 0 ? -x : 0, hi = x + w > c->w ? c->w - x : w, m0 = corner ? r : 0, m1 = corner ? w - r : w;
++        int lo = x < 0 ? -x : 0, hi = x + w > c->w ? c->w - x : w, s0 = 0, s1 = 0, a0, a1;
+         if (lo >= hi) return;
+         if (hole && j >= hr && j < h - hr) {
+             if (lo == 0) rr_span(row, 0, 1, col, alpha);
+             if (hi == w) rr_span(row, w - 1, w, col, alpha);
+             continue;
+         }
+-        {
+-            int s0 = 0, s1 = 0, a0 = m0 > lo ? m0 : lo, a1 = m1 < hi ? m1 : hi;
+-            if (rr_skip.on) { rr_skip_span(y + j, &s0, &s1); s0 -= x; s1 -= x; }   /* (relative to this one) */
+-            if (s1 > s0 && s1 > a0 && s0 < a1) {   /* the middle, around what the shape over it covers */
+-                if (s0 > a0) rr_span(row, a0, s0, col, alpha);
+-                if (s1 < a1) rr_span(row, s1, a1, col, alpha);
+-            } else rr_span(row, a0, a1, col, alpha);
+-            if (!corner) continue;
+-            for (i = lo; i < hi && i < r; i++) {   /* the left corner, then the right one */
+-                int cov = tab ? tab[jq * r + i] : rr_cov_at(r, i, jq), a = (alpha * cov + 8) >> 4;
+-                if (i >= s0 && i < s1) continue;
+-                if (a > 0) row[i] = a >= 255 ? GPIX(col) : GPIX(rr_blend(GPIX_RGB(row[i]), col, a));
+-            }
+-            for (i = w - r > lo ? w - r : lo; i < hi; i++) {
+-                int iq = w - 1 - i, cov = tab ? tab[jq * r + iq] : rr_cov_at(r, iq, jq), a = (alpha * cov + 8) >> 4;
+-                if (i >= s0 && i < s1) continue;
+-                if (a > 0) row[i] = a >= 255 ? GPIX(col) : GPIX(rr_blend(GPIX_RGB(row[i]), col, a));
++        if (rr_skip.on) { rr_skip_span(y + j, &s0, &s1); s0 -= x; s1 -= x; }   /* (relative to this one) */
++        i = 0;
++        if (corner) {   /* the corners' edges, left and right at once, in to the first pixel covered whole: from there the row is a span */
++            if (col != m.col) { m.col = col; m.have = 0; }
++            for (; i < r; i++) {
++                const int cov = tab ? tab[jq * r + i] : rr_cov_at(r, i, jq), a = (alpha * cov + 8) >> 4, q = w - 1 - i;
++                if (cov >= 16) break;
++                if (a <= 0) continue;
++                if (i >= lo && i < hi && (i < s0 || i >= s1)) row[i] = mix_px(&m, row[i], cov, a);
++                if (q >= lo && q < hi && (q < s0 || q >= s1)) row[q] = mix_px(&m, row[q], cov, a);
+             }
+         }
++        a0 = i > lo ? i : lo; a1 = w - i < hi ? w - i : hi;
++        if (s1 > s0 && s1 > a0 && s0 < a1) {   /* the middle, around what the shape over it covers */
++            if (s0 > a0) rr_span(row, a0, s0, col, alpha);
++            if (s1 < a1) rr_span(row, s1, a1, col, alpha);
++        } else rr_span(row, a0, a1, col, alpha);
+     }
+ }
+ static void rr(GCanvas *c, int x, int y, int w, int h, int r, uint32_t top, uint32_t bot, int alpha) { rr_hole(c, x, y, w, h, r, top, bot, alpha, 0); }
+@@ -470,6 +483,8 @@ static int run(GCanvas *c, int x, int y, const aafont_t *f, const char *s, uint3
+     const int step = 16 >> f->psh;
+     uint32_t prev = 0;
+     uint8_t buf[64 * 64];
++    mix_t m;
++    m.col = col; m.have = 0; m.under = 0;
+     for (; *s; s++) {
+         uint32_t ch = fold(f, (uint8_t)*s);
+         const aag_t *g;
+@@ -512,9 +527,8 @@ static int run(GCanvas *c, int x, int y, const aafont_t *f, const char *s, uint3
+                 const uint8_t *cvr = gp + gy * g->bw;
+                 gpix_t *row = c->px + (by + gy) * c->w + bx;
+                 for (gx = x0; gx < x1; gx++) {
+-                    const int a = (cvr[gx] > 15 ? 15 : cvr[gx]) * 17;
+-                    if (a >= 255) row[gx] = GPIX(col);
+-                    else if (a > 0) row[gx] = GPIX(rr_blend(GPIX_RGB(row[gx]), col, a));
++                    const int k = cvr[gx];
++                    if (k) row[gx] = k >= 15 ? GPIX(col) : mix_px(&m, row[gx], k, k * 17);
+                 }
+             }
+         }
