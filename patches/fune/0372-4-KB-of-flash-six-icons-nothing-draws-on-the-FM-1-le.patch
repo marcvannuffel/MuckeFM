@@ -1,0 +1,181 @@
+From 4274ca6a91251215c7e7a02b386b471b6abdfa16 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 20:03:15 +0100
+Subject: [PATCH 372/375] 4 KB of flash: six icons nothing draws on the FM-1
+ left out, the others' points in Huffman code; every pixel the same
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh |  2 +-
+ src/ui/gfx.c             | 50 ++++++++++++++++++++++------------------
+ tools/gen_icons.py       | 36 +++++++++++++++++++++++++----
+ 3 files changed, 60 insertions(+), 28 deletions(-)
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index 1017735..18516bf 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -135,7 +135,7 @@ run common/bin/objcopy -O binary -j .ram_text "$OUT/kreisel.elf" "$OUT/rt.bin"
+ run common/bin/objcopy -O binary -j .hot_text "$OUT/kreisel.elf" "$OUT/hot.bin"
+ run common/bin/objdump -t "$OUT/kreisel.elf" > "$OUT/kreisel.sym"
+ # (MuckeFM 0.8.35) the parameters' icons are left out (gen_icons.py --fm1): what would draw them must not be in the image
+-if grep -qwE "label_icon|ui_param_icon|ui_item_icon" "$OUT/kreisel.sym"; then echo "build.sh: an icon left out of the image (gen_icons.py --fm1) could be drawn"; exit 1; fi
++if grep -qwE "label_icon|ui_param_icon|ui_item_icon|page_icon|menu_cell_icon" "$OUT/kreisel.sym"; then echo "build.sh: an icon left out of the image (gen_icons.py --fm1) could be drawn"; exit 1; fi
+ # code that runs from RAM while the flash is busy must not call into XIP
+ # (MuckeFM) the CPU1 test image: the second core's loop calls its job through a register (call rN), from the flash on purpose
+ # (fm1_cpu1.h: only with no flash write outstanding); any other call is still refused
+diff --git a/src/ui/gfx.c b/src/ui/gfx.c
+index 3ac9a7f..b554134 100644
+--- a/src/ui/gfx.c
++++ b/src/ui/gfx.c
+@@ -35,27 +35,42 @@ typedef struct {
+     const int16_t *kd;
+     const uint8_t *ex;
+     const uint8_t *dpts;                /* the points packed (the icons: tools/gen_icons.py's VI_DPTS), or 0: pts */
++    const uint8_t *hc;                  /* their Huffman code */
+ } vface_t;
++/* a symbol of a canonical Huffman code, MSB first: hc the counts of each length 1..15, then the symbols */
++typedef struct { const uint8_t *d; uint32_t byte, nb; } hbits_t;
++static uint32_t hsym(hbits_t *b, const uint8_t *hc)
++{
++    uint32_t code = 0, first = 0, idx = 0, len = 0;
++    for (;;) {
++        if (!b->nb) { b->byte = *b->d++; b->nb = 8; }
++        code |= (b->byte >> --b->nb) & 1u;
++        if (code - first < hc[len]) return hc[15u + idx + code - first];
++        idx += hc[len];
++        first = (first + hc[len]) << 1;
++        code <<= 1;
++        len++;
++    }
++}
+ /* a glyph's points in order, from pts (int16 pairs) or packed (each coordinate a byte's difference, or 0x80 and an int16) */
+-typedef struct { const int16_t *q; const uint8_t *d; int32_t x, y; } vpts_t;
++typedef struct { const int16_t *q; const uint8_t *hc; hbits_t b; int32_t x, y; } vpts_t;
+ static inline void vpts_at(vpts_t *r, const vface_t *f, const vglyph_t *g)
+ {
+     r->q = f->dpts ? 0 : f->pts + 2 * g->pt;
+-    r->d = f->dpts ? f->dpts + g->pt : 0;
++    r->b.d = f->dpts + g->pt; r->b.nb = 0; r->hc = f->hc;
+     r->x = r->y = 0;
+ }
+-static inline int32_t vpts_one(const uint8_t **d)
++static int32_t vpts_one(vpts_t *r)
+ {
+-    const uint8_t *p = *d;
+-    if (p[0] != 0x80u) { *d = p + 1; return (int8_t)p[0]; }
+-    *d = p + 3;
+-    return (int16_t)(uint16_t)(p[1] | (uint16_t)p[2] << 8);
++    const uint32_t v = hsym(&r->b, r->hc);
++    if (v != 0x80u) return (int8_t)v;
++    { const uint32_t lo = hsym(&r->b, r->hc); return (int16_t)(uint16_t)(lo | hsym(&r->b, r->hc) << 8); }
+ }
+ static inline void vpts_next(vpts_t *r, int32_t *x, int32_t *y)
+ {
+     if (r->q) { *x = r->q[0]; *y = r->q[1]; r->q += 2; return; }
+-    r->x += vpts_one(&r->d);
+-    r->y += vpts_one(&r->d);
++    r->x += vpts_one(r);
++    r->y += vpts_one(r);
+     *x = r->x; *y = r->y;
+ }
+ #ifndef KREISEL_BITMAP_FONT   /* (a bitmap-only build, the FM-1: no vector faces, their data or their text path) */
+@@ -414,21 +429,10 @@ static void decode(const aafont_t *f, const aag_t *g, uint8_t *out)
+         for (; k < n; k++) out[k] = (d[k >> 1] >> ((k & 1u) ? 0 : 4)) & 15u;
+         return;
+     }
+-    {   /* canonical Huffman, MSB first: counts of each length 1..15, then the symbols; a symbol is a value and a run */
+-        const uint8_t *hc = f->hc;
+-        uint32_t byte = 0, nb = 0;
++    {   /* (a symbol is a value and a run) */
++        hbits_t b = {d, 0, 0};
+         while (k < n) {
+-            uint32_t code = 0, first = 0, idx = 0, len = 0, s, v, run;
+-            for (;;) {
+-                if (!nb) { byte = *d++; nb = 8; }
+-                code |= (byte >> --nb) & 1u;
+-                if (code - first < hc[len]) break;
+-                idx += hc[len];
+-                first = (first + hc[len]) << 1;
+-                code <<= 1;
+-                len++;
+-            }
+-            s = hc[15u + idx + code - first];
++            uint32_t s = hsym(&b, f->hc), v, run;
+             v = s & 15u;
+             run = (s >> 4) + 1u;
+             while (run-- && k < n) out[k++] = (uint8_t)v;
+diff --git a/tools/gen_icons.py b/tools/gen_icons.py
+index 52ec1b5..52411a9 100644
+--- a/tools/gen_icons.py
++++ b/tools/gen_icons.py
+@@ -14,13 +14,18 @@ Outlines are filled shapes (Fukiai stores expanded paths, not strokes). Curves b
+ 
+   VI_OPS / VI_DPTS  two bits per path step, four in a byte, the first lowest (0 move, 1 line, 2 quad, 3 close) / the x, y pairs packed: each coordinate the
+                     difference from the last point's (0 at a layer's first), one byte -127 .. 127, else 0x80 and the
+-                    int16 (low, high): 25.7 KB instead of 41 KB (2026-11-21); a vglyph_t's pt is its first byte there
++                    int16 (low, high): 25.7 KB instead of 41 KB (2026-11-21); these bytes in Huffman code (0.9.5: a quarter less),
++                    each layer's from a whole byte on; a vglyph_t's pt is its first byte there
++  VI_HC         the code, as the text faces' (gen_aa_font.py)
+   VI_BG_G / VI_FG_G vglyph_t per icon (index: the GI_* enum), nop 0 for a layer an icon does not have
+ """
+ import sys
+ import xml.etree.ElementTree as ET
+ from pathlib import Path
+ 
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from gen_aa_font import HC_MAXLEN, huff_lengths  # noqa: E402
++
+ from fontTools.pens.basePen import BasePen
+ from fontTools.pens.cu2quPen import Cu2QuPen
+ from fontTools.pens.transformPen import TransformPen
+@@ -37,7 +42,8 @@ UNUSED = {"GI_ENG_NOISE", "GI_P_PAN", "GI_PAGE_LFO", "GI_PAGE_CLOCK"}
+ # ui_item_icon (draw_labels.c), none of them in its image (platforms/fm1hw/build.sh stops the build should one come back). 5 KB
+ UNUSED_FM1 = {"GI_" + n for n in ("P_ENV P_ATTACK P_DECAY P_SUSTAIN P_RELEASE P_TONE P_DRIVE P_WAVE P_TIME P_HOLD P_CURVE P_AMOUNT P_SHAPE P_SIZE P_FEEDBACK "
+                                   "P_RETURN P_FADE P_OCTAVE P_GATE P_QUANT P_TEMPO P_SWING P_MIX P_DETUNE P_SUB P_RESO P_KEYTRACK P_LEN P_VEL MENU "
+-                                  "BATTERY_0 BATTERY_1 BATTERY_2 BATTERY_3 BATTERY_4 BATTERY_CHARGING CONFIG").split()}   # (0.8.46: the header of a device draws its battery itself, draw_header.c; CONFIG: the list of pages)
++                                  "BATTERY_0 BATTERY_1 BATTERY_2 BATTERY_3 BATTERY_4 BATTERY_CHARGING CONFIG "
++                                  "PAGE_ARP PAGE_FX PAGE_SOUND PAGE_ENV PAGE_SONG P_TUNE").split()}   # (0.8.46: the header of a device draws its battery itself, draw_header.c; CONFIG: the list of pages; 0.9.5: the pages' own, named only by page_icon, label_icon and menu_cell_icon)
+ TABLE = [
+     ("GI_PLAY", "play_fill"), ("GI_STOP", "stop_fill"),   # solid, one colour
+     ("GI_PAGE_PATTERN", "grid_3x3"), ("GI_PAGE_SONG", "note_eighth"), ("GI_PAGE_SOUND", "wave_sine"),
+@@ -151,15 +157,37 @@ def main():
+                     dpts += [d & 255] if -127 <= d <= 127 else [0x80, d & 255, (d >> 8) & 255]
+                 px, py = p[i], p[i + 1]
+     n = len(TABLE)
++    # the packed points once more, in a canonical Huffman code; each layer's start moves to its first byte there
++    count = {}
++    for v in dpts:
++        count[v] = count.get(v, 0) + 1
++    length = huff_lengths(count)
++    order = sorted(length, key=lambda s: (length[s], s))
++    hc = [sum(1 for s in order if length[s] == k) for k in range(1, HC_MAXLEN + 1)] + order
++    code, c, last = {}, 0, 0
++    for s in order:
++        c <<= length[s] - last
++        last = length[s]
++        code[s] = (c, last)
++        c += 1
++    begins = sorted({v[2] for v in starts.values()} | {len(dpts)})
++    at, raw, dpts = {begins[-1]: 0}, dpts, []
++    for a, b in zip(begins, begins[1:]):
++        at[a] = len(dpts)
++        bits = "".join(format(code[s][0], "0%db" % code[s][1]) for s in raw[a:b])
++        bits += "0" * (-len(bits) % 8)
++        dpts += [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
++    bg, fg = ([(o, k, at[p] if k else 0) for o, k, p in layer] for layer in (bg, fg))
+     lines = ["/* generated by tools/gen_icons.py from assets/icons (Fukiai, MIT): do not edit */",
+              "static const uint8_t VI_OPS[] = {" + ",".join(str(sum(o << 2 * k for k, o in enumerate(ops[i:i + 4]))) for i in range(0, len(ops), 4)) + "};",
+-             "static const uint8_t VI_DPTS[] = {" + ",".join(map(str, dpts)) + "};"]
++             "static const uint8_t VI_DPTS[] = {" + ",".join(map(str, dpts)) + "};",
++             "static const uint8_t VI_HC[] = {" + ",".join(map(str, hc)) + "};"]
+     for tag, layer in (("BG", bg), ("FG", fg)):
+         lines.append("static const vglyph_t VI_%s_G[%d] = {" % (tag, n))
+         lines += ["    [%s] = {%d, %d, %d, 0}," % (TABLE[i][0], o, c, p) for i, (o, c, p) in enumerate(layer)]
+         lines.append("};")
+     for tag in ("BG", "FG"):
+-        lines.append("static const vface_t VI_%s = {2000, 0, 0, 0, 0, VI_%s_G, VI_OPS, 0, 0, 0, 0, VI_DPTS};" % (tag, tag))
++        lines.append("static const vface_t VI_%s = {2000, 0, 0, 0, 0, VI_%s_G, VI_OPS, 0, 0, 0, 0, VI_DPTS, VI_HC};" % (tag, tag))
+     out.write_text("\n".join(lines) + "\n")
+     assert len(dpts) < 65536   # (a vglyph_t's pt: uint16)
+     print("icons:", n, "steps:", len(ops), "points:", len(pts) // 2, "packed:", len(dpts), "bytes")

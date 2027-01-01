@@ -1,0 +1,137 @@
+From ad5be0d05e1f4c97dc25ede6135be6eef5c76943 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 20:24:26 +0100
+Subject: [PATCH 374/375] The reverb block by block, not step by step: every
+ sample the same, a quarter less time
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ third_party/pendel-dsp/pd_effects.c | 102 ++++++++++++++++++----------
+ 1 file changed, 65 insertions(+), 37 deletions(-)
+
+diff --git a/third_party/pendel-dsp/pd_effects.c b/third_party/pendel-dsp/pd_effects.c
+index 6d3fee8..7d96bcb 100644
+--- a/third_party/pendel-dsp/pd_effects.c
++++ b/third_party/pendel-dsp/pd_effects.c
+@@ -888,13 +888,6 @@ static inline uint32_t room_glide(uint32_t cur, uint32_t tg)
+     else if (sp < -32) sp = -32;
+     return (uint32_t)((int32_t)cur + sp);
+ }
+-/* the swing's two triangles a quarter apart, +-ROOM_MOD samples in Q8, from the phase */
+-static inline void room_swing(uint32_t ph, int32_t *a, int32_t *b)
+-{
+-    const int32_t t0 = (int32_t)(ph >> 16), t1 = (int32_t)((ph + 0x40000000u) >> 16);   /* 0 .. 65535 */
+-    *a = (((t0 < 32768 ? t0 : 65535 - t0) - 16384) * (int32_t)ROOM_MOD) >> 6;   /* (+-16384 x MOD >> 6: +-MOD x 256) */
+-    *b = (((t1 < 32768 ? t1 : 65535 - t1) - 16384) * (int32_t)ROOM_MOD) >> 6;
+-}
+ /* a line read d (Q8) behind its write place, between two samples */
+ static inline int32_t room_read(const int16_t *b, uint32_t len, uint32_t w, uint32_t d)
+ {
+@@ -903,42 +896,77 @@ static inline int32_t room_read(const int16_t *b, uint32_t len, uint32_t w, uint
+     const int32_t y = b[at];
+     return f ? y + (((b[at ? at - 1u : len - 1u] - y) * (int32_t)f) >> 8) : y;
+ }
+-/* n steps of the network at its rate: x[] in (the send, +-65535), the two sides' tails out */
++/* n steps of the network at its rate: x[] in (the send, +-65535), the two sides' tails out. (MuckeFM 0.9.5) One part after the other for the whole
++ * block, not step by step through all of them: every line is longer than a block, so no step hears this block's writes and every sample is the
++ * same, at a third of the time (what moves is kept in registers, a line at rest reads each sample once) */
++#define ROOM_N (PD_BLOCK / PD_ROOM_DECIM + 1)
+ static void room_net(room_t *r, const int32_t *x, unsigned n, int32_t *ol, int32_t *orr)
+ {
+-    const int32_t dk = r->damp;
+     const uint32_t inc = 0x7FFFFu * PD_ROOM_DECIM;   /* the swing: ~0.8 Hz at 44.1 kHz */
+-    for (unsigned k = 0; k < n; k++) {
+-        int32_t q = lim(x[k]) >> 2, y[ROOM_LINES], m0, m1;   /* (the input a quarter: the lines rarely reach the rail) */
+-        for (unsigned d = 0; d < ROOM_DIFS; d++) {   /* the onset's all-passes: v = x + g o, out = o - g v */
+-            int16_t *b = r->dif[d];
+-            const uint32_t w = r->difw[d];
+-            const int32_t o = b[w], v = pd_sat16(q + mulz(o, ROOM_DIF_G));
+-            b[w] = (int16_t)v;
+-            q = o - mulz(v, ROOM_DIF_G);
+-            r->difw[d] = (uint16_t)(w + 1u == r->diflen[d] ? 0u : w + 1u);
+-        }
+-        r->lfo += inc;
+-        room_swing(r->lfo, &m0, &m1);
+-        for (unsigned i = 0; i < ROOM_LINES; i++) {
+-            const uint32_t c = r->cur[i] = room_glide(r->cur[i], r->tgt[i]);
+-            const int32_t sw = i == 0 ? m0 : i == 2 ? m1 : 0;   /* (two lines swing, two stay: enough to break the modes) */
+-            const int32_t yi = room_read(r->line[i], r->len[i], r->w[i], (uint32_t)((int32_t)c + sw));
+-            r->lp[i] = yi + mulz(r->lp[i] - yi, dk);   /* (toward yi: never stuck off it) */
+-            y[i] = r->lp[i];
++    int32_t q[ROOM_N], y[ROOM_LINES][ROOM_N];
++    unsigned k;
++    for (k = 0; k < n; k++) q[k] = lim(x[k]) >> 2;   /* (the input a quarter: the lines rarely reach the rail) */
++    for (unsigned d = 0; d < ROOM_DIFS; d++) {   /* the onset's all-passes: v = x + g o, out = o - g v */
++        int16_t *const b = r->dif[d], *const e = b + r->diflen[d], *p = b + r->difw[d];
++        for (k = 0; k < n; k++) {
++            const int32_t o = *p, v = pd_sat16(q[k] + mulz(o, ROOM_DIF_G));
++            *p++ = (int16_t)v;
++            if (p == e) p = b;
++            q[k] = o - mulz(v, ROOM_DIF_G);
+         }
+-        {   /* the Hadamard mix (/2: orthonormal), each line's gain, the input in with alternating signs, written */
+-            const int32_t s0 = y[0] + y[1], s1 = y[0] - y[1], s2 = y[2] + y[3], s3 = y[2] - y[3];
+-            const int32_t h[ROOM_LINES] = { (s0 + s2) >> 1, (s1 + s3) >> 1, (s0 - s2) >> 1, (s1 - s3) >> 1 };
+-            for (unsigned i = 0; i < ROOM_LINES; i++) {
+-                int16_t *b = r->line[i];
+-                const uint32_t w = r->w[i];
+-                b[w] = (int16_t)pd_sat16(((i & 1u) ? -q : q) + mulz(h[i], r->g[i]));
+-                r->w[i] = (uint16_t)(w + 1u == r->len[i] ? 0u : w + 1u);
++        r->difw[d] = (uint16_t)(p - b);
++    }
++    for (unsigned i = 0; i < ROOM_LINES; i++) {
++        const int16_t *const b = r->line[i];
++        const uint32_t len = r->len[i], tg = r->tgt[i];
++        const int32_t dk = r->damp;
++        uint32_t w = r->w[i], c = r->cur[i];
++        int32_t lp = r->lp[i], *const o = y[i];
++        if ((i & 1u) && c == tg) {   /* (two lines swing, two stay: enough to break the modes) at rest: the sample before is the one just read */
++            const uint32_t di = c >> 8;
++            const int32_t f = (int32_t)(c & 255u);
++            uint32_t at = w >= di ? w - di : w + len - di;
++            int32_t was = b[at ? at - 1u : len - 1u];
++            for (k = 0; k < n; k++) {
++                const int32_t v = b[at], yi = v + (((was - v) * f) >> 8);
++                was = v;
++                if (++at == len) at = 0;
++                lp = yi + mulz(lp - yi, dk);   /* (toward yi: never stuck off it) */
++                o[k] = lp;
+             }
++        } else {
++            uint32_t ph = r->lfo + (i == 2 ? 0x40000000u : 0u);
++            for (k = 0; k < n; k++) {
++                int32_t sw = 0;
++                if (!(i & 1u)) {   /* a triangle of +-ROOM_MOD samples in Q8, the two a quarter apart (+-16384 x MOD >> 6: +-MOD x 256) */
++                    int32_t t;
++                    ph += inc; t = (int32_t)(ph >> 16);
++                    sw = (((t < 32768 ? t : 65535 - t) - 16384) * (int32_t)ROOM_MOD) >> 6;
++                }
++                c = room_glide(c, tg);
++                { const int32_t yi = room_read(b, len, w, (uint32_t)((int32_t)c + sw)); lp = yi + mulz(lp - yi, dk); }
++                if (++w == len) w = 0;
++                o[k] = lp;
++            }
++            r->cur[i] = c;
++        }
++        r->lp[i] = lp;
++    }
++    r->lfo += inc * n;
++    for (k = 0; k < n; k++) {   /* the sides: two lines each, wide, uncorrelated; the mono sum every line. The Hadamard mix (/2: orthonormal) */
++        const int32_t s0 = y[0][k] + y[1][k], s1 = y[0][k] - y[1][k], s2 = y[2][k] + y[3][k], s3 = y[2][k] - y[3][k];
++        ol[k] = (s0 * ROOM_OUT) >> 14;
++        orr[k] = (s2 * ROOM_OUT) >> 14;
++        y[0][k] = (s0 + s2) >> 1; y[1][k] = (s1 + s3) >> 1; y[2][k] = (s0 - s2) >> 1; y[3][k] = (s1 - s3) >> 1;
++    }
++    for (unsigned i = 0; i < ROOM_LINES; i++) {   /* each line's gain, the input in with alternating signs, written */
++        int16_t *const b = r->line[i], *const e = b + r->len[i], *p = b + r->w[i];
++        const int32_t g = r->g[i], *const h = y[i];
++        for (k = 0; k < n; k++) {
++            *p++ = (int16_t)pd_sat16(((i & 1u) ? -q[k] : q[k]) + mulz(h[k], g));
++            if (p == e) p = b;
+         }
+-        ol[k] = ((y[0] + y[1]) * ROOM_OUT) >> 14;   /* (each side two lines: wide, uncorrelated; the mono sum every line) */
+-        orr[k] = ((y[2] + y[3]) * ROOM_OUT) >> 14;
++        r->w[i] = (uint16_t)(p - b);
+     }
+ }
+ 

@@ -1,0 +1,43 @@
+From 4d0364bb8731d7a00d8d9b75a68f1b1566e53125 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 20:24:26 +0100
+Subject: [PATCH 375/375] A test for Song Dice's balance
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tests/dice_test.c | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 1cd6d72..6695e71 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -4,6 +4,7 @@
+  * alike; then the mode by its keys, and HOME bringing the old song back to the byte. dice_test OUT: a line a way (how far the rolls differ) */
+ #undef NDEBUG
+ #include "kreisel.h"
++#include "kreisel_level.h"
+ #include "kreisel_song.h"
+ #include "kreisel_save.h"
+ #include <assert.h>
+@@ -452,4 +453,19 @@ static void page_held(void)   /* (0.9.5) ARP held on the song's screen and let g
+     act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_ARP, 0); assert(a.group_held == K_GROUP_ARP); act(K_ACT_HOME_DOWN, 0, 0); act(K_ACT_PAGE_GROUP_UP, K_GROUP_ARP, 0); assert(a.group_held < 0);
+     act(K_ACT_SAVE, 0, 0); if (a.dice.pick) act(K_ACT_SAVE, 0, 0); act(K_ACT_HOME_UP, 0, 0); wait_ms(500); assert(a.dice.go < 3 && !a.dice.on);
+ }
+-int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); the_board(); the_keys(); the_shop(); longer(); slots(); alone(); once_more(); thought_better(); page_held(); puts("dice ok"); return 0; }
++static int lev(int t) { return a.params[t][K_PAGE_MIXER][0]; }
++static void listen(const uint32_t *e, int n) { int i; for (i = 0; i < 40000 && n; i++) { const int p = k_dice_part(&a); wait_ms(10); if (p == 1 || p == 2 || p == 5) { k_dice_hear(&a, e); n--; } } assert(!n); }
++static void balance(void)   /* (0.9.5) the faders by ear: a quiet track up, a loud one down, half a dB at a time, then it stays; the hand's is the hand's; the same sound keeps it, another is heard anew */
++{
++    static const uint32_t E[4] = {3000000, 1000000, 20000, 60000000};
++    int l[4], t, i, was;
++    k_init(&a); wait_ms(100); enter(); pick(1); hit(26, 90); assert(a.dice.on == K_DICE_BOARD && a.dice.made && a.playing);
++    for (t = 0; t < 4; t++) l[t] = lev(t);
++    listen(E, 30); for (t = 0; t < 4; t++) assert(lev(t) == l[t]);   /* (not before it has heard enough) */
++    was = lev(2); for (i = 0; i < 60; i++) { listen(E, 1); assert(lev(2) - was <= 1 && lev(2) >= was); was = lev(2); }
++    assert(lev(2) > l[2] + 8 && lev(3) < l[3] - 8 && lev(0) >= l[0] - 4 && lev(0) <= l[0] + 4 && lev(1) >= l[1] - 4 && lev(1) <= l[1] + 4);
++    listen(E, 400); for (t = 0; t < 4; t++) { assert(a.dice.al[t].n == 255 && lev(t) <= K_LEVEL_MAX && lev(t) >= 52); l[t] = lev(t); } listen(E, 300); for (t = 0; t < 4; t++) assert(lev(t) == l[t]);
++    hit(3, 20); assert(a.dice.al[3].by && lev(3) < 80);   /* (a white key: made again, the other sounds as they were) */
++    hit(26, 90); listen(E, 10); act(K_ACT_KEY, 26, 0); a.params[2][K_PAGE_MIXER][0] = 61; listen(E, 200); assert(lev(2) == 61);   /* (moved by hand) */
++}
++int main(int argc, char **argv) { (void)argv; rolls(argc > 1); mode(); the_board(); the_keys(); the_shop(); longer(); slots(); alone(); once_more(); thought_better(); page_held(); balance(); puts("dice ok"); return 0; }

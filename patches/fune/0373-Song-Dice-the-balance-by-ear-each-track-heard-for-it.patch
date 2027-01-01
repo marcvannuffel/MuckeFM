@@ -1,0 +1,194 @@
+From 4d1ff2272ab2536ef6bdd39e1aeabf64f9933747 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 20:20:10 +0100
+Subject: [PATCH 373/375] Song Dice: the balance by ear (each track heard for
+ its first bars, its fader goes where its kind of music has it, then stays; a
+ fader the hand moved is the hand's), fuller basses, LOW up on the thin kicks
+ and a fat one of ours in every other song that had the sampled one
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_audio.c |  6 ++++
+ src/kreisel_audio.h |  1 +
+ src/kreisel_dice.c  | 70 ++++++++++++++++++++++++++++++++++++++++++++-
+ src/kreisel_dice.h  |  5 ++++
+ 4 files changed, 81 insertions(+), 1 deletion(-)
+
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 81ee74e..616c713 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -2000,6 +2000,10 @@ static void mix_block(KAudio *a)
+                 const int32_t lim = (int32_t)(0x40000000u / (uint32_t)(gl > gr ? gl : gr > 0 ? gr : 1));
+                 for(i = 0; i < CTL; i++) { b[i] = clamp(b[i], -lim, lim); par_dl[t][i] = clamp(dl[i], -lim, lim); par_dr[t][i] = clamp(dr[i], -lim, lim); }
+             }
++            {   uint32_t e = 0;   /* (0.9.5) how loud it comes out, for Song Dice's balance (k_dice_hear): its power, what is over 2 kHz some 4 dB more, as the ear has it */
++                const int32_t g = (gl + gr) >> 7; int32_t w = a->en_x[t];
++                for(i = 0; i < CTL; i += 4) { const int32_t x = clamp((clamp((b[i] + ((dl[i] + dr[i]) >> 1)) >> 3, -16383, 16383) * g) >> 6, -16383, 16383), q = (x - w) >> 1; e += (uint32_t)(x * x) + (uint32_t)(q * q) + ((uint32_t)(q * q) >> 1); w = x; }
++                a->en_x[t] = (int16_t)w; a->en[t] += e >> 8; }
+             {   int32_t pk = a->pk_trk[t];   /* (the track's peak after its fader, for the mixer's meter: two compares a sample) */
+                 const int32_t cl = a->gcur_l[t] < 0 ? gl : a->gcur_l[t], cr = a->gcur_r[t] < 0 ? gr : a->gcur_r[t];
+                 pk <<= 9;   /* (Q24 while it is followed) */
+@@ -2042,6 +2046,7 @@ static void mix_block(KAudio *a)
+         }
+     }
+     for(t = K_TRACKS; t < K_TRACKS + 2; t++) { a->lane_was[t] = a->lane_now[t]; a->lane_now[t] = 0; }
++    if(!(++a->en_n & 127)) { for(t = 0; t < K_TRACKS; t++) { a->en_out[t] = a->en[t]; a->en[t] = 0; } a->en_seq++; }
+     if(a->lv.routed || a->lv.busy) k_live_block(&a->lv, ll, lr, sl, sr, bus[0], bus_on[0], a->frame, a->playing && !a->chain_end, CTL);
+     if (k_audio_ticks) prof_add(&prof.mix_sum, &prof.mix_max, PROF_NOW() - pm);   /* (faders, pans, sends, Live FX) */
+     for(k = 0; k < 2; k++) if(bus_on[k]) { for(i = 0; i < CTL; i++) { sl[i] += bus_rl[i]; sr[i] += bus_rr[i]; } break; }   /* the buses' returns (bus_block) */
+@@ -2650,6 +2655,7 @@ void k_audio_take_peaks(KAudio *a, KApp *p, uint32_t ms, int out)
+     uint16_t pk[K_TRACKS];
+     int t;
+     for(t = 0; t < K_TRACKS; t++) { pk[t] = a->pk_trk[t]; a->pk_trk[t] = 0; }
++    if(p->dice.al_seq != a->en_seq) { p->dice.al_seq = a->en_seq; k_dice_hear(p, a->en_out); }
+     p->gr_m = a->gr_m; a->gr_m = 0;   /* (0.8.15: the hold-down meters) */
+     for(t = 0; t < K_TRACKS; t++) { p->gr_t[t] = a->gr_t[t]; a->gr_t[t] = 0; }
+     memcpy(&p->live.scope, &a->lv.scope, sizeof p->live.scope);   /* (Live FX's waveform and spectrum, for the screens) */
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index 9c5750f..b42c892 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -199,6 +199,7 @@ typedef struct {
+     int64_t dc[2];                    /* the output DC blocker: 4096 x the DC of each side (dc_block) */
+     uint32_t lim_red;                 /* the master limiter's reduction, Q16 (0: none; 65536 - its gain) */
+     uint32_t lim_fast, lim_slow;      /* its two followers' reductions, Q16 (limit_block: the gain is the lower of the two) */
++    uint32_t en[K_TRACKS], en_out[K_TRACKS]; int16_t en_x[K_TRACKS]; uint8_t en_n, en_seq;   /* (0.9.5) the tracks' power after their faders, every fourth sample: the 128 blocks that run, the 128 before; how many there were */
+     volatile uint16_t pk_trk[K_TRACKS], pk_out[2];   /* the tracks' peaks after their faders, and the output's: k_audio_take_peaks */
+     uint8_t metro, count_left, click_kind;   /* the settings' Metronome while REC; the steps of a bar still counted in (0: none); its Sound */
+     uint32_t click_ph, click_inc;     /* the metronome's click: a sine, falling (into the output only, never MIDI out) */
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 85ccd1c..fed0a12 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -9,6 +9,7 @@
+  *   three; ambient: few notes, lengths that do not meet; balearic: major sevenths, octaves, a lazy swing.
+  * Harmony: a note on a strong step or a long one is the chord's; another is the scale's and never a semitone beside a chord's note. */
+ #include "kreisel.h"
++#include "kreisel_level.h"
+ #include "kreisel_plugin.h"
+ #include "kreisel_dice.h"
+ #include "kreisel_live.h"
+@@ -560,10 +561,16 @@ static void lanes(KApp *a, int l, int k, const int8_t *by)   /* lane l as machin
+     int i;
+     for (i = 0; i < 5; i++) { const int x = (BOX[k][l][i] + (int)rn(BY[i]) - BY[i] / 2 + (by && i && i < 4 ? l < 2 ? by[i - 1] / 3 : by[i - 1] : 0)) * (i == 4 ? UNDER[0][l] : 64) / 64; q[i] = (KVal)(x > 127 ? 127 : x < 0 ? 0 : x); }
+ }
++static int fam_of(int g, int w);
+ static void weigh(KApp *a)   /* (0.9.5) Kiesel's and the sampled kick have little under 60 Hz: LOW up */
+ {
+     const int uid = (int)k_engine_uid(a->sound[0]) == (int)K_UID('D', 'R', 'U', 'M'), l = LN[BD];
+-    a->lane_eq[0][l][0] = (KVal)(!uid ? 18 : a->lane_p[0][l][0] == 31 ? 18 : 0);
++    if (uid && a->lane_p[0][l][0] == 31 && a->dice.seed[0] >> 9 & 1) {   /* (the sampled kick, every other song: a fat one of ours. Told from the dice, so nothing else of the song moves) */
++        const uint8_t *const q = BOX[b(fam_of(a->dice.genre, a->dice.way)) & TH ? 22 : 1][0];
++        int i;
++        for (i = 0; i < 5; i++) a->lane_p[0][l][i] = q[i];
++    }
++    a->lane_eq[0][l][0] = (KVal)(!uid || a->lane_p[0][l][0] == 31 ? 42 : 0);
+ }
+ static void box(KApp *a, int k)
+ {
+@@ -676,6 +683,13 @@ static void dress(KApp *a, int t, int ro, int g)   /* a track's sound: its genre
+         if ((u->what & 7) != ro || !(u->in >> g & 1) || (at = label_at(e, LAB[u->what >> 3])) < 0) continue;
+         a->params[t][K_PAGE_SOUND][4 + at] = k_param_clamp(&k_engine_at(e)->edit[at], (int)u->lo + (int)rn((unsigned)u->hi - u->lo + 1u));
+     }
++    if (ro == BAS && k_engine_uid(e) == ROLE[1]) {   /* (0.9.5) body over the ground tone: it had next to nothing there, and small speakers nothing of it */
++        static const struct { char l[4]; uint8_t by, most; } UP[2] = {{"CUT", 22, 96}, {"DRV", 40, 127}};
++        for (i = 0; i < 2; i++) {
++            const int at = label_at(e, UP[i].l), x = at < 0 ? 0 : a->params[t][K_PAGE_SOUND][4 + at] + UP[i].by / (b(g) & AM ? 2 : 1);
++            if (at >= 0 && a->params[t][K_PAGE_SOUND][4 + at] < UP[i].most) a->params[t][K_PAGE_SOUND][4 + at] = (KVal)(x > UP[i].most ? UP[i].most : x);
++        }
++    }
+     if (ro == PRC && b(a->factory[t] & 31) & (b(4) | b(5) | b(10) | b(11) | b(12)) && (k = (unsigned)label_at(e, "CUT")) < 32u) a->params[t][K_PAGE_SOUND][4 + k] = (KVal)(44 + rn(20));   /* (the high-passed ones: some body) */
+     if (ro != KCK) l[0] = (KVal)(MOVE[ro][0] + rn(16));
+     if (ro != KCK) { l[1] = (KVal)(ro == PRC && pct(35) ? 4 : rn(3)); l[5] = (KVal)((MOVE[ro][1] + (int)rn(14)) * (pct(35) ? -1 : 1)); }
+@@ -1538,6 +1552,59 @@ static void tweak(KApp *a)
+     a->track = t0; a->hist_mute = mute;
+ }
+ static const uint16_t WILD[3] = {0, 0x8000, 0x0888};   /* (0.9.5) chaos: of four bars none, the last, the first three (a scene's chords have a bit a bar to spare) */
++/* (0.9.5) The balance by ear. The roll puts the faders where the sound's values say (loud, fader); how loud it then is depends on its notes and its preset too:
++ * of some hundred songs one track in four stood more than 3 dB off. So each track is heard for its first bars in the parts where all play, and its fader goes,
++ * half a dB at a time, to where its kind of music has it; heard again, longer, twice; then it stays. A fader the hand moved is the hand's */
++enum { AL_FIRST = 40 };   /* windows of 93 ms */
++static int half_db(uint32_t e)   /* 20 log10 of the power: half dB (6 an octave) */
++{
++    const int o = e ? 31 - __builtin_clz(e) : 0;
++    return 6 * o + (int)(((o > 3 ? e >> (o - 3) : e << (3 - o)) & 7u) * 6u >> 3);
++}
++static const uint8_t AL_WANT[K_DICE_GENRES * K_DICE_WAYS + 1][4] = {   /* half dB: what the middle song of each kind has (build/dice/vary: cal80) */
++    {132, 118, 110, 110}, {131, 116, 111, 110}, {134, 116, 112, 110}, {131, 118, 110, 106},
++    {128, 121, 114, 108}, {130, 122, 110, 110}, {129, 121, 111, 108}, {129, 120, 110, 109},
++    {134, 124, 115, 111}, {138, 124, 120, 117}, {136, 114, 116, 111}, {137, 118, 118, 112},
++    {138, 125, 129, 108}, {134, 117, 116, 112}, {132, 120, 122, 112}, {137, 122, 122, 118},
++    {136, 118, 112, 117}, {137, 117, 111, 112}, {136, 118, 110, 109}, {141, 118, 110, 113},
++    {130, 122, 112, 113}, {129, 123, 111, 111}, {129, 122, 112, 118}, {129, 120, 111, 114},
++    {107, 118, 114, 128}, {124, 118, 116, 118}, {124, 119, 114, 125}, {125, 119, 117, 123},
++    {137, 128, 128, 126}, {134, 125, 128, 120}, {141, 117, 128, 125}, {146, 122, 128, 111},
++    {139, 119, 112, 110}, {138, 118, 110, 118}, {138, 118, 110, 114}, {139, 120, 111, 116},
++    {134, 119, 122, 111}};
++static uint32_t al_key(const KApp *a, int t) { const KVal *v = a->params[t][K_PAGE_FX]; return a->dice.seed[t] * 31u ^ k_engine_uid(a->sound[t]) ^ ((uint32_t)(a->factory[t] & 31) << 8 | (uint32_t)v[0] << 16 | (uint32_t)v[4] << 24); }
++static void al_make(KApp *a)   /* a roll made: a track that sounds as before keeps what was found, another is heard anew */
++{
++    int t;
++    for (t = 0; t < K_TRACKS; t++) {
++        KVal *const m = &a->params[t][K_PAGE_MIXER][0];
++        const uint32_t k = al_key(a, t);
++        if (a->dice.al[t].key != k) { memset(&a->dice.al[t], 0, sizeof a->dice.al[t]); a->dice.al[t].key = k; }
++        *m = clampi(*m + a->dice.al[t].by, 0, K_LEVEL_MAX); a->dice.al[t].at = (uint8_t)*m;
++    }
++}
++void k_dice_hear(KApp *a, const uint32_t *e)
++{
++    KDice *const d = &a->dice;
++    const int part = k_dice_part(a);
++    int t;
++    if (!d->on || !d->made || d->hand || d->go || d->nx >= K_DICE_OVER || (part != 1 && part != 2 && part != 5)) return;
++    for (t = 0; t < K_TRACKS; t++) {
++        KVal *const m = &a->params[t][K_PAGE_MIXER][0];
++        if (d->al[t].n == 255 || *m != d->al[t].at || (!t && role(d, 3) == KCK)) { d->al[t].n = 255; continue; }   /* (done; the hand's; drums whose kick is Mutter's) */
++        if (d->al[t].by != d->al[t].to) { const int s = d->al[t].to > d->al[t].by ? 1 : -1; d->al[t].by = (int8_t)(d->al[t].by + s); *m = (KVal)(*m + s); d->al[t].at = (uint8_t)*m; continue; }
++        if (e[t] > d->al[t].top * 2u) { d->al[t].sum = d->al[t].n % AL_FIRST ? d->al[t].sum : 0; d->al[t].top = e[t]; }
++        if (e[t] < 16u || e[t] < d->al[t].top / 10u) continue;   /* (it rests: not counted) */
++        d->al[t].sum += e[t] / AL_FIRST;
++        if (++d->al[t].n % AL_FIRST) continue;
++        {   const int i = more_at(d->genre, d->way), w = t == 3 && role(d, 3) == KCK ? 124 : AL_WANT[i < 0 ? d->genre % K_DICE_GENRES * K_DICE_WAYS + d->way % k_dice_ways(d->genre) : K_DICE_GENRES * K_DICE_WAYS + i][t], off = w - half_db(d->al[t].sum);
++            const int most = t > 1 ? 24 : 4, dead = t > 1 ? 2 : 4;   /* (the drums and the bass are told well from their values: a little only) */
++            if (off > dead || off < -dead) d->al[t].to = (int8_t)clampi(clampi(d->al[t].by + off * 3 / 4, -most, most), d->al[t].by + 52 - *m, d->al[t].by + K_LEVEL_MAX - *m);
++            d->al[t].sum = d->al[t].top = 0;
++            if (d->al[t].n >= 3 * AL_FIRST) d->al[t].n = 255;
++        }
++    }
++}
+ void k_dice_make(KApp *a)
+ {
+     KDice *d = &a->dice;
+@@ -1546,6 +1613,7 @@ void k_dice_make(KApp *a)
+     home = d->fresh;
+     for (s = 0; s < K_SCENES; s++) ch[s] = a->scene_fx[s].chord;   /* (0.9.5) the chords stay with their parts, from roll to roll and over to the next song: they are steps of its key, whichever that is */
+     make(a); tweak(a);
++    if (!d->own && !d->hand) al_make(a);
+     if (!d->own && !d->hand) for (s = 0; s < K_SCENES; s++) a->scene_fx[s].chord = (uint16_t)((ch[s] & 0x7777u) | WILD[d->wild % 3]);
+     else { unsigned any = 0; for (s = 0; s < K_SCENES; s++) any |= ch[s]; if (any) for (s = 0; s < K_SCENES; s++) a->scene_fx[s].chord = ch[s]; }
+     k_harm_find(a);
+diff --git a/src/kreisel_dice.h b/src/kreisel_dice.h
+index 2998b4d..ffbd850 100644
+--- a/src/kreisel_dice.h
++++ b/src/kreisel_dice.h
+@@ -82,6 +82,10 @@ typedef struct {
+     uint8_t b10;              /* black 10: 1 down (since rk_ms), 2 let go, 3 held long, and it waits (a song on its way, a roll fired) */
+     uint32_t print;           /* its fingerprint when EDIT took it */
+     uint16_t old_n;           /* its bytes (kept in KApp.snap_params) */
++    /* (0.9.5) the balance by ear: a track's sound (its dice, its instrument, its effects), how far its fader went from where the roll put it, where it goes, where
++     * it stands (moved by hand: left alone), the windows heard; their power, and the loudest */
++    struct { uint32_t key, sum, top; int8_t by, to; uint8_t at, n; } al[4];
++    uint8_t al_seq;
+     /* a roll, whole, and behind it the one before, laid out alike (mark, back: one copy; K_DICE_A_ROLL bytes) */
+     uint32_t seed[5];         /* the drums', bass's, voice's, chords' dice; [4] the song's (the harmony, the form, the tempo) */
+     uint32_t fx;              /* the effects rolled on their own (0 as the song came) */
+@@ -105,6 +109,7 @@ const char *k_dice_genre(int g);
+ const char *k_dice_way(int g, int w);
+ const char *k_dice_style(int s);   /* (0.9.5) the sound dice's styles by name: Prog, Goa and Balearic on their own */
+ const char *k_dice_role(const struct KApp *a, int t);   /* what track t is in the song made last: Drums, Bass, Voice, Chords, Perc, Acid, Drone */
++void k_dice_hear(struct KApp *a, const uint32_t *e);   /* (0.9.5) 93 ms of the tracks' power after their faders: the faders of a rolled song go where the song's kind wants them */
+ int k_dice_start(struct KApp *a, uint32_t ms);      /* 1 begun */
+ void k_dice_tick(struct KApp *a, uint32_t ms);
+ /* k_dice_dispatch (kreisel.h, after KAction): an action while it is on, 1 taken */

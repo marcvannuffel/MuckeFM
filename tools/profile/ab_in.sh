@@ -2,11 +2,11 @@
 set -e
 O=/work/build/ab-out; mkdir -p $O; GEN=/work/build/fune-src/build/fm1/gen
 make_one() {   # TREE NAME
-  cd /work/$1
+  cd /work/$1; G=$GEN; [ -d /work/$1/gen ] && G=/work/$1/gen   # (a tree with its own generated headers)
   python3 tools/kbuild.py fm1 sources | tr ' ' '\n' | grep '\.c$' | grep -v platforms/ > /tmp/src.$2
   D=$(python3 tools/kbuild.py fm1 defines)
   mkdir -p /tmp/o.$2; for f in $(cat /tmp/src.$2) src/kreisel_plugin_load.c /work/tools/profile/ab.c; do echo $f; done |
-    xargs -P 4 -I{} sh -c "gcc -O2 -ffunction-sections -fdata-sections -fwrapv -w -std=gnu11 -D_GNU_SOURCE -DK_ONLY_FM1=1 -DKREISEL_FM1_AUDIO=1 $(echo "$D" | sed 's/"/\\"/g') -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$GEN -c {} -o /tmp/o.$2/\$(basename {} .c).o"
+    xargs -P 4 -I{} sh -c "gcc -O2 -ffunction-sections -fdata-sections -fwrapv -w -std=gnu11 -D_GNU_SOURCE -DK_ONLY_FM1=1 -DKREISEL_FM1_AUDIO=1 $(echo "$D" | sed 's/"/\\"/g') -Isrc -Isrc/ui -Ithird_party/pendel-dsp -I$G -c {} -o /tmp/o.$2/\$(basename {} .c).o"
   gcc -Wl,--gc-sections /tmp/o.$2/*.o -o /tmp/ab.$2 -ldl -lm
   cd /work
 }
