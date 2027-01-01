@@ -329,6 +329,9 @@ Not tried by us; follow their instructions.
   Kept until the FM-1 is switched off or another song is loaded, 32 notes at most (the oldest go first). While off its values are not heard.
 - **Delete** (0.8.50): hold the last black key and tap a step: empty at once, nothing kept (a drum track: the hit of the drum in hand). On ROLL the last black key held + a key: that note of the
   step in the box, the others stay. HOME + REC has the notes back.
+- **Delete a knob's moves** (0.9.5): what you turned with REC on comes back with the pattern. Hold the last black key and turn that knob a little: its moves in this pattern are gone
+  (*PITCH: moves gone*); its value, the notes and the other knobs' moves stay. On a drum track: of the drum in hand. HOME + REC has them back. A song of several parts keeps
+  them pattern by pattern: delete them in the part where you hear them. The same goes for values locked on steps by hand or by Song Dice.
 - **The values of a step** (0.8.47; the step menu): hold its key a moment, on every page whose keys are steps (not ROLL).
   A box opens and stays. SELECT shows the next four values; HOME + K: that value as on every other step (0.8.50: PROB, VEL, LEN, RTCH and TIME too);
   HOME + the step's own key: the whole step so, its notes stay (0.8.50). HOME, SAVE or any step's key: done.

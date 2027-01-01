@@ -1,0 +1,209 @@
+From 04a8285a1514ed87e29a3f1efaeea15fb1f42f3c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 10:08:52 +0100
+Subject: [PATCH 364/364] The last black key held + a knob: that value's
+ recorded moves in the pattern taken away, one undo
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ docs/MANUAL.md        |  2 +-
+ src/kreisel.c         | 19 +++++++++++++++++--
+ src/kreisel.h         |  5 +++--
+ src/kreisel_frame.c   |  8 +++++++-
+ src/kreisel_seqtool.c | 17 ++++++++++++++++-
+ tests/play_test.c     | 29 +++++++++++++++++++++++++++++
+ 6 files changed, 73 insertions(+), 7 deletions(-)
+
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 92571d5..4a56e85 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -134,7 +134,7 @@ turn is DRUM, then the tracker view.
+     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
+   - Motion recording (MuckeFM): with REC on while it plays, turning a value of the track's sound, its level or pan (a knob, a
+     MIDI control) keeps the move as locks on the steps the track plays meanwhile. They play back from the start of their step,
+-    whether a note starts there or not, so a filter sweep runs over held notes too. HOME + K1–K4 on a held step takes one off. PRESETS on a held step (STEP, DRUM) brings the mixer's level, pan and sends onto the knobs, turned back the sound's.
++    whether a note starts there or not, so a filter sweep runs over held notes too. (0.9.5) The last black key held + that knob takes every one of them off in the pattern in hand (a drum track: the lane in hand's), its value kept; HOME + REC has them back. HOME + K1–K4 on a held step takes one off. PRESETS on a held step (STEP, DRUM) brings the mixer's level, pan and sends onto the knobs, turned back the sound's.
+   - A song holds 116 locks and 31 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
+     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
+ - **(MuckeFM) The same on every page.** Where the 16 lower keys are steps (every page but ROLL; Settings' *Keys: Steps*, and a drum
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5a62c6e..2e268c2 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -116,6 +116,7 @@ int k_balloon_active(const KBalloon *b,uint32_t now) { return b->kind && (now-b-
+     X(T_LAST_BLACK_KEY_4,"last black key","white keys play the arp") \
+     X(T_ARP_AGAIN,"ARP again","the scale page") \
+     X(T_QNT_WHITE,"QNT: White","keys as notes: walk the scale") \
++    X(T_LAST_BLACK_KEY_K,"last black key + K1-K4","its recorded moves off") \
+     X(T_HOME_HELD_KEY,"HOME held: Key","one key, or each track") \
+     X(T_SPD_1_4,"SPD: 1/4","sixteen steps last four bars") \
+     X(T_HOME,"HOME","leave the live mode") \
+@@ -140,8 +141,8 @@ static const uint8_t TIP_ROLL[]={T_K3_LEN,T_SEQ_SELECT,T_HOME_REC,T_LAST_BLACK_K
+     T_THE_SAME_KEY_AGAIN};
+ static const uint8_t TIP_SONG[]={T_GLO_WHITE_KEY,T_GLO_EMPTY_WHITE_KEY,T_GLO_ALGORITHM,T_GLO_SELECT,T_REC_WHITE_KEYS,T_K3_K4,T_THE_END_K3_K4,
+     T_LAST_BLACK_KEY_3,T_SEQ_TAP_PLAY,T_STEP_HELD_LONG};
+-static const uint8_t TIP_SOUND[]={T_SELECT,T_GLO_PRESETS,T_ALGORITHM,T_SEL_ALGORITHM,T_PRESETS_2,T_SEL_SELECT,T_SAVE_SAVE,T_EDIT};
+-static const uint8_t TIP_EDIT[]={T_HOME_K1_K4,T_EDIT_SELECT,T_SAVE_SAVE};
++static const uint8_t TIP_SOUND[]={T_SELECT,T_GLO_PRESETS,T_ALGORITHM,T_SEL_ALGORITHM,T_PRESETS_2,T_SEL_SELECT,T_SAVE_SAVE,T_EDIT,T_LAST_BLACK_KEY_K};
++static const uint8_t TIP_EDIT[]={T_HOME_K1_K4,T_LAST_BLACK_KEY_K,T_EDIT_SELECT,T_SAVE_SAVE};
+ static const uint8_t TIP_ENV[]={T_HOME_K1_K4,T_SAVE_SAVE};
+ static const uint8_t TIP_FX[]={T_ALGORITHM_2,T_PRESETS_3,T_K4,T_FX_WHITE_KEY,T_FX_WHITE_KEY_16};
+ static const uint8_t TIP_MASTER[]={T_K1_DRIV,T_K3_SC,T_SELECT_2};
+@@ -3465,6 +3466,20 @@ static void dispatch(KApp *a,KAction e) {
+     }
+     if(e.type==K_ACT_KEY && !e.b && e.a>=0 && e.a<K_STEPS && (a->seq_len_key>>e.a&1u)){a->seq_len_key&=~(1u<<e.a);return;}   /* (its release: nothing) */
+     if(a->hold_step>=0 && hold_ok(a) && hold_dispatch(a,e))return;   /* a step held: the knobs on it alone (kreisel_step.c) */
++    if(a->flip_held && !a->home_held && e.type==K_ACT_PARAM_DELTA && e.b && a->page!=K_PAGE_SONG && !k_up(a, 63)
++ && e.a>=0 && e.a<k_params_visible(a) && !k_page_unused(a,a->page)){   /* (0.9.5) the last black key held + K1..K4: the moves recorded of that value, in this pattern, gone; the value
++                                                 * itself and the notes stay (HOME + REC has them back). A value no step keeps: turned as ever */
++        int n,p=a->win+e.a,j=p;
++        KPage pg=a->page;
++        k_synth_all_sub(a,a->page,p,&pg,&j);
++        n=k_motion_forget(a,k_param_ref(a,pg,j));
++        if(n>=0){
++            a->flip_used=1;
++            a->touched|=(uint64_t)1<<p;a->touch_ms[p]=e.time_ms;   /* (its card: the value as it is) */
++            if(n||!k_balloon_active(&a->balloon,e.time_ms)){   /* (the turn's other detents find none: what was said stays) */
++                a->said_ref=k_param_ref(a,pg,j);k_balloon_show(&a->balloon,n?K_BALLOON_MOVES:K_BALLOON_NO_MOVES,e.time_ms);}
++            return;}
++    }
+     if(a->home_held && e.type==K_ACT_PARAM_DELTA && e.b && a->page!=K_PAGE_SONG && !k_up(a, 63)
+ ){   /* HOME held + K1..K4: that value back at its default
+                                                  * (2026-11-21; as SELECT, the settings the hold opened give way), its card shown as a turn's */
+diff --git a/src/kreisel.h b/src/kreisel.h
+index 7636e93..5deb24d 100644
+--- a/src/kreisel.h
++++ b/src/kreisel.h
+@@ -38,7 +38,7 @@ typedef int16_t KVal;   /* a saved value (a page's parameter, a drum lane's): ev
+  * was, now; a drum step: page the lane, item the pattern << 4 | the step; a note: page its pitch, item the pattern << 4 | the step, was its
+  * length | velocity << 8, now 1 it was put there, 0 taken away; the whole (a tool, a take, PRESETS: undo_*): was its number (hist_gen) */
+ typedef struct { uint8_t t, kind, page, item; int16_t was, now; } KHist;
+-enum { K_HK_NONE, K_HK_VALUE, K_HK_LANE, K_HK_NOTE, K_HK_WHOLE, K_HK_CHAIN = 0x80 };
++enum { K_HK_NONE, K_HK_VALUE, K_HK_LANE, K_HK_NOTE, K_HK_WHOLE, K_HK_LOCK, K_HK_CHAIN = 0x80 };   /* (0.9.5) a lock taken away: page its value (KLock.k), item its step (at), was its value, now its lane */
+ #ifndef K_UNDO
+ #define K_UNDO 256   /* the undo history's entries (D7; the FM-1's target: 32, 256 B) */
+ #endif
+@@ -143,7 +143,7 @@ typedef struct { uint8_t id, track, page, idx, view; } KParamRef;   /* a value:
+ typedef enum { K_BALLOON_NONE, K_BALLOON_MASTER, K_BALLOON_OCTAVE, K_BALLOON_PRESET, K_BALLOON_PAGE, K_BALLOON_SAVED, K_BALLOON_SAVE_FAIL, K_BALLOON_MISSING, K_BALLOON_HINT, K_BALLOON_NO_PRESET,
+                K_BALLOON_LOADED, K_BALLOON_ERASED, K_BALLOON_NAMED, K_BALLOON_STOP, K_BALLOON_DIRTY, K_BALLOON_TRACKS, K_BALLOON_PATTERN, K_BALLOON_UNDO, K_BALLOON_SCENE, K_BALLOON_LEARN, K_BALLOON_TEMPO,
+                K_BALLOON_SAVE_WAIT, K_BALLOON_SAVE_OFF, K_BALLOON_COUNT, K_BALLOON_FULL, K_BALLOON_LOCKS_FULL,
+-               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_TRANSPOSE, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV, K_BALLOON_SOUND, K_BALLOON_PATSND, K_BALLOON_CHORD } KBalloonKind;   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
++               K_BALLOON_LINKED, K_BALLOON_UNLINKED, K_BALLOON_KEYS, K_BALLOON_SONG_STEP, K_BALLOON_OWN, K_BALLOON_ENGINE, K_BALLOON_ENTRY, K_BALLOON_FXPRESET, K_BALLOON_SPEED, K_BALLOON_TRANSPOSE, K_BALLOON_CPUOFF, K_BALLOON_SCDUP, K_BALLOON_TRACK, K_BALLOON_NEEDS, K_BALLOON_ENV, K_BALLOON_SOUND, K_BALLOON_PATSND, K_BALLOON_CHORD, K_BALLOON_MOVES, K_BALLOON_NO_MOVES } KBalloonKind;   /* MOVES: said_ref's recorded moves taken away (0.9.5) */   /* SPEED: SEQ + ALGORITHM, the track's speed (0.8.12) */   /* FXPRESET: PRESETS on FX or a bus, its name (MuckeFM 0.8.12) */   /* ENTRY: PRESETS on ROLL, the step entry's mode (MuckeFM 0.8.8) */   /* ENGINE: ALGORITHM, another instrument (MuckeFM: its toast, the kind after the name) */   /* SONG_STEP: GLO + OCT, the song's entry in hand (MuckeFM) */   /* KEYS: HOME + SEQ, the keys steps or notes (MuckeFM) */   /* LINKED, UNLINKED: the FM-1 linked to the web app or let go (k_link_mark; the Link mark before the word, crossed when let go) */   /* LOCKS_FULL: a step's lock or timing refused, its pool full (K8's shake, a drawn lock) */   /* COUNT: K4, a bar counted in before recording (the ring, red) */   /* DIRTY: PRESETS refused once (the preset in hand changed): it shakes, a second turn discards; TRACKS: a song of more tracks than here */   /* (SAVE: a slot loaded, erased, renamed; STOP TO SAVE) */   /* HINT: what a control does on the page (SYNTH: ALGORITHM moves the row) */   /* MISSING: a song loaded names a plugin not here */
+ /* the settings' rows (k_setting_name; HOME held opens them) */
+ #ifndef K_WITH_CONNECT   /* the Connect tab (MIDI in, its channel, the clock): the SDL builds, not the FM-1's */
+ #ifdef KREISEL_BITMAP_FONT
+@@ -1159,6 +1159,7 @@ typedef struct { KParamDesc d; int16_t lo, hi, reset, center; uint8_t flags; } K
+ KParamRef k_param_ref(const KApp *app, KPage page, int i);
+ KVal *k_param_at(KApp *app, KParamRef r);
+ int k_ref_lock_k(const KApp *a, KParamRef r);   /* (MuckeFM) the step lock a value is (KLock.k), -1 none */
++int k_motion_forget(KApp *a, KParamRef r);   /* (0.9.5) the value's locks of the pattern in hand (a drum track: of the lane in hand) gone, one undo; how many, -1 a value no step keeps */
+ void k_motion_rec(KApp *a, KParamRef r);   /* (MuckeFM) REC and PLAY: a turned value kept as a lock on the step that plays */
+ int k_param_props(const KApp *app, KParamRef r, KParamProps *out);   /* 0: nothing to set, turn or show (no plugin, past the engine's) */
+ int k_ref_set(KApp *app, KParamRef r, int v);      /* k_param_set's */
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 368f9df..766f2b5 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -225,7 +225,7 @@ int k_status_in_footer(int kind)
+     switch (kind) {
+     case K_BALLOON_SAVED: case K_BALLOON_PRESET: case K_BALLOON_OCTAVE: case K_BALLOON_TEMPO: case K_BALLOON_PATTERN:
+     case K_BALLOON_UNDO: case K_BALLOON_DIRTY: case K_BALLOON_LEARN: case K_BALLOON_LINKED:
+-    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_ENV: case K_BALLOON_SOUND: case K_BALLOON_PATSND: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
++    case K_BALLOON_LOADED: case K_BALLOON_ERASED: case K_BALLOON_NAMED: case K_BALLOON_SAVE_OFF: case K_BALLOON_KEYS: case K_BALLOON_ENTRY: case K_BALLOON_FXPRESET: case K_BALLOON_SPEED: case K_BALLOON_CPUOFF: case K_BALLOON_TRACK: case K_BALLOON_NEEDS: case K_BALLOON_MOVES: case K_BALLOON_NO_MOVES: case K_BALLOON_ENV: case K_BALLOON_SOUND: case K_BALLOON_PATSND: case K_BALLOON_SCDUP: case K_BALLOON_UNLINKED:
+     case K_BALLOON_NO_PRESET: case K_BALLOON_ENGINE: return 1;
+     default: return 0;   /* (the warnings stay boxes: Not saved, No plugin, 0, Song of more tracks, Stop to save, Save) */
+     }
+@@ -270,6 +270,12 @@ int k_status_text(const KApp *a, int kind, char *buf, size_t n)
+         snprintf(buf, n, "%s needs %s", a->said_ref.id >= K_P_ENV1 && a->said_ref.id < K_P_ENV1 + 4 ? ui_param_name(K_PAGE_ENV1, a->said_ref.id - K_P_ENV1) : a->said_ref.id == K_P_LFO + 6 || a->said_ref.id == K_P_DEST + 2 ? "WIDTH" : p.d.label, w);
+         return 1;
+     }
++    case K_BALLOON_MOVES: case K_BALLOON_NO_MOVES: {   /* (0.9.5) the last black key held + a knob */
++        KParamProps p;
++        if (!k_param_props(a, a->said_ref, &p)) return 0;
++        snprintf(buf, n, a->balloon.kind == K_BALLOON_MOVES ? "%s: moves gone" : "%s: no moves", p.d.label);
++        return 1;
++    }
+     case K_BALLOON_UNDO: snprintf(buf, n, "Undo"); return 1;
+     case K_BALLOON_TEMPO: snprintf(buf, n, "Tempo %d", a->bpm); return 1;
+ #if K_WITH_CONNECT
+diff --git a/src/kreisel_seqtool.c b/src/kreisel_seqtool.c
+index 0f7689e..fcf6c7c 100644
+--- a/src/kreisel_seqtool.c
++++ b/src/kreisel_seqtool.c
+@@ -71,12 +71,26 @@ void k_hist_note(KApp *a, int t, int slot, int put)
+     if (a->hist_mute || a->rec_pass || (unsigned)t >= K_TRACKS || slot < 0 || slot >= K_ROLL_NOTES || !(n = &a->roll[t][slot])->len) return;
+     hist_push(a, (KHist){(uint8_t)t, K_HK_NOTE, n->note, n->at, (int16_t)(n->len | n->vel << 8), (int16_t)(put != 0)});
+ }
++int k_motion_forget(KApp *a, KParamRef r)
++{
++    const int t = r.track % K_TRACKS, k = k_ref_lock_k(a, r), ln = k_is_drum(a, t) ? a->cur_lane[t] & (K_LANES - 1) : 0;
++    int i, n = 0;
++    if (k < 0) return -1;
++    for (i = a->n_locks - 1; i >= 0; i--) {
++        const KLock l = a->locks[i];
++        if (l.track != t || l.at >> 4 != (a->pattern[t] & K_PAT_M) || l.lane != ln || l.k != k) continue;
++        a->hist_chain = n++ > 0;
++        hist_push(a, (KHist){(uint8_t)t, K_HK_LOCK, l.k, l.at, l.v, l.lane});
++        k_lock_clear(a, t, l.at, ln, k);
++    }
++    return n;
++}
+ void k_hist_forget_sound(KApp *a, int t)
+ {
+     int k;
+     for (k = 1; k <= a->hist_len; k++) {   /* (the done ones; the undone ones are dropped below) */
+         KHist *e = hist_back(a, k);
+-        if ((e->kind & 0x7f) == K_HK_VALUE && e->t == t && (e->page == K_PAGE_SOUND || e->page == K_PAGE_EDIT)) e->kind = (uint8_t)((e->kind & K_HK_CHAIN) | K_HK_NONE);
++        if (e->t == t && ((e->kind & 0x7f) == K_HK_LOCK || ((e->kind & 0x7f) == K_HK_VALUE && (e->page == K_PAGE_SOUND || e->page == K_PAGE_EDIT)))) e->kind = (uint8_t)((e->kind & K_HK_CHAIN) | K_HK_NONE);
+     }
+     if (!a->hist_mute) a->hist_redo = 0;   /* (an undo turning the engine back: its own redo kept) */
+ }
+@@ -120,6 +134,7 @@ static int hist_apply(KApp *a, const KHist *e, int undo)   /* 0: it cannot be (a
+     case K_HK_VALUE: hist_set(a, e, undo ? e->was : e->now); return 1;
+     case K_HK_LANE: { uint16_t *l = k_lanes_mut(a, e->t, e->item >> 4); if (l) l[e->page] ^= (uint16_t)(1u << (e->item & 15)); } return 1;
+     case K_HK_NOTE: note_at(a, e, undo ? !e->now : e->now); return 1;
++    case K_HK_LOCK: if (undo) k_lock_set(a, e->t, e->item, e->now, e->page, e->was); else k_lock_clear(a, e->t, e->item, e->now, e->page); return 1;
+     case K_HK_WHOLE: if ((uint16_t)e->was != a->hist_gen) return 0; return put_back(a, 1);   /* (swapped: again puts it forward) */
+     default: return 1;   /* (an entry forgotten: passed over) */
+     }
+diff --git a/tests/play_test.c b/tests/play_test.c
+index 1f60e19..928104a 100644
+--- a/tests/play_test.c
++++ b/tests/play_test.c
+@@ -556,6 +556,35 @@ int main(void)
+         a.last_idx = 21;   /* (step 5 of 8) */
+         k_param_set(&a, K_PAGE_SOUND, 0, 9); k_motion_rec(&a, r);
+         assert(a.n_locks == n0 + 2 && a.locks[k_lock_find(&a, 0, (a.pattern[0] & 3) << 4 | 5, 0, 0)].v == 9);
++        {   /* (0.9.5) the last black key held + the knob: that value's moves in this pattern gone, nothing else: not the value, another value's, another pattern's, the level's */
++            const int p = (a.pattern[0] & 7) << 4, q = p ^ 16, keys = a.set_v[K_SET_KEYS];
++            int v;
++            k_lock_set(&a, 0, p | 5, 0, 1, 7); k_lock_set(&a, 0, q | 5, 0, 0, 8); k_lock_set(&a, 1, p | 5, 0, 0, 9); k_lock_set(&a, 0, p | 2, 0, K_LOCK_LEVEL, 50);
++            n0 = a.n_locks; v = k_param_get(&a, K_PAGE_SOUND, 0); a.win = 0;
++            act(&a, K_ACT_KEY, K_KEY_FLIP, 1, 1000); act(&a, K_ACT_KNOB_TURN, 0, 1, 1010);
++            assert(a.n_locks == n0 - 2 && k_lock_find(&a, 0, p | 5, 0, 0) < 0 && k_lock_find(&a, 0, p | 6, 0, 0) < 0 && k_param_get(&a, K_PAGE_SOUND, 0) == v);
++            assert(a.balloon.kind == K_BALLOON_MOVES);
++            act(&a, K_ACT_KNOB_TURN, 0, 1, 1020); assert(a.n_locks == n0 - 2 && k_param_get(&a, K_PAGE_SOUND, 0) == v && a.balloon.kind == K_BALLOON_MOVES);   /* (the next detent; REC on: none kept) */
++            act(&a, K_ACT_KEY, K_KEY_FLIP, 0, 1100); assert(a.set_v[K_SET_KEYS] == keys);   /* (its release: no switch) */
++            assert(k_lock_find(&a, 0, p | 5, 0, 1) >= 0 && k_lock_find(&a, 0, q | 5, 0, 0) >= 0 && k_lock_find(&a, 1, p | 5, 0, 0) >= 0 && k_lock_find(&a, 0, p | 2, 0, K_LOCK_LEVEL) >= 0);
++            assert(k_hist_undo(&a) && a.n_locks == n0 && a.locks[k_lock_find(&a, 0, p | 5, 0, 0)].v == 9 && a.locks[k_lock_find(&a, 0, p | 6, 0, 0)].v == 5);   /* one undo */
++            assert(k_hist_redo(&a) && a.n_locks == n0 - 2); k_hist_undo(&a);
++            act(&a, K_ACT_KEY, K_KEY_FLIP, 1, 9000); act(&a, K_ACT_KNOB_TURN, 2, 1, 9010); assert(a.n_locks == n0 && a.balloon.kind == K_BALLOON_NO_MOVES); act(&a, K_ACT_KEY, K_KEY_FLIP, 0, 9100);
++            act(&a, K_ACT_KNOB_TURN, 0, 1, 9200); assert(k_param_get(&a, K_PAGE_SOUND, 0) != v);   /* let go: the knob as ever */
++        }
++        {   /* a drum track: the lane in hand alone */
++            static KApp d;
++            int t;
++            k_init(&d);
++            for (t = 0; t < k_engine_count() && !k_engine_at(t)->drum; t++) {}
++            k_track_engine(&d, 0, t); t = 0;
++            assert(k_is_drum(&d, t));
++            d.track = (uint8_t)t; k_open_page(&d, K_PAGE_SOUND); d.win = 0; d.cur_lane[t] = 2;
++            { const int k = k_ref_lock_k(&d, k_param_ref(&d, K_PAGE_SOUND, 0)), p = (d.pattern[t] & 7) << 4; assert(k >= 0);
++              k_lock_set(&d, t, p | 1, 2, k, 9); k_lock_set(&d, t, p | 1, 3, k, 9); n0 = d.n_locks;
++              act(&d, K_ACT_KEY, K_KEY_FLIP, 1, 100); act(&d, K_ACT_KNOB_TURN, 0, -1, 110); act(&d, K_ACT_KEY, K_KEY_FLIP, 0, 120);
++              assert(d.n_locks == n0 - 1 && k_lock_find(&d, t, p | 1, 2, k) < 0 && k_lock_find(&d, t, p | 1, 3, k) >= 0); }
++        }
+     }
+     {   /* (MuckeFM) the live mode: HOME held + GLO on; white keys scenes, black 1..4 mute, 5..8 the track; ALGORITHM the pattern; no page
+          * turns; HOME alone leaves it */
