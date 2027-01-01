@@ -1,0 +1,333 @@
+From 4ee9ca420896b07e4a9651bd5b5e8461fa868831 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 11:44:36 +0100
+Subject: [PATCH 366/366] Song Dice's song screen: the whole song as a
+ landscape that swings to and fro, what is rolled comes in from the front;
+ while it plays a page that stands still at 20 pictures a second
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/fm1_main.c |   6 +-
+ src/kreisel_audio.c        |   2 +-
+ src/ui/draw.c              |   9 ++-
+ src/ui/draw_dice.c         | 110 +++++--------------------------------
+ src/ui/draw_land.c         |  69 +++++++++++++++++++++++
+ src/ui/draw_land.h         |   1 +
+ 6 files changed, 94 insertions(+), 103 deletions(-)
+
+diff --git a/platforms/fm1hw/fm1_main.c b/platforms/fm1hw/fm1_main.c
+index b3aa387..983854d 100644
+--- a/platforms/fm1hw/fm1_main.c
++++ b/platforms/fm1hw/fm1_main.c
+@@ -1517,7 +1517,7 @@ __attribute__((minsize)) static void app_main(void)
+     KSTAGE(KS_LOOP);
+     for (;;) {
+         uint32_t now = ms, busy;
+-        static uint8_t slow_anim;
++        static uint8_t pace;   /* what the last picture said of the next: 2 in 100 ms, 3 in 50 (it plays, and the page stands still but for its header), else at once while it plays */
+         fm1_wdt_feed();
+ #if MUCKEFM_CPU1_TEST && !MUCKEFM_CPU1_AUDIO   /* (with the audio on it: the audio interrupt is its only user, one writer) */
+         cpu1_test_tick();
+@@ -1649,7 +1649,7 @@ __attribute__((minsize)) static void app_main(void)
+             diag_send();
+         }
+ #endif
+-        if (input_seen || app.playing || now - last_draw >= (slow_anim ? 100u : 250u)) {   /* (slow_anim: the row in hand breathing) */
++        if (input_seen || (app.playing && pace != 3u) || now - last_draw >= (pace == 3u ? 50u : pace == 2u ? 100u : 250u)) {
+             input_seen = 0;
+             last_draw = now;
+             {
+@@ -1677,7 +1677,7 @@ __attribute__((minsize)) static void app_main(void)
+             }
+             if (kdiag.stage < KS_FRAME)
+                 KSTAGE(KS_FRAME);
+-            slow_anim = busy == 2u;
++            pace = (uint8_t)busy;
+             if (busy == 1u)
+                 input_seen = 1;                 /* an animation: again at once */
+         }
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index a698745..3acb8e4 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -644,7 +644,7 @@ K_SMALL void k_audio_sync(KAudio *a, const KApp *p)
+         }
+         lfx_merge(a, a->lfx_step);
+     }
+-    scope_t = (uint8_t)(p->dice.on == K_DICE_BOARD ? K_TRACKS : p->track >= 0 && p->track < K_TRACKS ? p->track : 0); /* effect instances and synth voices share the same single-audio-owner rule */
++    scope_t = (uint8_t)(p->dice.on == K_DICE_BOARD || p->dice.on == K_DICE_ROLL ? K_TRACKS : p->track >= 0 && p->track < K_TRACKS ? p->track : 0); /* effect instances and synth voices share the same single-audio-owner rule */
+     for(i = 0; i < 2; i++) {   /* the buses' TONE and RTN (BUS 1 / BUS 2's third and fourth: one pair for the song) */
+         const KVal *bp = p->params[0][i ? K_PAGE_BUS2 : K_PAGE_BUS1];
+         a->bus_tone_q15[i] = 1500 + bound(bp[2], 0, 100) * 312;   /* 0: dark (~350 Hz) .. 100: open */
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index c2d03b1..47896ac 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -500,7 +500,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     if (a->qr) { draw_qr(a->qr); return 2; }   /* (MuckeFM) over everything; looked at again every 100 ms (the boot's goes by itself) */
+     hue_app = a;
+     tint_theme(a);
+-    busy = cards_step(a) | (a->playing != 0);   /* the beat dots move while playing */
++    busy = cards_step(a);
+     layout_for(a);
+     framed = ui_page_framed(a);   /* (MuckeFM) the page on the display frame: its title and footer after it, no cards */
+     const uint32_t lime = th.accent, hand = framed ? track_hue(a->track) : th.accent;   /* (what is in hand on the frame: the track's colour) */
+@@ -656,7 +656,12 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     th.accent = lime;
+     busy |= a->home_held && !a->home_fired && !a->home_list && now - a->home_since < 600u;   /* (HOME held: its list rises, then stands still) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
+-    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || a->playing || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
++    if (!busy && a->playing) {   /* (0.9.5) it plays: what moves with the music at every frame, a page where only the header does (the beat dots, the meter) 20 times a second: 3 */
++        const int p = a->page;
++        return plug_scope_on || (!a->save_open && !a->settings_open && !a->menu_open && (a->stage || k_desk(a) || p == K_PAGE_HOME || p == K_PAGE_TRACKS || p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_LFO ||
++                                 p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_ARP || p == K_PAGE_MASTER)) ? 1 : 3;
++    }
++    if (!busy && (sk_row_pulsing || ui_header_breathing(a) || plug_scope_on || a->out_lv[0] || a->out_lv[1])) return 2;   /* only the row in hand breathing, or the meter falling: a slow
+                                                  * animation (a frame every 100 ms will do) */
+     return busy;
+ }
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 9e0d3b9..879c7c6 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -1,8 +1,7 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+-/* (MuckeFM 0.8.25) Song Dice's screen (kreisel_dice.h): the genre's name as the picture, in big pixels, and never quite whole. Each breaks its own way, on
+- * the beat; the dice blow the name apart and it comes together as the new song. Under it the keys as they lie, with what
+- * each does in this step. All from the app's own state: nothing kept here. Integers only */
++/* (MuckeFM 0.8.25) Song Dice's screens (kreisel_dice.h): the board; the workshop; the song: the whole of it as a landscape (land_song), what is
++ * new coming in from the front. Under it the keys as they lie, with what each does in this step. All from the app's own state. Integers only */
+ #include "draw_int.h"
+ #include "draw_land.h"
+ #include "kreisel_save.h"
+@@ -17,60 +16,8 @@ static uint32_t beat_at(const KApp *a)   /* 256 a beat: the song's, in silence t
+ {
+     return a->playing ? (now - a->play_ms) * (uint32_t)a->bpm / 235u : (now & 0xFFFFFu) * 60u / 235u;
+ }
+-extern const char K_PIX5_CHARS[];
+-extern const uint8_t K_PIX5[][7];
+ static uint32_t mess(uint32_t n) { n = (n + 7u) * 0x9E3779B1u; n = (n ^ n >> 15) * 0x85EBCA6Bu; return n ^ n >> 13; }
+-static int wave(int at, int by) { return g_isin((uint32_t)at << 22) * by / 16384; }   /* 1024 a turn, four beats */
+ static const uint8_t BLACK_AT[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};
+-static void title(const KApp *a, const char *nm, int g, uint32_t hue, int roll, int top, int bottom)   /* roll: 1 .. 256 while the dice do; nm: (0.9.0) the name of what was just rolled alone, in place of the genre's */
+-{
+-    static const uint8_t GHOSTS[K_DICE_GENRES] = {0, 1, 0, 2, 3, 0, 1, 1, 1};
+-    const KDice *d = &a->dice;
+-    const char *const t = nm ? nm : k_dice_genre(g), *const gap = strrchr(t, ' ');
+-    const int bt = (int)(beat_at(a) & 0xFFFFFu), step = bt >> 6, len = (int)strlen(t), row1 = gap ? (int)(gap - t) : len, wide = len - row1 - 1 > row1 ? len - row1 - 1 : row1;
+-    const int calm = nm ? 5 : 1, kick = (k_audio_lane_glow(0, 0) | k_audio_lane_glow(0, 1)) / calm, snare = (k_audio_lane_glow(0, 2) | k_audio_lane_glow(0, 3)) / calm;   /* (a name to be read: it hardly moves) */
+-    const int part = d->on == K_DICE_ROLL && !nm ? k_dice_part(a) : -1, cw = 234 / (6 * wide) > 11 ? 11 : 234 / (6 * wide), ch = (bottom - top) / (gap ? 17 : 9) > 13 ? 13 : (bottom - top) / (gap ? 17 : 9);
+-    const int far = roll ? roll < 50 ? roll * 5 : 250 - (roll - 50) * 250 / 206 : part == 3 ? 14 : 0;   /* how far from whole: out with a bang, back slowly; the break leans that way */
+-    int p, i, y, x;
+-    for (p = GHOSTS[g] + 1; p >= 0; p--)   /* the ghosts, the shadow, the name */
+-        for (i = 0; i < len; i++) {
+-            const int line = i > row1, at = line ? i - row1 - 1 : i, n = line ? len - row1 - 1 : row1;
+-            const uint32_t cut = mess((uint32_t)(step >> 1));
+-            char c = t[i];
+-            const char *f;
+-            int flip = 0;
+-            if (g == 5 && cut % 3u == 0 && (int)(cut >> 8) % len == i) { c = t[(cut >> 16) % (unsigned)len]; flip = cut >> 4 & 1; }   /* a chop: another letter in its place, on its head */
+-            if (roll && roll < 150 + 90 * i / len) c = (char)('A' + mess((uint32_t)i * 31u + now / 60u) % 26u);                       /* the reels: one after the other they stop */
+-            if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+-            if (c == ' ' || !(f = strchr(K_PIX5_CHARS, c))) continue;
+-            for (y = 0; y < 7; y++) for (x = 0; x < 5; x++) {
+-                const uint32_t h = mess((uint32_t)(i * 35 + y * 5 + x)), z = mess(h + now / 70u);
+-                const int col = at * 6 + x;
+-                int px = (CVW - (6 * n - 1) * cw) / 2 + col * cw, py = top + (bottom - top - ch * (gap ? 16 : 7)) / 2 + (y + (line ? 9 : 0)) * ch, w = cw, v = 100, o;
+-                uint32_t to = hue;
+-                if (!(K_PIX5[f - K_PIX5_CHARS][flip ? 6 - y : y] >> (4 - x) & 1)) continue;
+-                if ((z & 127u) < (part == 3 ? 26u : 2u)) continue;   /* (a pixel drops out) */
+-                switch (g) {
+-                case 0: o = (int)(mess((uint32_t)(y + step * 9)) & 63u) - 32; px += o * kick / 90; if (kick > 70) to = WHITE; if (snare > 60 && y == (step & 7)) continue; break;   /* sliced, the strobe */
+-                case 1: px += (3 - y) * (2 + kick / 14) - 4; py += (i & 1 ? snare : -snare) / 9; if (p == 2) { w += 10 + kick / 3; px -= w; v = 32; } break;                         /* leaning into it, tearing */
+-                case 3: py += wave(bt + col * 30, 9); if (p > 1) { px -= 5 * (p - 1); py -= 9 * (p - 1); v = 50 - 14 * p + 14; } break;                                             /* a long wave, its trail */
+-                case 2: px += wave(bt * 2 + y * 90 + col * 24, 8); py += wave(bt * 2 + col * 70 + 256, 8); to = k_mix(hue, HUE[(col + y + (bt >> 6)) >> 1 & 7], 55); break;           /* liquid, the colours running */
+-                case 4: py += wave(bt / 2 + at * 70, 4); if (p > 1) { o = ((bt + 128) & 511) * (p - 1); px += o / 26; py += o / 60; v = 62 - 14 * p - o / 40; if (v < 5) continue; } break;   /* thrown, its echoes falling behind */
+-                case 5: o = (int)(cut >> 20 & 15u) - 8; px += y < 3 ? o : y > 4 ? -o : 0; py -= ((at + (step >> 1)) & 1) * kick / 12; break;                                             /* the break, cut in three */
+-                case 6: o = (170 + wave(bt / 2, 240)) / calm; if (o < 0) o = 0; px += o * ((int)(h & 63u) - 32) / 620; py += o * ((int)(h >> 6 & 63u) - 40) / 620; v = 100 - o / 8; if (p == 2) { px += ((int)(h & 63u) - 32); v = 22; } break;   /* dust, breathing */
+-                case 7: to = k_mix(hue, 0x4A5560, y * 14); if (p == 2) { py = top + (bottom - top + ch * 7) / 2 + (6 - y) * ch / 2 + 3; px += wave((int)(now / 3u) + y * 210, 3 + 6 - y); v = 34; } break;   /* steel, darker downwards, over a wet floor */
+-                default: o = (int)(now / 55u % 34u); px += wave(bt / 2 + y * 70, 4) + (y + (line ? 9 : 0) == o ? 18 : 0); if (p == 2) { px -= 6; to = 0x35B0C0; v = 40; } if ((z >> 9 & 63u) < 3u) v = 35; break;   /* an old tape: it wows, the tracking runs through */
+-                }
+-                if (part == 4) { px += (int)(z >> 12 & 7u) - 3; py += (int)(z >> 16 & 3u) - 1; }   /* the build shakes */
+-                if (far) { px += far * ((int)(h >> 3 & 255u) - 128) / 130; py += far * ((int)(h >> 11 & 255u) - 128) / 260; }
+-                if (py < top - 4 || py > bottom + 14) continue;
+-                if (p == 1) { px += 3; py += 3; to = RED; }
+-                if (px < 0) { w += px; px = 0; }
+-                if (px + w > CVW) w = CVW - px;
+-                if (w > 0) ui_fill(px, py, w, p == 2 && g == 7 ? ch / 2 : ch - (g == 8), v < 100 ? k_mix(th.bg, to, v < 0 ? 0 : v) : to);
+-            }
+-        }
+-}
+ static void word_at(int x, int y, const char *t, uint32_t c, int mid) { ui_text(mid ? x - g_text_w(GF_S, t) / 2 : x, y, GF_S, t, c); }
+ static const char *const PART[7] = {"Intro", "Main", "Voice", "Break", "Build", "Drop", "Outro"};
+ static void keys(const KApp *a, int g, int y)   /* the keys as they lie, lit as the FM-1's are, and in words what they do now */
+@@ -385,22 +332,6 @@ static void board(const KApp *a)
+         }
+         say_right(x, s, WHITE); }
+ }
+-static void die(int x, int y, int n, uint32_t c)   /* one of them, in pixels: n its eyes */
+-{
+-    static const uint16_t EYE[6] = {0x010, 0x101, 0x111, 0x145, 0x155, 0x16D};   /* three by three */
+-    int i;
+-    ui_fill(x + 3, y + 3, 40, 40, RED); ui_fill(x, y, 40, 40, c);
+-    for (i = 0; i < 9; i++) if (EYE[n % 6] >> i & 1) ui_fill(x + 5 + i % 3 * 11, y + 5 + i / 3 * 11, 8, 8, 0x0B0B0B);
+-}
+-static void dice_roll(const KApp *a, int at, int g, int floor_y)   /* at 1 .. 256: thrown in from the left, hopping lower and lower; the way's name spins until they lie */
+-{
+-    const KDice *d = &a->dice;
+-    const int all = d->said == 5, left = 256 - at, hop = at < 110 ? at * (110 - at) * 5 / 220 : at < 190 ? (at - 110) * (190 - at) / 50 : at < 240 ? (at - 190) * (240 - at) / 60 : 0;
+-    const uint32_t spin = at < 240 ? (uint32_t)(at * (512 - at)) >> 12 : 15u;
+-    int i;
+-    for (i = 0; i <= all; i++) die(6 + 48 * i - left * left / 1100, floor_y - 42 - hop * (3 - i) / 6, (int)(d->seed[all ? 4 : (d->said - 1) & 3] / (i ? 6u : 1u) + spin * (3u + (unsigned)i)), all ? i ? HUE[g] : WHITE : track_hue(d->said - 1));
+-    if (all) word_at(CVW - 6 - g_text_w(GF_S, k_dice_way(g, (int)(spin & 3u))), floor_y - 13, k_dice_way(g, (int)(spin & 3u)), th.text, 0);
+-}
+ static const char *kind(const KDice *d, int i) { const int k = d->ld[i], q = k & 31; return k & 64 || q > 19 ? "FX" : q > 15 ? k & 32 ? "track here" : "track" : d->own ? "scene" : "part"; }
+ static void loads(const KApp *a, uint32_t hue, int y)   /* (0.9.1) what is loaded, a row each: its name big, beside it what it is */
+ {
+@@ -418,11 +349,9 @@ static void loads(const KApp *a, uint32_t hue, int y)   /* (0.9.1) what is loade
+ void dice_draw(const KApp *a)
+ {
+     const KDice *d = &a->dice;
+-    const int g = d->genre % K_DICE_GENRES, top = 28, ky = CVH - 52, floor_y = ky - (d->on == K_DICE_ROLL ? 33 : 18), W = CVW;
++    const int g = d->genre % K_DICE_GENRES, top = 28, ky = CVH - 52, floor_y = ky - 33, W = CVW;
+     const uint32_t hue = d->genre < K_DICE_GENRES ? HUE[g] : th.mid;
+-    const uint32_t bt = beat_at(a);
+-    const int rolling = k_dice_rolling(a), lights = a->playing || rolling;
+-    const int over = k_dice_over(a), ng = (d->nx ? d->nx - 1 : 0) % K_DICE_OVER, left = k_dice_bars(a);
++    const int rolling = k_dice_rolling(a), over = k_dice_over(a), ng = (d->nx ? d->nx - 1 : 0) % K_DICE_OVER, left = k_dice_bars(a);
+     char s[40];
+     int i;
+     if (d->on != K_DICE_ROLL) { board(a); return; }
+@@ -439,33 +368,20 @@ void dice_draw(const KApp *a)
+         word_at(W / 2, CVH - 18, "HOME: none", th.mid, 1);
+         return;
+     }
+-    for (i = 0; i < 16; i++) {   /* the lights behind it: as loud as it is, another shape each 16th, falling with the beat */
+-        uint32_t h = ((bt >> 6) + 1u) * 0x9E3779B1u ^ ((uint32_t)i + 3u) * 0x85EBCA6Bu;
+-        h = (h ^ h >> 15) * 0x2C1B3C6Du >> 24;
+-        const int v = lights ? 8 + (int)h * (300 - (int)(bt & 255u)) / 1100 : 6;
+-        int y;
+-        for (y = 0; y < v; y += 6) ui_fill(4 + i * (W - 8) / 16, floor_y - 5 - y, (W - 8) / 16 - 3, 5, k_mix(th.bg, d->genre < K_DICE_GENRES ? hue : HUE[i / 2], 9 + y / 6));
+-    }
+     ui_fill(0, floor_y + 3, W, 1, k_mix(th.bg, hue, 50));
++    land_song(a, (KRect){0, (int16_t)(top + 20), (int16_t)W, (int16_t)(floor_y - 31 - top)});   /* (0.9.5) the whole song as it sounds, in place of its genre in letters */
+     if (d->genre < K_DICE_GENRES) {
+-        const uint32_t age = now - d->syl_ms;
+-        const int p = k_dice_part(a), t = d->said - 1, one = d->on == K_DICE_ROLL && age < 2600u && (d->said == 8 || (d->said && d->said < 5)), nm = one && age < 2300u;
+-        if (nm) {   /* (0.9.0) one track, one part: its style and what it is fly together where the genre stood ("Detroit Bass"), then the genre again; the song waits for none of it */
+-            const char *q = t == 7 ? d->own ? "Scene" : PART[p < 0 ? 0 : p] : k_dice_role(a, t);
+-            i = snprintf(s, sizeof s, "%s %s", k_dice_way(g, d->way1), q);
+-            if (d->own && t) snprintf(s + i, sizeof s - (size_t)i, "%d", t == 7 ? d->cell : t + 1);
+-        }
+-        const int ty = top + (d->on == K_DICE_ROLL ? 36 : 20);
+-        if (d->n_ld) loads(a, hue, ty + 1);
+-        else if (d->nx && !over) { snprintf(s, sizeof s, "%s %s", k_dice_genre(ng), k_dice_way(ng, (int)(d->nx_seed % 60u))); title(a, s, ng, HUE[ng], 0, ty, floor_y - 18); }   /* (loaded: its name) */
+-        else if (over) title(a, 0, ng, HUE[ng], 50 + over * 3, ty, floor_y - 18);   /* (0.9.0: the next one comes together out of the dust) */
+-        else title(a, nm ? s : 0, g, nm && t < 4 ? track_hue(t) : hue, nm ? age < 800u ? 1 + (int)age * 255 / 800 : 0 : one ? 90 + (int)(age - 2300u) * 166 / 300 : rolling, ty, floor_y - 18);
+-        if (rolling) dice_roll(a, rolling, g, floor_y);
+-        else if (d->on == K_DICE_ROLL) {
++        const int p = k_dice_part(a);
++        if (d->n_ld) loads(a, hue, top + 37);
++        else if (d->nx && !over) { words(6, top + 37, k_dice_genre(ng), HUE[ng]); word_at(6, top + 54, k_dice_way(ng, (int)(d->nx_seed % 60u)), th.text, 0); }   /* (loaded: its name) */
++        if (d->on == K_DICE_ROLL) {
+             char said_s[16] = "ALL NEW";
+             if (d->said > 5) snprintf(said_s, sizeof said_s, "%s", d->said == 6 ? "BACK" : d->said == 8 ? d->own ? "NEW SCENE" : "NEW PART" : "FX");
+             const int said = d->said && now - d->syl_ms < 1700u;
+-            word_at(6, floor_y - 13, k_dice_way(g, d->way), th.text, 0);
++            if (!rolling) {   /* (the dice roll: what is new has the room) */
++                ui_text(6, floor_y - 13, GF_S, k_dice_genre(g), ui_ink(hue));
++                if (!said && !over && !d->nx && !d->n_ld && !strstr(k_dice_genre(g), k_dice_way(g, d->way))) word_at(12 + g_text_w(GF_S, k_dice_genre(g)), floor_y - 13, k_dice_way(g, d->way), th.text, 0);
++            }
+             if (said && d->said < 5) { const char *q = k_dice_role(a, d->said - 1); memcpy(said_s, "NEW ", 4); for (i = 0; q[i] && i < 7; i++) said_s[4 + i] = (char)(q[i] & ~32); said_s[4 + i] = 0; }
+             if (over || d->nx || d->n_ld) {   /* (the count; loaded; fired) */
+                 if (over || d->n_ld > 1) snprintf(said_s, sizeof said_s, over ? "IN %d" : "%d LOADED", over ? left : d->n_ld);
+diff --git a/src/ui/draw_land.c b/src/ui/draw_land.c
+index 77745bf..895009e 100644
+--- a/src/ui/draw_land.c
++++ b/src/ui/draw_land.c
+@@ -200,3 +200,72 @@ void land_frame(const KApp *a, KRect r, int n)
+     if (now - L.row_ms >= ROW_MS) { uint8_t *const was = L.row[L.head]; L.head = L.head ? L.head - 1 : ROWS - 1; memcpy(L.row[L.head], was, N); L.row_ms = now; }
+     if (L.op > 8 && !k_desk(a)) draw(&r, n, lvl);   /* (a desk shows it in the fader: land_band) */
+ }
++
++/* (0.9.5) the whole song as a landscape, seen from a camera that swings slowly to and fro. The newest in front, what was goes back */
++#define SONG_MS 110
++#define RIDGES 19   /* (two a row that is kept, the second between it and the next) */
++static int song_h(int k, int u, int late)   /* the height at u (a band, Q8) of ridge k, Q4 */
++{
++    const int age = k * 128, q = age >= late ? age - late + 256 : age * 256 / late, i = q >> 8, f = q & 255;
++    return (height(L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], u) * (256 - f) + height(L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS], u) * f) >> 8;
++}
++void land_song(const KApp *a, KRect r)
++{
++    int16_t z[384], sky[240];
++    uint8_t b[N];
++    const KDice *d = &a->dice;
++    const int end = r.y + r.h, cx = r.x + r.w / 2, yaw = g_isin((uint32_t)(now % 17000u) * 252645u), up = g_isin((uint32_t)(now % 23000u) * 186737u);   /* (17 s to and fro; a little up and down in 23) */
++    const uint32_t ang = (uint32_t)(yaw * 27000);   /* (37 degrees each way) */
++    const int sn = g_isin(ang), cs = g_isin(ang + 0x40000000u), hc = 70 + up * 12 / 16384;   /* (hc: the camera's height) */
++    int i, k, x, late, since;
++    if (L.src != 9) { memset(&L, 0, sizeof L); L.src = 9; L.row_ms = now; L.seen = (uint16_t)d->syl_ms; }
++    if (k_dice_rolling(a)) { L.row_ms += now - L.at; L.at = now; }   /* (the dice roll: it stands still, and pales) */
++    else if (now - L.at >= 25u && k_audio_land(z)) {
++        uint8_t *const line = L.row[L.head];
++        const int dt = now - L.at > 90u ? 90 : (int)(now - L.at);
++        L.at = now; land_bands(z, b);
++        for (i = 0; i < N; i++) { const int v = line[i], to = b[i]; line[i] = (uint8_t)(to > v ? v + (to - v + 1) * 3 / 4 : v - (v - to) * dt / (dt + 90)); }
++    }
++    if (now - L.row_ms > 2000u) L.row_ms = now;
++    while (now - L.row_ms >= SONG_MS) { const uint8_t *const was = L.row[L.head]; L.head = L.head ? L.head - 1 : ROWS - 1; memcpy(L.row[L.head], was, N); L.row_ms += SONG_MS; }
++    if (L.seen != (uint16_t)d->syl_ms) { L.seen = (uint16_t)d->syl_ms; L.loud_ms = 1; memcpy(L.before, L.row[L.head], N); }
++    if (L.loud_ms && !k_dice_rolling(a)) { L.loud_ms = 0; L.move_ms = now; }   /* (the new sounds from here) */
++    since = L.loud_ms ? -1000 : L.move_ms ? (int)(now - L.move_ms) : 99999;
++    late = (int)(now - L.row_ms) * 256 / SONG_MS;
++    for (i = 0; i < 240; i++) sky[i] = (int16_t)end;
++    for (k = 0; k <= RIDGES + 1; k++) {
++        const int old = k > RIDGES, kk = old ? 0 : k, back = kk * 7373 / RIDGES - 3686, age = kk * SONG_MS / 2, fresh = age <= since, edge = since < 2600 && abs(age - since) < 40;   /* (back: its depth, Q12, -.9 in front .. .9) */
++        const int far = (RIDGES - kk) * 100 / RIDGES;
++        int px = 0, py = 0, pu = 0, dash = 0;
++        if (old && (since < 0 || since > 3600)) break;
++        for (i = 0; i <= 84; i++) {
++            const int u = (i - 42) * 4096 / 42, X = (u * cs + back * sn) >> 14, Z = 16384 + ((back * cs - u * sn) >> 14), s = 4096 * 16384 / Z;   /* (s: Q12, 1 in the middle) */
++            const int bu = i * (N + 1) * 256 / 84, h = old ? height(L.before, bu) : song_h(k, bu, late);   /* (Q4, 0 .. 4080) */
++            const int lift = h > 900 ? (h - 900) * 62 / 3180 * 16 + (h - 900) * 62 % 3180 * 16 / 3180 : 0;
++            const int sx = cx * 16 + ((X * s >> 12) * 79 >> 8), gy = (end - 4) * 16 - hc * 23 + (hc * s >> 8), sy = gy - (lift * s >> 12);
++            if (i && sx > px) {
++                const int w = sx - px, dy = sy - py, slope = abs(dy) * 16 / w, len = 16 + slope * slope / (slope + 20);
++                const uint32_t hue = low_high(pu * 6 >> 8), col = ink(old || edge ? 0xFFFFFF : fresh || since > 9000 ? hue : k_mix(0x59626E, hue, 22));
++                for (x = (px + 15) >> 4; x < (sx + 15) >> 4; x++) {
++                    const int yy = py + dy * (x * 16 - px) / w, low = old ? end : (unsigned)x < 240u ? sky[x] : 0;
++                    int y = (yy >> 4) - (k ? 2 : 5);
++                    gpix_t *p;
++                    if ((unsigned)x >= 240u) continue;
++                    if (old && ++dash & 4) continue;
++                    if (y < r.y) y = r.y;
++                    if (!old && (yy >> 4) < sky[x]) sky[x] = (int16_t)(yy >> 4);
++                    for (p = cv.px + y * cv.w + x; y < low; y++, p += cv.w) {
++                        const int dd = y * 16 + 8 - yy, off = abs(dd) * 16 / len, m = k ? 9 : 14;
++                        int c = off < m ? 32 : off < m + 16 ? (m + 16 - off) * 2 : 0;
++                        if (old && dd > 24) break;
++                        c = c * (old ? 75 : 25 + far * 75 / 100) / 100;
++                        if (!k && off < 72) { const int g = (72 - off) * (72 - off) >> 8; if (g > c) c = g; }
++                        if (!old && dd > 0) { const int f = (k ? 4 : 9) - (dd >> 6); if (f > c) c = f; }   /* its skirt: a breath of its colour */
++                        if (c > 0) tint(p, col, c);
++                    }
++                }
++            }
++            px = sx; py = sy; pu = bu;
++        }
++    }
++}
+diff --git a/src/ui/draw_land.h b/src/ui/draw_land.h
+index c99d64d..7095b5a 100644
+--- a/src/ui/draw_land.h
++++ b/src/ui/draw_land.h
+@@ -7,6 +7,7 @@
+ #define LAND_N 40   /* bands, five an octave from 50 Hz */
+ enum { LAND_BRIGHTER = 1, LAND_DARKER, LAND_LOUDER, LAND_SOFTER, LAND_FULLER, LAND_THINNER };
+ void land_frame(const KApp *a, KRect r, int n);   /* once a frame: listens, and after a turn draws it in r with n ridges, 11 at most (words: in a wide r) */
++void land_song(const KApp *a, KRect r);   /* Song Dice: the whole song as a landscape, swinging to and fro */
+ int land_bands(const int16_t *z, uint8_t *out);   /* (z: k_audio_land's 384) the bands, a quarter of a dB a step; the highest */
+ int land_band(int k, int n, int *was);   /* the sound of the track in hand now at k of n from its lowest, and before the turn, 0 .. 255 */
+ int land_word(const uint8_t *was, const uint8_t *is, int least);   /* LAND_*; 0: less than least quarters of a dB */

@@ -202,7 +202,8 @@ Not tried by us; follow their instructions.
      **SELECT** another instrument (in LIVE it asks first: the last black key, and it comes on the one), **PRESETS** its presets. The bars in the chip are the sound's values, in the colour of their knob. **SAVE** keeps it as a preset of your own, in the next free of the 24 slots: from
      then on PRESETS has it in every song. The sound you made stays in the song: **OCT+** goes back to the board with it, **EDIT** out to its page, **HOME** out, **black 10** out to the four tracks and back. It works on your own songs too: with nothing thrown yet,
      OCT- takes the song that was there.
-  2. **The song** (OCT+): the whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
+  2. **The song** (OCT+): over the keys the whole song as a landscape (0.9.5), lows at the left in red, highs at the right in blue, now in front, what was running to the back; it swings slowly to and fro, so you see it from all sides. Roll something anew
+     and the old one pales, a white line runs to the back and the new sound comes in from the front; dashed, for a moment, how it was. The whole song plays: layer by layer (beat, bass, chords, voice), a break, a build, a drop, and a second,
      bigger one with another theme; out the way it came. It starts at the voice; white 1 plays it from the top, and it goes on by itself. ALGORITHM or the last black key (*ROLL*) rolls another
      from the same idea. Black 1–4 (or K1–K4) make only one thing new: 1 the drums, 2 the bass, 3 the voice, 4 the chords. While it plays their light shows how loud that track sounds just now, up at each hit, down as it dies away (0.8.34). White 1–7 jump to a part
      (intro, main, voice, break, build, drop, outro), white 8–16 play the same idea in another style. PRESETS another way of the genre (each has four, Techno five).
@@ -217,7 +218,7 @@ Not tried by us; follow their instructions.
   **One part or one track alone** (0.8.57): hold the last black key (*ROLL*) and press white 1–7: only that part is rolled anew, all else stays, and it plays from there; or black 1–4: only that track, in the part that sounds.
   A tap on the key alone rolls the whole song, when you let it go; held longer than half a second with nothing chosen it rolls nothing (0.9.0; black 8 *FX* the same). *BACK* takes either back. Parts share patterns (the main part and the voice, say): what they share changes in both. What you rolled
   alone stays when you then roll another track everywhere (black 1–4), and goes with a new song.
-  What you rolled alone shows its name in big letters for two seconds, the style it came from and what it is (*DETROIT BASS*, *ACID DROP*); the music goes on meanwhile (0.9.0).
+  What you rolled alone is named at the bottom right (*NEW BASS*), and you see in the landscape what it did to the song.
   **PRODUCTION and LIVE** (0.9.1; before 0.9.5 *studio mode* and *live mode*, now it begins LIVE): REC switches between them, its light is on in live mode, and the screen says which it is.
   *PRODUCTION*: what you press is heard at once. For finding and building.
   *LIVE*: what you press is **loaded** and nothing stops; the last black key (*FIRE*) brings it in. While it plays:
