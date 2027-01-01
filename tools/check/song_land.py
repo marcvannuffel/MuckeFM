@@ -34,12 +34,12 @@ def bright(x0=0, y0=52, x1=240, y1=160):   # the picture's light, a point (0 .. 
     return s / n
 
 
-def rate(ms, turn=None):   # pictures a second (the song's line and the meter move in each)
+def rate(ms, turn=None, h=240):   # pictures a second (the song's line and the meter move in each)
     n, was, t0, k = 0, None, d.ms(), 0
     while d.ms() - t0 < ms:
         if turn and d.ms() - t0 > k * 60:
             d.call("FM1.turnEncoder", encoder=2, clicks=turn if k // 8 % 2 else -turn); k += 1
-        h = d.lcd_hash(x=0, y=0, w=240, h=240); n += h != was; was = h; d.wait(3)
+        c = d.lcd_hash(x=0, y=0, w=240, h=h); n += c != was; was = c; d.wait(3)   # (h 8: the top lines alone, or a picture half sent counts twice)
     return n * 1000 / (d.ms() - t0)
 
 
@@ -73,7 +73,7 @@ for i in range(10):
 ok("it goes on", song_screen()); r = rate(1000); ok("moving: %.1f pictures a second" % r, r > 12)
 d.press("PLAY", after=2500); shot("08_still"); a = land(); d.wait(900); ok("standing still it swings on", land() != a)
 d.press("PLAY", after=1500); d.press("OCT-", after=900); ok("back on the board", d.board()); r = rate(1000); print("     the board: %.1f a second" % r)
-d.press("EDIT", after=900); d.press("SAVE", after=2500); shot("09_calm"); r = rate(1000); ok("a page that stands still while it plays: %.1f a second" % r, r < 45)
+d.press("EDIT", after=900); d.press("SAVE", after=2500); shot("09_calm"); r = rate(2000, h=8); ok("a page that stands still while it plays: %.1f a second" % r, r < 30)
 d.quit(); log.close()
 t = open(os.path.join(OUT, "emu.log"), errors="replace").read()
 ok("no access an FM-1 faults on", "NULL-PAGE" not in t and "misaligned" not in t and "illegal" not in t)
