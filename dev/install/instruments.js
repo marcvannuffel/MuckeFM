@@ -200,7 +200,7 @@ async function song(given) {
       if (!n && !put.length && !left.length && confirm(`All six song slots are used. Replace slot 6 (“${slots[5] || "unnamed"}”) with ${p.name}?`)) n = 6;
       if (!n) { left.push(p.name); continue; }
       say3(`Writing ${p.name} into song slot ${n}…`);
-      const r = await fetch(`../demo-set/${p.file}.krs`);
+      const r = await fetch(`../../demo-set/${p.file}.krs`);
       if (!r.ok) throw new Error(`${p.name} could not be fetched`);
       const f = await push(con, "song", n, new Uint8Array(await r.arrayBuffer()));
       slots[n - 1] = p.slot; put.push({ ...p, n });
