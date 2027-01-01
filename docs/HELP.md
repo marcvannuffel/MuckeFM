@@ -129,7 +129,8 @@ Not tried by us; follow their instructions.
   *Insert 1*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
   SAVE, the settings, PAGES and the live mode keep their name. A page with two or three presses of its button (SEQ, GLO, ENV, ARP)
   shows them as small stacked bars left of the tempo, the one shown white (not ENV since 0.9.5: its dots at the picture's foot count all its rows). Turn SELECT, and for a moment the page's rows stand over the picture by name.
-- **Where the song is** (0.9.5): while the song's chain plays, the line along the very top is the whole song, a piece an entry, as long as its bars; the white piece sounds now. The line under the title bar is, as before, the scene.
+- **Where the song is** (0.9.5): while the song's chain plays, the line along the very top is the whole song, a piece an entry, as long as its bars; the white piece sounds now. It is there on every page, on all three screens of Song Dice too, and while a part goes round. The line under the title bar is, as before, the scene.
+- **The song as a hill** (0.9.5, GLO's page): over the lanes the whole song, the four tracks one on the other, each as thick as much goes on in it: the intro climbs, a break is a valley, a drop a summit. What sounds now is bright, what was is dim; the line under the hill shows which eight steps the lanes have. There a pattern's block is filled as high as much goes on in it.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
   its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is a
   slim upright bar, the battery a slim upright case.

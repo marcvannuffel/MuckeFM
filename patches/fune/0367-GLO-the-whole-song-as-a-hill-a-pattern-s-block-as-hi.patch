@@ -1,0 +1,216 @@
+From 6b775f1bbbedb85b20900fe172abf6c405e72bf2 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 11:59:52 +0100
+Subject: [PATCH 367/367] GLO: the whole song as a hill, a pattern's block as
+ high as much goes on in it; the line of the whole song on every screen, Song
+ Dice's too
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/ui/draw_dice.c   |  2 +-
+ src/ui/draw_header.c | 26 +++++++-----
+ src/ui/draw_int.h    |  1 +
+ src/ui/draw_song.c   | 95 +++++++++++++++++++++++++++++---------------
+ 4 files changed, 79 insertions(+), 45 deletions(-)
+
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index 879c7c6..2378d2a 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -354,7 +354,7 @@ void dice_draw(const KApp *a)
+     const int rolling = k_dice_rolling(a), over = k_dice_over(a), ng = (d->nx ? d->nx - 1 : 0) % K_DICE_OVER, left = k_dice_bars(a);
+     char s[40];
+     int i;
+-    if (d->on != K_DICE_ROLL) { board(a); return; }
++    if (d->on != K_DICE_ROLL) { board(a); song_line(a); return; }
+     ui_fill(0, top - 2, W, CVH - top + 2, th.bg);
+     if (d->pick) {   /* SAVE, and every slot has a song: which one goes */
+         for (i = 0; i < K_SONG_SLOTS; i++) {
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index d1fafe6..03db50c 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -698,6 +698,20 @@ static void header_title(const KApp *a, int x, int xr, int ty)
+     }
+     if (n) ui_text(x, ty, GF_S, s, th.text);
+ }
++void song_line(const KApp *a)   /* (0.9.5) along the top edge the whole song: an entry a piece, as long as its bars, filled up to now; the one that sounds white. A part that goes round: it, filled by its bar */
++{
++    const int round = k_song_looping(a), one = k_chain_len(a) < 40;
++    int k, all = 0, at = 0;
++    if (!a->playing || !(round || (a->chain_play && a->chain_left))) return;
++    for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) all += a->chain[k].bars;
++    for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) {
++        const int n = a->chain[k].bars, x0 = CVW * at / all, x1 = CVW * (at + n) / all, in = k == a->chain_pos, left = a->chain_left > n ? n : a->chain_left;
++        const int f = k < a->chain_pos ? x1 - x0 : !in ? 0 : round ? (x1 - x0) * (a->step + 1) / 16 : (x1 - x0) * ((n - left) * 16 + a->step + 1) / (n * 16), w = x1 - x0 - one;
++        ui_fill(x0, 0, w, 2, k_mix(th.bg, 0xFFFFFF, in ? 40 : 18));
++        ui_fill(x0, 0, f < w ? f : w, 2, in ? th.text : k_mix(th.bg, track_hue(a->track), 75));
++        at += n;
++    }
++}
+ void draw_header(const KApp *a)
+ {
+     char b[32];
+@@ -732,17 +746,7 @@ void draw_header(const KApp *a)
+                 }
+         }
+     }
+-    if (a->playing && a->chain_play && a->chain_left) {   /* (0.9.5) along the top edge the whole song: an entry a piece, as long as its bars, filled up to now; the one that sounds white */
+-        int k, all = 0, at = 0;
+-        for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) all += a->chain[k].bars;
+-        for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) {
+-            const int n = a->chain[k].bars, x0 = CVW * at / all, x1 = CVW * (at + n) / all, in = k == a->chain_pos, left = a->chain_left > n ? n : a->chain_left;
+-            const int f = k < a->chain_pos ? x1 - x0 : in ? (x1 - x0) * ((n - left) * 16 + a->step + 1) / (n * 16) : 0, w = x1 - x0 - (k_chain_len(a) < 40);
+-            ui_fill(x0, 0, w, 2, k_mix(th.bg, 0xFFFFFF, in ? 40 : 18));
+-            ui_fill(x0, 0, f < w ? f : w, 2, in ? th.text : k_mix(th.bg, track_hue(a->track), 75));
+-            at += n;
+-        }
+-    }
++    song_line(a);
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+     b[0] = (char)('1' + a->track); b[1] = 0;
+diff --git a/src/ui/draw_int.h b/src/ui/draw_int.h
+index 8439100..7b71004 100644
+--- a/src/ui/draw_int.h
++++ b/src/ui/draw_int.h
+@@ -242,6 +242,7 @@ void draw_header(const KApp *a);
+ int dice_where(const KApp *a, char *s, size_t n);   /* (draw_dice.c) */
+ void ui_strip(KRect r, int level, int m, const KVal *v, int foot, int on, int off, uint32_t hue);   /* (draw_synth.c) */
+ int desk_foot(const KApp *a, int panel, int *hot);
++void song_line(const KApp *a);   /* (draw_header.c) */
+ void desk_dots(const KApp *a, const KBand *b, KRect r);   /* (draw_frame.c) */
+ uint32_t low_high(int p);   /* (draw_synth.c) a colour from low (0) to high (255) */
+ void dice_worn(const KApp *a);
+diff --git a/src/ui/draw_song.c b/src/ui/draw_song.c
+index a8d27ad..183a4cd 100644
+--- a/src/ui/draw_song.c
++++ b/src/ui/draw_song.c
+@@ -10,26 +10,61 @@
+  * top left, the pattern in miniature inside it (a note's height for a synth, the lanes hit for a drum track). A resting track ("-") is
+  * the empty lane with a faint line. After the last entry its end: Stop or Loop. The entry in hand: its column a little lighter; the one
+  * playing framed white, its playhead across it over its bars. The strip of scenes and mutes (GLO held) is draw_strip. */
+-static void song_mini(const KApp *a, int t, int pat, int x, int y, int w, int h, uint32_t ink)
++static void loads(const KApp *a, uint8_t ld[K_TRACKS][K_PATTERNS])   /* (0.9.5) how much goes on in each pattern, 0 .. 100 of the fullest of its track in the song: a drum's hits by what they weigh, a synth's notes */
+ {
+-    int i, lo = 127, hi = 0, drum = k_is_drum(a, t);
+-    uint16_t on = a->steps[t][pat];
+-    if (w < 4 || h < 3) return;
+-    for (i = 0; i < K_STEPS; i++)
+-        if ((on >> i) & 1) { int n = step_top(a, t, pat, i); if (n < lo) lo = n; if (n > hi) hi = n; }
+-    for (i = 0; i < K_STEPS; i++) {
+-        int cx = x + i * w / K_STEPS, cw = x + (i + 1) * w / K_STEPS - cx, by, bh = 2;
+-        if (drum) {
+-            int l, hits = 0;
+-            for (l = 0; l < K_LANES; l++) hits += (k_lanes(a, t, pat)[l] >> i) & 1;   /* (that pattern's lanes) */
+-            if (!hits) continue;
+-            bh = 2 + hits * (h - 2) / K_LANES;
+-            by = y + h - bh;
+-        } else {
+-            if (!((on >> i) & 1)) continue;
+-            by = hi > lo ? y + (h - 2) * (hi - step_top(a, t, pat, i)) / (hi - lo) : y + (h - 2) / 2;
++    static const uint8_t W[K_LANES] = {5, 4, 4, 3, 2, 2, 2, 2};
++    const int len = k_chain_len(a);
++    int t, p, i, l;
++    for (t = 0; t < K_TRACKS; t++) {
++        int n[K_PATTERNS], top = 1;
++        for (p = 0; p < K_PATTERNS; p++)
++            for (n[p] = 0, i = 0; i < K_STEPS; i++) {
++                if (k_is_drum(a, t)) { for (l = 0; l < K_LANES; l++) n[p] += (k_lanes(a, t, p)[l] >> i & 1) * W[l]; }
++                else n[p] += (a->steps[t][p] >> i & 1) * 4;
++            }
++        for (i = 0; i < len; i++) { const int s = a->chain[i].scene; if (s < K_SCENES && a->scene[s][t] < K_PATTERNS && n[a->scene[s][t]] > top) top = n[a->scene[s][t]]; }
++        for (p = 0; p < K_PATTERNS; p++) ld[t][p] = (uint8_t)(!n[p] ? 0 : n[p] >= top ? 100 : 22 + 78 * n[p] / top);   /* (a single note: still to be seen) */
++    }
++}
++static int hill_at(const KApp *a, uint8_t ld[K_TRACKS][K_PATTERNS], int t, int k)   /* an entry's height in the hill; those of a bar or two with their neighbours: two that take turns are one plain */
++{
++    const int n = k_chain_len(a), of[3] = {k, k - 1, k + 1};
++    int i, v[3];
++    for (i = 0; i < 3; i++) {
++        const int e = of[i], s = e >= 0 && e < n ? a->chain[e].scene : K_SCENES;
++        v[i] = s >= K_SCENES || (i && (a->chain[e].bars > 2 || a->chain[k].bars > 2)) ? v[0] * !!i : a->scene[s][t] < K_PATTERNS ? ld[t][a->scene[s][t]] : 0;
++    }
++    return (2 * v[0] + v[1] + v[2]) / 4;
++}
++static int ease(int a, int b, int f) { f = f * f * (768 - 2 * f) >> 16; return a + (b - a) * f / 256; }   /* f 0 .. 256 */
++static void song_hill(const KApp *a, KRect r)   /* (0.9.5) the whole song as a hill: the tracks one on the other, each as thick as much goes on in it; as long as its bars. What was dim, what sounds bright */
++{
++    const int len = k_chain_len(a), now_on = a->playing && (a->chain_play || k_song_looping(a)) ? a->chain_pos : -1;
++    uint8_t ld[K_TRACKS][K_PATTERNS];
++    int k, t, px, all = 0, at = 0, top = 1;
++    loads(a, ld);
++    for (k = 0; k < len; k++) {
++        int s = 0;
++        for (t = 0; t < K_TRACKS; t++) s += hill_at(a, ld, t, k) * (t ? 22 : 34);
++        if (s > top) top = s;
++        all += a->chain[k].bars;
++    }
++    for (k = 0; k < len && all; k++) {
++        const int x0 = r.x + r.w * at / all, x1 = r.x + r.w * (at + a->chain[k].bars) / all, in = k == now_on, e = (x1 - x0) / 2 < 5 ? (x1 - x0) / 2 + 1 : 5;   /* (e: so wide a slope on either side) */
++        int v0[K_TRACKS], v1[K_TRACKS], v2[K_TRACKS];
++        for (t = 0; t < K_TRACKS; t++) { v1[t] = hill_at(a, ld, t, k); v0[t] = k ? hill_at(a, ld, t, k - 1) : v1[t]; v2[t] = k + 1 < len ? hill_at(a, ld, t, k + 1) : v1[t]; }
++        for (px = x0; px < x1; px++) {
++            const int d0 = px - x0, d1 = x1 - 1 - px;
++            int yy = (r.y + r.h) * 16;
++            for (t = 0; t < K_TRACKS; t++) {
++                const int v = d0 < e ? ease(v0[t], v1[t], 128 + d0 * 128 / e) : d1 < e ? ease(v2[t], v1[t], 128 + d1 * 128 / e) : v1[t], to = yy - r.h * 16 * v / top * (t ? 22 : 34);
++                if (to >> 4 < yy >> 4) ui_fill(px, to >> 4, 1, (yy >> 4) - (to >> 4), k_mix(th.bg, track_hue(t), in ? 100 : k < now_on ? 40 : 70));
++                yy = to;
++            }
+         }
+-        ui_fill(cx, by, cw > 1 ? cw - 1 : 1, bh, ink);
++        if (in) ui_fill(x0, r.y - 2, x1 - x0, 1, th.text);
++        if (len > K_SONG_VIS && k >= a->song_off && k < a->song_off + K_SONG_VIS) ui_fill(x0, r.y + r.h + 1, x1 - x0, 1, th.text);   /* (what the lanes under it show of it) */
++        at += a->chain[k].bars;
+     }
+ }
+ static int strip_docked;   /* SONG drew the strip at its foot this frame (a device with a pointer) */
+@@ -60,11 +95,14 @@ static void song_lanes(KApp *a, KRect w, int framed)
+ {
+     const int desk = (prof->input & K_IN_MOUSE) != 0;
+     int r, c, hw = desk ? 22 : 20, ruler = g_text_h(GF_S) + 2;   /* (no names, no line: the regions are in the track's colour; a desktop: a chip a track) */
++    if (framed) { song_hill(a, (KRect){(int16_t)(w.x + 4), (int16_t)(w.y + 4), (int16_t)(w.w - 8), 30}); w.y = (int16_t)(w.y + 38); w.h = (int16_t)(w.h - 38); }   /* (0.9.5) */
+     int rx = w.x + hw, rw = w.w - hw - 4, top = w.y + 2 + ruler, lh = (w.y + w.h - 3 - top) / K_TRACKS;
+     const int len = k_chain_len(a), foc = a->focused < a->focus_count && a->focus[a->focused].kind == K_NODE_SCENE ? a->focus[a->focused].index : -1;
+     const int off = a->song_off, end = off + K_SONG_VIS;   /* the window: entries off .. end - 1 (the chain's end: column len) */
+     const int playing = a->chain_play && a->playing && a->chain_pos >= 0 && a->chain_pos < len;
+     char b[12];
++    uint8_t ld[K_TRACKS][K_PATTERNS];
++    loads(a, ld);
+     if (!framed) well(w);
+ #define SX(c) (rx + ((c) - off) * rw / K_SONG_VIS)
+     for (c = off; c < end; c++) {   /* the ruler: the scenes' numbers and bars; the entries' boundaries faint across the lanes */
+@@ -95,26 +133,17 @@ static void song_lanes(KApp *a, KRect w, int framed)
+         for (c = off; c < end && c < len; c++) {   /* each entry: its scene's cell on this track, a block of its own */
+             const int x0 = SX(c) + 1, x1 = SX(c + 1) - 1, s = a->chain[c].scene, pat = s < K_SCENES ? a->scene[s][r] : K_SCENE_FREE;
+             const int lit = foc == c;
+-            uint32_t face, ink;
+             if (pat >= K_PATTERNS) {   /* resting (or a scene not used): the empty lane */
+                 ui_fill(x0 + 2, y + lh / 2, x1 - x0 - 4, 1, ui_faint(pat == K_SCENE_REST ? 14 : 7));
+                 continue;
+             }
+-            face = lit ? hue : cur ? k_mix(hue, th.bg, 30) : k_mix(hue, th.bg, 55);
+-            ink = lit ? th.ink : k_mix(hue, 0xFFFFFF, cur ? 55 : 35);
+-            ui_rr(x0, y + 2, x1 - x0, lh - 4, 3, face);   /* the block, flat */
+-            if (c > off && a->chain[c - 1].scene < K_SCENES && a->scene[a->chain[c - 1].scene][r] == pat)
+-                ui_fill(x0, y + 2, 3, lh - 4, face);   /* the same pattern beside it: that side square, */
+-            if (c + 1 < end && c + 1 < len && a->chain[c + 1].scene < K_SCENES && a->scene[a->chain[c + 1].scene][r] == pat)
+-                ui_fill(x1 - 3, y + 2, 3, lh - 4, face);   /* a run reads (--|--) */
++            {   const int hh = (lh - 3) * ld[r][pat] / 100;   /* (0.9.5) as high as much goes on in it, in place of its notes in dots */
++                ui_fill(x0, y + 1, x1 - x0, lh - 2, k_mix(th.bg, hue, 20));
++                ui_fill(x0, y + lh - 1 - hh, x1 - x0, hh, lit ? hue : k_mix(th.bg, hue, cur ? 85 : 62)); }
+             {   const int no = k_sound_no(a, r, k_scene_sound(a, s, r)); b[0] = (char)('A' + pat); b[1] = (char)(no > 1 ? '0' + no : 0); b[2] = 0; }   /* (0.8.41) B2: with its second sound */
+-            ui_text(x0 + 3, y + 2, GF_S, b, lit ? th.ink : k_mix(hue, 0xFFFFFF, 70));
+-            if (!k_sound_no(a, r, k_scene_sound(a, s, r))) {   /* another there: its sign, not the notes */
+-                ui_sign(k_scene_engine(a, s, r), x1 - 17, y + lh - 18, lit ? th.ink : 0xFFFFFF, playing && c == a->chain_pos ? a->step : -1);
+-                continue;
+-            }
+-            {   const int sx = x0 + 2, sw = x1 - 2 - sx, my = y + 2 + g_text_h(GF_S) + 1;
+-                song_mini(a, r, pat, sx, my, sw, y + lh - 5 - my, ink); }
++            ui_text(x0 + 3, y + lh - 1 - g_text_h(GF_S), GF_S, b, th.text);
++            if (!k_sound_no(a, r, k_scene_sound(a, s, r)))   /* another instrument there: its sign */
++                ui_sign(k_scene_engine(a, s, r), x1 - 17, y + lh - 18, th.text, playing && c == a->chain_pos ? a->step : -1);
+         }
+     }
+     if (len >= off && len < end) {   /* the chain's end: Stop or Loop */
