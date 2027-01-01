@@ -29,6 +29,10 @@ def names():   # what plays on the four tracks, and the way
     return d.lcd_hash(x=0, y=162, w=240, h=11)
 
 
+def tempo():   # two songs may have the same four players: then the tempo tells them apart
+    return d.lcd_hash(x=174, y=4, w=46, h=16)
+
+
 def listen(ms, step=200):
     out = []
     for _ in range(ms // step):
@@ -39,7 +43,7 @@ def listen(ms, step=200):
 d.press("HOME", after=200); d.dice(0)
 if d.peak() is None:
     print("(no peak)")
-d.wait(2500); shot("0_song"); a = names()
+d.wait(2500); shot("0_song"); a = names(); t0 = tempo()
 d.press("B11", ms=900, after=700); shot("1_held_long"); ok("the roll key held long, nothing chosen: nothing rolled", names() == a)
 d.hold("B11", after=100); d.press("B2", after=100); d.release("B11", after=1100); shot("2_bass")
 d.hold("B11", after=600); shot("3_held"); d.press("W12", after=100); d.release("B11", after=400); shot("4_waits")
@@ -53,8 +57,8 @@ run = best = 0
 for x in p:
     run = run + 1 if x == 0 else 0; best = max(best, run)
 ok("over to it: no silence of 0.6 s (%d x 0.2 s), %d of %d heard" % (best, sum(x > 0 for x in p), len(p)), best < 3)
-b = names(); shot("7_there"); ok("another song", b != a)
-d.press("B6", after=1500); shot("8_back"); ok("BACK: the one before", names() == a)
+b = names(); shot("7_there"); ok("another song", b != a or tempo() != t0)
+d.press("B6", after=1500); shot("8_back"); ok("BACK: the one before", names() == a and tempo() == t0)
 d.press("HOME", after=600); shot("9_home")
 d.quit()
 sys.exit(bad > 0)

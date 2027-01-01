@@ -28,12 +28,16 @@ def names():   # the tempo: another one for each of the two songs
     return d.lcd_hash(x=174, y=4, w=46, h=16)
 
 
+def players():   # the four tracks' row: two songs may have the same tempo
+    return d.lcd_hash(x=0, y=162, w=240, h=11)
+
+
 def where():   # the line under the white keys
     return d.lcd_hash(x=0, y=226, w=110, h=14)
 
 
 d.press("HOME", after=200); d.dice(0)
-d.wait(2000); d.press("REC", after=300); shot("0_live"); a = names(); w0 = where()
+d.wait(2000); d.press("REC", after=300); shot("0_live"); a = names(); p0 = players(); w0 = where()
 d.press("W6", after=2600); shot("1_drop")
 d.press("W11", after=300); shot("2_loaded"); w1 = where(); ok("a song loaded: it says from where", w1 != w0)
 d.wait(3000); shot("2_loaded_b"); ok("and goes on saying it", where() == w1)
@@ -42,8 +46,8 @@ d.press("W6", after=300); ok("white 6: the drop again", where() == w1)
 d.press("B6", after=400); shot("4_back"); ok("BACK: nothing loaded", where() == w0 and names() == a)
 d.press("W11", after=300); d.press("B11", after=3500); shot("5_on_the_way")
 d.press("B6", after=1500); shot("6_back"); ok("BACK on the way: this song goes on", where() == w0 and names() == a)
-d.press("W6", after=2600); d.press("W11", after=300); d.press("B11", after=0); d.wait(9500); shot("7_there"); ok("fired: the other song", names() != a and where() == w0)
+d.press("W6", after=2600); d.press("W11", after=300); d.press("B11", after=0); d.wait(9500); shot("7_there"); ok("fired: the other song", (names() != a or players() != p0) and where() == w0)
 p = d.peak(); d.wait(400); ok("it sounds", (d.peak() or 0) > 0)
-d.press("B6", after=2500); shot("8_back"); ok("BACK, there already: the song before", names() == a)
+d.press("B6", after=2500); shot("8_back"); ok("BACK, there already: the song before", names() == a and players() == p0)
 d.quit()
 sys.exit(bad > 0)

@@ -40,7 +40,7 @@ def rate(ms=1000):
 
 
 def name():
-    return d.lcd_hash(x=0, y=227, w=120, h=9)
+    return d.lcd_hash(x=0, y=219, w=64, h=14)
 
 
 d.press("HOME", after=200); d.dice()
@@ -61,7 +61,9 @@ for k in range(1, 17):   # a white key each: one thing of the song, it plays on,
     if not n: ok("W%d: it plays on" % k, False)
 ok("sixteen white keys, it plays on", loud() > 0)
 d.press("REC", after=300); d.press("W5", after=120); shot("m_live_key"); d.wait(3000)
-d.press("B11", after=100); d.press("B11", after=100); d.press("B11", after=250); shot("n_sooner"); g = 0
+n = name(); d.turn("SELECT", 1, after=700); shot("n_asks"); ok("LIVE: another genre asks first", name() != n and not d.lcd_hash(x=0, y=212, w=8, h=2) == d.lcd_hash(x=0, y=236, w=8, h=2)); d.press("B6", after=400); ok("black 6: no", name() == n)
+d.turn("SELECT", 1, after=6600); ok("not answered: nothing", name() == n and loud(300) > 0)
+d.press("B11", after=400); shot("n_asks_song"); d.press("B11", after=100); d.press("B11", after=100); d.press("B11", after=250); shot("n_sooner"); g = 0
 for _ in range(30):
     d.wait(150); g = g + 1 if not (d.peak() or 0) else 0
 ok("LIVE, the key again and again: over in a bar", loud() > 0 and g < 5); shot("o_there"); d.press("REC", after=300)

@@ -38,8 +38,8 @@ def shot(d, n):
     d.lcd_png(os.path.join(OUT, n + ".png"))
 
 
-def foot(d):   # genre and kind
-    return d.lcd_hash(x=0, y=227, w=240, h=12)
+def foot(d):   # the genre and the tempo (the foot's right half changes by itself: what the keys do)
+    return d.lcd_hash(x=0, y=214, w=100, h=24), d.lcd_hash(x=219, y=102, w=21, h=11)
 
 
 d = start(); d.press("REC", after=200); d.press("W3", after=2500); d.press("SAVE", after=3000); ok("SAVE from the board: kept, it plays on", loud(d) > 0 and not d.board())

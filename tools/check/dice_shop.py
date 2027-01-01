@@ -38,7 +38,16 @@ def loud(ms=800):
 
 
 def bars():   # the chip's bars: the sound's values
-    return d.lcd_hash(x=90, y=104, w=60, h=33)
+    import base64   # (how high each is: their colour goes with the sound)
+    r = d.call("FM1.getLcd"); b = base64.b64decode(r["data"]); w = r["w"]; h = []
+    for x in range(90, 150):
+        n = 0
+        while n < 33:
+            i = ((136 - n) * w + x) * 4
+            if max(b[i:i + 3]) - min(b[i:i + 3]) < 24 and max(b[i:i + 3]) < 90: break
+            n += 1
+        h.append(n)
+    return tuple(h)
 
 
 def shop():
@@ -54,7 +63,10 @@ d.press("B2", after=3200); s = bars(); d.press("W5", after=1200); ok("a key: ano
 d.wait(2200); s2 = bars(); d.press("B6", after=2900); ok("BACK: the one before", bars() == s); d.press("B6", after=2900);   # (the sound landscape over the bars is gone by then)
 ok("BACK again: forward", bars() == s2)
 for k in range(1, 5):
-    s = bars(); d.turn("K%d" % k, 1, after=300); shot("3_K%d" % k); d.wait(2600); ok("K%d%s" % (k, ": its values" if k < 4 else ": effects, the values stay"), (bars() != s) == (k < 4) and loud() > 0)
+    s = bars(); d.turn("K%d" % k, 1, after=300); shot("3_K%d" % k); d.wait(2600)
+    for _ in range(2):   # (a throw may come out as it was)
+        if k < 4 and bars() == s: d.turn("K%d" % k, 1, after=2900)
+    ok("K%d%s" % (k, ": its values" if k < 4 else ": effects, the values stay"), (bars() != s) == (k < 4) and loud() > 0)
 run = best = 0; d.peak()
 for i in range(8):
     d.press("W%d" % (i + 1), ms=60, after=0)
@@ -66,7 +78,9 @@ s = bars(); d.turn("SELECT", 1, after=900); shot("5_instrument"); ok("SELECT: an
 d.press("B1", after=900); s = bars(); d.press("W9", after=900); ok("the drums", bars() != s and loud() > 0); shot("6_drums")
 d.press("B5", after=900); ok("with all", loud() > 0)
 d.press("B10", after=700); shot("6b_tracks"); ok("black 10: out to the tracks, it plays on", not shop() and not d.board() and loud() > 0); d.press("B10", after=700); ok("and back into the workshop", shop() and loud() > 0)
-d.press("OCT+", after=700); ok("OCT+: the board, it plays on", d.board() and loud() > 0); shot("7_board"); d.press("OCT-", after=600)
+d.press("OCT+", after=700); ok("OCT+: the board, it plays on", d.board() and loud() > 0); shot("7_board")
+d.press("REC", after=300); d.press("OCT-", after=600); d.press("B2", after=3000); s = bars(); d.turn("SELECT", 1, after=500); shot("7a_asks"); ok("LIVE: another instrument asks first", bars() == s)
+d.press("B6", after=2500); ok("black 6: no", bars() == s); d.turn("SELECT", 1, after=300); d.press("B11", after=60); shot("7b_yes"); d.wait(2600); shot("7c_there"); ok("black 11: yes, on the one", bars() != s and loud() > 0)
 d.press("PLAY", after=2500); q = loud(300); d.peak(); d.hold("W1", after=60); w = max(d.peak(), loud(300)); d.release("W1", after=300); ok("standing still the key sounds (%d, %d)" % (q, w), w > q + 100); shot("8_still")
 d.press("EDIT", after=900); shot("9_edit"); ok("EDIT: out, onto its page", not shop() and not d.board())
 d.quit(); log.close()
