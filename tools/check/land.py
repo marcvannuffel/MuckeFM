@@ -1,4 +1,4 @@
-"""The sound landscape (draw_land.c): a knob turned on a synth's pages shows what it did to the whole sound, over the picture, and goes again; on Song Dice's board and
+"""The sound landscape (draw_land.c): a knob turned on a synth's pages shows what it did to the whole sound, over the knobs, and goes again; on Song Dice's board and
 in its workshop inside the chip. Saves pictures; counts them, turning and not.
   FW=build/check/muckefm-emu.fwsc tools/check.sh tools/check/land.py build/check/land"""
 import os, sys
@@ -75,6 +75,8 @@ for name, clicks in (("fast_open", 6), ("fast_close", -6), ("fast_open2", 6), ("
     d.wait(2500)
 d.turn("K1", 1, after=200); shot("13_one_click"); d.wait(2000); shot("14_gone")
 turning = rate(3000, 2)
+after = rate(2000)   # (the hand off the knob, the mountain still there: it flows on)
+ok("it flows while it stands there: %.0f pictures a second" % after, after > 40)
 print("     pictures a second: still %.1f, turning %.1f: %.1f ms more a picture" % (still, turning, 1000 / turning - 1000 / still))
 for p, k in (("EDIT", "K1"), ("ENV", "K2"), ("LFO", "K2"), ("FX", "K2")):
     d.press(p, after=3000)

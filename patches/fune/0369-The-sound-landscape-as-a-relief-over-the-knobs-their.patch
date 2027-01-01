@@ -1,0 +1,381 @@
+From a744b4d38c320588633cc7ca4780e409420feb9e Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 17:43:20 +0100
+Subject: [PATCH 369/369] The sound landscape as a relief over the knobs, their
+ values under it: swinging, gold what came, blue what went; every picture
+ drawn while it is there, the picture above free
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/ui/draw.c       |   2 +
+ src/ui/draw_frame.c |  11 ++-
+ src/ui/draw_land.c  | 174 +++++++++++++++++++++++++-------------------
+ src/ui/draw_land.h  |   4 +-
+ tests/land_test.c   |  14 ++--
+ 5 files changed, 115 insertions(+), 90 deletions(-)
+
+diff --git a/src/ui/draw.c b/src/ui/draw.c
+index 47896ac..6ae9313 100644
+--- a/src/ui/draw.c
++++ b/src/ui/draw.c
+@@ -3,6 +3,7 @@
+ /* The frame: the profiles, the UI's state and the layout of a page, the theme, the cursor's corners, and ui_draw (one
+  * frame: the header, the page's picture, its cards, the overlays). The areas are in the other draw_*.c files (draw_int.h). */
+ #include "draw_int.h"
++#include "draw_land.h"
+ #include "draw_livefx.h"
+ 
+ /* the profiles: one a target (its screen, its controls), from platforms/targets/ (tools/kbuild.py --profiles). Any other
+@@ -656,6 +657,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
+     th.accent = lime;
+     busy |= a->home_held && !a->home_fired && !a->home_list && now - a->home_since < 600u;   /* (HOME held: its list rises, then stands still) */
+     busy |= a->group_held >= 0 || k_balloon_active(&a->balloon, now) || k_tip_active(a, now) || k_link_blinking(a, now) || ui_header_busy(a);   /* a hold waits on the clock; a popup fades, and one frame more draws it gone */
++    busy |= land_up();   /* (the sound landscape runs: every picture) */
+     if (!busy && a->playing) {   /* (0.9.5) it plays: what moves with the music at every frame, a page where only the header does (the beat dots, the meter) 20 times a second: 3 */
+         const int p = a->page;
+         return plug_scope_on || (!a->save_open && !a->settings_open && !a->menu_open && (a->stage || k_desk(a) || p == K_PAGE_HOME || p == K_PAGE_TRACKS || p == K_PAGE_ENV1 || p == K_PAGE_ENV2 || p == K_PAGE_LFO ||
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 1cd189b..02ed7ae 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -539,7 +539,7 @@ static void foot_preset(const KApp *a, int y, int xr)
+ void frame_foot_line(const KApp *a, int y, const char *s, uint32_t col)
+ {
+     const int x = pic.x + pic.w - 8 - g_text_w(GF_S, s);
+-    if (!land_up()) frame_halo_text(x, y, s, col);
++    frame_halo_text(x, y, s, col);
+     foot_preset(a, y, x - 10);
+ }
+ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+@@ -574,13 +574,13 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+     if (label_y < 0) return;
+     dx = xr - dw;   /* (the dots at the right, the names or the page's own line before them) */
+     lx = dw ? dx : xr;
+-    for (k = land_up() ? fch_rows : 0; k < fch_rows && dw; k++) {   /* the rows, a dot each, the one in hand filled in the track's colour (the pills' place) */
++    for (k = 0; k < fch_rows && dw; k++) {   /* the rows, a dot each, the one in hand filled in the track's colour (the pills' place) */
+         const int x = dx + k * CHAIN_DOT, y = label_y + (g_text_h(GF_S) - 4) / 2;
+         ui_rr(x - 1, y - 1, 6, 6, 3, th.bg);
+         if (k == fch_row) ui_rr(x, y, 4, 4, 2, hue);   /* (the row in hand: filled; the others a ring: not the names' 2 x 2 separators) */
+         else ui_rrf(x, y, 4, 4, 2, k_mix(th.bg, hue, 60), th.bg);
+     }
+-    if (fch_names) { const int u = chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 8 : xr, hue, !land_up()); if (u) lx = (dw ? dx - 8 : xr) - u; }   /* (7 px of air before the dots) */
++    if (fch_names) { const int u = chain_labels(&fch, wave, pic.x + 4, label_y, dw ? dx - 8 : xr, hue, 1); if (u) lx = (dw ? dx - 8 : xr) - u; }   /* (7 px of air before the dots) */
+     if (fch_own[0]) {   /* the page's own line, right, before the dots: too long, its last words left out (never half a word) */
+         char s[48];
+         const int x0 = pic.x + 4, x1 = dw ? dx - 8 : xr;
+@@ -593,7 +593,7 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+             n = strlen(s);
+             while (n && (s[n - 1] == ' ' || s[n - 1] == ',')) s[--n] = 0;
+         }
+-        if (n) { if (!land_up()) frame_halo_text(x1 - g_text_w(GF_S, s), label_y, s, fch_own_col); lx = x1 - g_text_w(GF_S, s); }
++        if (n) { frame_halo_text(x1 - g_text_w(GF_S, s), label_y, s, fch_own_col); lx = x1 - g_text_w(GF_S, s); }
+     }
+     foot_preset(a, label_y, lx - 10);
+ }
+@@ -620,11 +620,10 @@ void frame_close(KApp *a, const KBand *b)
+     if (k_desk(a) != 2 && !((a->page == K_PAGE_SOUND || a->page == K_PAGE_EDIT) && k_plugin_layout(a->sound[a->track], a->page == K_PAGE_EDIT ? K_LPAGE_EDIT : K_LPAGE_SOUND, k_screen_kind(CVW, CVH))))
+         foot_preset(a, pic.y + pic.h - g_text_h(GF_S) - 1, pic.x + pic.w - 8);   /* (MuckeFM: a sound page with no chain: its preset at the foot all the
+                                                  * same; not over a plugin's own layout, which draws to the picture's foot: its toast says it) */
+-    {   const int y = pic.y - 1 + (a->stage ? 34 : 0);   /* (the live mode: under the scene's number) */
+-        land_frame(a, (KRect){0, (int16_t)y, (int16_t)CVW, (int16_t)(r.y - y)}, a->stage ? 0 : fch_on ? fch_col.x : 999); }   /* (the sound landscape, over the picture, under the chain's signs and the live mode's lanes) */
+     fpre_done = 0;
+     fch_on = 0;   /* (the frame closed: no chain for a picture drawn after it, draw_rows called alone) */
+     draw_band(a, b, r);
++    if (!band_borrowed(a)) land_frame(a, r);   /* (the sound landscape, over the knobs) */
+     if (band_borrowed(a)) return;
+     for (i = 0; i < 4; i++)   /* (a finger or a pointer: the knob's cell is its item's) */
+         if (b->k[i].active) k_set_bounds(a, K_NODE_PARAM, a->win + i, (KRect){(int16_t)(r.x + r.w * i / 4), r.y, (int16_t)(r.w / 4), r.h});
+diff --git a/src/ui/draw_land.c b/src/ui/draw_land.c
+index d8a64c2..40cdb74 100644
+--- a/src/ui/draw_land.c
++++ b/src/ui/draw_land.c
+@@ -1,11 +1,10 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
+ /* (MuckeFM) The sound landscape: what a turn did to the whole sound, not to the knob's value. While a hand turns something the finished
+- * sound's spectrum (after the engine, the filter, the envelope, the inserts: k_audio_land) stands as a small mountain at the picture's
+- * bottom right, low at the left, high at the right, now in front and the last four seconds behind it: in its colours since
+- * the turn, grey before it; gold what came, blue what went, up to where it was; the
+- * dashed white line in front: as it would be without the turn. The picture shines through; gone a while after the hand. A desk has it in its
+- * fader. Integers only. Levels in a quarter of a dB, 0 .. 255 */
++ * sound's spectrum (after the engine, the filter, the envelope, the inserts: k_audio_land) lies as a relief over the four knobs, their
++ * values stay under it: low at the left, high at the right, the sound now the bright line in front, the last four seconds behind it, a
++ * camera that swings to and fro. Between now and how it was before the turn: gold what came, blue what went. Gone a while after the hand. A
++ * desk has it in its fader. Integers only. Levels in a quarter of a dB, 0 .. 255 */
+ #include "draw_land.h"
+ 
+ #define N LAND_N
+@@ -13,7 +12,7 @@
+ #define SLOTS 3
+ #define ROW_MS 480u
+ static struct {
+-    uint32_t at, began, move_ms, row_ms, heard_ms;
++    uint32_t at, drawn, began, move_ms, row_ms, heard_ms;
+     int16_t loud, loud_ms, op, warm; uint16_t seen; uint8_t k, head, src, amt;   /* (amt: after a turn) */
+     uint8_t before[N], row[ROWS][N];   /* (row[head]: now; while nothing is turned how it sounds over a second or two) */
+     uint8_t slot[SLOTS][N];     /* the loudest of each band, in the last stretches of sound */
+@@ -47,7 +46,7 @@ static void listen(int lvl, int span)   /* the spectrum, when new sound is there
+     int16_t z[384];
+     uint8_t b[N], *const line = L.row[L.head];
+     int i, j, slow, e, dt = (int)(now - L.at);
+-    if ((unsigned)dt < (L.amt ? 25u : 60u) || !k_audio_land(z)) return;
++    if ((unsigned)dt < (L.amt ? 25u : 60u) || !k_audio_land(z)) { if (L.amt) goto glide; return; }
+     if ((unsigned)dt > 80u) dt = 80;
+     L.at = now;
+     e = land_bands(z, b);
+@@ -61,12 +60,15 @@ static void listen(int lvl, int span)   /* the spectrum, when new sound is there
+     }
+     if (e > 24) L.warm += L.warm < 20;
+     else if (!L.amt) return;
++glide:   /* (after a turn: at every picture a little of the way, so it flows) */
++    dt = now - L.drawn > 80u ? 80 : (int)(now - L.drawn); L.drawn = now;
+     for (i = 0; i < N; i++) {
+         int v = 0;
+-        slow = L.amt ? 2 : L.warm;
++        slow = L.warm;
+         for (j = 0; j < SLOTS; j++) if (L.slot[j][i] > v) v = L.slot[j][i];
+         v = !v || v + lvl < 0 ? 0 : v + lvl > 255 ? 255 : v + lvl;
+         v -= line[i];
++        if (L.amt) { const int w = dt + (v > 0 ? 30 : 60); line[i] = (uint8_t)(line[i] + (v * dt + (v > 0 ? w - 1 : 1 - w)) / w); continue; }
+         if (v > 0 && slow > 5) slow = 5;   /* (a note after a rest: soon; down: slowly) */
+         line[i] = (uint8_t)(line[i] + (v + (v > 0 ? slow - 1 : 1 - slow)) / slow);
+     }
+@@ -76,9 +78,11 @@ static void listen(int lvl, int span)   /* the spectrum, when new sound is there
+ #ifdef KREISEL_PX16
+ static uint32_t ink(uint32_t c) { c = GPIX(c); return (c | c << 16) & 0x07E0F81Fu; }
+ static void tint(gpix_t *p, uint32_t c, int a) { const uint32_t d = (*p | (uint32_t)*p << 16) & 0x07E0F81Fu, v = (d * (uint32_t)(32 - a) + c * (uint32_t)a) >> 5 & 0x07E0F81Fu; *p = (gpix_t)(v | v >> 16); }
++static uint32_t between(uint32_t a, uint32_t b, int f) { return (a * (uint32_t)(32 - f) + b * (uint32_t)f) >> 5 & 0x07E0F81Fu; }   /* two inks, f of 32 */
+ #else
+ static uint32_t ink(uint32_t c) { return c; }
+ static void tint(gpix_t *p, uint32_t c, int a) { *p = GPIX(k_mix(GPIX_RGB(*p), c, a * 25 / 8)); }
++static uint32_t between(uint32_t a, uint32_t b, int f) { return k_mix(a, b, f * 25 / 8); }
+ #endif
+ static int at(const uint8_t *v, int i) { return (unsigned)i < N ? v[i] : 0; }
+ static int height(const uint8_t *v, int u)   /* the line at u (a band, Q8): a smooth one through its bands (a quadratic B-spline), out to nothing at both ends; a quarter of a dB, Q4 */
+@@ -92,84 +96,104 @@ static int song_h(int age, int u, int late)   /* the height at u (a band, Q8) so
+     const int q = age >= late ? age - late + 256 : age * 256 / late, i = q >> 8, f = q & 255;
+     return (height(L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], u) * (256 - f) + height(L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS], u) * f) >> 8;
+ }
+-#define LINES 12
+-#define MW 106   /* the mountain's box, its foot's run and the room round it for its shade */
+-#define RUN 69
+-#define AIR 6
+-static int lift(int h) { return h < 800 ? 0 : h > 3360 ? 680 : (h - 800) * 68 >> 8; }   /* (12 dB and less: flat; 42 px at most) */
+-static int lit(const gpix_t *p) { const uint32_t c = GPIX_RGB(*p); return ((c >> 16 | c >> 8 | c) & 255) > 63; }
+-static void draw(const KRect *r, int cx)   /* cx: from there on what is lit (the chain's signs) stays over it */
++#define DEEP 16   /* the relief's rows, over all that is kept */
++#define PTS (N + 2)
++#define BW 234
++#define BH 50
++typedef struct { int16_t x[PTS], y[PTS]; uint32_t c[PTS]; } Edge;   /* a row of it on the screen: in the box, 1/16 px */
++static void row_at(int age, int late, int16_t *h)   /* the sound so long ago (a row, Q8; -1: before the turn), 0 .. 256 a band, a little soft from one to the next */
+ {
+-    int16_t sky[MW + 2 * AIR], ice[MW + 2 * AIR], foot[MW + 2 * AIR];   /* a column: over what a ridge is seen; the blue's top; the lowest foot */
+-    const int X = r->x + r->w - 3 - MW - AIR, end = r->y + r->h - 6, op = L.op, span = (int)(now - L.row_ms) * 256 / (int)ROW_MS, late = span > 256 ? 256 : span;
++    const int q = age >= late ? age - late + 256 : age * 256 / late, i = q >> 8, f = q & 255;
++    const uint8_t *const a = age < 0 ? L.before : L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], *const b = age < 0 ? a : L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS];
++    int16_t v[PTS + 4];
++    int k;
++    for (k = 0; k < PTS + 4; k++) {
++        int x = k < 3 || k > N + 2 ? 0 : ((a[k - 3] * (256 - f) + b[k - 3] * f) / 145) - 110;
++        x = x < 0 ? 0 : x > 256 ? 256 : x; v[k] = (int16_t)(x * (160 + (x * 3 >> 3)) >> 8);
++    }
++    for (k = 0; k < PTS; k++) h[k] = (int16_t)((v[k + 1] + 3 * v[k + 2] + v[k + 3]) / 5);
++}
++static void place(const int16_t *h, int k, int sn, int cs, Edge *e)   /* row k of them, its heights h, as the camera sees it */
++{
++    const int d = (2 * k - DEEP) * 28 * 16 / DEEP;
++    int i;
++    for (i = 0; i < PTS; i++) {
++        const int u = (2 * i - PTS + 1) * 1600 / (PTS - 1), z = (d * cs - u * sn) >> 14, s = 260 * 16 * 4096 / (260 * 16 + z);   /* (z: its depth, 1/16; s: Q12) */
++        e->x[i] = (int16_t)(BW * 8 + (((u * cs + d * sn) >> 14) * s >> 12)); e->y[i] = (int16_t)(32 * 16 - ((z * 72 >> 8) + h[i] * 28 * 16 / 256) * s / 4096);
++    }
++}
++static void draw(const KRect *r)
++{
++    uint8_t sky[BW], prev[BW];   /* a column: over what a row is seen; the row before it there (1/4 px; 255: none) */
++    int16_t was[PTS], h[PTS], next[PTS];
++    Edge e, *const p = &e;
++    const int X = r->x + 3, Y = r->y + 2, op = L.op, span = (int)(now - L.row_ms) * 256 / (int)ROW_MS, late = span > 256 ? 256 : span < 1 ? 1 : span;
++    const uint32_t ang = (uint32_t)(g_isin((now - L.began) % 7000u * 613566u) * 11682), since = now - L.began;   /* (16 degrees each way in 7 s) */
++    const int sn = g_isin(ang), cs = g_isin(ang + 0x40000000u);
+     int i, k, x, y;
+-    for (i = 0; i < MW + 2 * AIR; i++) { sky[i] = ice[i] = 999; foot[i] = 0; }
+-    for (k = 0; k <= LINES; k++) {   /* from the front to the back, each only over those before it */
+-        const int back = k * 256 / LINES, age = back * (ROWS - 1) - (k > 0), ox = (AIR + 4) * 16 + (29 * back >> 4), base = end * 16 - (27 * back >> 4), near = 256 - (154 * back >> 8), half = k ? 3 : 14, old = (uint32_t)(age * (int)ROW_MS >> 8) > now - L.began;
+-        int next = 0;
+-        for (i = (ox + 15) >> 4; i * 16 < ox + RUN * 16; i++) {
+-            const int u = (i * 16 - ox) * (N + 1) * 16 / RUN, was = height(L.before, u), is = song_h(age, u, late), d = is - was, y0 = next ? next : base - lift(is), yb = base - lift(was);
+-            const int far = (abs(d) - 128) * 256 / 368, s = far < 0 ? 0 : far > 256 ? 256 : far, y1 = base - lift(song_h(age, u + (N + 1) * 256 / RUN, late)), yy = (y0 + y1) / 2, peak = (y0 < y1 ? y0 : y1) - half, slope = abs(y1 - y0), len = 16 + slope * slope / (slope + 20);   /* (straight from one column to the next) */
+-            const uint32_t body = old ? 0x96A0AC : low_high(u * 6 >> 8), hue = d > 0 ? 0xFFBE32 : 0x46A0FF, line = ink(k_mix(0x080A0E, k_mix(body, hue, s * 100 >> 8), (k && is < 800 && !s ? near / 3 : old ? near * 5 / 8 : near) * 100 >> 8)), face = ink(k ? 0x080A0E : k_mix(0x080A0E, body, 27)), more = ink(k_mix(0x080A0E, hue, near * (38 + (77 * s >> 8)) * 100 >> 16));
+-            int low = sky[i], v;
+-            gpix_t *p;
+-            next = y1;
+-            if (low == 999) low = foot[i] = (int16_t)((base >> 4) + 1);
+-            v = (peak - 16) >> 4;
+-            if (v < r->y) v = r->y;
+-            for (p = cv.px + v * cv.w + X + i; v < low; v++, p += cv.w) {
+-                const int dd = v * 16 + 8 - yy, off = abs(dd) * 16 / len, c = off < half ? 32 : off < half + 16 ? (half + 16 - off) * 2 : 0, ice_ = v >= ice[i];
+-                if (X + i >= cx && lit(p)) continue;
+-                if (dd > 0 && !ice_) tint(p, s && d > 0 && v * 16 < yb ? more : face, op * 26 >> 8);
+-                if (c) tint(p, line, op * c >> (ice_ ? 9 : 8));
+-            }
+-            v = peak >> 4;
+-            if (v < low) low = v;
+-            sky[i] = (int16_t)low;
+-            if (s && d < 0) {   /* what went: up to where it was, as through glass */
+-                v = yb >> 4;
+-                if (v < r->y) v = r->y;
+-                for (p = cv.px + v * cv.w + X + i, x = v; v < low; v++, p += cv.w) if (X + i < cx || !lit(p)) tint(p, more, op * (v < ice[i] ? 26 : 7) >> 8);
+-                if (x < ice[i]) ice[i] = (int16_t)x;
+-            }
++    g_rrect_a(&cv, X, Y, BW, BH, 8, 0x0C0F14, op > 255 ? 255 : op);
++    if (op < 60) return;
++    memset(sky, 255, sizeof sky); memset(prev, 255, sizeof prev);
++    row_at(-1, 1, was); row_at(0, late, next);
++    for (k = 0; k <= DEEP; k++) {   /* from the front to the back: the strip from the row before up to this one, where nothing nearer stands */
++        const int age = k * ((ROWS - 1) * 256 - 1) / DEEP, fade = 256 - 184 * k / DEEP, fresh = (uint32_t)(age * (int)ROW_MS >> 8) <= since;
++        memcpy(h, next, sizeof h);
++        if (k < DEEP) row_at((k + 1) * ((ROWS - 1) * 256 - 1) / DEEP, late, next);
++        place(h, k, sn, cs, p);
++        for (i = 0; i < PTS; i++) {   /* its colour: of its pitch, lit from the left, darker where it is low and long ago */
++            const int s = (i < PTS - 1 ? h[i + 1] - h[i] : 0) * 9, over = (h[i] - was[i]) * 4 - 38, hot = !fresh || over < 0 ? 0 : over > 256 ? 256 : over, up = h[i] * 435 >> 8;
++            int lit = 159 - 141 * s / (256 + abs(s)) + (next[i] - h[i]) * 77 / 64, g;
++            lit = lit < 46 ? 46 : lit > 300 ? 300 : lit;
++            g = fade * (41 + (215 * (up > 256 ? 256 : up) >> 8)) >> 8; g = g * lit >> 8; if (g > 256) g = 256;
++            p->c[i] = ink(k_mix(0x0C0F14, k_mix(low_high(i * 255 / (PTS - 1)), 0xFFFAEB, hot * 75 >> 8), g * 100 >> 8));
+         }
+-    }
+-    for (i = 0; i < MW + 2 * AIR; i++) if (ice[i] < sky[i]) sky[i] = ice[i];
+-    {   /* a dashed white line in front: as it would be without the turn, where that is another */
+-        int y0 = end * 16 - lift(height(L.before, 0)), dash = 0;
+-        for (i = 0; i < RUN; i++) {
+-            const int u = i * (N + 1) * 256 / RUN, um = u + (N + 1) * 128 / RUN, y1 = end * 16 - lift(height(L.before, u + (N + 1) * 256 / RUN)), mid = (y0 + y1) / 2, slope = abs(y1 - y0), len = 16 + slope * slope / (slope + 20), to = ((y0 > y1 ? y0 : y1) + 24) >> 4;
+-            if (abs(lift(song_h(0, um, late)) - lift(height(L.before, um))) > 36)
+-                for (y = ((y0 < y1 ? y0 : y1) - 24) >> 4; y <= to; y++) {
+-                    const int off = abs(y * 16 + 8 - mid) * 16 / len, c = off < 7 ? 32 : off < 23 ? (23 - off) * 2 : 0;
+-                    if (c && y >= r->y && (dash + (slope > 24 ? abs(y * 16 + 8 - y0) : 8)) % 96 < 60) tint(cv.px + y * cv.w + X + AIR + 4 + i, ink(0xFFFFFF), op * c >> 8);
++        for (i = 0; i < PTS - 1; i++) {
++            const int x0 = p->x[i], w = p->x[i + 1] - x0;
++            if (w <= 0) continue;
++            for (x = (x0 + 15) >> 4; x * 16 < x0 + w; x++) {
++                const int f = (x * 16 - x0) * 32 / w, q = (p->y[i] + (p->y[i + 1] - p->y[i]) * (x * 16 - x0) / w) >> 2, top = q < 0 ? 0 : q > 4 * BH - 4 ? 4 * BH - 4 : q;
++                if ((unsigned)x >= BW) continue;
++                if (sky[x] == 255) sky[x] = (uint8_t)top;
++                else if (prev[x] != 255 && top < sky[x]) {
++                    const uint32_t c = between(p->c[i], p->c[i + 1], f);
++                    gpix_t *q_ = cv.px + (Y + (top >> 2)) * cv.w + X + x;
++                    for (y = top >> 2; y < (sky[x] + 3) >> 2; y++, q_ += cv.w) tint(q_, c, op >> 3);
++                    sky[x] = (uint8_t)(top & ~3);
+                 }
+-            dash += slope > 16 ? slope : 16; y0 = y1;
++                prev[x] = (uint8_t)top;
++            }
+         }
+     }
+-    for (i = 0; i < MW + 2 * AIR && X + i < cv.w; i++) {   /* a soft shade round it, as its shape is */
+-        int from = 999, to = 0, j;
+-        const int a = i < AIR ? -i : -AIR, b = i + AIR < MW + 2 * AIR ? AIR : MW + 2 * AIR - 1 - i;
+-        for (j = a; j <= b; j++) { if (sky[i + j] < from) from = sky[i + j]; if (foot[i + j] > to) to = foot[i + j]; }
+-        from -= AIR; to += AIR;
+-        if (from < r->y) from = r->y;
+-        if (to > r->y + r->h) to = r->y + r->h;
+-        for (y = from; y < to; y++) {
+-            int least = AIR * AIR;
+-            gpix_t *const p = cv.px + y * cv.w + X + i;
+-            if (y >= sky[i] && y < foot[i]) continue;
+-            for (j = a; j <= b; j++) { const int dy = y < sky[i + j] ? sky[i + j] - y : y >= foot[i + j] ? y - foot[i + j] + 1 : 0; if (foot[i + j] && j * j + dy * dy < least) least = j * j + dy * dy; }
+-            if (least < AIR * AIR && (X + i < cx || !lit(p))) tint(p, ink(0x050609), op * (AIR * AIR - least) * 21 / (AIR * AIR) >> 8);
++    row_at(0, late, h); place(h, 0, sn, cs, p);
++    for (i = 0; i < PTS; i++) { const int over = (h[i] - was[i]) * 4 - 38; p->c[i] = ink(k_mix(low_high(i * 255 / (PTS - 1)), 0xFFFAEB, over < 0 ? 0 : over > 256 ? 75 : over * 75 >> 8)); }
++    memcpy(next, p->y, sizeof next); place(was, 0, sn, cs, p);   /* (next: the line now; p: where it was) */
++    for (i = 0; i < PTS - 1; i++) {
++        const int x0 = p->x[i], w = p->x[i + 1] - x0, dy = next[i + 1] - next[i], slope = w > 0 ? abs(dy) * 16 / w : 0, len = 16 + slope * slope / (slope + 20);
++        if (w <= 0) continue;
++        for (x = (x0 + 15) >> 4; x * 16 < x0 + w; x++) {
++            const int yy = next[i] + dy * (x * 16 - x0) / w, yb = p->y[i] + (p->y[i + 1] - p->y[i]) * (x * 16 - x0) / w, less = yb < yy, gone = abs(yy - yb) - 14, veil = gone < 0 ? 0 : gone > 40 ? 20 : gone / 2;   /* (between now and then: blue what went, gold what came) */
++            const uint32_t c0 = between(p->c[i], p->c[i + 1], (x * 16 - x0) * 32 / w);
++            gpix_t *q_;
++            if ((unsigned)x >= BW) continue;
++            const uint32_t c1 = ink(less ? 0x3C8CFF : 0xFFBE32);
++            const int to = veil && yb > yy + 100 ? yb : yy + 100;
++            y = (yy >> 4) - 6; if (veil && yb >> 4 < y) y = yb >> 4;
++            if (y < 0) y = 0;
++            for (q_ = cv.px + (Y + y) * cv.w + X + x; y < BH && y * 16 < to; y++, q_ += cv.w) {
++                const int dd = y * 16 + 8 - yy, m = abs(dd) * 16 / len, glow = m < 88 ? (88 - m) * (88 - m) >> 9 : 0, c = m < 15 ? 32 : m < 31 ? (31 - m) * 2 : 0;
++                if (veil && (less ? dd < 0 && y * 16 >= yb - 8 : dd > 0 && y * 16 < yb)) tint(q_, c1, (abs(y * 16 - yb) < 12 ? veil * 3 / 2 : veil) * op >> 8);
++                if (c | glow) tint(q_, c0, (c > glow ? c : glow) * op >> 8);
++            }
+         }
+     }
+ }
+-int land_up(void) { return L.op > 100; }
++int land_up(void) { return L.op > 0 && now - L.move_ms < 3000u; }
+ int land_band(int k, int n, int *was)   /* the sound now at k of n from its lowest, and before the turn */
+ {
+     const int i = k * N / n;
+     *was = L.before[i]; return L.row[L.head][i];
+ }
+-void land_frame(const KApp *a, KRect r, int cx)
++void land_frame(const KApp *a, KRect r)
+ {
+     const int src = a->track, steps = (uint16_t)(a->turned - L.seen);
+     int age, i;
+@@ -195,9 +219,9 @@ void land_frame(const KApp *a, KRect r, int cx)
+     }
+     if (!L.amt) { L.op = 0; return; }
+     i = (2900 - age) * 256 / 400; i = i > 256 ? 256 : i < 0 ? 0 : i;   /* (2.5 s after the hand, then away) */
+-    L.op = i > L.op ? (L.op * 3 + i + 3) >> 2 : i;
+-    if (now - L.row_ms >= ROW_MS) { uint8_t *const was = L.row[L.head]; L.head = L.head ? L.head - 1 : ROWS - 1; memcpy(L.row[L.head], was, N); L.row_ms = now; }
+-    if (L.op > 8 && !k_desk(a) && r.h > 80) draw(&r, cx);   /* (a desk shows it in the fader: land_band) */
++    L.op = i > L.op ? (L.op + i + 1) >> 1 : i;
++    if (now - L.row_ms >= ROW_MS) { uint8_t *const was = L.row[L.head]; L.head = L.head ? L.head - 1 : ROWS - 1; memcpy(L.row[L.head], was, N); L.row_ms = now - L.row_ms < 2 * ROW_MS ? L.row_ms + ROW_MS : now; }
++    if (L.op > 8 && !k_desk(a) && r.h > BH) draw(&r);   /* (a desk shows it in the fader: land_band) */
+ }
+ 
+ /* (0.9.5) the whole song as a landscape, seen from a camera that swings slowly to and fro. The newest in front, what was goes back */
+diff --git a/src/ui/draw_land.h b/src/ui/draw_land.h
+index 984cb3f..08cc6c1 100644
+--- a/src/ui/draw_land.h
++++ b/src/ui/draw_land.h
+@@ -5,8 +5,8 @@
+ #define KREISEL_DRAW_LAND_H
+ #include "draw_int.h"
+ #define LAND_N 40   /* bands, five an octave from 50 Hz */
+-void land_frame(const KApp *a, KRect r, int cx);   /* once a frame: listens, and after a turn draws it at r's bottom right; what is lit from cx on stays over it */
+-int land_up(void);   /* it is there: the words under it give way */
++void land_frame(const KApp *a, KRect r);   /* once a frame: listens, and after a turn draws it over the knobs of the band r, their values left in sight */
++int land_up(void);   /* it is there: each picture counts */
+ void land_song(const KApp *a, KRect r);   /* Song Dice: the whole song as a landscape, swinging to and fro */
+ int land_bands(const int16_t *z, uint8_t *out);   /* (z: k_audio_land's 384) the bands, a quarter of a dB a step; the highest */
+ int land_band(int k, int n, int *was);   /* the sound of the track in hand now at k of n from its lowest, and before the turn, 0 .. 255 */
+diff --git a/tests/land_test.c b/tests/land_test.c
+index fae56d5..2995920 100644
+--- a/tests/land_test.c
++++ b/tests/land_test.c
+@@ -64,18 +64,18 @@ int main(void)
+         frames(2, 1); k_audio_note(&au, 1, 45, 100, 1);
+         frames(90, 1); land_keep(none);
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 0, t}); frames(1, 1);
+-        assert(differs(none, 27, 167) == 0);   /* (no turn) */
++        assert(differs(none, 170, 220) == 0);   /* (no turn) */
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
+-        mid = differs(none, 27, 167); printf("one step: %d points of the picture\n", mid);
+-        assert(mid > 2000 && mid < 9000 && differs(none, 27, 70) == 0);   /* (small, at the bottom) */
++        mid = differs(none, 170, 220); printf("one step: %d points of the band\n", mid);
++        assert(mid > 4000);
+         for (i = 0; i < 10; i++) { k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, i & 1 ? 4 : -4, t}); frames(2, 1); }
+-        frames(4, 1); far = differs(none, 27, 167); printf("turned far: %d\n", far); assert(far >= mid - 50);
+-        frames(90, 1); rest = differs(none, 27, 167); printf("a second and a half later: %d\n", rest); assert(rest > 2000);   /* (still there) */
++        frames(4, 1); far = differs(none, 170, 220); printf("turned far: %d\n", far); assert(far > 4000);
++        frames(90, 1); rest = differs(none, 170, 220); printf("a second and a half later: %d\n", rest); assert(rest > 4000);   /* (still there) */
+         frames(120, 1); land_keep(none); frames(3, 1);
+-        assert(differs(none, 27, 167) == 0);   /* (gone) */
++        assert(differs(none, 27, 240) == 0);   /* (gone) */
+         k_audio_note(&au, 1, 45, 0, 0); frames(400, 1); land_keep(none);
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
+-        assert(differs(none, 40, 120) == 0);   /* (silent: none) */
++        assert(differs(none, 170, 220) < 600);   /* (silent: none, the knob alone) */
+     }
+     return 0;
+ }
