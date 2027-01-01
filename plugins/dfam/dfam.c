@@ -22,6 +22,7 @@
  * sounds: the amp hook holds the host's envelope open meanwhile (as Mini does). */
 #include "kreisel_sdk.h"
 #include "../common/mfm_drift.h"
+#define MFM_VCA_IN(x) ((x) >> 1)         /* (the two samples' mean: the saturated ladder peaks near full scale, -3 dBFS after the voice level) */
 #include "../common/mfm_ladder.h"
 #include "../common/mfm_smooth.h"
 #include "dfam_tables.h"
@@ -33,7 +34,6 @@ enum { D_FRQ1, D_EG1, D_FRQ2, D_EG2, D_VDCY, D_FM, D_SYNC, D_SEQP, D_WAVE, D_LV1
 #define P(k) (t->p[P_E0 + (k)])
 #define DFAM_ONE (1 << 24)
 #define DFAM_ATK (1 << 30)               /* in s[3]: the VCA's attack runs */
-#define DFAM_Y (1 << (17 + MFM_LQ))      /* a guard on the ladder's stages (MFM_LQ bits under the signal: mfm_ladder.h) */
 #define DFAM_DRIVE 8                     /* the mixer drives the ladder's input: high levels saturate it, as on the original
                                             (fitted to recorded DFAM kicks: spectral centroid 240-400 Hz, refs: REFERENZEN.md) */
 #define DFAM_OCT_MAX ((DFAM_G_N - 2) * 16)
@@ -75,7 +75,115 @@ static int32_t dfam_amp(track_t *t, voice_t *v, int32_t adsr)
     return 0;
 }
 
-#define DF_W2(ph, inc) (sq2 ? osc_pulse((ph), (inc), 0x80000000u) : osc_tri_bl((ph), (inc)))   /* VCO 2's wave (inc 0: plain) */
+/* The voice's loops, a pass each over a block's buffer of 2 n samples (twice the rate): VCO 1, VCO 2 with the FM and the sync and both
+ * their levels, the noise, the ladder, the VCA. In one loop the values wanted twice the FM-1's registers and went to the stack and back
+ * every sample. What is silent goes on all the same (the phases, the noise). The same sound bit for bit (tools/check/plugin_same.sh) */
+/* a VCO's wave (inc 0: plain): worked out beside an edge or a corner only, out of line */
+static __attribute__((noinline)) int32_t df_edge(uint32_t ph, uint32_t inc, int sq) { return sq ? osc_pulse(ph, inc, 0x80000000u) : osc_tri_bl(ph, inc); }
+static inline int32_t df_sqr(uint32_t ph) { return (((int32_t)ph >> 31) & 32768) - 16384; }
+static inline int32_t df_tri(uint32_t ph) { return (int32_t)((ph ^ (uint32_t)((int32_t)ph >> 31)) >> 15) - 32768; }   /* (osc_tri) */
+#define DF_W(ph, inc, sq) (MFM_RARE(mfm_near2((ph), (inc))) ? df_edge((ph), (inc), (sq)) : (sq) ? df_sqr(ph) : df_tri(ph))
+static __attribute__((noinline)) uint32_t df_vco1(int32_t *y, uint32_t ph, int32_t inc, int32_t di, int sq, uint32_t n)
+{
+#define DF_RUN(SQ) do {                                                                           \
+        *y++ = DF_W(ph, (uint32_t)inc, SQ); ph += (uint32_t)inc;                                  \
+        *y++ = DF_W(ph, (uint32_t)inc, SQ); ph += (uint32_t)inc;                                  \
+        inc += di;                                                                                \
+    } while (--n)
+    if (sq) DF_RUN(1); else DF_RUN(0);
+#undef DF_RUN
+    return ph;
+}
+/* VCO 2's increment as FM moves it: VCO 1 (o1) into its frequency, +- 2.0 (fm Q15); its edges smoothed for that one (the plain increment
+ * let the FM alias), and never below zero (an analogue core stalls, it does not run backwards). 32 bits hold it: u < 2^30, |f| < 2^16 */
+static inline uint32_t df_fm(uint32_t u, int32_t o1, int32_t fm)
+{
+    const int32_t f = ((o1 >> 1) * fm) >> 14, p = (int32_t)(u >> 15) * f, top = (int32_t)(0x7FFFFFFFu - u);
+    const int32_t e = (p < top ? p : top) + (int32_t)u;
+    return (uint32_t)(e & ~(e >> 31));
+}
+/* VCO 2, both VCOs mixed at their levels (in y: VCO 1's samples) */
+typedef struct { int32_t fm, l1, l2; } DfMix;
+static __attribute__((noinline)) uint32_t df_vco2(int32_t *y, uint32_t ph, int32_t inc, int32_t di, int sq, const DfMix *q, uint32_t n)
+{
+    const int32_t fm = q->fm, l1 = q->l1, l2 = q->l2;
+#define DF_S(SQ) do {                                                                             \
+        const int32_t o1 = *y;                                                                    \
+        const uint32_t u = df_fm((uint32_t)inc, o1, fm);                                          \
+        *y++ = mulq15(o1, l1) + mulq15(DF_W(ph, u, SQ), l2);                                      \
+        ph += u;                                                                                  \
+    } while (0)
+    if (sq) do { DF_S(1); DF_S(1); inc += di; } while (--n);
+    else do { DF_S(0); DF_S(0); inc += di; } while (--n);
+#undef DF_S
+    return ph;
+}
+/* the same hard-synced to VCO 1 (its phase ph1 at the block's start, its step i1) */
+static __attribute__((noinline)) uint32_t df_sync(int32_t *y, uint32_t ph, int32_t inc, int32_t di, int sq, const DfMix *q, uint32_t n, uint32_t ph1, int32_t i1, int32_t di1)
+{
+    int32_t sp = 0;   /* the sync jump's tail for the next sample */
+    int j;
+    do {
+        for (j = 0; j < 2; j++) {
+            const uint32_t u1 = (uint32_t)i1, ue2 = df_fm((uint32_t)inc, *y, q->fm), nx = ph1 + u1;
+            const uint32_t ui = sp ? 0u : ue2;
+            int32_t o2 = DF_W(ph, ui, sq) + sp;                           /* (just after a sync: its plain value and the jump's tail) */
+            sp = 0;
+            if (MFM_RARE(nx < ph1)) {   /* VCO 1 wraps before the next sample: VCO 2 starts again at the same fraction, the jump band-limited */
+                const int32_t u = sync_frac(nx, u1);
+                const uint32_t pj = ph + (uint32_t)(((uint64_t)ue2 * (uint32_t)(32768 - u)) >> 15);
+                int32_t pre;
+                sync_blep(DF_W(0u, 0u, sq) - DF_W(pj, 0u, sq), u, &pre, &sp);
+                o2 += pre;
+                ph = (uint32_t)(((uint64_t)ue2 * (uint32_t)u) >> 15);
+            } else ph += ue2;
+            ph1 = nx;
+            *y = mulq15(*y, q->l1) + mulq15(o2, q->l2);
+            y++;
+        }
+        inc += di; i1 += di1;
+    } while (--n);
+    return ph;
+}
+/* the noise (kept in nz) into the mix at the level ln, and the ladder's input level: DFAM_DRIVE (8) x gin (Q12), so
+ * Q9 of gin alone; the mix stays under 2^18 and gin under 2^13 */
+static __attribute__((noinline)) int32_t df_noise(int32_t *y, int16_t *nz, int32_t seed, int32_t ln, int32_t gin, uint32_t n)
+{
+#define DF_N do {                                                                                 \
+        const int32_t w = (int32_t)(noise32(&seed) >> 16) - 32768;                                \
+        *nz++ = (int16_t)w;                                                                       \
+        *y = ((*y + mulq15(w, ln)) * gin) >> 9; y++;                                              \
+    } while (0)
+    do { DF_N; DF_N; } while (--n);
+#undef DF_N
+    return seed;
+}
+/* the ladder where the noise moves the cutoff or the high-pass is taken (else mfm_ladder_run, the same for the low-pass alone) */
+static __attribute__((noinline)) void df_ladder(int32_t *x, const int16_t *nz, int32_t *y, int32_t g, int32_t dg, int32_t k, int32_t nmod, int hp, uint32_t n)
+{
+    int32_t y1 = clamp(y[0], -MFM_Y, MFM_Y), y2 = clamp(y[1], -MFM_Y, MFM_Y), y3 = clamp(y[2], -MFM_Y, MFM_Y), y4 = clamp(y[3], -MFM_Y, MFM_Y);
+    const int32_t *in = x;
+    const int32_t hm = -hp;
+#define DF_L(SUM) do {                                                                            \
+        const int32_t u = mfm_clip(*in++ - (((y4 >> MFM_LQ) * k) >> 12));                         \
+        int32_t ge = g + (((g >> 1) * ((*nz++ * nmod) >> 15)) >> 14);     /* the noise moves the cutoff */ \
+        ge = ge < 62000 ? ge : 62000; ge &= ~(ge >> 31);                                          \
+        y1 += mfm_lad((u << MFM_LQ) - y1, (uint32_t)ge);                                          \
+        y2 += mfm_lad(y1 - y2, (uint32_t)ge);                                                     \
+        y3 += mfm_lad(y2 - y3, (uint32_t)ge);                                                     \
+        y4 += mfm_lad(y3 - y4, (uint32_t)ge);                                                     \
+        SUM (u & hm) + ((y4 + ((6 * y2 - 4 * (y1 + y3)) & hm)) >> MFM_LQ);                        \
+    } while (0)
+    do {
+        int32_t acc;
+        DF_L(acc =); DF_L(acc +=);
+        *x++ = acc;
+        g += dg;
+    } while (--n);
+#undef DF_L
+    y[0] = y1; y[1] = y2; y[2] = y3; y[3] = y4;
+}
+
 static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int32_t seqp = P(D_SEQP), seq16 = m->pitch16 - 60 * 16;
@@ -104,9 +212,11 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     const int sq1 = (P(D_WAVE) & 1) != 0, sq2 = (P(D_WAVE) & 2) != 0, sync = P(D_SYNC) != 0, hp = P(D_MODE) != 0;
     int32_t atk = v->s[3] & DFAM_ATK;
     int32_t eV0 = v->s[2], eF0 = v->s[3] & ~DFAM_ATK, eA0 = v->s[6], eV1, eF1, eA1;
-    int32_t y1 = v->s[0], y2 = v->s[1], y3 = v->s[4], y4 = v->s[5], seed = v->s[7];
-    uint32_t ph1 = v->ph[0], ph2 = v->ph[1], i;
-    int32_t i1, i2, di1, di2, g, dg, a, da, sp = 0;   /* sp: the sync jump's tail for the next sample */
+    int32_t y[4] = {v->s[0], v->s[1], v->s[4], v->s[5]}, x[2 * CTL];
+    int16_t nz[2 * CTL];
+    const DfMix mx = {fm, l1, l2};
+    const uint32_t p1 = v->ph[0];
+    int32_t i1, i2, di1, di2, g, dg, a, da;
 
     /* the envelopes over the block. The velocity also shortens the decays (manual: it is a voltage on the EGs' amplitude and
      * decay time): at full velocity the knob's time, lower down up to 24 steps shorter (about 3.7 x; the amount is an assumption) */
@@ -140,53 +250,14 @@ static void dfam_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         g = g0; dg = (g1 - g0) >> 5;
         a = eA0 >> 9; da = ((eA1 >> 9) - a) >> 5;          /* Q15 */
     }
-    for (i = 0; i < n; i++) {
-        int32_t acc = 0, j, s;
-        for (j = 0; j < 2; j++) {
-            const uint32_t u1 = (uint32_t)i1, u2 = (uint32_t)i2;
-            const int32_t o1 = sq1 ? osc_pulse(ph1, u1, 0x80000000u) : osc_tri_bl(ph1, u1);
-            const int32_t nz = (int32_t)(noise32(&seed) >> 16) - 32768;
-            const int32_t f = ((o1 >> 1) * fm) >> 14;                      /* VCO 1 into VCO 2's frequency, +- 2.0 */
-            const uint32_t c2 = u2 > 0x3FFFFFFFu ? 0x3FFFFFFFu : u2;
-            /* (MuckeFM) VCO 2's increment as FM moves it: its edges smoothed for that one (the plain increment let the FM alias),
-             * and never below zero (an analogue core stalls, it does not run backwards) */
-            const int64_t e2 = (int64_t)u2 + (int64_t)(int32_t)(c2 >> 15) * f;
-            const uint32_t ue2 = e2 < 0 ? 0u : e2 > 0x7FFFFFFF ? 0x7FFFFFFFu : (uint32_t)e2;
-            int32_t o2 = sp ? DF_W2(ph2, 0) + sp : DF_W2(ph2, ue2);       /* (just after a sync: its plain value and the jump's tail) */
-            const uint32_t nx = ph1 + u1;
-            int32_t ge, x, mix;
-            sp = 0;
-            if (sync && nx < ph1) {   /* VCO 1 wraps before the next sample: VCO 2 starts again at the same fraction, the jump band-limited */
-                const int32_t u = sync_frac(nx, u1);
-                const uint32_t pj = ph2 + (uint32_t)(((uint64_t)ue2 * (uint32_t)(32768 - u)) >> 15);
-                int32_t pre;
-                sync_blep(DF_W2(0u, 0) - DF_W2(pj, 0), u, &pre, &sp);
-                o2 += pre;
-                ph2 = (uint32_t)(((uint64_t)ue2 * (uint32_t)u) >> 15);
-            } else ph2 += ue2;
-            ph1 = nx;
-            mix = mulq15(o1, l1) + mulq15(o2, l2) + mulq15(nz, ln);
-            ge = g + (((g >> 1) * ((nz * nmod) >> 15)) >> 14);            /* the noise moves the cutoff */
-            ge = clamp(ge, 0, 62000);
-            x = softclip(mulsh_32(mix * DFAM_DRIVE, gin, 12) - mulsh_32(y4 >> MFM_LQ, k, 12));
-            y1 += mfm_lad((x << MFM_LQ) - y1, (uint32_t)ge);
-            y2 += mfm_lad(y1 - y2, (uint32_t)ge);
-            y3 += mfm_lad(y2 - y3, (uint32_t)ge);
-            y4 += mfm_lad(y3 - y4, (uint32_t)ge);
-            y1 = clamp(y1, -DFAM_Y, DFAM_Y); y2 = clamp(y2, -DFAM_Y, DFAM_Y);
-            y3 = clamp(y3, -DFAM_Y, DFAM_Y); y4 = clamp(y4, -DFAM_Y, DFAM_Y);
-            acc += hp ? x + ((-4 * y1 + 6 * y2 - 4 * y3 + y4) >> MFM_LQ) : y4 >> MFM_LQ;
-        }
-        s = soft_knee(acc >> 1, 49152);                                  /* (the two samples' mean: the saturated ladder peaks near
-                                                                            full scale, -3 dBFS after the voice level) */
-        s = clamp(s, -65535, 65535);
-        s = mulq15(s, a < 0 ? 0 : a);                                       /* the VCA */
-        out[i] += voice_amp(s, m, i);
-        i1 += di1; i2 += di2; g += dg; a += da;
-    }
-    v->ph[0] = ph1; v->ph[1] = ph2;
-    v->s[0] = y1; v->s[1] = y2; v->s[4] = y3; v->s[5] = y4;
-    v->s[2] = eV1; v->s[3] = eF1 | atk; v->s[6] = eA1; v->s[7] = seed;
+    v->ph[0] = df_vco1(x, p1, i1, di1, sq1, n);
+    v->ph[1] = sync ? df_sync(x, v->ph[1], i2, di2, sq2, &mx, n, p1, i1, di1) : df_vco2(x, v->ph[1], i2, di2, sq2, &mx, n);
+    v->s[7] = df_noise(x, nz, v->s[7], ln, (int32_t)gin, n);
+    if (nmod || hp) df_ladder(x, nz, y, g, dg, (int32_t)k, nmod, hp, n);
+    else mfm_ladder_run(x, y, g, dg, (int32_t)k, n);
+    mfm_vca_run(out, x, a, da, m, n);
+    v->s[0] = y[0]; v->s[1] = y[1]; v->s[4] = y[2]; v->s[5] = y[3];
+    v->s[2] = eV1; v->s[3] = eF1 | atk; v->s[6] = eA1;
 }
 
 static const engine_t DFAM_DSP = {
