@@ -1,0 +1,213 @@
+From 4f44bc82ae82d556d531c114659ab91a0c8132e8 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:09:12 +0100
+Subject: [PATCH 350/351] FM-1: an snprintf of its own, 1.6 KB less of the
+ flash and 1 KB less of the RAM than newlib's
+
+It knows the conversions the sources use and a few more; the test holds it beside the C library's over 266000 lines: the same bytes, the same answer.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ CMakeLists.txt               |  4 ++
+ platforms/fm1hw/fm1_printf.h | 81 ++++++++++++++++++++++++++++++++++++
+ platforms/fm1hw/fm1_rt.c     |  8 +++-
+ tests/fm1_printf_test.c      | 64 ++++++++++++++++++++++++++++
+ 4 files changed, 155 insertions(+), 2 deletions(-)
+ create mode 100644 platforms/fm1hw/fm1_printf.h
+ create mode 100644 tests/fm1_printf_test.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index cce4330..057df0c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -63,6 +63,10 @@ add_executable(kreisel_math_test tests/math_test.c)
+ target_include_directories(kreisel_math_test PRIVATE src)
+ target_link_libraries(kreisel_math_test PRIVATE m)
+ add_test(NAME kreisel_math_test COMMAND kreisel_math_test)
++# (MuckeFM 0.9.5) the FM-1's own snprintf beside the C library's
++add_executable(kreisel_fm1_printf_test tests/fm1_printf_test.c)
++target_include_directories(kreisel_fm1_printf_test PRIVATE platforms/fm1hw)
++add_test(NAME kreisel_fm1_printf_test COMMAND kreisel_fm1_printf_test)
+ 
+ # Outside plugins on a desktop: the loader (shared libraries from a folder), and FM2, a plugin built as one (build/plugins/)
+ add_library(kreisel_store_file STATIC ${K_SRC_store_file})
+diff --git a/platforms/fm1hw/fm1_printf.h b/platforms/fm1hw/fm1_printf.h
+new file mode 100644
+index 0000000..048173b
+--- /dev/null
++++ b/platforms/fm1hw/fm1_printf.h
+@@ -0,0 +1,81 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* (0.9.5) The FM-1's snprintf: newlib's small one still takes 2.3 KB of the flash, for conversions nobody here writes. This one knows
++ *   %[-+0][width][.digits or .*][l] and then d u x c s %
++ * (the digits for s alone), and writes and answers what the C library does: tests/fm1_printf_test.c holds the two side by side. Anything else
++ * (%i %X %p %f %lld %*d, a precision for a number) it does not know: add it here and there before using it. */
++#ifndef KREISEL_FM1_PRINTF_H
++#define KREISEL_FM1_PRINTF_H
++#include <stdarg.h>
++#include <stddef.h>
++/* n characters to d from place `at` on, as far as there is room: s's, or n times its first one (step 0) */
++static __attribute__((noinline)) size_t fm1_put(char *d, size_t room, size_t at, const char *s, int step, int n)
++{
++    for (; n > 0; n--, at++, s += step) if (at + 1 < room) d[at] = *s;
++    return at;
++}
++int FM1_SNPRINTF(char *d, size_t room, const char *f, ...)
++{
++    size_t at = 0;
++    va_list ap;
++    va_start(ap, f);
++    for (; *f; f++) {
++        char b[24], sign = 0, left = 0, fill = ' ';
++        const char *s = f;
++        int n = 1, w = 0, most = -1;
++        if (*f == '%') {
++            int wide = 0;
++            for (;;) {
++                f++;
++                if (*f == '-') left = 1;
++                else if (*f == '+') sign = '+';
++                else if (*f == '0') fill = '0';
++                else break;
++            }
++            for (; *f >= '0' && *f <= '9'; f++) w = w * 10 + *f - '0';
++            if (*f == '.') {
++                most = 0;
++                if (*++f == '*') { most = va_arg(ap, int); f++; }
++                else for (; *f >= '0' && *f <= '9'; f++) most = most * 10 + *f - '0';
++            }
++            if (*f == 'l') { wide = sizeof(long) > sizeof(int); f++; }
++            if (*f == 's') {
++                s = va_arg(ap, const char *);
++                if (!s) s = "(null)";
++                for (n = 0; n != most && s[n]; n++) {}
++                sign = 0;
++            } else if (*f == 'd' || *f == 'u' || *f == 'x') {
++                const unsigned base = *f == 'x' ? 16 : 10;
++                unsigned long v;
++                if (*f == 'd') {
++                    const long i = wide ? va_arg(ap, long) : va_arg(ap, int);
++                    v = (unsigned long)i;
++                    if (i < 0) { sign = '-'; v = 0ul - v; }
++                } else {
++                    v = wide ? va_arg(ap, unsigned long) : va_arg(ap, unsigned);
++                    sign = 0;
++                }
++                s = b + sizeof b;
++                do *(char *)--s = "0123456789abcdef"[v % base]; while (v /= base);
++                n = (int)(b + sizeof b - s);
++            } else {   /* %c; %% and what it does not know: the character itself */
++                b[0] = *f == 'c' ? (char)va_arg(ap, int) : *f;
++                s = b;
++                sign = 0;
++                if (!*f) break;
++            }
++        }
++        w -= n + (sign != 0);
++        if (left) fill = ' ';
++        /* the spaces before, the sign, the zeros, the text, the spaces after */
++        if (!left && fill == ' ') at = fm1_put(d, room, at, &fill, 0, w);
++        at = fm1_put(d, room, at, &sign, 0, sign != 0);
++        if (fill == '0') at = fm1_put(d, room, at, &fill, 0, w);
++        at = fm1_put(d, room, at, s, 1, n);
++        if (left) at = fm1_put(d, room, at, &fill, 0, w);
++    }
++    va_end(ap);
++    if (room) d[at < room ? at : room - 1] = 0;
++    return (int)at;
++}
++#endif
+diff --git a/platforms/fm1hw/fm1_rt.c b/platforms/fm1hw/fm1_rt.c
+index 200637f..1de6b6f 100644
+--- a/platforms/fm1hw/fm1_rt.c
++++ b/platforms/fm1hw/fm1_rt.c
+@@ -3,8 +3,8 @@
+ /* The few C library hooks the Kreisel core and UI need on the FM-1, where there is no operating system.
+  *
+  * The UI allocates once, at start (the canvas), and never frees: a bump allocator over a fixed block is enough, and it
+- * keeps newlib's malloc (and its sbrk) out of the image. snprintf and the math functions come from the toolchain's
+- * newlib (libc.a, libm.a); what they call back for is stubbed here (no files, no stdout). */
++ * keeps newlib's malloc (and its sbrk) out of the image. The math functions come from the toolchain's
++ * newlib (libc.a, libm.a), snprintf is fm1_printf.h's; what newlib calls back for is stubbed here (no files, no stdout). */
+ #include <errno.h>
+ #include <stddef.h>
+ #include <stdint.h>
+@@ -104,3 +104,7 @@ char *strcpy(char *d, const char *s)
+     while ((*p++ = *s++)) {}
+     return d;
+ }
++
++/* (0.9.5) snprintf (build.sh: -Dsnprintf=sniprintf), 1.7 KB shorter than newlib's */
++#define FM1_SNPRINTF sniprintf
++#include "fm1_printf.h"
+diff --git a/tests/fm1_printf_test.c b/tests/fm1_printf_test.c
+new file mode 100644
+index 0000000..ae2c6b3
+--- /dev/null
++++ b/tests/fm1_printf_test.c
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: MPL-2.0
++ * Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM) */
++/* The FM-1's snprintf (platforms/fm1hw/fm1_printf.h) beside the C library's: every conversion it knows, with every mix of flags, widths and
++ * digits, many values and every room from none to more than enough: the same bytes, the same answer, nothing written past the room. */
++#undef NDEBUG
++#include <assert.h>
++#include <limits.h>
++#include <stdio.h>
++#include <string.h>
++#define FM1_SNPRINTF mine
++#include "fm1_printf.h"
++
++static long ran;
++#define SAME(room, ...) do { \
++    char a[96], b[96]; \
++    int x, y; \
++    memset(a, 0x55, sizeof a); memset(b, 0x55, sizeof b); \
++    x = snprintf(a, room, __VA_ARGS__); y = mine(b, room, __VA_ARGS__); ran++; \
++    if (x != y || memcmp(a, b, sizeof a)) { printf("format \"%s\", room %d: \"%s\" %d, the C library \"%s\" %d\n", fmt, (int)(room), b, y, a, x); return 1; } \
++} while (0)
++
++int main(void)
++{
++    static const char *const FLAG[] = {"", "0", "-", "+", "+0", "-+", "-0"}, *const WIDTH[] = {"", "1", "2", "3", "4", "5", "10", "12", "17"};
++    static const int V[] = {0, 1, -1, 7, 9, 10, -10, 42, 99, 100, -100, 127, 128, 255, 256, 999, 1000, -4096, 12345, 65535, 65536, 999999, 1234567890, INT_MAX, INT_MIN, INT_MIN + 1};
++    static const char *const S[] = {"", "a", "Kiesel", "a sentence of some length", "100%", "%d", "\xc3\xbc", 0};
++    static const int ROOM[] = {0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 96};
++    char fmt[64];
++    unsigned f, w, r, i;
++    for (f = 0; f < sizeof FLAG / sizeof *FLAG; f++) for (w = 0; w < sizeof WIDTH / sizeof *WIDTH; w++) for (r = 0; r < sizeof ROOM / sizeof *ROOM; r++) {
++        const size_t n = (size_t)ROOM[r];
++        const int plus = strchr(FLAG[f], '+') != 0, zero = strchr(FLAG[f], '0') != 0;
++        int c, most;
++        for (i = 0; i < sizeof V / sizeof *V; i++) {
++            snprintf(fmt, sizeof fmt, "<%%%s%sd>", FLAG[f], WIDTH[w]); SAME(n, fmt, V[i]);
++            snprintf(fmt, sizeof fmt, "%%%s%sld.", FLAG[f], WIDTH[w]); SAME(n, fmt, (long)V[i]);
++            if (plus) continue;   /* (+ means something for d alone) */
++            snprintf(fmt, sizeof fmt, "%%%s%su%%%%", FLAG[f], WIDTH[w]); SAME(n, fmt, (unsigned)V[i]);
++            snprintf(fmt, sizeof fmt, "x%%%s%sx", FLAG[f], WIDTH[w]); SAME(n, fmt, (unsigned)V[i]);
++            snprintf(fmt, sizeof fmt, "%%%s%slu", FLAG[f], WIDTH[w]); SAME(n, fmt, (unsigned long)V[i]);
++        }
++        if (plus || zero) continue;   /* (nor + and 0 for text) */
++        for (i = 0; i < sizeof S / sizeof *S; i++) {
++            if (S[i]) { snprintf(fmt, sizeof fmt, "[%%%s%ss]", FLAG[f], WIDTH[w]); SAME(n, fmt, S[i]); }
++            for (most = 0; S[i] && most < 30; most++) {
++                snprintf(fmt, sizeof fmt, "%%%s%s.%ds|", FLAG[f], WIDTH[w], most); SAME(n, fmt, S[i]);
++                snprintf(fmt, sizeof fmt, "%%%s%s.*s|%%d", FLAG[f], WIDTH[w]); SAME(n, fmt, most, S[i], most); SAME(n, fmt, -most, S[i], most);
++            }
++        }
++        for (c = 0; c < 256; c++) { snprintf(fmt, sizeof fmt, "-%%%s%sc-", FLAG[f], WIDTH[w]); SAME(n, fmt, c); }
++    }
++    for (r = 0; r < sizeof ROOM / sizeof *ROOM; r++) {   /* several in one, as the screens write them */
++        const size_t n = (size_t)ROOM[r];
++#define LINE(...) do { snprintf(fmt, sizeof fmt, "%s", FIRST(__VA_ARGS__, 0)); SAME(n, __VA_ARGS__); } while (0)
++#define FIRST(a, ...) a
++        LINE("%s needs %u%%, %u%% free", "Room", 52u, 7u); LINE("%02d:%02d", 7, 59); LINE("%.*s%c%+d%%", 3, "Kiesel", '*', -12); LINE("Level %+d%%", 0);
++        LINE("%03u.%04u", 5u, 12345u); LINE("nothing"); LINE("%d %s %d %s %d %s %d", 1, "a", 2, "bc", 3, "def", 4); LINE("%s", "");
++    }
++    {   char b[8];   /* no text at all: as newlib (the C library here may not be asked) */
++        const char *volatile none = 0;
++        assert(mine(b, sizeof b, "%s", none) == 6 && !strcmp(b, "(null)")); }
++    printf("fm1_printf: %ld lines the same\n", ran);
++    return 0;
++}

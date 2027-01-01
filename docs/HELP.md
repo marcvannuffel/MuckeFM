@@ -125,7 +125,8 @@ Not tried by us; follow their instructions.
 - **What the top line names**: on SEL, EDIT, ENV and LFO only the track's instrument (*Stier*); elsewhere a short subtitle (FX
   *Insert 1*, the mixer *Levels*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
   SAVE, the settings, PAGES and the live mode keep their name. A page with two or three presses of its button (SEQ, GLO, ENV, ARP)
-  shows them as small stacked bars left of the tempo, the one shown white.
+  shows them as small stacked bars left of the tempo, the one shown white (not ENV since 0.9.5: its dots at the picture's foot count all its rows). Turn SELECT, and for a moment the page's rows stand over the picture by name.
+- **Where the song is** (0.9.5): while the song's chain plays, the line along the very top is the whole song, a piece an entry, as long as its bars; the white piece sounds now. The line under the title bar is, as before, the scene.
 - **Not saved yet**: the track number at the top left breathes slowly, lighter and back. Only a real change counts: playing a song and
   its chain switching scenes does not. Orange and faster while a SAVE waits for the stop; red when the battery is low (save now). The level is a
   slim upright bar, the battery a slim upright case.
@@ -172,12 +173,12 @@ Not tried by us; follow their instructions.
 - **Song Dice** (0.8.25): touch the FM-1 and it throws you a whole song. It is there after power-on (0.9.5), and with **HOME + ARP**; **HOME** goes to the FM-1's pages. Three screens in a row, *one sound - the board - the song*: **OCT-** to the left, **OCT+** to the right, the music
   plays on; both say so. **SAVE** puts the song into a slot, on both. **REC** switches between two ways of working, the sign at the top left says which:
   - **LIVE** (red, as it begins): the music never stops. A new song comes over four bars (or 1, 2, 8), a track, a part or what a white key turned on the one.
-  - **PRODUCTION** (blue): what you roll is there at once.
+  - **PRODUCTION** (blue): what you roll is there at once (the dice you hear first are on the song's screen only).
   1. **The board** (0.9.5): the FM-1 from inside, its chip, its tracks, its contacts, live. Whatever you touch sends a current to the chip, and the dice roll. The first key gives you a song. From then on
      **each white key is one thing of it**: *1-4* kick, snare, hats, percussion; *5-8* the bass, its notes, rhythm, brightness, drive; *9-12* the melody, its rhythm, the chords, how bright they are; *13-16* tempo, swing,
-     space (reverb and echo), key. **Soft** changes it a little, **hard** goes far. **Several at once**: all of them. **The same key again, soon**: further on the same way. The key glows on after you let go, and in LIVE it stays lit until
+     space (reverb and echo), key. Their lights show the fours: bright, dim, bright, dim. **Soft** changes it a little, **hard** goes far. **Several at once**: all of them. **The same key again within two seconds, or held**: further on the same way; later it starts anew from the song as it came. A card over the keys names the thing, shows how far it is turned (to the right more, to the left less) and, as a line that runs out, how long the same key goes on from there. The key glows on after you let go, and in LIVE it stays lit until
      the change comes, on the one. A **new song**: the last black key, or **four white keys at once** (or ALGORITHM); harder is wilder (whole bars fly apart: every fourth, *!*, or three of four, *!!*). **K1-K4** (or black 1-4): only the
-     drums, the bass, the voice or the chords anew. The current picks the genre too, until you do: **SELECT** the genre, **PRESETS** the kind of it. **Black 6**: the one before, or none of what is coming. **Black 10**: out to the four
+     drums, the bass, the voice or the chords anew. The current picks the genre too, until you do: **SELECT** the genre, **PRESETS** the kind of it; the card names it, with its number (*kind 2 of 4*). **Black 6**: the one before, or none of what is coming. **Black 10**: out to the four
      tracks and their pages while it plays, and back. The voltage of the battery, your finger's pressure, the knob and the moment itself are in the dice, and you see them: volts, the CPU's load, the ports and the sound as
      bits. (Where the parts lie on the picture is drawn; the values are measured.)
      **How long the way over is** (LIVE): the last black key once: four bars. Again: two. Again: one. Held: eight. The other screen has it too, once the next song is on its way.
@@ -223,7 +224,7 @@ Not tried by us; follow their instructions.
   - white 1–7, with no song loaded, jump to a part on the next bar (your own song: white 1–16 a scene, again: the whole song); *BACK* takes the last thing fired back, on the bar too.
   **The tempo on the way**, as a DJ does it: of the songs it could be, the one that lies nearest is taken. Up to a sixth apart the tempo slides over; half or twice counts as near (174 to 87: the beat is the same). Farther off, the tempo changes in the breath; into the main part and the voice the drums go first and the rest runs out in the
   echo. HOME still brings your old song back. In PRODUCTION the last black key held + white 8–16 loads the next song as well (0.9.0).
-  **Out to the tracks, and back** (0.9.2): **black 10** (*TrX*) goes from Song Dice to the live mode with its four tracks, and black 10 again comes back; the music plays on. There K1–K4, the mutes, the tracks, the scenes and Live FX work as always,
+  **Out to the tracks, and back** (0.9.2): **black 10** (*TrX*) goes from Song Dice to the live mode with its four tracks, and black 10 again comes back; the music plays on. Out again, you are on the page, the track and the row you left; **HOME** brings you from there to the four tracks (0.9.5; in any song HOME + GLO does). There **OCT+** gives K1–K4 four more things of the track: its level, its reverb, its echo and one more of the instrument's; **OCT-** goes back. Beside the scene's number the live mode says where the song is: its part (*Drop*) and the step of how many (*10 of 16*). There K1–K4, the mutes, the tracks, the scenes and Live FX work as always,
   and FX, SEL, EDIT, ENV, LFO open their pages; black 10 comes back from any of them. While you are out a red *DICE* stands at the top of every page and black 10 blinks. What was loaded stays loaded, what you changed stays in the song (one track rolled anew: only that one is new).
   **Chords over the whole song** (0.9.5): in Song Dice and in the live mode **ARP** turns the white keys into chords and back, its light is on. White 1–7 are the seven chords of the song's key, 1 its home: every track but the drums goes over to it, what is held too. It stays until another one, or the same key again. White 9–12 are the four bars of the part that sounds: a press puts the chord played last there, again takes it out; they go round with the part.
   Nothing in the patterns changes. The chords are saved with the song, a roll keeps them, and the next song takes them over in its own key. On any other page: hold ARP + white 1–7, as long as the key is held.
@@ -451,7 +452,7 @@ tempo, with a faint line at each 16th (each beat brighter; a long envelope gets 
 the top (A, D, R), the sustain at its level. Play a note and a beam draws what that note's envelope did – a key let go early falls
 early, a small mark on the foot line where the key went up; the note before stays beside it. Since 0.8.11 the traces fade by their age as a scope's trace does (the newest bright, the older dimmer, in the track's colour), and the picture holds still: its time axis only grows while you play (a knob turned or another track sets it anew), the filled shape takes the hold of the last note let go, and a new note keeps the old trace until its own begins. Turn a knob afterwards and the
 shape changes while the note's trace stays, to compare. Mops' contour runs by its own laws: its ENV 1 shows the notes' traces only
-(the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: AMT sets how high the curve
+(the shape as before until you play). Nebel's ENV 1 sets its filter and says *Filter*. **ENV 2**: its first row is DLY HOLD AMT LVL since 0.9.5, CRV the second. AMT sets how high the curve
 reaches (-100 to +100 %, 0 none; under 0 it pulls down, the curve hung from the top); until it does something the page says what is missing (*no effect yet: turn AMT*, *no target yet: SELECT*); on a drum track the level it moves stands at the top right.
 
 **Our instruments' pictures move with the sound**: the filter shows where the contour has it now (a dashed upright line and a dot,

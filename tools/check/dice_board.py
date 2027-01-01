@@ -51,8 +51,9 @@ seen = set()
 for k in range(6):
     d.press("B11", after=1500); seen.add(name())
 ok("the current picks the genre: %d of 6" % len(seen), len(seen) > 2)
+d.turn("SELECT", 1, after=400); shot("c_select"); d.turn("SELECT", -1, after=400); d.turn("PRESETS", 1, after=400); shot("c_presets"); d.turn("ALGORITHM", 1, after=400); shot("c_algo"); d.turn("K1", 1, after=400); shot("c_k1"); d.hold("W7", after=1500); shot("c_held"); d.release("W7", after=2500)
 n = name(); d.turn("K2", 1, after=1500); ok("K2: the genre stays, it plays", name() == n and loud() > 0); shot("3_bass")
-d.turn("SELECT", 1, after=1500); m = name(); ok("SELECT: another genre", m != n); d.press("B11", after=1500); ok("picked by hand it stays", name() == m)
+d.turn("SELECT", 1, after=1500); m = name(); ok("SELECT: another genre", m != n); d.turn("SELECT", 1, after=350); ok("PRODUCTION: no dice first, it plays at once", loud(250) > 0); d.turn("SELECT", -1, after=1200); d.press("B11", after=1500); ok("picked by hand it stays", name() == m)
 d.hold("W2", after=200); d.hold("W8", after=0); d.hold("B5", after=300); shot("4_chord"); d.release("W2"); d.release("W8"); d.release("B5", after=1200); ok("three keys at once", loud() > 0)
 for k in range(1, 17):   # a white key each: one thing of the song, it plays on, and the foot says which
     d.press("W%d" % k, after=350); n = loud(400)
@@ -68,7 +69,7 @@ d.press("OCT+", after=700); shot("5_roll"); ok("OCT+: it plays on", loud(400) > 
 d.press("HOME", after=3000); q = [loud(300) for _ in range(12)]; print("     after HOME", q); ok("HOME: out, silent", q[-1] < 40); shot("7_out")
 d.press("PLAY", after=300) if loud(300) else None
 d.dice(); d.press("W3", after=2600)
-d.press("B10", after=700); shot("p_tracks"); ok("black 10: out to the tracks, it plays on", not d.board() and loud() > 0)
+d.press("B10", after=700); d.wait(300); shot("p_tracks"); ok("black 10: out to the tracks, it plays on", not d.board() and loud() > 0)
 d.press("B10", after=700); shot("q_back"); ok("black 10: the board again", d.board() and loud() > 0)
 d.press("HOME", after=900); ok("HOME after that: out, the song is the one in hand and plays on", not d.board() and loud() > 0)
 d.quit(); log.close()

@@ -1,0 +1,230 @@
+From 9c4a03cc8aacd5f59322562e3c00f9a39caa8493 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:06:28 +0100
+Subject: [PATCH 348/351] FM-1: the factory presets' lines of settings lie
+ packed in the flash, 5.8 KB less
+
+tools/gen_presets.py reads them out of src/presets_factory.c at every build, packs them (the most frequent pairs of characters in one byte),
+unpacks them again and compares; the FM-1 unpacks the one line it picks onto the stack. The source stays the one place they are written.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platforms/fm1hw/build.sh |   1 +
+ src/kreisel.c            |   3 +-
+ src/presets_factory.c    |  36 ++++++++++---
+ tools/gen_presets.py     | 106 +++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 139 insertions(+), 7 deletions(-)
+ create mode 100644 tools/gen_presets.py
+
+diff --git a/platforms/fm1hw/build.sh b/platforms/fm1hw/build.sh
+index cf165d4..8b4d7bc 100644
+--- a/platforms/fm1hw/build.sh
++++ b/platforms/fm1hw/build.sh
+@@ -71,6 +71,7 @@ cc() { run pi32v2/bin/clang -target pi32v2 "$@"; }
+ "$PY" tools/gen_vec_font.py "$OUT/gen/ui_vfonts.h" >/dev/null
+ "$PY" tools/gen_icons.py "$OUT/gen/ui_icons.h" --fm1 >/dev/null
+ "$PY" third_party/pendel-dsp/gen_tables.py "$OUT/gen/pd_tables.h" --fs 44100 >/dev/null
++"$PY" -I tools/gen_presets.py src/presets_factory.c "$OUT/gen/factory_packed.h"
+ 
+ # 2. the update loader (the BSP's, unchanged): RAM image -> ota.bin
+ CFLAGS="-Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function"
+diff --git a/src/kreisel.c b/src/kreisel.c
+index ae4fab8..5c5bd96 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -891,7 +891,8 @@ static void engine_defaults(KApp *a,int t) {
+ }
+ #include "presets_factory.c"   /* the factory presets */
+ int k_factory_apply(KApp *a, int t, int n) {
+-    const char *name = "", *set = factory_line(k_engine_uid(a->sound[t]), n, &name);
++    char room[FAC_LINE];
++    const char *name = "", *set = factory_line(k_engine_uid(a->sound[t]), n, &name, room);
+     int k;
+     KVal fx[K_MAX_PARAMS];
+     if (!set || k_track_missing(a, t)) return -1;
+diff --git a/src/presets_factory.c b/src/presets_factory.c
+index 127eddb..6245859 100644
+--- a/src/presets_factory.c
++++ b/src/presets_factory.c
+@@ -12,6 +12,29 @@
+  *                every lane starts from the drum's defaults (a kit, not what the lanes had)
+  * Read when one is picked, never in the audio: a few string compares. A label the engine lacks is skipped. */
+ 
++#if K_ONLY_FM1   /* (0.9.5) the same table as tools/gen_presets.py packs it, 5 KB less of the flash: change it below, never there */
++#include "factory_packed.h"
++#define FAC_IS(i, u) (FAC_UID[FAC_OF[i]] == (u))
++static char *fac_put(char *d, unsigned c)   /* a byte of a line: its character, or the two it stands for */
++{
++    const unsigned at = (uint8_t)(c - 0x60u);
++    if (at < 0xC0u) return fac_put(fac_put(d, FAC_TWO[at][0]), FAC_TWO[at][1]);
++    *d = (char)c;
++    return d + 1;
++}
++static const char *fac_text(int i, char *d)   /* the i-th line of settings, unpacked to d (FAC_LINE characters) */
++{
++    const uint8_t *s = FAC_SET;
++    char *p = d;
++    while (i) i -= !*s++;
++    while (*s) p = fac_put(p, *s++);
++    *p = 0;
++    return d;
++}
++#else
++#define FAC_IS(i, u) (FACTORY[i].uid == (u))
++#define FAC_LINE 1
++#define fac_text(i, d) ((void)(d), FACTORY[i].set)
+ typedef struct { uint32_t uid; const char *name, *set; } KFactory;
+ #define KU(a, b, c, d) K_UID(a, b, c, d)
+ static const KFactory FACTORY[] = {
+@@ -133,6 +156,7 @@ static const KFactory FACTORY[] = {
+     {KU('n','e','b','l'), "Arena Stab",  "OCT=1 WAV2=0 INTV=0 DTUN=34 LV2=127 SUB=30 ENS=127 RATE=60 MODE=2 BRIT=96 FENV=20 LOW=44 ATK=0 DCY=62 SUS=40 REL=52 DRFT=30"},
+ };
+ #undef KU
++#endif
+ #define K_FACTORY_N ((int)(sizeof FACTORY / sizeof FACTORY[0]))
+ 
+ /* the n-th factory preset of the engine `uid` (-1 none): its place in FACTORY. An outside engine's own (KPluginExt.presets, interface 1.5) come first, the
+@@ -142,25 +166,25 @@ static int factory_at(uint32_t uid, int n)
+     int i;
+     n -= k_plugin_preset_count(uid);
+     for (i = 0; n >= 0 && i < K_FACTORY_N; i++)
+-        if (FACTORY[i].uid == uid && n-- == 0) return i;
++        if (FAC_IS(i, uid) && n-- == 0) return i;
+     return -1;
+ }
+ int k_factory_count(uint32_t uid)
+ {
+     int i, n = k_plugin_preset_count(uid);
+-    for (i = 0; i < K_FACTORY_N; i++) n += FACTORY[i].uid == uid;
++    for (i = 0; i < K_FACTORY_N; i++) n += FAC_IS(i, uid);
+     return n;
+ }
+-/* the n-th factory preset of the engine `uid`, the host's or the plugin's: its name and its settings; 0 none */
+-static const char *factory_line(uint32_t uid, int n, const char **name)
++/* the n-th factory preset of the engine `uid`, the host's or the plugin's: its name and, with room for them (FAC_LINE, where they lie packed), its settings; 0 none */
++static const char *factory_line(uint32_t uid, int n, const char **name, char *room)
+ {
+     const int i = factory_at(uid, n);
+     const KPreset *pp = i < 0 ? k_plugin_preset(uid, n) : 0;
+-    if (i >= 0) { *name = FACTORY[i].name; return FACTORY[i].set; }
++    if (i >= 0) { *name = FACTORY[i].name; return room ? fac_text(i, room) : *name; }
+     if (pp) { *name = pp->name; return pp->set; }
+     return 0;
+ }
+-const char *k_factory_name(uint32_t uid, int n) { const char *q = ""; factory_line(uid, n, &q); return q; }
++const char *k_factory_name(uint32_t uid, int n) { const char *q = ""; factory_line(uid, n, &q, 0); return q; }
+ static int fac_word(const char *w, int n, const char *s) { return (int)strlen(s) == n && !strncmp(w, s, (size_t)n); }
+ static int fac_bad;   /* words of the last factory_set that set nothing (a label or a name the engine lacks): k_factory_check */
+ /* a value: one of the descriptor's names, else a number (a list's value that is no name: counted as bad) */
+diff --git a/tools/gen_presets.py b/tools/gen_presets.py
+new file mode 100644
+index 0000000..42e98f5
+--- /dev/null
++++ b/tools/gen_presets.py
+@@ -0,0 +1,106 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MPL-2.0
++# Copyright (C) 2026 Marc Van Nuffel and contributors (MuckeFM)
++"""The factory presets for the FM-1's flash: src/presets_factory.c's table, its lines of settings packed without loss.
++
++  gen_presets.py src/presets_factory.c OUT.h
++
++Read from the C source, which stays the one place they are written. OUT.h (included there when K_ONLY_FM1):
++  FAC_UID  the engines named        FACTORY  {name, which of FAC_UID} a preset, in the source's order
++  FAC_SET  the lines of settings one after the other, a 0 after each
++  FAC_TWO  a byte of a line that is none of its characters (they are 0x20 .. 0x5F) stands for two bytes: FAC_TWO[byte - 0x60, 8 bits],
++           each of them a character or such a byte again
++Everything is unpacked here as factory_text (presets_factory.c) does it and compared, at every build.
++"""
++import re
++import sys
++from collections import Counter
++from pathlib import Path
++
++LO, HI = 0x20, 0x5F                                   # the characters of a line
++CODES = [*range(HI + 1, 256), *range(1, LO)]          # the bytes free for pairs, as their place in FAC_TWO counts
++
++
++def read(path):
++    text = Path(path).read_text(encoding="utf-8")
++    body = re.search(r"static const KFactory FACTORY\[\] = \{(.*?)\n\};", text, re.S).group(1)
++    body = re.sub(r'("[^"\n]*")|/\*.*?\*/', lambda m: m[1] or "", body, flags=re.S)
++    row = re.compile(r"\s*\{KU\('(.)',\s*'(.)',\s*'(.)',\s*'(.)'\),\s*\"([^\"\\]*)\",\s*\"([^\"\\]*)\"\},?")
++    out, at = [], 0
++    while body[at:].strip():
++        m = row.match(body, at)
++        if not m:
++            raise SystemExit("gen_presets: not understood: " + body[at:at + 100].strip())
++        out.append(("".join(m.group(1, 2, 3, 4)), m[5], m[6]))
++        at = m.end()
++    return out
++
++
++def pack(lines):
++    """the most frequent pair of neighbours becomes a byte, again and again, while that is shorter"""
++    seqs, two = [list(s.encode("ascii")) for s in lines], []
++    if any(not LO <= c <= HI for s in seqs for c in s):
++        raise SystemExit("gen_presets: a character outside 0x20 .. 0x5F in a line of settings")
++    for code in CODES:
++        n = Counter()
++        for s in seqs:
++            last = None
++            for i in range(len(s) - 1):
++                p = (s[i], s[i + 1])
++                if p == last:                         # (aaa is one pair, not two)
++                    last = None
++                    continue
++                n[p] += 1
++                last = p
++        if not n:
++            break
++        pair, hits = min(n.items(), key=lambda kv: (-kv[1], kv[0]))
++        if hits < 3:
++            break
++        two.append(pair)
++        for s in seqs:
++            i = 0
++            while i < len(s) - 1:
++                if (s[i], s[i + 1]) == pair:
++                    s[i:i + 2] = [code]
++                i += 1
++    return seqs, two
++
++
++def unpack(s, two):
++    out = ""
++    for c in s:
++        at = c - HI - 1 & 255
++        out += unpack(two[at], two) if at < len(CODES) + 1 else chr(c)
++    return out
++
++
++def main(argv):
++    if len(argv) != 3:
++        print(__doc__)
++        return 2
++    rows = read(argv[1])
++    lines = [r[2] for r in rows]
++    seqs, two = pack(lines)
++    # (the place of byte 0, which ends a line, lies between the two runs of free bytes: an empty pair there)
++    table = two[:255 - HI] + ([(0, 0)] + two[255 - HI:] if len(two) > 255 - HI else [])
++    if [unpack(s, table) for s in seqs] != lines:
++        raise SystemExit("gen_presets: what was packed does not come back")
++    uids = list(dict.fromkeys(r[0] for r in rows))
++    c = lambda ch: "'%s'" % ch
++    out = ["/* generated by tools/gen_presets.py from src/presets_factory.c: do not edit */",
++           "#define FAC_LINE %d   /* the longest line, its 0 too */" % (max(map(len, lines)) + 1),
++           "static const uint32_t FAC_UID[] = {" + ", ".join("K_UID(%s)" % ", ".join(map(c, u)) for u in uids) + "};",
++           "static const struct { const char *name; } FACTORY[] = {"]
++    out += ['    {"%s"},' % r[1] for r in rows] + ["};"]
++    out.append("static const uint8_t FAC_OF[] = {" + ",".join(str(uids.index(r[0])) for r in rows) + "};")
++    out.append("static const uint8_t FAC_TWO[][2] = {" + ",".join("{%d,%d}" % p for p in table) + "};")
++    out.append("static const uint8_t FAC_SET[] = {" + ",".join(",".join(map(str, s + [0])) for s in seqs) + "};")
++    Path(argv[2]).write_text("\n".join(out) + "\n", encoding="utf-8")
++    n = sum(len(s) + 1 for s in seqs) + 2 * len(table)
++    print(f"presets: {len(rows)}, {sum(len(s) + 1 for s in lines)} B of settings in {n} B")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv))

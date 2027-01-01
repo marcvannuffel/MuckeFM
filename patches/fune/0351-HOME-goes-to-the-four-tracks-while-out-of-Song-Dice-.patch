@@ -1,0 +1,134 @@
+From 13019ffe77f0ad033fda06fe82b590e0b28e633b Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:19:31 +0100
+Subject: [PATCH 351/351] HOME goes to the four tracks while out of Song Dice;
+ ENV names both envelopes rows; the live mode without row pills
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c          |  5 +++--
+ src/kreisel_frame.c    |  2 +-
+ src/kreisel_label.c    |  2 +-
+ src/kreisel_param.c    |  2 +-
+ src/ui/draw_frame.c    | 12 +++++++-----
+ tests/dice_next_test.c |  2 +-
+ 6 files changed, 14 insertions(+), 11 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5c5bd96..fad11c4 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -912,7 +912,7 @@ int k_factory_apply(KApp *a, int t, int n) {
+     snprintf(a->preset_name[t], sizeof a->preset_name[t], "%s", name);
+     return 0;
+ }
+-int k_engine_more(int index) {   /* (0.9.5) the live mode's second row, K4: what else of the instrument one plays with, none of its macros */
++int k_engine_more(int index) {   /* (0.9.5) the live mode's second row, K4: what else of the instrument one plays with, none of its macros; -1 nothing (then the track's pan) */
+     static const char L[7][5] = {"DRV", "RES", "CHAR", "CRSH", "GLID", "DCAY", "DEC"};
+     const KEngine *const e = k_engine_at(index);
+     unsigned l, k, m;
+@@ -920,7 +920,7 @@ int k_engine_more(int index) {   /* (0.9.5) the live mode's second row, K4: what
+         for (m = 0; m < 4 && e->macro[m] != k; m++) {}
+         if (m == 4 && e->edit[k].label && !strcmp(e->edit[k].label, L[l])) return (int)k;
+     }
+-    return k_engine_macro(index, 3);
++    return -1;
+ }
+ int k_engine_macro(int index, int k) {   /* an engine's macros are its own declaration (KEngine.macro) */
+     int m = k_engine_at(index)->macro[k < 0 ? 0 : k > 3 ? 3 : k];
+@@ -3772,6 +3772,7 @@ static void dispatch(KApp *a,KAction e) {
+                                                  * engine's bar: the engine before (OK there: the one after) */
+                 engine_step(a,-1,e.time_ms);break;}
+ #endif
++            if(a->dice.out&&!e.b){k_stage(a,1);break;}   /* (0.9.5) out of Song Dice with black 10: the four tracks, from every page */
+             if(a->page==K_PAGE_MIXER){if(!e.b)k_open_page(a,K_PAGE_HOME);}
+             else k_open_page(a,K_PAGE_MIXER);
+             break;
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 75a892c..6302de0 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -380,7 +380,7 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         return;
+     }
+     if (pg == K_PAGE_ENV1 || pg == K_PAGE_ENV2 || pg == K_PAGE_LFO) {   /* the envelope or the wave, then where it goes */
+-        static const char *const N[3][4] = {{"Env", "Dest", "Dest 2", "Dest 3"}, {"Env", "Curve", "", ""}, {"Wave", "Dest", "Dest 2", "Dest 3"}};
++        static const char *const N[3][4] = {{"Env", "Dest", "Dest 2", "Dest 3"}, {"Env 2", "Curve", "", ""}, {"Wave", "Dest", "Dest 2", "Dest 3"}};
+         const int w = pg == K_PAGE_ENV1 ? 0 : pg == K_PAGE_ENV2 ? 1 : 2;
+         for (r = 0; r < b->rows && r < 4; r++)
+             snprintf(b->row_name[r], sizeof b->row_name[r], "%s", w == 2 && r == 2 && k_lfo_free(a) ? "More" : N[w][r]);
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 01b0e3b..74b9b0b 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -119,7 +119,7 @@ const char *ui_item_name(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_EDIT) { const KEngine *en = k_engine_at(a->sound[a->track]); return k_track_missing(a, a->track) || en->page2 + i >= en->nparams ? "" : en->edit[en->page2 + i].label; }   /* its second half */
+     if (k_track_missing(a, a->track) && ((K_IS_HOME(page) && i < 4) || page == K_PAGE_SOUND)) return "";   /* no plugin: no knobs to show */
+     if (page == K_PAGE_SOUND) return k_engine_at(a->sound[a->track])->edit[i].label;   /* its engine's, from K1 */
+-    if (page == K_PAGE_HOME && i >= 4) return i == 4 ? "LEVEL" : i == 5 ? "REV" : i == 6 ? "ECHO" : i == 7 && !k_track_missing(a, a->track) ? k_engine_at(a->sound[a->track])->edit[k_engine_more(a->sound[a->track])].label : "";
++    if (page == K_PAGE_HOME && i >= 4) return i == 4 ? "LEVEL" : i == 5 ? "REV" : i == 6 ? "ECHO" : i != 7 || k_track_missing(a, a->track) ? "" : k_engine_more(a->sound[a->track]) < 0 ? "PAN" : k_engine_at(a->sound[a->track])->edit[k_engine_more(a->sound[a->track])].label;
+     if (K_IS_HOME(page) && i < 4) return k_engine_at(a->sound[a->track])->edit[k_engine_macro(a->sound[a->track], i)].label;   /* the track in hand's macros */
+     if (page != K_PAGE_FX) return ui_param_name(page, i);
+     {
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 700f5f6..027b623 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -156,7 +156,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     }
+     if (page == K_PAGE_ROLL) return ID(i == 0 ? K_P_ROLL_TIME : i == 1 ? K_P_ROLL_NOTE : i == 2 ? K_P_ROLL_LEN : K_P_ROLL_VEL);
+     if (page == K_PAGE_HOME && i >= 4) {   /* (0.9.5) its second row: the level, the two sends, one more of the instrument's */
+-        if (i > 6) { const int k = k_engine_more(a->sound[t]); if (i > 7) r.view |= K_V_DEAD; r.idx = (uint8_t)k; return ID(K_P_ENG + k); }
++        if (i > 6) { const int k = k_engine_more(a->sound[t]); if (i > 7) r.view |= K_V_DEAD; if (k < 0) return ID(K_P_PAN); r.idx = (uint8_t)k; return ID(K_P_ENG + k); }
+         return ID(i == 4 ? K_P_LEVEL : i == 5 ? K_P_SEND1 : K_P_SEND2);
+     }
+     if (K_IS_HOME(page)) {   /* MACRO (the track in hand's four), then LEVEL, PAN, TRACK COLOR of each track */
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index c08dbc9..881cde8 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -156,7 +156,7 @@ KRect draw_rows(const KApp *a, const KBand *b, KRect p)
+         }
+         p.y = (int16_t)(p.y + 17); p.h = (int16_t)(p.h - 17);
+     }
+-    if (rows <= 1) return p;
++    if (rows <= 1 || a->stage) return p;   /* (the live mode says it in words: OCT+) */
+     if (rows <= 4 && k_page_unused(a, a->page)) return p;   /* (a page the engine does without: ORGAN's LFO, no rows to pick) */
+     {   /* (0.8.42) ENV: a dot a row of all its pages, the same count wherever it is (an own envelope: not SEL's or EDIT's rows) */
+         int at; const int n = fch_on ? k_env_rows(a, &at) : 0;
+@@ -536,16 +536,18 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+     {   /* (0.9.5) the row just changed: for a moment the page's rows by name over the picture, as the dots count them */
+         static uint32_t at; static int was;
+         const int is = a->page << 8 | a->track << 4 | fch_b->row;
++        static const char *const ENVS[4] = {"Env", "Dest", "Env 2", "Curve"};   /* (ENV: both envelopes' rows, one line) */
++        const int both = (a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2) && fch_rows == 4 && !k_page_hidden(a, K_PAGE_ENV1), n = both ? 4 : fch_b->rows, on = both ? fch_row : fch_b->row;
+         int x = pic.x + 2;
+         char num[4];
+         if (is != was) { was = is; at = now; }
+-        if (fch_b->rows > 1 && now - at < 1500u) {
++        if (n > 1 && now - at < 1500u) {
+             plug_scope_on = 1; ui_fill(pic.x, pic.y, xr - pic.x, 16, th.bg);
+-            for (k = 0; k < fch_b->rows; k++) {
+-                const char *s = row_word(fch_b, k, num, sizeof num);
++            for (k = 0; k < n; k++) {
++                const char *s = both ? ENVS[k] : row_word(fch_b, k, num, sizeof num);
+                 const int w = g_text_w(GF_S, s) + 12;
+                 if (x + w > xr + 8) break;
+-                pill(x, pic.y + 1, w, s, k == fch_b->row, hue); x += w + 4;
++                pill(x, pic.y + 1, w, s, k == on, hue); x += w + 4;
+             }
+         }
+     }
+diff --git a/tests/dice_next_test.c b/tests/dice_next_test.c
+index 1b6239c..590beb9 100644
+--- a/tests/dice_next_test.c
++++ b/tests/dice_next_test.c
+@@ -237,7 +237,7 @@ static void trips(void)   /* (0.9.2) black 10: out to the four tracks and their
+             const KPage pg = a.page; m2 = k_song_mark(&a); act(K_ACT_KEY, 20, 100 << 8 | 1); GO(60); key(25, 60); GO(20); assert(a.dice.on && a.dice.n_ld == 2 && a.playing && !a.keys_down); act(K_ACT_KEY, 20, 0); assert(k_song_mark(&a) == m2);
+             key(25, 60); GO(20); assert(!a.stage && a.page == pg && a.dice.out && k_song_mark(&a) == m2);   /* (0.9.5: where one was) */
+         }
+-        home(); GO(50); assert(!a.stage && a.dice.out && a.playing);   /* HOME ends nothing */
++        home(); GO(50); assert(a.stage && a.dice.out && a.playing); home(); GO(50); assert(!a.stage && a.dice.out && a.playing);   /* HOME: to the four tracks, and off them; it ends nothing */
+         act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0); key(25, 300); act(K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0); GO(50); assert(!a.dice.on && a.dice.out);   /* FX held: Live FX's key */
+         m2 = k_song_mark(&a); key(25, 60); GO(20); assert(a.dice.on && a.dice.n_ld == 2); key(26, 60); assert(a.dice.arm); key(25, 60); assert(a.dice.on); one(); GO(200); assert(!a.dice.on && a.dice.out && !a.dice.n_ld && k_song_mark(&a) != m2);   /* fired, then black 10: it waits for the bar */
+         key(25, 60); GO(20); assert(a.dice.on);

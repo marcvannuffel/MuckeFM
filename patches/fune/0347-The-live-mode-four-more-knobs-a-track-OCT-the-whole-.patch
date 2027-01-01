@@ -1,0 +1,242 @@
+From c2fe5fe0f33c0750049b1332447663e26a8cf6e5 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:13:35 +0100
+Subject: [PATCH 347/351] The live mode: four more knobs a track (OCT+); the
+ whole song as a line along the top; the rows of a page named as they change;
+ ENV: no bars beside its dots
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c           | 16 +++++++++++++++-
+ src/kreisel_engine.h    |  1 +
+ src/kreisel_frame.c     |  2 +-
+ src/kreisel_label.c     |  1 +
+ src/kreisel_param.c     |  4 ++++
+ src/ui/draw_frame.c     | 21 +++++++++++++++++++--
+ src/ui/draw_header.c    | 11 +++++++++++
+ src/ui/draw_mixer.c     |  1 +
+ tests/frame_draw_test.c |  4 +++-
+ tests/frame_test.c      |  2 +-
+ 10 files changed, 57 insertions(+), 6 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 5ce509d..ae4fab8 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -911,6 +911,16 @@ int k_factory_apply(KApp *a, int t, int n) {
+     snprintf(a->preset_name[t], sizeof a->preset_name[t], "%s", name);
+     return 0;
+ }
++int k_engine_more(int index) {   /* (0.9.5) the live mode's second row, K4: what else of the instrument one plays with, none of its macros */
++    static const char L[7][5] = {"DRV", "RES", "CHAR", "CRSH", "GLID", "DCAY", "DEC"};
++    const KEngine *const e = k_engine_at(index);
++    unsigned l, k, m;
++    for (l = 0; l < 7; l++) for (k = 0; k < e->nparams && k < K_ENGINE_PARAMS; k++) {
++        for (m = 0; m < 4 && e->macro[m] != k; m++) {}
++        if (m == 4 && e->edit[k].label && !strcmp(e->edit[k].label, L[l])) return (int)k;
++    }
++    return k_engine_macro(index, 3);
++}
+ int k_engine_macro(int index, int k) {   /* an engine's macros are its own declaration (KEngine.macro) */
+     int m = k_engine_at(index)->macro[k < 0 ? 0 : k > 3 ? 3 : k];
+     return m < k_engine_at(index)->nparams ? m : 0;
+@@ -1165,6 +1175,7 @@ int k_page_count(const KApp *a, KPage page)
+ {
+     if (page == K_PAGE_FX) return 8 + 4 * (fx_extra_rows(a, 0) + fx_extra_rows(a, 1));
+     if (phase_envelopes(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) return 12;   /* DCO | DCW | DCA, A D S R each */
++    if (page == K_PAGE_HOME && a->stage) return 8;   /* (0.9.5: the live mode has a second row) */
+     return env_pair(a, page) ? 16 : drum_kit(a) && page == K_PAGE_ENV1 ? 4 :
+            drum_kit(a) && page == K_PAGE_LFO ? 9 : page == K_PAGE_LFO && k_lfo_own(a) ? 4 + K_LFO_OWN_N : page == K_PAGE_LFO && k_lfo_free(a) ? 11 : k_param_count(page);   /* (an engine's own LFO targets: the four, then its seven) */
+ }
+@@ -3253,6 +3264,9 @@ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the l
+     case K_ACT_SELECT_DELTA:case K_ACT_TRACK_DELTA:
+         if(e.a){a->track=clamp(t+(e.a>0?1:-1),0,K_TRACKS-1);layout(a);}
+         return 1;
++    case K_ACT_OCTAVE_DELTA:   /* (0.9.5) the track's four knobs, or four more */
++        if(a->group_held>=0||!e.a)return 0;
++        a->win=e.a>0?4:0;layout(a);return 1;
+     case K_ACT_REC:k_snap(a,!a->snap_on);return 1;   /* (MuckeFM: REC marks the sound, REC again brings it back; recording: outside) */
+     case K_ACT_BACK:k_stage(a,0);return 1;
+     case K_ACT_PAGE_GROUP_DOWN:k_stage(a,0);return 0;   /* (a page button: out of the live mode, onto that page; HOME held + GLO: back) */
+@@ -3261,7 +3275,7 @@ static int stage_dispatch(KApp *a,KAction e) {   /* (MuckeFM) an action in the l
+     case K_ACT_FOCUS_NEXT:case K_ACT_FOCUS_PREV:case K_ACT_LANE_SELECT:
+         return 1;   /* (one job a control: no page, menu, tool or step here) */
+     case K_ACT_PARAM_DELTA:
+-        if(a->page!=K_PAGE_HOME||a->win){k_open_page(a,K_PAGE_HOME);a->win=0;layout(a);}   /* (K1..K4: the macros, always) */
++        if(a->page!=K_PAGE_HOME)k_open_page(a,K_PAGE_HOME);   /* (K1..K4: the macros, or the second row) */
+         return e.a<0||e.a>3;
+     default:return 0;
+     }
+diff --git a/src/kreisel_engine.h b/src/kreisel_engine.h
+index da6774c..86a0b4e 100644
+--- a/src/kreisel_engine.h
++++ b/src/kreisel_engine.h
+@@ -101,5 +101,6 @@ void (*k_engine_tile(int index))(const struct KDraw *g, const int16_t *values, i
+ uint32_t k_engine_uid(int index);             /* its id; 0 for an index out of range */
+ int k_engine_find(uint32_t uid);              /* the index of the engine with that id, or -1: not here */
+ int k_param_clamp(const KParamDesc *d, int v);
++int k_engine_more(int index);
+ int k_engine_macro(int index, int k);   /* the engine's k-th macro (0..3), as it declares it (KEngine.macro): which of its eight parameters (0..7) */
+ #endif
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 4576f0a..75a892c 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -89,7 +89,7 @@ static void index_of(const KApp *a, KFrame *f)
+         return;
+     }
+     if (K_IS_HOME(p) || p == K_PAGE_MIXER) return;
+-    n = k_page_tabs(a, &at);
++    n = k_env_rows(a, &at) > 1 && at >= 0 ? 0 : k_page_tabs(a, &at);   /* (ENV: its dots count all there is) */
+     f->of = (uint8_t)(n > 1 ? n : 1);
+     f->idx = (uint8_t)(n > 1 ? at + 1 : 1);
+ }
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index d9c3803..01b0e3b 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -119,6 +119,7 @@ const char *ui_item_name(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_EDIT) { const KEngine *en = k_engine_at(a->sound[a->track]); return k_track_missing(a, a->track) || en->page2 + i >= en->nparams ? "" : en->edit[en->page2 + i].label; }   /* its second half */
+     if (k_track_missing(a, a->track) && ((K_IS_HOME(page) && i < 4) || page == K_PAGE_SOUND)) return "";   /* no plugin: no knobs to show */
+     if (page == K_PAGE_SOUND) return k_engine_at(a->sound[a->track])->edit[i].label;   /* its engine's, from K1 */
++    if (page == K_PAGE_HOME && i >= 4) return i == 4 ? "LEVEL" : i == 5 ? "REV" : i == 6 ? "ECHO" : i == 7 && !k_track_missing(a, a->track) ? k_engine_at(a->sound[a->track])->edit[k_engine_more(a->sound[a->track])].label : "";
+     if (K_IS_HOME(page) && i < 4) return k_engine_at(a->sound[a->track])->edit[k_engine_macro(a->sound[a->track], i)].label;   /* the track in hand's macros */
+     if (page != K_PAGE_FX) return ui_param_name(page, i);
+     {
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 09c523a..700f5f6 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -155,6 +155,10 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+         return ID(K_P_ENG + (k < K_ENGINE_PARAMS ? k : K_ENGINE_PARAMS - 1));
+     }
+     if (page == K_PAGE_ROLL) return ID(i == 0 ? K_P_ROLL_TIME : i == 1 ? K_P_ROLL_NOTE : i == 2 ? K_P_ROLL_LEN : K_P_ROLL_VEL);
++    if (page == K_PAGE_HOME && i >= 4) {   /* (0.9.5) its second row: the level, the two sends, one more of the instrument's */
++        if (i > 6) { const int k = k_engine_more(a->sound[t]); if (i > 7) r.view |= K_V_DEAD; r.idx = (uint8_t)k; return ID(K_P_ENG + k); }
++        return ID(i == 4 ? K_P_LEVEL : i == 5 ? K_P_SEND1 : K_P_SEND2);
++    }
+     if (K_IS_HOME(page)) {   /* MACRO (the track in hand's four), then LEVEL, PAN, TRACK COLOR of each track */
+         if (i < 4) { const int k = k_engine_macro(a->sound[t], i); r.idx = (uint8_t)k; return ID(K_P_ENG + k); }
+         r.track = (uint8_t)K_HOME_TRACK(i);
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index 2aa63cd..c08dbc9 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -24,7 +24,7 @@
+ static int band_borrowed(const KApp *a)
+ {
+     if (a->group_held == K_GROUP_FX) return 1;
+-    return a->stage && !(a->page == K_PAGE_HOME && a->win == 0);
++    return a->stage && a->page != K_PAGE_HOME;
+ }
+ /* a label as wide as its cell at most: as it is; else without its vowels after the first letter (FILTER: FLTR); else cut */
+ static const char *band_label(const char *s, char *out, size_t n, int maxw)
+@@ -131,6 +131,7 @@ static void pill(int x, int y, int w, const char *s, int on, uint32_t hue)
+  * pills or the map show them) */
+ static KChain fch;
+ static int fch_on, fch_rows, fch_row;
++static const KBand *fch_b;
+ static KRect fch_col;
+ KRect draw_rows(const KApp *a, const KBand *b, KRect p)
+ {
+@@ -532,6 +533,22 @@ void frame_chain_end(const KApp *a, int label_y, const char *wave, int wkind)
+     fch_ended = 1;
+     if (!wave) { wkind = 2; if (!k_wave_badge(a, K_PAGE_SOUND, wb, sizeof wb, &wkind)) wkind = 2; }   /* (the oscillators' icons their wave) */
+     chain_column(a, &fch, fch_col, wkind, wave ? wave : wb);
++    {   /* (0.9.5) the row just changed: for a moment the page's rows by name over the picture, as the dots count them */
++        static uint32_t at; static int was;
++        const int is = a->page << 8 | a->track << 4 | fch_b->row;
++        int x = pic.x + 2;
++        char num[4];
++        if (is != was) { was = is; at = now; }
++        if (fch_b->rows > 1 && now - at < 1500u) {
++            plug_scope_on = 1; ui_fill(pic.x, pic.y, xr - pic.x, 16, th.bg);
++            for (k = 0; k < fch_b->rows; k++) {
++                const char *s = row_word(fch_b, k, num, sizeof num);
++                const int w = g_text_w(GF_S, s) + 12;
++                if (x + w > xr + 8) break;
++                pill(x, pic.y + 1, w, s, k == fch_b->row, hue); x += w + 4;
++            }
++        }
++    }
+     if (label_y < 0) return;
+     dx = xr - dw;   /* (the dots at the right, the names or the page's own line before them) */
+     lx = dw ? dx : xr;
+@@ -565,7 +582,7 @@ KRect frame_open(KApp *a, KBand *b)
+     ui_fill(pic.x, pic.y, pic.w, pic.h, th.bg);
+     fch_on = chain_shows(a, b);
+     fch_rows = fch_row = 0;   /* (draw_rows: the rows as dots, when they take the pills' place) */
+-    fch_names = 1; fch_ended = 0; fch_own[0] = 0; fpre_done = 0;
++    fch_b = b; fch_names = 1; fch_ended = 0; fch_own[0] = 0; fpre_done = 0;
+     if (fch_on) {   /* (chain) its column at the picture's right, the full height; the rows and the picture the rest */
+         fch_col = (KRect){(int16_t)(pic.x + pic.w - K_CHAIN_COL), pic.y, K_CHAIN_COL, pic.h};
+         p.w = (int16_t)(p.w - K_CHAIN_COL - 2);
+diff --git a/src/ui/draw_header.c b/src/ui/draw_header.c
+index c448764..d1fafe6 100644
+--- a/src/ui/draw_header.c
++++ b/src/ui/draw_header.c
+@@ -732,6 +732,17 @@ void draw_header(const KApp *a)
+                 }
+         }
+     }
++    if (a->playing && a->chain_play && a->chain_left) {   /* (0.9.5) along the top edge the whole song: an entry a piece, as long as its bars, filled up to now; the one that sounds white */
++        int k, all = 0, at = 0;
++        for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) all += a->chain[k].bars;
++        for (k = 0; k < K_CHAIN && a->chain[k].bars; k++) {
++            const int n = a->chain[k].bars, x0 = CVW * at / all, x1 = CVW * (at + n) / all, in = k == a->chain_pos, left = a->chain_left > n ? n : a->chain_left;
++            const int f = k < a->chain_pos ? x1 - x0 : in ? (x1 - x0) * ((n - left) * 16 + a->step + 1) / (n * 16) : 0, w = x1 - x0 - (k_chain_len(a) < 40);
++            ui_fill(x0, 0, w, 2, k_mix(th.bg, 0xFFFFFF, in ? 40 : 18));
++            ui_fill(x0, 0, f < w ? f : w, 2, in ? th.text : k_mix(th.bg, track_hue(a->track), 75));
++            at += n;
++        }
++    }
+     if (hdr_mutes == 1 && K_TRACKS <= 4) x = mute_chips(a, x, cy) - 16;   /* K7 A: the four tracks' numbers (off by default) */
+     else {
+     b[0] = (char)('1' + a->track); b[1] = 0;
+diff --git a/src/ui/draw_mixer.c b/src/ui/draw_mixer.c
+index ec0d2b4..44a5395 100644
+--- a/src/ui/draw_mixer.c
++++ b/src/ui/draw_mixer.c
+@@ -877,6 +877,7 @@ void stage_framed(KApp *a)
+             ui_box(x, y_fx, w, fx_h, GF_S, n, th.ink, 0);
+             x += w + 4;
+         }
++        if (a->page == K_PAGE_HOME) { const char *const o = a->win ? "OCT-: back" : "OCT+: more"; ui_text(r.x + r.w - 4 - g_text_w(GF_S, o), y_fx, GF_S, o, th.text); }
+         if (x == r.x + 2) ui_box(x + 2, y_fx, r.w - 8, fx_h, GF_S, a->dice.out ? "Black 10: back to Dice" : "Live FX: FX + a key", a->dice.out ? th.text : th.dim, -1);
+     }
+     for (t = 0; t < K_TRACKS; t++) {   /* the tracks */
+diff --git a/tests/frame_draw_test.c b/tests/frame_draw_test.c
+index 008d940..4c3d209 100644
+--- a/tests/frame_draw_test.c
++++ b/tests/frame_draw_test.c
+@@ -1019,6 +1019,8 @@ int main(void)
+             for (i = 0; i < k_engine_at(e)->nparams; i++) a.params[1][K_PAGE_SOUND][4 + i] = k_engine_at(e)->edit[i].def;
+             k_open_page(&a, C[u].pg);
+             rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            {   KBand nb; int r, n = 0; k_band(&a, &nb); for (r = 0; r < nb.rows && nb.rows <= 4; r++) n += nb.row_name[r][0] && texts(nb.row_name[r], pic.y, pic.y + 18); if (!u) assert(n == nb.rows); }   /* (0.9.5: the rows' names for a moment; then the dots alone) */
++            rec_begin(); ui_draw(&a, &c, 3000); rec_end();
+             {   /* the label (its own colour, the last of its halo's copies), starting with the words wanted */
+                 const char *p = recs;
+                 char want[10];
+@@ -1140,7 +1142,7 @@ int main(void)
+             if (texts("PITCH", pic.y, pic.y + 14) < 1 || small_curves()) { fprintf(stderr, "Digital: no row pills, or a chain\n%s", recs); assert(0); }
+             a.sound[0] = k_engine_find(K_UID('K', 'L', 'O', 'F'));
+             k_open_page(&a, K_PAGE_SOUND);
+-            rec_begin(); ui_draw(&a, &c, 1000); rec_end();
++            ui_draw(&a, &c, 1000); rec_begin(); ui_draw(&a, &c, 3000); rec_end();   /* (the rows' names gone) */
+             int big = 0;
+             for (const char *p = recs; *p && strchr(p, '\n'); p = strchr(p, '\n') + 1) { int x, y, w, h; if (sscanf(p, "frame %d %d %d %d", &x, &y, &w, &h) == 4 && y > pic.y && y < frame_band.y && w > 8) big++; }   /* (a frame bigger than a row's ring) */
+             if (with_col(0x6A6A6A, pic.y, 0) || big) { fprintf(stderr, "Lofi: a frame round its wave\n%s", recs); assert(0); }
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index 773bdf1..f518869 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -27,7 +27,7 @@ static void frame_index(void)
+     const int dk = drum_engine();
+     assert(dk >= 0);
+     idx_is(K_PAGE_SOUND, 1, 1); idx_is(K_PAGE_EDIT, 1, 1); idx_is(K_PAGE_LFO, 1, 1); idx_is(K_PAGE_FX, 1, 1);
+-    idx_is(K_PAGE_ENV1, 1, 2); idx_is(K_PAGE_ENV2, 2, 2); idx_is(K_PAGE_ARP, 1, 2); idx_is(K_PAGE_SCL, 2, 2);
++    idx_is(K_PAGE_ENV1, 1, 1); idx_is(K_PAGE_ENV2, 1, 1); idx_is(K_PAGE_ARP, 1, 2); idx_is(K_PAGE_SCL, 2, 2);
+     idx_is(K_PAGE_SONG, 1, 4); idx_is(K_PAGE_BUS1, 2, 4); idx_is(K_PAGE_BUS2, 3, 4); idx_is(K_PAGE_MASTER, 4, 4);   /* (MASTER: 0.8.12) */
+     idx_is(K_PAGE_ROLL, 1, 3); idx_is(K_PAGE_STEP, 2, 3);
+     idx_is(K_PAGE_HOME, 0, 0); idx_is(K_PAGE_MIXER, 0, 0);

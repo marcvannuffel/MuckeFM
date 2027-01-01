@@ -1,0 +1,330 @@
+From 5962747337a570c20a817e7e0fc59f54dc59c902 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 02:08:30 +0100
+Subject: [PATCH 346/351] ENV 2: AMT and LVL on its first row; Song Dice: the
+ white keys named by fours, shorter tips, how hard a key was pressed
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel.c          |  2 +-
+ src/kreisel_chain.c    |  2 +-
+ src/kreisel_frame.c    |  4 ++--
+ src/kreisel_label.c    |  4 ++--
+ src/kreisel_param.c    |  4 ++--
+ src/ui/draw_dice.c     | 24 +++++++++++++++---------
+ src/ui/draw_engines.c  | 10 +++++-----
+ src/ui/draw_labels.c   |  2 +-
+ src/ui/draw_skin.c     |  2 +-
+ src/ui/draw_wide.c     |  6 +++---
+ tests/core_test.c      |  2 +-
+ tests/dice_next_test.c |  8 ++++----
+ tests/frame_test.c     |  3 ++-
+ tests/hint_test.c      |  4 ++--
+ 14 files changed, 42 insertions(+), 35 deletions(-)
+
+diff --git a/src/kreisel.c b/src/kreisel.c
+index 632aabc..5ce509d 100644
+--- a/src/kreisel.c
++++ b/src/kreisel.c
+@@ -1685,7 +1685,7 @@ int k_page_items(const KApp *a,KPage pg) {   /* the items a page's rows hold (SE
+     if(pg==K_PAGE_EDIT&&k_lane_row(a)>=0)cnt=k_lane_row(a)+3;   /* (0.8.43) a drum's lane: FX BUS1 BUS2 */
+     if(pg==K_PAGE_ENV1)cnt=drum_kit(a)?4:phase_envelopes(a)?12:(K_LAY(a)&K_LAY_ENV_PAIR)?8+5:7; /* PHASE: DCO DCW DCA, a row each */
+     if(pg==K_PAGE_LFO&&drum_kit(a))cnt=9;   /* (LANE on a third row) */
+-    if(pg==K_PAGE_ENV2)cnt=phase_envelopes(a)?12:5;   /* (PHASE opens ENV 1); others: DLY HOLD CRV AMT, LVL */
++    if(pg==K_PAGE_ENV2)cnt=phase_envelopes(a)?12:5;   /* (PHASE opens ENV 1); others: DLY HOLD AMT LVL, CRV */
+     return cnt;
+ }
+ static int page_rows(const KApp *a,KPage pg) {   /* the rows (of the knobs' count) a page has, the knobs as many as now */
+diff --git a/src/kreisel_chain.c b/src/kreisel_chain.c
+index 3da9840..3cb1d3c 100644
+--- a/src/kreisel_chain.c
++++ b/src/kreisel_chain.c
+@@ -258,7 +258,7 @@ static void chain_dest(const KApp *a, KChain *c, KPage pg, int env)
+     static const struct { const char *l, *word; } DW[] = {{"PIT", "Pitch"}, {"FLT", "Filter"}, {"SHP", "Wave"}, {"AMP", "Amp"}, {"LVL", "Level"}, {"TONE", "Tone"}};
+     const int n = k_page_items(a, pg);
+     int i, k;
+-    for (i = 4; i < n; i++) {
++    for (i = pg == K_PAGE_ENV2 ? 3 : 4; i < n; i++) {
+         const char *l = ui_item_name(a, pg, i);
+         char key[8], v[12];
+         const char *unit = "";
+diff --git a/src/kreisel_frame.c b/src/kreisel_frame.c
+index 85d0cdc..4576f0a 100644
+--- a/src/kreisel_frame.c
++++ b/src/kreisel_frame.c
+@@ -380,7 +380,7 @@ static void band_names(const KApp *a, KPage pg, KBand *b)
+         return;
+     }
+     if (pg == K_PAGE_ENV1 || pg == K_PAGE_ENV2 || pg == K_PAGE_LFO) {   /* the envelope or the wave, then where it goes */
+-        static const char *const N[3][4] = {{"Env", "Dest", "Dest 2", "Dest 3"}, {"Env", "Level", "", ""}, {"Wave", "Dest", "Dest 2", "Dest 3"}};
++        static const char *const N[3][4] = {{"Env", "Dest", "Dest 2", "Dest 3"}, {"Env", "Curve", "", ""}, {"Wave", "Dest", "Dest 2", "Dest 3"}};
+         const int w = pg == K_PAGE_ENV1 ? 0 : pg == K_PAGE_ENV2 ? 1 : 2;
+         for (r = 0; r < b->rows && r < 4; r++)
+             snprintf(b->row_name[r], sizeof b->row_name[r], "%s", w == 2 && r == 2 && k_lfo_free(a) ? "More" : N[w][r]);
+@@ -706,7 +706,7 @@ void k_env_text(const KApp *a, int second, int row, KEnvText *e)
+         const int flt = k_plugin_live(a->sound[t], 0, 0, o, 8) == 8 && o[5] == 2;
+         w = (size_t)snprintf(e->dest, sizeof e->dest, "%s", flt ? "Filter" : "Amp");
+     }
+-    for (i = 4; i < 8; i++) {
++    for (i = second ? 3 : 4; i < 8; i++) {
+         const char *l = ui_item_name(a, pg, i);
+         char v[12];
+         const char *unit = "";
+diff --git a/src/kreisel_label.c b/src/kreisel_label.c
+index 5580861..d9c3803 100644
+--- a/src/kreisel_label.c
++++ b/src/kreisel_label.c
+@@ -58,7 +58,7 @@ const char *ui_param_name(KPage page, int index)
+     if (K_IS_HOME(page)) { static const char *const R[4] = {"MAC", "LEVEL", "PAN", "Color"}; return R[index < 4 ? 0 : 1 + (index - 4) / K_TRACKS]; }   /* its rows: for the four tracks, each card with its track's colour */
+     /* a label has to fit the card on the smallest screen (55 px, 43 inside: ui_test checks); LEVEL is spelled out */
+     static const char *env1[4] = {"ATK", "DEC", "SUS", "REL"};
+-    static const char *env2[4] = {"DLY", "HOLD", "CRV", "AMT"};
++    static const char *env2[4] = {"DLY", "HOLD", "AMT", "LVL"};
+     static const char *dest[4] = {"PIT", "FLT", "SHP", "AMP"};
+     static const char *mixer[4] = {"LEVEL", "PAN", "BUS1", "BUS2"};   /* what a row of the mixer sets, for the four tracks */
+     static const char *bus1[4] = {"SIZE", "DCY", "TONE", "RTN"};    /* a reverb on bus 1 */
+@@ -66,7 +66,7 @@ const char *ui_param_name(KPage page, int index)
+     const char **p = env1;
+     if (page == K_PAGE_SOUND) return "";   /* the synth's labels are its engine's (ui_item_name) */
+     if (page == K_PAGE_ENV1 && index >= 4) { static const char *const D1[4] = {"PIT", "FLT", "SHP", ""}; return D1[index & 3]; }   /* where ENV 1 goes */
+-    if (page == K_PAGE_ENV2 && index >= 4) return index == 4 ? "LVL" : "";   /* where ENV 2 goes */
++    if (page == K_PAGE_ENV2 && index >= 4) return index == 4 ? "CRV" : "";
+     if ((page == K_PAGE_BUS1 || page == K_PAGE_BUS2) && index >= 4) { static const char *const S[4] = {"T1", "T2", "T3", "T4"}; return index < 8 ? S[index - 4] : ""; }   /* its second row: the tracks' sends */
+     switch (page) {
+     case K_PAGE_ENV1: p = env1; break;
+diff --git a/src/kreisel_param.c b/src/kreisel_param.c
+index 82af0d6..09c523a 100644
+--- a/src/kreisel_param.c
++++ b/src/kreisel_param.c
+@@ -147,7 +147,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+         return ID(k < 4 ? K_P_PH_DCO + k : k < 8 ? K_P_ENV1 + k - 4 : K_P_PH_DCA + k - 8);
+     }
+     if (page == K_PAGE_ENV1 && i >= 4) return ID(K_P_DEST + (i - 4 < 3 ? i - 4 : 2));   /* ENV 1's destinations: PIT FLT SHP */
+-    if (page == K_PAGE_ENV2 && i >= 4) { if (i != 4) r.view |= K_V_PLAIN; return ID(K_P_DEST + 3); }   /* ENV 2's: the level */
++    if (page == K_PAGE_ENV2 && i > 1) { if (i > 4) r.view |= K_V_PLAIN; return ID(i == 2 ? K_P_ENV2 + 3 : i == 3 ? K_P_DEST + 3 : K_P_ENV2 + 2); }   /* ENV 2's: DLY HOLD AMT LVL, then CRV (0.9.5: with AMT or LVL at 0 nothing is heard, so both are on the first row) */
+     if (page == K_PAGE_EDIT) {   /* the engine's from page2 on */
+         const int k = clampi(en->page2 + i, 0, 255), row = k_lane_row(a);
+         if (row >= 0 && i >= row) { if (i > row + 2) r.view |= K_V_DEAD; return ID(K_P_LANE_OUT + (i > row + 2 ? 2 : i - row)); }   /* (its last row on a drum) */
+@@ -165,7 +165,7 @@ KParamRef k_param_ref(const KApp *a, KPage page, int i)
+     if (page == K_PAGE_MIXER && i >= 0 && i < 4) return ID(K_P_LEVEL + i);
+     if (i < 0) i = 0;   /* (never before the page's first) */
+     if (page == K_PAGE_ENV1 && i < 4) return ID(K_P_ENV1 + i);
+-    if (page == K_PAGE_ENV2 && i < 4) return ID(K_P_ENV2 + i);
++    if (page == K_PAGE_ENV2) return ID(K_P_ENV2 + i);
+     if (page == K_PAGE_LFO && i >= 4 && (en->nomod & K_LFO_OWN) && !k_track_missing(a, t))   /* the engine's own targets: items 4 .. 10, kept at 9 .. 15 */
+         return ID(K_P_LFO + K_LFO_OWN_SLOT + (i - 4 < K_LFO_OWN_N ? i - 4 : K_LFO_OWN_N - 1));
+     if (page == K_PAGE_LFO && i >= 8 && k_lfo_free(a)) return ID(K_P_LFO + (i == 8 ? K_LFO_TO : i == 9 ? K_LFO_AMT : K_LFO_SYNC));
+diff --git a/src/ui/draw_dice.c b/src/ui/draw_dice.c
+index f2d8694..73ace9b 100644
+--- a/src/ui/draw_dice.c
++++ b/src/ui/draw_dice.c
+@@ -192,10 +192,10 @@ static void card(const KApp *a)   /* what was touched last, over the wires: a wh
+         const int at = shop ? k_dice_key_at(a) : 0;
+         i = shop && k > 11 && !k_is_drum(a, t) ? a->params[t][K_PAGE_FX][4 * ((k - 12) >> 1)] : 0;
+         snprintf(u, sizeof u, "%s", i && !(k & 1) ? k_effect_at(i)->desc->name : k_dice_key_name(a, k));
+-        if (shop && k_is_drum(a, t)) snprintf(s, sizeof s, k & 1 ? "Its tune. Again, or hold: more" : "Its sound. Again, or hold: more");
+-        else snprintf(s, sizeof s, top ? "As far as it goes" : d->ks ? "Further. Again, or hold: more" : "New. Again, or hold: further");
+-        if (!shop) for (i = -7; i <= 7; i++) ui_fill(CVW - 29 + i * 3, i ? 145 : 142, 2, i ? 6 : 12, !i ? SILK : (far > 0 && i > 0 && i <= far) || (far < 0 && i < 0 && i >= far) ? XHUE[(k >> 2) & 3] : 0x23382E);
+-        else if (at >= 0) { ui_fill(CVW - 52, 145, 46, 6, 0x23382E); ui_fill(CVW - 52, 145, 1 + at, 6, XHUE[(k >> 2) & 3]); }
++        if (shop && k_is_drum(a, t)) snprintf(s, sizeof s, k & 1 ? "Its tune. Again, hold: more" : "Its sound. Again, hold: more");
++        else snprintf(s, sizeof s, top ? "As far as it goes" : d->ks ? "Further. Again, hold: more" : shop ? "New. Again, hold: further" : (q & 7) < 3 ? "Soft. Again, hold: further" : (q & 7) < 6 ? "Medium. Again, hold: further" : "Hard. Again, hold: further");   /* (how it was pressed: how far) */
++        if (!shop) for (i = -7; i <= 7; i++) ui_fill(CVW - 29 + i * 3, i ? 159 : 156, 2, i ? 6 : 11, !i ? SILK : (far > 0 && i > 0 && i <= far) || (far < 0 && i < 0 && i >= far) ? XHUE[(k >> 2) & 3] : 0x23382E);
++        else if (at >= 0) { ui_fill(CVW - 52, 159, 46, 6, 0x23382E); ui_fill(CVW - 52, 159, 1 + at, 6, XHUE[(k >> 2) & 3]); }
+         ui_fill(5, 168, (int)((K_DICE_MORE_MS - age) * (unsigned)(CVW - 10) / K_DICE_MORE_MS), 1, WHITE);   /* (so long it goes on from there) */
+     } else if (shop) {
+         const int drum = k_is_drum(a, t);
+@@ -288,14 +288,20 @@ static void board(const KApp *a)
+         snprintf(s, sizeof s, "%u.%03u %u.%03u", m->pk[0] >> 15, (m->pk[0] & 32767u) * 1000u >> 15, m->pk[1] >> 15, (m->pk[1] & 32767u) * 1000u >> 15); g_pix5(&cv, 134, 2, s, 0xD9B0FF, 1);
+ 
+ 
++    }
++    if (shop || d->made) for (i = 0; i < 4; i++) {   /* what the white keys turn, four by four */
++        static const char *const FOUR[3][4] = {{"Drums", "Bass", "Lead", "Song"}, {"Wave", "Filter", "Env", "Effects"}, {"Kick", "Snare", "Hats", "Rest"}};
++        const char *const q = FOUR[shop + drum][i];
++        const int w = g_text_w(GF_S, q);
++        ui_rr(30 + 60 * i - w / 2 - 3, 156, w + 6, 14, 3, 0x02120B); ui_text(30 + 60 * i - w / 2, 156, GF_S, q, WHITE);
+     }
+     card(a);
+     snprintf(s, sizeof s, "%02d %d", a->playing ? a->step + 1 : 0, a->bpm); g_pix5(&cv, 202, 108, s, 0xFFD23E, 1);
+     if (shop) { ui_rr(1, 0, 54, 16, 3, 0x7A3FC0); ui_text(5, 1, GF_S, "SOUND", WHITE); }
+     else { ui_rr(1, 0, d->live ? 36 : 84, 16, 3, d->live ? th.rec : 0x2A6FB0); ui_text(5, 1, GF_S, d->live ? "LIVE" : "PRODUCTION", WHITE); }
+     if (shop) {   /* the foot: the instrument, its preset or what was just rolled */
+-        static const char *const TIP[2][12] = {{"White: wave filter envelope FX", "Soft: a little. Hard: far", "Again, soon: further on", "Black 11: a new sound", "K1-K4: only a part of it", "K1-K4 left: only a little", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 10: to the tracks, and back", "Black 6: the one before", "SAVE: keep it as a preset"},
+-            {"Two white keys a drum", "Left its sound, right its tune", "Again, soon: further on", "Black 11: new drums", "K1 kick, K2 snares", "K3 hats, K4 the rest", "Black 1-4: the track", "Black 5: alone, or with all", "SELECT: another instrument", "Black 10: to the tracks, and back", "Black 6: the ones before", "SAVE: keep them as a preset"}};
++        static const char *const TIP[2][12] = {{"White: one value each", "Soft: a little. Hard: far", "Again, soon: further on", "Black 11: a new sound", "K1-K4: only a part of it", "K1-K4 left: only a little", "Black 1-4: the track", "Black 5: alone or all", "SELECT: instrument", "Black 10: the tracks", "Black 6: one back", "SAVE: keep as preset"},
++            {"Two white keys a drum", "Left sound, right tune", "Again, soon: further on", "Black 11: new drums", "K1 kick, K2 snares", "K3 hats, K4 the rest", "Black 1-4: the track", "Black 5: alone or all", "SELECT: instrument", "Black 10: the tracks", "Black 6: one back", "SAVE: keep as preset"}};
+         static const char *const NEW[2][5] = {{"New wave", "New filter", "New envelope", "New effects", "New sound"}, {"New kick", "New snares", "New hats", "New rest", "New drums"}};
+         const uint32_t age = now - d->syl_ms;
+         ui_fill(0, 210, CVW, 30, 0x02120B);
+@@ -308,10 +314,10 @@ static void board(const KApp *a)
+     }
+     /* the foot: what it is, or what comes, and what to do */
+     {   static const char *const ASK[5] = {"Press or turn: it rolls", "PLAY: my last song", "SELECT: this genre only", "REC: LIVE, PRODUCTION", "HOME: the FM-1"},
+-            *const MORE_B[2][11] = {{"White: drums bass melody song", "Soft: a little. Hard: far", "Again, soon: further on", "Four at once: a new song", "Black 11: a new song", "Black 10: to the tracks, and back", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Black 6: the one before", "REC: LIVE, no stop"},
+-            {"White: drums bass melody song", "Soft: a little. Hard: far", "Again, soon: further on", "Four at once: the next song", "Black 11: the next song", "Black 10: to the tracks, and back", "K1-K4: one track anew", "SAVE: keep   EDIT: work on it", "SELECT genre, PRESETS kind", "Black 6: BACK", "REC: PRODUCTION"}};
++            *const MORE_B[2][12] = {{"White: one thing each", "Soft: a little. Hard: far", "Again, soon: further on", "Four whites: new song", "Black 11: a new song", "Black 10: the tracks", "K1-K4: one track anew", "SAVE: keep. EDIT: open", "SELECT genre", "PRESETS its kind", "Black 6: one back", "REC: LIVE, no stop"},
++            {"White: one thing each", "Soft: a little. Hard: far", "Again, soon: further on", "Four whites: next song", "Black 11: the next song", "Black 10: the tracks", "K1-K4: one track anew", "SAVE: keep. EDIT: open", "SELECT genre", "PRESETS its kind", "Black 6: BACK", "REC: PRODUCTION"}};
+         const int nx = d->nx ? (d->nx - 1) % K_DICE_OVER : -1, g = nx >= 0 ? nx : d->genre;
+-        const char *say = k_dice_held(a) ? HOLD_ON : d->sure ? now / 1500u & 1u ? "SAVE: go on   HOME: old song" : "The old song is not saved!" : nx >= 0 && d->live ? now / 2000u & 1u ? "Black 11 held: 8 bars" : "Black 11 again: sooner" : d->made ? MORE_B[d->live][now / 2600u % 11u] : ASK[now / 2600u % 5u];
++        const char *say = k_dice_held(a) ? HOLD_ON : d->sure ? now / 1500u & 1u ? "SAVE: go on   HOME: old song" : "The old song is not saved!" : nx >= 0 && d->live ? now / 2000u & 1u ? "Black 11 held: 8 bars" : "Black 11 again: sooner" : d->made ? MORE_B[d->live][now / 2600u % 12u] : ASK[now / 2600u % 5u];
+         static const char *const WILD_S[3] = {"", " !", " !!"};
+         ui_fill(0, 210, CVW, 30, 0x02120B);
+         ui_text(4, 210, GF_S, say, d->sure ? th.rec : WHITE);
+diff --git a/src/ui/draw_engines.c b/src/ui/draw_engines.c
+index c404c54..d1211c6 100644
+--- a/src/ui/draw_engines.c
++++ b/src/ui/draw_engines.c
+@@ -386,10 +386,10 @@ int env1_view(KApp *a)
+     if (ui_mark) ui_mark(13);
+     return 1;
+ }
+-/* ENV 2: its line; then DLY HOLD CRV AMT, then where it goes (the level) */
++/* ENV 2: its line; then DLY HOLD AMT LVL, then CRV */
+ int env2_view(KApp *a)
+ {
+-    static const char *const L[8] = {"Delay", "Hold", "Curve", "Amount", "Level", "", "", ""};
++    static const char *const L[8] = {"Delay", "Hold", "Amount", "Level", "Curve", "", "", ""};
+     const int lit = a->win / 4 == 0;
+     if (CVW != 240 || CVH != 240) return 0;
+     sk_frame(a);
+@@ -730,7 +730,7 @@ static const char *env2_idle(const KApp *a, int row)
+ {
+     const KVal *D = a->params[a->track][K_PAGE_ENV_DEST];
+     if (a->params[a->track][K_PAGE_ENV2][3] == 50) return row ? "no effect yet: AMT is 0" : "no effect yet: turn AMT";
+-    return D[0] != 50 || D[1] != 50 || D[2] != 50 || D[3] != 50 ? 0 : row ? "no target yet: turn LVL" : "no target yet: SELECT";
++    return D[0] != 50 || D[1] != 50 || D[2] != 50 || D[3] != 50 ? 0 : row ? "no target yet: LVL is 0" : "no target yet: turn LVL";
+ }
+ void env_framed(KApp *a, int second)
+ {
+@@ -750,9 +750,9 @@ void env_framed(KApp *a, int second)
+                 const KVal *E = second ? E2 : E1;
+                 n = second ? env_dhc16(E2, g, p16) : frame_adsr16(g, E[0] + 2, E[1] + 2, 35, E[2] < 0 ? 0 : E[2] > 100 ? 100 : E[2], E[3] + 2, p16);
+                 frame_graph(a, g, p16, n);
+-                if (second && k_param_get(a, K_PAGE_ENV2, 4) != 50) {   /* (MuckeFM) where ENV 2 goes on a drum track: the level, by how much (its LVL, 50 none) */
++                if (second && k_param_get(a, K_PAGE_ENV2, 3) != 50) {   /* (MuckeFM) where ENV 2 goes on a drum track: the level, by how much (its LVL, 50 none) */
+                     char d[16];
+-                    snprintf(d, sizeof d, "Level %+d%%", (k_param_get(a, K_PAGE_ENV2, 4) - 50) * 2);
++                    snprintf(d, sizeof d, "Level %+d%%", (k_param_get(a, K_PAGE_ENV2, 3) - 50) * 2);
+                     ui_right(g.x + g.w, g.y, d, th.mid);
+                 }
+             }
+diff --git a/src/ui/draw_labels.c b/src/ui/draw_labels.c
+index ac81625..0c4a7e9 100644
+--- a/src/ui/draw_labels.c
++++ b/src/ui/draw_labels.c
+@@ -10,7 +10,7 @@ int ui_param_icon(KPage page, int index)
+ {
+     if (K_IS_HOME(page)) page = K_PAGE_MIXER;
+     static const int8_t env1[4] = {GI_P_ATTACK, GI_P_DECAY, GI_P_SUSTAIN, GI_P_RELEASE};
+-    static const int8_t env2[4] = {GI_P_TIME, GI_P_HOLD, GI_P_CURVE, GI_P_AMOUNT};
++    static const int8_t env2[4] = {GI_P_TIME, GI_P_HOLD, GI_P_AMOUNT, GI_P_AMOUNT};
+     static const int8_t dest[4] = {GI_P_PITCH, GI_P_CUTOFF, GI_P_SHAPE, GI_P_LEVEL};
+     static const int8_t fx[4] = {GI_P_DIST, GI_P_CHORUS, GI_P_ECHO, GI_P_REVERB};
+     static const int8_t bus1[4] = {GI_P_SIZE, GI_P_DECAY, GI_P_TONE, GI_P_RETURN};
+diff --git a/src/ui/draw_skin.c b/src/ui/draw_skin.c
+index 288189b..ce48146 100644
+--- a/src/ui/draw_skin.c
++++ b/src/ui/draw_skin.c
+@@ -191,7 +191,7 @@ void sk_control(KApp *a, KPage pg, int i, int cx, int ly, int ky, const char *la
+         return;
+     }
+     if (d) { pct = k_desc_pct(d, v); bip = k_desc_bip(d); if (d->fmt == KF_ENUM) { while (d->names && d->names[places]) places++; if (places > 6 || places < 2) places = 0; } }
+-    else { pct = v < 0 ? 0 : v > 100 ? 100 : v; { int ii = i; KPage pp = k_item_page(a, pg, &ii); bip = !phase_env_ui(a) && ((pp == K_PAGE_ENV1 && ii >= 4) || (pp == K_PAGE_ENV2 && ii == 3) || (pp == K_PAGE_ENV2 && ii == 4)); } }
++    else { pct = v < 0 ? 0 : v > 100 ? 100 : v; { int ii = i; KPage pp = k_item_page(a, pg, &ii); bip = !phase_env_ui(a) && ((pp == K_PAGE_ENV1 && ii >= 4) || (pp == K_PAGE_ENV2 && (ii == 2 || ii == 3))); } }
+     if (ui_mark) ui_mark(20);
+     sk_label(a, ti, cx - sk_cw / 2, ly, sk_cw, label, lab);
+     if (ui_mark) ui_mark(21);
+diff --git a/src/ui/draw_wide.c b/src/ui/draw_wide.c
+index a7dd65b..6bfadeb 100644
+--- a/src/ui/draw_wide.c
++++ b/src/ui/draw_wide.c
+@@ -54,8 +54,8 @@ static void lfo_screen16(const KVal *L, int x0, int w, int yc, int amp)
+ static void sw_mod_bands(KApp *a, const KEngine *en, int y, int rh)
+ {
+     static const char *const LE[4] = {"Atk", "Dec", "Sus", "Rel"}, *const LD[3] = {"Pitch", "Filter", "Shape"};
+-    static const char *const L2[4] = {"Delay", "Hold", "Curve", "Amt"}, *const LL[4] = {"Rate", "Wave", "Phase", "Fade"};
+-    static const char *const LLD[4] = {"Pitch", "Filter", "Shape", "Amp"}, *const LV[1] = {"Level"};
++    static const char *const L2[4] = {"Delay", "Hold", "Amt", "Level"}, *const LL[4] = {"Rate", "Wave", "Phase", "Fade"};
++    static const char *const LLD[4] = {"Pitch", "Filter", "Shape", "Amp"}, *const LV[1] = {"Curve"};
+     const int t = a->track, wx = whole.x; const KVal *E1 = a->params[t][K_PAGE_ENV1], *L = a->params[t][K_PAGE_LFO];
+     int x = SW_X0;
+     if (k_page_unused(a, K_PAGE_ENV1)) return;
+@@ -472,7 +472,7 @@ static int lofi_chip_view(KApp *a)
+     static const char *const LPu[4] = {"WAVE", "DUTY", "CRSH", "RATE"}, *const LM[4] = {"SWP", "VIB", "ARP", "SPD"};   /* (four letters at most, the owner's card rule; the FM-1's words where they fit) */
+     static const char *const LN[4] = {"NOIS", "LVL", "COLR", "TONE"}, *const LO[3] = {"STEP", "LVL", "VEL"};
+     static const char *const LE[4] = {"ATK", "DEC", "SUS", "REL"}, *const LD[3] = {"PIT", "FLT", "SHP"};   /* (5 letters a cell: the FM-1's LFO words) */
+-    static const char *const L2[5] = {"DLY", "HOLD", "CURV", "AMT", "LVL"}, *const LL[4] = {"RATE", "WAVE", "PHAS", "FADE"};
++    static const char *const L2[5] = {"DLY", "HOLD", "AMT", "LVL", "CURV"}, *const LL[4] = {"RATE", "WAVE", "PHAS", "FADE"};
+     static const char *const LLD[4] = {"PIT", "FLT", "SHP", "AMP"};
+     const int t = a->track;
+     const KEngine *en = k_engine_at(a->sound[t]);
+diff --git a/tests/core_test.c b/tests/core_test.c
+index dcde831..9a7b5ca 100644
+--- a/tests/core_test.c
++++ b/tests/core_test.c
+@@ -728,7 +728,7 @@ int main(void){
+     {   /* a wide screen pairs ENV 1 and ENV 2 on one page: ENV 2 opens it, items 8 .. are ENV 2's, four rows */
+         KApp e; int v; k_init(&e); e.set_v[K_SET_KEYS] = 1; k_set_shown(&e, 4); k_set_layout(&e, K_LAY_ENV_PAIR);
+         k_open_page(&e, K_PAGE_ENV2); assert(e.page == K_PAGE_ENV1 && e.win == 8 && k_page_count(&e, K_PAGE_ENV1) == 16);
+-        assert(k_param(&e, K_PAGE_ENV1, 8) == &e.params[e.track][K_PAGE_ENV2][0] && k_param(&e, K_PAGE_ENV1, 12) == &e.params[e.track][K_PAGE_ENV_DEST][3]);
++        assert(k_param(&e, K_PAGE_ENV1, 8) == &e.params[e.track][K_PAGE_ENV2][0] && k_param(&e, K_PAGE_ENV1, 11) == &e.params[e.track][K_PAGE_ENV_DEST][3] && k_param(&e, K_PAGE_ENV1, 12) == &e.params[e.track][K_PAGE_ENV2][2]);
+         v = e.params[e.track][K_PAGE_ENV2][1]; act(&e, K_ACT_PARAM_DELTA, 1, 3, 1); assert(e.params[e.track][K_PAGE_ENV2][1] == v + 3);   /* K2: HOLD on selected right page */
+         act(&e, K_ACT_FOCUS_NEXT, 0, 0, 2); assert(e.win == 12); act(&e, K_ACT_FOCUS_NEXT, 0, 0, 3); assert(e.win == 12);   /* (no wrap) */
+         act(&e, K_ACT_FOCUS_PREV, 0, 0, 4); assert(e.win == 8); act(&e, K_ACT_FOCUS_PREV, 0, 0, 5); assert(e.win == 4);
+diff --git a/tests/dice_next_test.c b/tests/dice_next_test.c
+index 15e5b51..1b6239c 100644
+--- a/tests/dice_next_test.c
++++ b/tests/dice_next_test.c
+@@ -234,8 +234,8 @@ static void trips(void)   /* (0.9.2) black 10: out to the four tracks and their
+         for (i = 0; i < 5; i++) {   /* every page, black 10 from there and back */
+             page(PG[i]); assert(!a.stage && a.dice.out && a.playing); GO(200);
+             if (i & 1) { v = a.params[1][a.page][0]; act(K_ACT_PARAM_DELTA, 0, 3); act(K_ACT_PARAM_DELTA, 0, 3); (void)v; }
+-            m2 = k_song_mark(&a); act(K_ACT_KEY, 20, 100 << 8 | 1); GO(60); key(25, 60); GO(20); assert(a.dice.on && a.dice.n_ld == 2 && a.playing && !a.keys_down); act(K_ACT_KEY, 20, 0); assert(k_song_mark(&a) == m2);
+-            key(25, 60); GO(20); assert(a.stage && a.dice.out && k_song_mark(&a) == m2);
++            const KPage pg = a.page; m2 = k_song_mark(&a); act(K_ACT_KEY, 20, 100 << 8 | 1); GO(60); key(25, 60); GO(20); assert(a.dice.on && a.dice.n_ld == 2 && a.playing && !a.keys_down); act(K_ACT_KEY, 20, 0); assert(k_song_mark(&a) == m2);
++            key(25, 60); GO(20); assert(!a.stage && a.page == pg && a.dice.out && k_song_mark(&a) == m2);   /* (0.9.5: where one was) */
+         }
+         home(); GO(50); assert(!a.stage && a.dice.out && a.playing);   /* HOME ends nothing */
+         act(K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0); key(25, 300); act(K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0); GO(50); assert(!a.dice.on && a.dice.out);   /* FX held: Live FX's key */
+@@ -245,8 +245,8 @@ static void trips(void)   /* (0.9.2) black 10: out to the four tracks and their
+         assert(a.dice.nx); key(25, 60); GO(3000); assert(a.dice.out && a.dice.nx); key(25, 60); GO(20); assert(a.dice.on && a.dice.nx && a.dice.nx < K_DICE_OVER);   /* a song waits too */
+         key(26, 60); assert(a.dice.nx > K_DICE_OVER); key(25, 60); GO(300); assert(a.dice.on);   /* on its way over: black 10 waits until it is there */
+         while (a.dice.nx) GO(3);
+-        GO(60); assert(a.dice.out && a.stage); GO(3000); assert(a.chain_play && !a.mute);
+-        act(K_ACT_KEY, 25, 100 << 8 | 1); GO(500); assert(a.dice.out && k_dice_held(&a)); GO(600); assert(!a.dice.out && !a.dice.on && a.stage && a.playing); act(K_ACT_KEY, 25, 0); GO(50); assert(!a.dice.out && a.stage && !k_dice_held(&a));   /* held: over */
++        GO(60); assert(a.dice.out && !a.dice.on); GO(3000); assert(a.chain_play && !a.mute);
++        act(K_ACT_KEY, 25, 100 << 8 | 1); GO(500); assert(a.dice.out && k_dice_held(&a)); GO(600); assert(!a.dice.out && !a.dice.on && a.playing); act(K_ACT_KEY, 25, 0); GO(50); assert(!a.dice.out && !k_dice_held(&a));   /* held: over */
+         hold(60, K_GROUP_ARP); assert(a.dice.on == K_DICE_ROLL && a.playing);   /* HOME + ARP: back all the same */
+         act(K_ACT_KEY, 25, 100 << 8 | 1); GO(1100); act(K_ACT_KEY, 25, 0); GO(20); assert(!a.dice.on && !a.dice.out && a.stage && a.playing);   /* held in there: the same */
+         hold(60, K_GROUP_ARP); key(25, 60); GO(20); assert(a.dice.out); a.song_from = 2; GO(20); assert(!a.dice.out && !a.dice.loose);   /* in a slot: over */
+diff --git a/tests/frame_test.c b/tests/frame_test.c
+index cbfa509..773bdf1 100644
+--- a/tests/frame_test.c
++++ b/tests/frame_test.c
+@@ -704,9 +704,10 @@ static void chain(void)
+     /* ENV 2 going to the level (LVL): its Env row and its Dest row light the same, the amplifier's envelope (an instrument with ENV 2
+      * alone the same: k_chain reads where the envelope goes, not the row) */
+     on(k_engine_find(K_UID('K', 'A', 'N', 'L')), K_PAGE_ENV2);
+-    for (e = 4; e < k_page_items(&A, K_PAGE_ENV2); e++) if (!strcmp(ui_item_name(&A, K_PAGE_ENV2, e), "LVL")) k_param_set(&A, K_PAGE_ENV2, e, 30);
++    for (e = 2; e < k_page_items(&A, K_PAGE_ENV2); e++) if (!strcmp(ui_item_name(&A, K_PAGE_ENV2, e), "LVL")) k_param_set(&A, K_PAGE_ENV2, e, 30);
+     k_band(&A, &B); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "~AMP", "ENV 2 Env row");
++    { KEnvText x; k_env_text(&A, 1, 0, &x); assert(strstr(x.dest, "Level")); }
+     act(K_ACT_SELECT_DELTA, 1, 0); k_band(&A, &B); assert(B.row == 1); k_chain(&A, &B, &c);
+     want_text(chain_lit(&c), "~AMP", "ENV 2 Dest row");
+     /* PHASE's ENV 1 rows: DCO the lines', DCW its own, DCA the level's */
+diff --git a/tests/hint_test.c b/tests/hint_test.c
+index 0a7296f..f7e8971 100644
+--- a/tests/hint_test.c
++++ b/tests/hint_test.c
+@@ -61,8 +61,8 @@ static void own_envelopes(void)   /* (0.8.36) ENV on Stier and Mutter: their own
+         a.params[3][K_PAGE_SOUND][6] = 10; act(K_ACT_PARAM_DELTA, 1, 3); assert(!strcmp(says(), "DEC needs more FENV"));
+         quiet(); a.params[3][K_PAGE_SOUND][6] = 60; act(K_ACT_PARAM_DELTA, 1, 3); assert(!strstr(says(), "needs"));
+         assert(k_mod_unread(&a, K_PAGE_ENV1, 5) && !k_mod_unread(&a, K_PAGE_ENV1, 4)); a.win = 4; act(K_ACT_PARAM_DELTA, 1, 5); assert(k_param_get(&a, K_PAGE_ENV1, 5) == 50);   /* (no knob: nothing turned) */
+-        k_param_set(&a, K_PAGE_ENV2, 3, 70); assert(!k_mod_unread(&a, K_PAGE_ENV1, 5)); act(K_ACT_PARAM_DELTA, 1, 5); assert(k_param_get(&a, K_PAGE_ENV1, 5) > 50);
+-        k_param_set(&a, K_PAGE_ENV2, 3, 50); assert(!k_mod_unread(&a, K_PAGE_ENV1, 5));
++        k_param_set(&a, K_PAGE_ENV2, 2, 70); assert(!k_mod_unread(&a, K_PAGE_ENV1, 5)); act(K_ACT_PARAM_DELTA, 1, 5); assert(k_param_get(&a, K_PAGE_ENV1, 5) > 50);
++        k_param_set(&a, K_PAGE_ENV2, 2, 50); assert(!k_mod_unread(&a, K_PAGE_ENV1, 5));
+     }
+     k_plugin_reset();
+ }
