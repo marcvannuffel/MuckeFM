@@ -60,10 +60,10 @@ const TIP = 4600;
 await run(() => G.play()); await wait(TIP); await shot('song');
 // GLO held: the strip of scenes and mutes
 await run(() => G.down(1)); await wait(1600); await shot('glo-held'); await run(() => G.up(1)); await wait(300);
-// HOME: the mixer, then the macros
+// HOME: the mixer, then its EQ on the knobs
 await run(() => G.home()); await wait(TIP); await shot('mixer');
-await run(() => G.home()); await wait(TIP); await shot('macros');
-await run(() => G.home());
+await run(() => G.home()); await wait(TIP); await shot('mixer-eq');
+await run(() => { G.home(); G.home(); G.home(); });
 // track 1 (Kiesel): SEQ = DRUM
 await run(() => G.press(0)); await wait(TIP); await shot('drum');
 // track 2 (Stier): SEQ goes round ROLL (3), STEP (1), the tracker

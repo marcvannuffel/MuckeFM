@@ -58,6 +58,7 @@ All of them on one page: [listen on the website](https://marcvannuffel.github.io
 
 ## What it does
 
+- **The Song Factory.** Touch a key and the FM-1 plays a whole song. Each key then changes one thing of it, the next song comes over like a DJ's, and SAVE makes it yours: four tracks to play, change and record.
 - **Four tracks, any instrument on any track.** Fune's engines are there too.
 - **Up to 16 steps a track**, each track its own length and speed (1x to 1/8). Every step can have its own length, chance, ratchet and sound values.
 - **16 scenes and a song chain.** Launch scenes by hand, or let the chain play the whole song.
@@ -65,6 +66,7 @@ All of them on one page: [listen on the website](https://marcvannuffel.github.io
   them in a scene.
 - **Live mode**: scenes, mutes, macros and song sets on fixed keys. One key remembers the sound, the same key brings it back.
 - **Dice**: a new sound or a whole groove in the style of techno, dub, jungle, goa, ambient and more.
+- **Mixers**: level, EQ, pan and sends for every track, and for each of the eight drums of a kit; up to +12 dB.
 - **USB sound card**: the FM-1 records into any program on your computer.
 - **One calm screen on every page**: one top line, the page's picture with the sound's signal chain, four knobs that glow when turned.
 

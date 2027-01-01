@@ -7,6 +7,7 @@
 #include "kreisel.h"
 #include "kreisel_song.h"
 #include "kreisel_engine.h"
+const char *ui_item_name(const KApp *a, KPage page, int i);   /* (kreisel_label.h: its fx_name is not ours) */
 #include "kreisel_plugin.h"
 #include <emscripten/emscripten.h>
 #include <stdio.h>
@@ -182,21 +183,19 @@ static int page_of(const char *name)
     for (i = 0; i < (int)(sizeof PAGE_NAME / sizeof PAGE_NAME[0]); i++) if (!strcmp(PAGE_NAME[i], name)) return i;
     return -1;
 }
-/* how many places page pg of the track in hand has (MuckeFM 0.8.43: a drum's EDIT ends in its lane's way out, FX BUS1 BUS2, on a row of
- * its own: skip says a place between the engine's own values and that row) */
+/* how many places page pg of the track in hand has (0.9.5: a drum's EDIT is its lane's mixer, LVL LOW MID HIGH, FX PAN BUS1 BUS2: k_page_count knows) */
 static int places(int pg)
 {
-    const int n = pg == K_PAGE_MIXER || pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2 ? 4 : k_page_count(&app, (KPage)pg);
-    return pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 ? k_lane_row(&app) + 3 : n;
+    return pg == K_PAGE_MIXER || pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2 ? 4 : k_page_count(&app, (KPage)pg);
 }
-static int skip(int pg, int i) { return pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 && i < k_lane_row(&app) && i >= k_page_count(&app, K_PAGE_EDIT); }
+static int skip(int pg, int i) { return k_lane_row(&app) >= 0 && (pg == K_PAGE_SOUND || pg == K_PAGE_EDIT) && (k_param_ref(&app, (KPage)pg, i).view & K_V_DEAD) != 0; }
 /* a value's card name; the ones a page shows without a card name get one here (the mixer's strip, an insert's effect and mix) */
 static const char *label_of(int pg, int i, const KParamProps *pr)
 {
     static const char *const MIX[4] = {"LEVEL", "PAN", "SEND1", "SEND2"};
     static const char *const FXN[2][2] = {{"FX1", "MIX1"}, {"FX2", "MIX2"}};
-    static const char *const BUS[2][4] = {{"SIZE", "DCY", "TONE", "RTN"}, {"TIME", "FB", "TONE", "RTN"}}, *const WAY[3] = {"FX", "BUS1", "BUS2"};
-    if (pg == K_PAGE_EDIT && k_lane_row(&app) >= 0 && i >= k_lane_row(&app)) return WAY[(i - k_lane_row(&app)) % 3];
+    static const char *const BUS[2][4] = {{"SIZE", "DCY", "TONE", "RTN"}, {"TIME", "FB", "TONE", "RTN"}};
+    if (pg == K_PAGE_EDIT && k_lane_row(&app) >= 0) { const char *l = ui_item_name(&app, K_PAGE_EDIT, i); return l[0] ? l : 0; }
     if (pr->d.label && pr->d.label[0]) return pr->d.label;
     if ((pg == K_PAGE_BUS1 || pg == K_PAGE_BUS2) && i >= 0 && i < 4) return BUS[pg == K_PAGE_BUS2][i];   /* (the reverb, the delay) */
     if (pg == K_PAGE_MIXER && i >= 0 && i < 4) return MIX[i];
@@ -427,6 +426,12 @@ EMSCRIPTEN_KEEPALIVE int st_cc_set(int t, int cc, const char *page, const char *
             KParamProps pr;
             const char *lab;
             if ((r.view & K_V_NOTURN) || !k_param_props(&app, r, &pr) || !(lab = label_of(pg, i, &pr)) || strcmp(lab, label)) continue;
+            if (k_lane_row(&app) >= 0 && (pg == K_PAGE_SOUND || pg == K_PAGE_EDIT)) {   /* (0.9.5: a drum's is named by its place in the engine, then its FX BUS1 BUS2; k_cc_target finds its page) */
+                const KEngine *e = k_engine_at(app.sound[t]);
+                const int k = r.id >= K_P_LANE_OUT && r.id <= K_P_LANE_OUT_END ? e->page2 + ((e->nparams - e->page2 + 3) & ~3) + r.id - K_P_LANE_OUT : r.id >= K_P_ENG && r.id < K_P_ENG + K_ENGINE_PARAMS ? r.idx : -1;
+                if (k < 0) return -1;   /* (the lane's EQ: no CC) */
+                return k_cc_map_set(&app, t, cc, k < e->page2 ? K_PAGE_SOUND : K_PAGE_EDIT, k < e->page2 ? k : k - e->page2) == 0 ? 0 : -2;
+            }
             return k_cc_map_set(&app, t, cc, pg, i) == 0 ? 0 : -2;
         }
     }
