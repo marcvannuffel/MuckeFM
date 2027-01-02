@@ -122,10 +122,10 @@ Not tried by us; follow their instructions.
 - **The line under the top line**: while the FM-1 plays, a thin line in the track's colour runs along the foot of the top line. With the
   song chain playing it fills over every step of the scene that sounds, a small gap at each bar: the empty rest is the time to the next
   scene. Otherwise it shows the steps of the track in hand's pattern (16, or its length), lit up to the step that plays.
-- **The sound landscape** (0.9.5): turn a knob and the whole song lies over the four knobs as a relief that swings slowly to and fro, lows at the left in red, highs at the right in blue. Since 0.9.6 it is the whole song: what the track in hand plays in it stands out in colour, the rest is pale;
-  under it stand the knobs' names, and at the one you turn its value; the picture above stays free. The bright line in front is the sound now and moves with it, behind it lies the last second. A thin seam on the line says what your turn did: **gold** what it added,
-  **blue** what it took away. Two and a half seconds after your last turn the knobs are back. On SEL, EDIT, ENV, LFO, FX,
-  and the mixer's panels *Sound* and *More*, in the live mode too. Only while the track sounds.
+- **The sound behind the knobs** (0.9.7): turn a knob, and the sound of the whole song moves as a low wave of small squares behind the four knobs, lows at the left in red, highs at the right in blue.
+  It turns **gold** where your turn added something, **blue** where it took something away. The knobs are clear in the middle, so you see it through them; names and values stay where they are.
+  Two and a half seconds after your last turn it is gone. On SEL, EDIT, ENV, LFO, FX, and the mixer's panels *Sound* and *More*, in the live mode too. Only while something sounds.
+  The whole song as a landscape is on Song Dice's third page.
 - **What the top line names**: on SEL, EDIT, ENV and LFO only the track's instrument (*Stier*); elsewhere a short subtitle (FX
   *Insert 1*, SCL *Scale*, a bus *Reverb*, a sequencer page the pattern's letter where the pill does not say it).
   SAVE, the settings, PAGES and the live mode keep their name. A page with two or three presses of its button (SEQ, GLO, ENV, ARP)
