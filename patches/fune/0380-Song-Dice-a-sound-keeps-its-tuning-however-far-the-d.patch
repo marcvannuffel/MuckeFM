@@ -1,0 +1,116 @@
+From 0f257c0632f3da0dcaeeb0884f3a1551317f5a6c Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 00:41:32 +0100
+Subject: [PATCH 380/383] Song Dice: a sound keeps its tuning however far the
+ dice turn it; tracks 3 and 4 keep off the semitone over the bass
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c | 50 +++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 43 insertions(+), 7 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index 793043c..ebfaf01 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -483,7 +483,7 @@ static const Turn TURN[] = {
+     {DU | TH, BAS | L_EMPH, 0, 22}, {DU | TH, BAS | L_LSUS, 112, 127}, {JU | AM, BAS | L_CUT, 40, 52}, {JU | AM, BAS | L_LSUS, 108, 127}, {JU | AM, BAS | L_DRV, 44, 74},
+     
+     {TE, VOX | L_CUT, 34, 52}, {TE, VOX | L_EMPH, 78, 108}, {TE, VOX | L_CONT, 68, 106}, {TE, VOX | L_FDCY, 20, 38}, {TE, VOX | L_FSUS, 0, 14},
+-    {DB | JU, VOX | L_EMPH, 52, 92}, {DB | JU, VOX | L_DET2, 14, 32}, {DB | JU, VOX | L_GLID, 18, 44}, {GO, VOX | L_CUT, 34, 52}, {GO, VOX | L_EMPH, 40, 66},
++    {DB | JU, VOX | L_EMPH, 52, 92}, {DB | JU, VOX | L_DET2, 9, 18}, {DB | JU, VOX | L_GLID, 18, 44}, {GO, VOX | L_CUT, 34, 52}, {GO, VOX | L_EMPH, 40, 66},
+     {GO, VOX | L_CONT, 58, 96}, {GO, VOX | L_GLID, 10, 34}, {PG, VOX | L_EMPH, 44, 78}, {PG | BA, VOX | L_CONT, 40, 62}, {DU | TH, VOX | L_EMPH, 46, 86},
+     {DU | TH, VOX | L_CUT, 28, 46}, {AM | BA | TH, VOX | L_GLID, 24, 56},
+     {TE | DB | DU, CHD | L_ATK, 0, 3}, {TE | DB, CHD | L_DCY, 40, 62}, {TE | DB, CHD | L_SUS, 0, 24}, {TE | DB, CHD | L_FENV, 40, 63}, {TE | DB, CHD | L_BRIT, 42, 66}, {TE | DB, CHD | L_REL, 24, 48},
+@@ -656,8 +656,8 @@ const char *k_dice_role(const KApp *a, int t)
+ }
+ static const struct { char l[5]; uint8_t eng; int8_t lo, hi; } BENT[] = {   /* eng: 1 Stier 2 Mops 3 Nebel 4 Mutter; what may go anywhere: the waves, the movement, the dirt; never the pitch */
+     {"WAVE", 1, 0, 2}, {"BEAT", 1, 0, 44}, {"BAL", 1, 20, 108}, {"CAMT", 1, 40, 127}, {"FATK", 1, 0, 34},
+-    {"WAV1", 2, 0, 3}, {"WAV2", 2, 0, 3}, {"WAV3", 2, 0, 4}, {"DET2", 2, -28, 34}, {"DET3", 2, -40, 40}, {"LV3", 2, 0, 122}, {"NOIS", 2, -44, 34}, {"CONT", 2, 48, 127}, {"FATK", 2, 0, 66}, {"GLID", 2, 0, 66},
+-    {"WAV2", 3, 0, 1}, {"PWM", 3, 0, 127}, {"SUB", 3, 0, 110}, {"DTUN", 3, 2, 46}, {"MODE", 3, 0, 2}, {"ENS", 3, 0, 127}, {"LOW", 3, 0, 58}, {"FENV", 3, 10, 96}, {"RATE", 3, 10, 122},
++    {"WAV1", 2, 0, 3}, {"WAV2", 2, 0, 3}, {"WAV3", 2, 0, 4}, {"DET2", 2, -14, 14}, {"DET3", 2, -14, 14}, {"LV3", 2, 0, 122}, {"NOIS", 2, -44, 34}, {"CONT", 2, 48, 127}, {"FATK", 2, 0, 66}, {"GLID", 2, 0, 66},
++    {"WAV2", 3, 0, 1}, {"PWM", 3, 0, 127}, {"SUB", 3, 0, 110}, {"DTUN", 3, 2, 24}, {"MODE", 3, 0, 2}, {"ENS", 3, 0, 127}, {"LOW", 3, 0, 58}, {"FENV", 3, 10, 96}, {"RATE", 3, 10, 122},
+     {"WAVE", 4, 0, 3}, {"FM", 4, 0, 127}, {"SYNC", 4, 0, 1}, {"NOIS", 4, 0, 96}, {"NMOD", 4, 0, 84}, {"RES", 4, 20, 116}, {"VEG", 4, -50, 127}, {"EG2", 4, -90, 120}, {"VDCY", 4, 8, 84}};
+ static void bend(KApp *a, int t)
+ {
+@@ -718,10 +718,26 @@ static void mouth(KApp *a, int t)
+     a->params[t][K_PAGE_FX][0] = a->params[t][K_PAGE_FX][4] = 0;
+ }
+ static int whistles(const KApp *a, int t) { return k_engine_uid(a->sound[t]) == ROLE[2] && (a->factory[t] & 31) == 7; }
++/* (2027-01-02) a sound keeps the tuning it was made with, however far the dice turn it: semitones not at all, cents by a few. (Before, Mutter's first
++ * oscillator went one to three semitones off in every other song, and Mops's voices up to half a semitone apart) */
++static void tuned(KApp *a, int t, int8_t *was, int keep)
++{
++    static const struct { char l[5]; uint8_t by; } KEY[6] = {{"INTV", 0}, {"FRQ1", 0}, {"FRQ2", 0}, {"DET2", 5}, {"DET3", 5}, {"DTUN", 6}};
++    const int e = a->sound[t];
++    int i;
++    for (i = 0; i < 6; i++) {
++        const int k = label_at(e, KEY[i].l);
++        KVal *const v = &a->params[t][K_PAGE_SOUND][4 + k];
++        if (k < 0) continue;
++        if (!keep) was[i] = (int8_t)*v;
++        else *v = (KVal)clampi(*v, was[i] - KEY[i].by, was[i] + KEY[i].by);
++    }
++}
+ static void sound(KApp *a, int t, int genre, int preset)
+ {
+     uint32_t uid = ROLE[t];
+-    int e, n, iv, was = 0;
++    int8_t was[6];
++    int e, n;
+     if (preset >= 64) { uid = ROLE[2]; preset -= 64; }   /* (Mops on any track) */
+     else if (preset >= 32) { uid = K_UID('m', 'u', 't', 'r'); preset -= 32; }
+     if ((e = k_engine_find(uid)) < 0) { uid = ROLE[t]; preset &= 15; e = k_engine_find(uid); }
+@@ -731,14 +747,14 @@ static void sound(KApp *a, int t, int genre, int preset)
+     n = k_factory_count(k_engine_uid(e));
+     if (n > 0) k_factory_apply(a, t, uid ? preset % n : 0);
+     if (!uid) return;
+-    if ((iv = label_at(e, "INTV")) >= 0) was = a->params[t][K_PAGE_SOUND][4 + iv];
++    tuned(a, t, was, 0);
+     a->tool_rng = R;
+     k_seq_tool(a, K_TOOL_SN_TECHNO, t ? 2 + (int)rn(7) : 8, genre < 8 ? genre : genre == 10 ? 0 : genre == 9 ? 2 : 4);   /* (the preset moved a very little: further, and every sound ends in the middle) */
+     if (uid == ROLE[1]) {   /* the bass heard: its filter open enough for its own ground tone, driven a little, full level (its presets are for a hand on CUT) */
+         static const struct { const char l[5]; uint8_t v; } MINI[5] = {{"CUT", 30}, {"DRV", 40}, {"LVL", 127}, {"FSUS", 10}, {"LDCY", 44}};
+         for (n = 0; n < 5; n++) { const int k = label_at(e, MINI[n].l); KVal *v = &a->params[t][K_PAGE_SOUND][4 + k]; if (k >= 0 && *v < MINI[n].v) *v = (KVal)(MINI[n].v + (n < 2 ? rn(8) : 0)); }
+     }
+-    if (iv >= 0) a->params[t][K_PAGE_SOUND][4 + iv] = (KVal)was;       /* (never another interval: the harmony is ours) */
++    tuned(a, t, was, 1);   /* (never another interval: the harmony is ours) */
+ }
+ static const uint8_t LINE[3] = {8, 14, 9};   /* (Mops: the acid lines, the goa lead) */
+ static void wear(KApp *a, int t, int ro, int preset)
+@@ -1171,6 +1187,26 @@ static int fader(const KApp *a, int t, int ro, int g)   /* where it stands for t
+     l = loud(a, t); x = 88 + WANT[ro][AT[g]] - l;
+     return !l ? 80 : x < 52 ? 52 : x > 100 ? 100 : x;
+ }
++/* (2027-01-02) what tracks 3 and 4 hold or strike keeps off the semitone over the bass's ground tone: the next of the chord's notes instead. In
++ * passing it may stay, once a bar: that is the colour of Goa and of the Belgians. By the harmony, not by the bass that was rolled: a track is the same
++ * whatever bass is loaded under it */
++static void give_way(KApp *a)
++{
++    int t, i, d;
++    for (t = 2; t < 4; t++) if (role(&a->dice, t) != KCK) {
++        unsigned had = 0;
++        for (i = 0; i < K_ROLL_NOTES; i++) {
++            KNote *const n = &a->roll[t][i];
++            const int p = n->at >> 4, at = n->at & 15, hold = n->len > 2 || at % 4 == 0 || t == 3;
++            const Chord *const c = &C[p & 3];
++            const int bad = ((W->flags & F_PED ? C[0].pc[0] : c->pc[0]) + 1) % 12;
++            if (!n->len || n->note % 12 != bad) continue;
++            if (!hold && !(had >> p & 1)) { had |= 1u << p; continue; }
++            for (d = -1; d > -5 && !(fits(c, (n->note + d) % 12) > hold); d--) {}
++            if (d > -5) { const int k = k_roll_at(a, t, p, at, n->note + d); if (k >= 0 && a->roll[t][k].at == n->at) n->len = 0; else n->note = (uint8_t)(n->note + d); }
++        }
++    }
++}
+ static void make(KApp *a)
+ {
+     KDice *d = &a->dice;
+@@ -1295,7 +1331,7 @@ static void make(KApp *a)
+     }
+     if (kd) for (t = 0; t < 4; t++) mix(a, t, kd->lv[t] - (t ? own_db[t] : box_db), t == 2 ? 42 + (int)rn(17) : t == 3 ? 56 : 50, t ? kd->verb[t - 1] : 14 + W->verb / 4, t ? kd->dly[t - 1] : 0);
+     if (W->qlen == 1 && !kd && role(d, 3) == CHD) for (i = 0; i < K_ROLL_NOTES; i++) if (a->roll[3][i].len) a->roll[3][i].vel = (uint8_t)(a->roll[3][i].vel < 104 ? a->roll[3][i].vel + 23 : 127);   /* (short ones are the hook there: struck) */
+-    throws(a); jokers(a); afford(a, -1);
++    give_way(a); throws(a); jokers(a); afford(a, -1);
+     a->params[0][K_PAGE_BUS1][0] = (KVal)(30 + W->verb / 2); a->params[0][K_PAGE_BUS1][1] = (KVal)(25 + W->verb * 2 / 3); a->params[0][K_PAGE_BUS1][2] = 50;
+     a->params[0][K_PAGE_BUS2][0] = W->dtime; a->params[0][K_PAGE_BUS2][1] = W->dfb; a->params[0][K_PAGE_BUS2][2] = (KVal)(W->flags & F_ECHO ? 35 : 50);
+     if (kd) { KVal *m = a->params[0][K_PAGE_MASTER]; const uint8_t *q = kd->bus; m[0] = kd->drv; m[1] = q[5]; m[2] = 0; m[3] = 100; for (i = 0; i < 4; i++) a->params[0][K_PAGE_BUS1][i] = q[i]; a->params[0][K_PAGE_BUS2][3] = q[4]; }

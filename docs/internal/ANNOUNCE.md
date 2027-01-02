@@ -509,3 +509,10 @@ The Song Factory: Song Dice on the board, one sound, the song; new genres; the m
 - GitHub release v0.9.5 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `1aecb092bfa6c959c1831d6edc498226928035b2a02b21e3bcae9d66082e6bf2`.
 - Resource hub: no comment yet (stands at 0.9.1).
+
+## 0.9.6 (2027-01-02)
+
+The landscape is the whole song, the track in colour; Song Dice in tune; films 01 and 22 new, 00, 02, 05, 11, 14 brought up to date.
+- GitHub release v0.9.6 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `8cded546e4a4641d5acc17bc6062ecf288385f8d02c33c2d88e547e7194f3e17`.
+- Resource hub: no comment yet (stands at 0.9.1).

@@ -1,0 +1,321 @@
+From 515408aeee2f0acd51f2196ba615c1a713756143 Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 00:55:58 +0100
+Subject: [PATCH 383/383] The sound landscape is the whole song, the track in
+ hand in its colours; the line follows the sound, a thin seam says what came
+ and what went
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_audio.c | 72 +++++++++++++++++++++++++--------------------
+ src/kreisel_audio.h |  2 +-
+ src/ui/draw_land.c  | 68 +++++++++++++++++++++++++++---------------
+ 3 files changed, 85 insertions(+), 57 deletions(-)
+
+diff --git a/src/kreisel_audio.c b/src/kreisel_audio.c
+index 616c713..d7b0377 100644
+--- a/src/kreisel_audio.c
++++ b/src/kreisel_audio.c
+@@ -346,39 +346,45 @@ static int harm_stays(const KAudio *a, int t) { return is_drum(a->sound[t]) || i
+ /* The scope (a plugin's K_W_SCOPE): the track in hand as the host hears it, after its engine and inserts, before its fader;
+  * every 4th sample. The render writes, the UI reads (a torn read is a glitch on the screen, nothing more). */
+ #define SCOPE_N 512   /* (MuckeFM: 512, was 128: room for the longer windows, k_audio_scope_step) */
+-static int8_t scope_buf[SCOPE_N];
+-static uint8_t scope_sh[SCOPE_N / 64];   /* (0.8.36) each 64 points' scale (a point << it: the sound's own size), so a loud track keeps its shape in 8 bits */
+-K_SMALL __attribute__((noinline)) static int scope_at(int i) { return scope_buf[i & (SCOPE_N - 1)] * (1 << scope_sh[(i & (SCOPE_N - 1)) >> 6]); }
+-static volatile uint16_t scope_w;
+-static uint8_t scope_t, scope_d;   /* (scope_t K_TRACKS: the whole mix, for Song Dice's board) */
+-static int32_t scope_s;
+-/* (MuckeFM) 128 samples in a row at the full rate, taken when the screen asks (k_audio_land): the highs, which the scope has not */
+-static int16_t snap_buf[128];
+-static volatile uint16_t snap_n;
+-static void scope_take(const int32_t *b, uint32_t n)
++typedef struct {
++    int8_t buf[SCOPE_N];
++    uint8_t sh[SCOPE_N / 64], d;   /* (0.8.36) each 64 points' scale (a point << it: the sound's own size), so a loud track keeps its shape in 8 bits */
++    int16_t snap[128];             /* (MuckeFM) 128 samples in a row at the full rate, taken when the screen asks (k_audio_land): the highs, which the scope has not */
++    volatile uint16_t w, snap_n;
++    int32_t s;
++} Scope;
++static Scope scopes[2];            /* (the track in hand; the whole song, while the sound landscape wants it: song_want) */
++static volatile uint8_t song_want;
++#define scope_buf scopes[0].buf
++#define scope_sh scopes[0].sh
++#define scope_w scopes[0].w
++K_SMALL __attribute__((noinline)) static int point(const Scope *q, int i) { return q->buf[i & (SCOPE_N - 1)] * (1 << q->sh[(i & (SCOPE_N - 1)) >> 6]); }
++#define scope_at(i) point(&scopes[0], i)
++static uint8_t scope_t;   /* (scope_t K_TRACKS: the whole mix, for Song Dice's board) */
++static void scope_take(Scope *q, const int32_t *b, uint32_t n)
+ {
+     uint32_t i;
+-    uint16_t w = scope_w;
+-    uint8_t d = scope_d;
++    uint16_t w = q->w;
++    uint8_t d = q->d;
+     for(i = 0; i < n; i++) {
+         int32_t x = b[i] > 32767 ? 32767 : b[i] < -32767 ? -32767 : b[i], m;
+-        if(snap_n < 128) { snap_buf[snap_n] = (int16_t)x; snap_n++; }
+-        scope_s += x;
++        if(q->snap_n < 128) { q->snap[q->snap_n] = (int16_t)x; q->snap_n++; }
++        q->s += x;
+         if(++d < 4) continue;
+         d = 0;
+-        x = scope_s / 4; m = x < 0 ? -x : x; scope_s = 0;   /* (the four's average: what lies over its 5.5 kHz does not fold down into it) */
++        x = q->s / 4; m = x < 0 ? -x : x; q->s = 0;   /* (the four's average: what lies over its 5.5 kHz does not fold down into it) */
+         {
+             const uint32_t at = w & ~63u;
+-            uint32_t s = scope_sh[w >> 6], j;
+-            if(at == w) { s = scope_sh[((w >> 6) - 1) & (SCOPE_N / 64 - 1)]; s -= s > 0; }   /* (a new stretch: a step finer than the last) */
+-            while(m >> s > 127) { s++; for(j = at; j < w; j++) scope_buf[j] /= 2; }
+-            scope_sh[w >> 6] = (uint8_t)s;
+-            scope_buf[w] = (int8_t)(x / (1 << s));
++            uint32_t s = q->sh[w >> 6], j;
++            if(at == w) { s = q->sh[((w >> 6) - 1) & (SCOPE_N / 64 - 1)]; s -= s > 0; }   /* (a new stretch: a step finer than the last) */
++            while(m >> s > 127) { s++; for(j = at; j < w; j++) q->buf[j] /= 2; }
++            q->sh[w >> 6] = (uint8_t)s;
++            q->buf[w] = (int8_t)(x / (1 << s));
+         }
+         w = (uint16_t)((w + 1) & (SCOPE_N - 1));
+     }
+-    scope_d = d;
+-    scope_w = w;
++    q->d = d;
++    q->w = w;
+ }
+ /* (MuckeFM) a track's LFO as it runs now: its phase (2^32 a cycle) and its fade-in (0 .. 32767), for the LFO page's picture.
+  * The render writes, the UI reads (a torn read is a dot a pixel off, once) */
+@@ -432,14 +438,16 @@ K_SMALL int k_audio_wave(int k)   /* (MuckeFM 0.8.36) point k (0 .. 127) of a 23
+     if(!k) { const int w = scope_w; for(i = 1; i < SCOPE_N / 2 && !(scope_buf[(w + i - 1) & (SCOPE_N - 1)] < 0 && scope_buf[(w + i) & (SCOPE_N - 1)] >= 0); i++) {} at = (uint16_t)(w + i); }
+     return scope_at(at + 2 * k);
+ }
+-K_SMALL int k_audio_land(int16_t *z)   /* (MuckeFM) the newest sound, for its spectrum: 46 ms at 5.5 kHz (256 points), then 3 ms at 44.1 kHz (128); 0: not there yet */
++K_SMALL int k_audio_land(int16_t *z, int song)   /* (MuckeFM) the newest sound, for its spectrum: 46 ms at 5.5 kHz (256 points), then 3 ms at 44.1 kHz (128); 0: not there yet */
+ {
+-    const int w = scope_w;
++    Scope *const q = &scopes[song];   /* (song: all of it; 0 the track in hand) */
++    const int w = q->w;
+     int i;
+-    if(snap_n < 128) return 0;
+-    for(i = 0; i < 256; i++) z[i] = (int16_t)((scope_at(w + 2 * i) + scope_at(w + 2 * i + 1)) / 2);
+-    memcpy(z + 256, snap_buf, sizeof snap_buf);
+-    snap_n = 0;
++    if(song) song_want = 255;
++    if(q->snap_n < 128) return 0;
++    for(i = 0; i < 256; i++) z[i] = (int16_t)((point(q, w + 2 * i) + point(q, w + 2 * i + 1)) / 2);
++    memcpy(z + 256, q->snap, sizeof q->snap);
++    q->snap_n = 0;
+     return 1;
+ }
+ 
+@@ -1769,7 +1777,7 @@ static void track_idle(KAudio *a, int t)   /* (track_quiet's track: what track_b
+     lfo_tick(tr); lx_tick(a, t);
+     if(k_fx_track_active((unsigned)t)) k_fx_idle_track((unsigned)t, CTL);   /* (asleep: their LFOs and write places on) */
+     a->voices[t] = 0;
+-    if(t == scope_t) { static const int32_t Z[CTL]; scope_take(Z, CTL); }
++    if(t == scope_t) { static const int32_t Z[CTL]; scope_take(&scopes[0], Z, CTL); }
+ }
+ 
+ void k_host_transport(int bpm, int playing, int step, unsigned bar);   /* (pagedefs.c) */
+@@ -1978,7 +1986,7 @@ static void mix_block(KAudio *a)
+             if(k_engine_at(a->sound[t])->drum) { lane_eq(a, K_TRACKS, 4 + t, par_dl[t]); lane_eq(a, K_TRACKS + 1, t, par_dr[t]); }
+             a->lane_now[K_TRACKS] |= (uint8_t)(17u << t); a->lane_now[K_TRACKS + 1] |= (uint8_t)(1u << t);
+         }
+-        if(t == scope_t) scope_take(b, CTL);
++        if(t == scope_t) scope_take(&scopes[0], b, CTL);
+         if(par_state[t] == PAR_SILENT) continue;
+         mixed = 1;
+         {
+@@ -2088,10 +2096,10 @@ static void mix_block(KAudio *a)
+             for(i = 0; i < CTL; i++) { ml = least(ml, a->bl[i] < 0 ? -a->bl[i] : a->bl[i]); mr = least(mr, a->br[i] < 0 ? -a->br[i] : a->br[i]); }
+             a->pk_out[0] = (uint16_t)least(a->pk_out[0], ml >> 7); a->pk_out[1] = (uint16_t)least(a->pk_out[1], mr >> 7);   /* (the meters in Q15) */
+         }
+-        if(scope_t == K_TRACKS) {   /* (Song Dice's board: the whole song, Q15) */
++        if(scope_t == K_TRACKS || song_want) {   /* (Song Dice's board, the sound landscape: the whole song, Q15) */
+             int32_t mid[CTL];
+             for(i = 0; i < CTL; i++) mid[i] = (a->bl[i] + a->br[i]) >> 8;
+-            scope_take(mid, CTL);
++            scope_take(&scopes[scope_t != K_TRACKS], mid, CTL); song_want -= song_want > 0;
+         }
+     }
+ }
+diff --git a/src/kreisel_audio.h b/src/kreisel_audio.h
+index b42c892..2aab1e4 100644
+--- a/src/kreisel_audio.h
++++ b/src/kreisel_audio.h
+@@ -245,7 +245,7 @@ void k_audio_note(KAudio *audio, int track, int note, int velocity, int on);
+ /* the scope: the track in hand's sound (after its engine and inserts), n points (64 at most) from a rising zero crossing; how many */
+ int k_audio_scope(int8_t *dst, int n);
+ int k_audio_wave(int k);   /* (MuckeFM 0.8.36) the same sound, point k of 128 over 23 ms, not flattened; ask 0 first */
+-int k_audio_land(int16_t *z);   /* (MuckeFM) the newest samples, 256 for the lows and 128 for the highs (the sound landscape, draw_land.c); 0: not yet */
++int k_audio_land(int16_t *z, int song);   /* (MuckeFM) the newest samples, 256 for the lows and 128 for the highs (the sound landscape, draw_land.c); 0: not yet */
+ int k_audio_scope_step(int8_t *dst, int n, int step);   /* (MuckeFM) each step-th point: a longer window (the setting Scope) */
+ uint32_t k_audio_lfo_phase(int track, int32_t *fade);   /* (MuckeFM) the track's LFO now: phase (2^32 a cycle), fade-in 0 .. 32767 */
+ uint32_t k_audio_lfo_cycles(int track);   /* (MuckeFM) the cycles it has ended so far (the LFO picture's sweep) */
+diff --git a/src/ui/draw_land.c b/src/ui/draw_land.c
+index 9c5f23c..91beac1 100644
+--- a/src/ui/draw_land.c
++++ b/src/ui/draw_land.c
+@@ -3,18 +3,21 @@
+ /* (MuckeFM) The sound landscape: what a turn did to the whole sound, not to the knob's value. While a hand turns something the finished
+  * sound's spectrum (after the engine, the filter, the envelope, the inserts: k_audio_land) lies as a relief over the four knobs, their
+  * names and the value of the one that is turned under it: low at the left, high at the right, the sound now the bright line in front, the last four seconds behind it, a
+- * camera that swings to and fro. Between now and how it was before the turn: gold what came, blue what went. Gone a while after the hand. A
++ * camera that swings to and fro. It is the whole song (2027-01-02), the track in hand in its colours, the rest pale.
++ * On the line a thin seam: gold what came with the turn, blue what went. Gone a while after the hand. A
+  * desk has it in its fader. Integers only. Levels in a quarter of a dB, 0 .. 255 */
+ #include "draw_land.h"
+ 
+ #define N LAND_N
+ #define ROWS 10   /* (the front one, and nine behind it) */
+ #define SLOTS 3
+-#define ROW_MS 480u
++#define ROW_MS 120u
+ static struct {
+     uint32_t at, drawn, began, move_ms, row_ms, heard_ms;
+     int16_t loud, loud_ms, op, warm; uint16_t seen; uint8_t k, head, src, amt;   /* (amt: after a turn) */
+     uint8_t before[N], row[ROWS][N];   /* (row[head]: now; while nothing is turned how it sounds over a second or two) */
++    uint8_t calm[N];            /* (the slow line, while something is turned: what came and what went is told by it) */
++    uint8_t own[N], all[N], part[N];   /* the track, the song, each at its loudest just now; how much of a band is the track's, 0 .. 255 */
+     uint8_t slot[SLOTS][N];     /* the loudest of each band, in the last stretches of sound */
+ } L;
+ 
+@@ -44,12 +47,29 @@ int land_bands(const int16_t *z, uint8_t *out)
+ static void listen(int lvl, int span)   /* the spectrum, when new sound is there: the loudest of the last SLOTS spans of sound, lvl louder; its average while nothing is turned */
+ {
+     int16_t z[384];
+-    uint8_t b[N], *const line = L.row[L.head];
++    uint8_t b[N], *const quick = L.row[L.head], *const line = L.amt ? L.calm : quick;
+     int i, j, slow, e, dt = (int)(now - L.at);
+-    if ((unsigned)dt < (L.amt ? 25u : 60u) || !k_audio_land(z)) { if (L.amt) goto glide; return; }
++    if ((unsigned)dt < (L.amt ? 25u : 60u) || !k_audio_land(z, 1)) { if (L.amt) goto glide; return; }
+     if ((unsigned)dt > 80u) dt = 80;
+     L.at = now;
+     e = land_bands(z, b);
++    for (i = 0; i < N; i++) {
++        const int v = quick[i], to = b[i];
++        L.all[i] = (uint8_t)(to > L.all[i] ? to : L.all[i] - (L.all[i] - to) * dt / (dt + 200));
++        if (L.amt) quick[i] = (uint8_t)(to > v ? v + (to - v + 1) * 3 / 4 : v - (v - to) * dt / (dt + 110));   /* (it follows the sound, as on Song Dice's third page) */
++    }
++    if (k_audio_land(z, 0)) {
++        uint8_t o[N];
++        land_bands(z, o);
++        for (i = 0; i < N; i++) {   /* the track's part: all of it where it is as loud as the song, none 9 dB under; a track that sounds keeps a third of its colour */
++            const int to = !o[i] || o[i] + lvl < 0 ? 0 : o[i] + lvl > 255 ? 255 : o[i] + lvl;
++            int q;
++            L.own[i] = (uint8_t)(to > L.own[i] ? to : L.own[i] - (L.own[i] - to) * dt / (dt + 200));
++            q = (L.own[i] - L.all[i] + 36) * 17 / 2; q = L.own[i] < 90 ? 0 : q < 90 ? 90 : q > 255 ? 255 : q;
++            L.part[i] = (uint8_t)(L.part[i] + (q - L.part[i]) / 3);
++        }
++    }
++    lvl = 0;
+     L.loud -= dt / (e <= 24 ? 16 : L.amt ? 6 : 8);   /* (30 dB a second; slower in a rest, faster after a hand) */
+     if (e > L.loud) L.loud = e;
+     if (e > L.loud - 48) {   /* where it sounds, not where it dies away: so a rhythm stands still */
+@@ -101,17 +121,17 @@ static int song_h(int age, int u, int late)   /* the height at u (a band, Q8) so
+ #define BW 234
+ #define BH 50
+ typedef struct { int16_t x[PTS], y[PTS]; uint32_t c[PTS]; } Edge;   /* a row of it on the screen: in the box, 1/16 px */
+-static void row_at(int age, int late, int16_t *h)   /* the sound so long ago (a row, Q8; -1: before the turn), 0 .. 256 a band, a little soft from one to the next */
++static void row_at(int age, int late, int16_t *h)   /* the sound so long ago (a row, Q8; -1: before the turn, -2: the slow line now), 0 .. 256 a band, a little soft from one to the next */
+ {
+     const int q = age >= late ? age - late + 256 : age * 256 / late, i = q >> 8, f = q & 255;
+-    const uint8_t *const a = age < 0 ? L.before : L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], *const b = age < 0 ? a : L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS];
++    const uint8_t *const a = age < -1 ? L.calm : age < 0 ? L.before : L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], *const b = age < 0 ? a : L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS];
+     int16_t v[PTS + 4];
+     int k;
+     for (k = 0; k < PTS + 4; k++) {
+         int x = k < 3 || k > N + 2 ? 0 : ((a[k - 3] * (256 - f) + b[k - 3] * f) / 145) - 110;
+         x = x < 0 ? 0 : x > 256 ? 256 : x; v[k] = (int16_t)(x * (160 + (x * 3 >> 3)) >> 8);
+     }
+-    for (k = 0; k < PTS; k++) h[k] = (int16_t)((v[k + 1] + 3 * v[k + 2] + v[k + 3]) / 5);
++    for (k = 0; k < PTS; k++) h[k] = (int16_t)((v[k + 1] + 6 * v[k + 2] + v[k + 3]) >> 3);
+ }
+ static void place(const int16_t *h, int k, int sn, int cs, Edge *e)   /* row k of them, its heights h, as the camera sees it */
+ {
+@@ -122,10 +142,12 @@ static void place(const int16_t *h, int k, int sn, int cs, Edge *e)   /* row k o
+         e->x[i] = (int16_t)(BW * 8 + (((u * cs + d * sn) >> 14) * s >> 12)); e->y[i] = (int16_t)(mid - ((z >> 1) + h[i] * 21 * 16 / 256) * s / 4096);
+     }
+ }
++static int part(int i) { return (unsigned)(i - 1) < N ? L.part[i - 1] : 0; }
++static uint32_t hue(int i) { return k_mix(0x6A7480, low_high(i * 255 / (PTS - 1)), part(i) * 100 >> 8); }   /* a point's colour: of its pitch where it is the track's, the rest of the song pale */
+ static void draw(const KRect *r)
+ {
+     uint8_t sky[BW], prev[BW];   /* a column: over what a row is seen; the row before it there (1/4 px; 255: none) */
+-    int16_t was[PTS], h[PTS], next[PTS];
++    int16_t was[PTS], h[PTS], next[PTS], slow[PTS];
+     Edge e, *const p = &e;
+     const int X = r->x + 3, Y = r->y + 2, op = L.op, span = (int)(now - L.row_ms) * 256 / (int)ROW_MS, late = span > 256 ? 256 : span < 1 ? 1 : span;
+     const uint32_t ang = (uint32_t)(g_isin((now - L.began) % 7000u * 613566u) * 7301), since = now - L.began;   /* (10 degrees each way in 7 s) */
+@@ -134,18 +156,18 @@ static void draw(const KRect *r)
+     g_rrect_a(&cv, X, Y, BW, BH, 8, 0x000000, op > 255 ? 255 : op);
+     if (op < 60) return;
+     memset(sky, 255, sizeof sky); memset(prev, 255, sizeof prev);
+-    row_at(-1, 1, was); row_at(0, late, next);
++    row_at(-1, 1, was); row_at(-2, 1, slow); row_at(0, late, next);
+     for (k = 0; k <= DEEP; k++) {   /* from the front to the back: the strip from the row before up to this one, where nothing nearer stands */
+         const int age = k * ((ROWS - 1) * 256 - 1) / DEEP, fade = 256 - 184 * k / DEEP, fresh = (uint32_t)(age * (int)ROW_MS >> 8) <= since;
+         memcpy(h, next, sizeof h);
+         if (k < DEEP) row_at((k + 1) * ((ROWS - 1) * 256 - 1) / DEEP, late, next);
+         place(h, k, sn, cs, p);
+         for (i = 0; i < PTS; i++) {   /* its colour: of its pitch, lit from the left, darker where it is low and long ago */
+-            const int s = (i < PTS - 1 ? h[i + 1] - h[i] : 0) * 9, over = (h[i] - was[i]) * 4 - 38, hot = !fresh || over < 0 ? 0 : over > 256 ? 256 : over, up = h[i] * 435 >> 8;
++            const int s = (i < PTS - 1 ? h[i + 1] - h[i] : 0) * 9, over = (slow[i] - was[i]) * 4 - 38, hot = !fresh || over < 0 ? 0 : over > 256 ? 256 : over, up = h[i] * 435 >> 8;
+             int lit = 159 - 141 * s / (256 + abs(s)) + (next[i] - h[i]) * 77 / 64, g;
+             lit = lit < 46 ? 46 : lit > 300 ? 300 : lit;
+             g = fade * (41 + (215 * (up > 256 ? 256 : up) >> 8)) >> 8; g = g * lit >> 8; if (g > 256) g = 256;
+-            p->c[i] = ink(k_mix(0x000000, k_mix(low_high(i * 255 / (PTS - 1)), 0xFFFAEB, hot * 75 >> 8), g * 100 >> 8));
++            p->c[i] = ink(k_mix(0x000000, k_mix(hue(i), 0xFFFAEB, (hot * part(i) >> 8) * 75 >> 8), (part(i) < 128 ? g * 3 / 4 : g) * 100 >> 8));
+         }
+         for (i = 0; i < PTS - 1; i++) {
+             const int x0 = p->x[i], w = p->x[i + 1] - x0;
+@@ -165,23 +187,21 @@ static void draw(const KRect *r)
+         }
+     }
+     row_at(0, late, h); place(h, 0, sn, cs, p);
+-    for (i = 0; i < PTS; i++) { const int over = (h[i] - was[i]) * 4 - 38; p->c[i] = ink(k_mix(low_high(i * 255 / (PTS - 1)), 0xFFFAEB, over < 0 ? 0 : over > 256 ? 75 : over * 75 >> 8)); }
+-    memcpy(next, p->y, sizeof next); place(was, 0, sn, cs, p);   /* (next: the line now; p: where it was) */
++    for (i = 0; i < PTS; i++) { const int over = (slow[i] - was[i]) * 4 - 38; p->c[i] = ink(k_mix(hue(i), 0xFFFAEB, over < 0 ? 0 : (over > 256 ? 75 : over * 75 >> 8) * part(i) >> 8)); }
+     for (i = 0; i < PTS - 1; i++) {
+-        const int x0 = p->x[i], w = p->x[i + 1] - x0, dy = next[i + 1] - next[i], slope = w > 0 ? abs(dy) * 16 / w : 0, len = 16 + slope * slope / (slope + 20);
++        const int x0 = p->x[i], w = p->x[i + 1] - x0, dy = p->y[i + 1] - p->y[i], slope = w > 0 ? abs(dy) * 16 / w : 0, len = 16 + slope * slope / (slope + 20);
++        const int d0 = slow[i] - was[i], d1 = slow[i + 1] - was[i + 1];   /* (what came, what went, in the track's part of it) */
+         if (w <= 0) continue;
+         for (x = (x0 + 15) >> 4; x * 16 < x0 + w; x++) {
+-            const int yy = next[i] + dy * (x * 16 - x0) / w, yb = p->y[i] + (p->y[i + 1] - p->y[i]) * (x * 16 - x0) / w, less = yb < yy, gone = abs(yy - yb) - 14, veil = gone < 0 ? 0 : gone > 40 ? 20 : gone / 2;   /* (between now and then: blue what went, gold what came) */
+-            const uint32_t c0 = between(p->c[i], p->c[i + 1], (x * 16 - x0) * 32 / w);
++            const int f = x * 16 - x0, yy = p->y[i] + dy * f / w, came = d0 + (d1 - d0) * f / w, gone = (abs(came) * 5 / 4 - 14) * (part(i) + part(i + 1)) >> 9, seam = gone <= 0 ? 0 : gone > 40 ? 64 : 14 + gone * 5 / 4;
++            const uint32_t c0 = between(p->c[i], p->c[i + 1], f * 32 / w), c1 = ink(came < 0 ? 0x3C8CFF : 0xFFBE32);
+             gpix_t *q_;
+             if ((unsigned)x >= BW) continue;
+-            const uint32_t c1 = ink(less ? 0x3C8CFF : 0xFFBE32);
+-            const int to = veil && yb > yy + 100 ? yb : yy + 100;
+-            y = (yy >> 4) - 6; if (veil && yb >> 4 < y) y = yb >> 4;
++            y = (yy >> 4) - 6;
+             if (y < 0) y = 0;
+-            for (q_ = cv.px + (Y + y) * cv.w + X + x; y < BH && y * 16 < to; y++, q_ += cv.w) {
+-                const int dd = y * 16 + 8 - yy, m = abs(dd) * 16 / len, glow = m < 88 ? (88 - m) * (88 - m) >> 9 : 0, c = m < 15 ? 32 : m < 31 ? (31 - m) * 2 : 0;
+-                if (veil && (less ? dd < 0 && y * 16 >= yb - 8 : dd > 0 && y * 16 < yb)) tint(q_, c1, (abs(y * 16 - yb) < 12 ? veil * 3 / 2 : veil) * op >> 8);
++            for (q_ = cv.px + (Y + y) * cv.w + X + x; y < BH && y * 16 < yy + 100; y++, q_ += cv.w) {
++                const int dd = y * 16 + 8 - yy, m = abs(dd) * 16 / len, glow = m < 88 ? (88 - m) * (88 - m) >> 9 : 0, c = m < 15 ? 32 : m < 31 ? (31 - m) * 2 : 0, q = (came < 0 ? -dd : dd) - 10;
++                if (q > 0 && q < seam) tint(q_, c1, (seam - q) * 26 / seam * op >> 8);   /* (a thin seam on the line: gold under it what came, blue over it what went) */
+                 if (c | glow) tint(q_, c0, (c > glow ? c : glow) * op >> 8);
+             }
+         }
+@@ -207,7 +227,7 @@ void land_frame(const KApp *a, KRect r)
+                     a->smenu_open || a->group_held >= 0 || k_asks(a)) { L.amt = 0; L.op = 0; return; }
+     if (steps) {
+         if (!L.amt) {
+-            memcpy(L.before, L.row[L.head], N);
++            memcpy(L.before, L.row[L.head], N); memcpy(L.calm, L.before, N);
+             for (i = 0; i < ROWS; i++) memcpy(L.row[i], L.before, N);
+             L.amt = 1; L.op = 0; L.row_ms = L.began = now;
+         }
+@@ -233,7 +253,7 @@ void land_song(const KApp *a, KRect r)
+     int i, k, x, late, since;
+     if (L.src != 9) { memset(&L, 0, sizeof L); L.src = 9; L.row_ms = now; L.seen = (uint16_t)d->syl_ms; }
+     if (k_dice_rolling(a)) { L.row_ms += now - L.at; L.at = now; }   /* (the dice roll: it stands still, and pales) */
+-    else if (now - L.at >= 25u && k_audio_land(z)) {
++    else if (now - L.at >= 25u && k_audio_land(z, 0)) {
+         uint8_t *const line = L.row[L.head];
+         const int dt = now - L.at > 90u ? 90 : (int)(now - L.at);
+         L.at = now; land_bands(z, b);
