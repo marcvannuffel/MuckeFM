@@ -1,0 +1,188 @@
+From 7ede13817c027083c4277953f5b79a3998bfe73f Mon Sep 17 00:00:00 2001
+From: Marc van Nuffel <138842+marcvannuffel@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 10:57:29 +0100
+Subject: [PATCH 385/386] The balance by ear: what an effect leaves standing is
+ known by its never changing; the band's knobs a ring of lamps round a half
+ clear disc, the wave in squares behind them
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/kreisel_dice.c  |  5 ++++-
+ src/ui/draw_frame.c | 28 +++++++++++++++++++++++-----
+ src/ui/draw_land.c  | 19 +++++++++++++------
+ tests/dice_test.c   |  4 +++-
+ tests/land_test.c   | 12 ++++++------
+ 5 files changed, 49 insertions(+), 19 deletions(-)
+
+diff --git a/src/kreisel_dice.c b/src/kreisel_dice.c
+index b7966e3..1f1470a 100644
+--- a/src/kreisel_dice.c
++++ b/src/kreisel_dice.c
+@@ -1705,6 +1705,7 @@ static void al_make(KApp *a)   /* a roll made: a track that sounds as before kee
+ }
+ void k_dice_hear(KApp *a, const uint32_t *e)
+ {
++    static uint32_t last[K_TRACKS];
+     KDice *const d = &a->dice;
+     const int part = k_dice_part(a);
+     int t;
+@@ -1713,7 +1714,9 @@ void k_dice_hear(KApp *a, const uint32_t *e)
+         KVal *const m = &a->params[t][K_PAGE_MIXER][0];
+         if (d->al[t].n == 255 || *m != d->al[t].at || (!t && role(d, 3) == KCK)) { d->al[t].n = 255; continue; }   /* (done; the hand's; drums whose kick is Mutter's) */
+         if (d->al[t].by != d->al[t].to) { const int s = d->al[t].to > d->al[t].by ? 1 : -1; d->al[t].by = (int8_t)(d->al[t].by + s); *m = (KVal)(*m + s); d->al[t].at = (uint8_t)*m; continue; }
+-        if (half_db(e[t]) < 60) continue;   /* (an effect that idles, some 30 dB under any track: no sound to put the fader by; it went up 12 dB, and the notes came after) */
++        const int still = e[t] == last[t];
++        last[t] = e[t];
++        if (still || half_db(e[t]) < 60) continue;   /* (what FUZZ and others leave standing when no note plays: to the last bit the same, unheard, no sound to put the fader by; it went up 12 dB, and the notes came after) */
+         if (e[t] > d->al[t].top * 2u) { d->al[t].sum = d->al[t].n % AL_FIRST ? d->al[t].sum : 0; d->al[t].top = e[t]; }
+         if (e[t] < 16u || e[t] < d->al[t].top / 10u) continue;   /* (it rests: not counted) */
+         d->al[t].sum += e[t] / AL_FIRST;
+diff --git a/src/ui/draw_frame.c b/src/ui/draw_frame.c
+index addff56..e6105c5 100644
+--- a/src/ui/draw_frame.c
++++ b/src/ui/draw_frame.c
+@@ -15,6 +15,7 @@
+  *          pair (SELECT row, PRESETS preset) for 2 s after the page opens (frame_chrome) */
+ #include "draw_int.h"
+ #include "draw_land.h"
++#include "gfx_rec.h"
+ #include "kreisel_plugin_ui.h"
+ #include "kreisel_audio.h"
+ 
+@@ -85,6 +86,24 @@ static int through(const KApp *a, int i)   /* (0.9.5) a desk's LEVEL and buses:
+     if (d == 2 && i > 1 && a->win >= k_lane_row(a)) v = a->lane_pk[t][l] * a->lane_out[t][l][i - 1] / 64;
+     return v > 100 ? 80 : v * 8 / 10;
+ }
++/* a knob of the band in the mixer's squares (ui_strip): 17 lamps round a dark disc, lit up to the value (bip: from the middle, its lamp always on), the
++ * last one as far as the value is on its way to it; a white hand. sk.arc its colour; lit 0: nothing here */
++static void lamps(int cx, int cy, int pct, int bip, int lit)
++{
++    const int r = sk_kr + 1;
++    const uint32_t off = ui_faint(lit ? 20 : 10), by = 135u * 11930465u, at = by + (uint32_t)pct * 32212255u;
++    int i;
++    REC("knob", I_(cx, cy, r, pct, bip), I_(sk.arc, off, sk.mark), 0);
++    for (i = 0; i < 17; i++) {
++        const uint32_t ph = by + (uint32_t)i * 201326592u;
++        const int far = bip ? i - 8 : i, go = bip ? pct - 50 : pct;
++        int on = !far ? bip || pct > 0 ? 100 : 0 : far > 0 == go > 0 ? abs(go) * 16 - (abs(far) - 1) * 100 : 0;
++        on = !lit || on < 0 ? 0 : on > 100 ? 100 : on;
++        ui_fill(cx - 1 + ((g_isin(ph + 0x40000000u) * r + 8192) >> 14), cy - 1 + ((g_isin(ph) * r + 8192) >> 14), 3, 3, k_mix(off, sk.arc, on));
++    }
++    g_rrect_a(&cv, cx - r + 5, cy - r + 5, 2 * r - 9, 2 * r - 9, r - 5, ui_faint(lit ? 34 : 18), 96);   /* (half clear: the wave is seen through it) */
++    for (i = 2; lit && i < r - 5; i++) ui_fill(cx + ((g_isin(at + 0x40000000u) * i + 8192) >> 14), cy + ((g_isin(at) * i + 8192) >> 14), 2, 2, sk.mark);
++}
+ void draw_band(const KApp *a, const KBand *b, KRect r)
+ {
+     const KSkin keep = sk;
+@@ -96,9 +115,9 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+     ui_fill(r.x, r.y, r.w, 1, th.line);
+     if (band_borrowed(a)) { band_seen.key = 0xFFFFFFFFu; return; }   /* (lent: its values not followed, none a change when it comes back) */
+     land_frame(a, r);   /* (the sound's wave, under the knobs) */
+-    /* the engines' knob (a dark disc in a grey rim, a white mark) on the frame's ground, its arc in the track's colour */
++    /* (the knobs' lamps in the track's colour) */
+     memset(&sk, 0, sizeof sk);
+-    sk.panel = th.bg; sk.face = 0x1E1E1E; sk.edge = 0x4A4A4A; sk.ring = 0x3A3F46; sk.mark = 0xF5F5F7; sk.ink = th.text;
++    sk.mark = 0xF5F5F7;
+     sk_kr = tall ? 12 : 10;
+     for (i = 0; i < 4; i++) {
+         const KBandKnob *k = &b->k[i];
+@@ -111,11 +130,10 @@ void draw_band(const KApp *a, const KBand *b, KRect r)
+             const int glow = hand > play ? hand : play;   /* (just turned: lit, then fading back; the playback's change softer) */
+             g_text_box_ink(&cv, x0, ly, cw, 12, GF_S, band_label(k->label, lab, sizeof lab, cw - 4), k_mix(th.mid, ui_ink(hue), glow));
+             sk.arc = faint ? k_mix(th.bg, hue, 40) : k_mix(hue, 0xFFFFFF, through(a, i));
+-            ui_knob(x0 + cw / 2, cy, k->pct, k->bip, 1, 0);
++            lamps(x0 + cw / 2, cy, k->pct, k->bip, 1);
+             g_text_box_ink(&cv, x0, vy, cw, 15, GF_S, k->value, k_mix(faint ? th.mid : th.text, ui_ink(hue), glow));
+         } else {   /* (nothing here: grey, no arc, "-") */
+-            sk.arc = sk.ring;
+-            ui_knob(x0 + cw / 2, cy, 0, 0, 0, 0);
++            lamps(x0 + cw / 2, cy, 0, 0, 0);
+             g_text_box_ink(&cv, x0, vy, cw, 15, GF_S, "-", th.dim);
+             play_glow(a, key, i, "-", 0);
+         }
+diff --git a/src/ui/draw_land.c b/src/ui/draw_land.c
+index 0d8a91f..f1d438c 100644
+--- a/src/ui/draw_land.c
++++ b/src/ui/draw_land.c
+@@ -98,15 +98,22 @@ static int song_h(int age, int u, int late)   /* the height at u (a band, Q8) so
+     return (height(L.row[(L.head + (i < ROWS ? i : ROWS - 1)) % ROWS], u) * (256 - f) + height(L.row[(L.head + (i < ROWS - 1 ? i + 1 : ROWS - 1)) % ROWS], u) * f) >> 8;
+ }
+ static int low(const uint8_t *v, int x, int w) { const int h = height(v, (2 * x + 1) * (N + 1) * 128 / w) / 16 - 105; return h < 0 ? 0 : h > 150 ? 150 : h; }   /* the wave at x of w, 0 .. 150 */
+-static void wave(const KRect *r)   /* under the knobs, between their names and their values */
++static void wave(const KRect *r)   /* under the knobs, between their names and their values: in the mixer's squares, smaller; round a knob's lamps, and seen through its disc */
+ {
+-    const int tall = r->h >= 60, base = r->y + (tall ? 47 : 37), most = tall ? 28 : 24;
++    const int tall = r->h >= 60, base = r->y + (tall ? 47 : 37), most = tall ? 28 : 24, clear = tall ? 19 : 17, cw = r->w / 4;
+     int x, y;
+-    for (x = 0; x < r->w; x++) {
+-        const int top = base * 16 - low(L.row[L.head], x, r->w) * most * 16 / 150, came = low(L.calm, x, r->w) - low(L.before, x, r->w), e = abs(came) < 8 ? 0 : abs(came) > 40 ? 96 : (abs(came) - 8) * 3;
++    for (x = 1; x + 2 <= r->w; x += 3) {
++        const int h = low(L.row[L.head], x, r->w) * most / 150, came = low(L.calm, x, r->w) - low(L.before, x, r->w), e = abs(came) < 8 ? 0 : abs(came) > 40 ? 96 : (abs(came) - 8) * 3, dx = x % cw + 1 - cw / 2;
+         const uint32_t c = ink(k_mix(low_high(x * 255 / r->w), came < 0 ? 0x3C8CFF : 0xFFBE32, e));
+-        gpix_t *p = cv.px + (top / 16 - 1) * cv.w + r->x + x;
+-        for (y = top / 16 - 1; y <= base; y++, p += cv.w) { const int dd = y * 16 + 8 - top, q = abs(dd) < 12 ? 20 : abs(dd) < 28 ? 9 : dd > 0 ? 6 : 0; tint(p, c, q * L.op >> 8); }
++        for (y = 0; y < h; y += 3) {
++            const int yy = base - y - 2, dy = yy + 1 - r->y - (tall ? 34 : 26), a = (y + 3 >= h ? 22 : 9) * L.op >> 8;
++            gpix_t *const p = cv.px + yy * cv.w + r->x + x;
++            const int d = dx * dx + dy * dy;
++            if (d >= clear * clear || d < (clear - 11) * (clear - 11)) {
++                const int b = d < clear * clear ? a * 7 / 4 > 32 ? 32 : a * 7 / 4 : a;   /* (behind the disc: as bright as beside it) */
++                tint(p, c, b); tint(p + 1, c, b); tint(p + cv.w, c, b); tint(p + cv.w + 1, c, b);
++            }
++        }
+     }
+ }
+ int land_up(void) { return L.op > 0 && now - L.move_ms < 3000u; }
+diff --git a/tests/dice_test.c b/tests/dice_test.c
+index 7dcdb60..c0aee16 100644
+--- a/tests/dice_test.c
++++ b/tests/dice_test.c
+@@ -454,13 +454,15 @@ static void page_held(void)   /* (0.9.5) ARP held on the song's screen and let g
+     act(K_ACT_SAVE, 0, 0); if (a.dice.pick) act(K_ACT_SAVE, 0, 0); act(K_ACT_HOME_UP, 0, 0); wait_ms(500); assert(a.dice.go < 3 && !a.dice.on);
+ }
+ static int lev(int t) { return a.params[t][K_PAGE_MIXER][0]; }
+-static void listen(const uint32_t *e, int n) { int i; for (i = 0; i < 40000 && n; i++) { const int p = k_dice_part(&a); wait_ms(10); if (p == 1 || p == 2 || p == 5) { k_dice_hear(&a, e); n--; } } assert(!n); }
++static int still;   /* (the same power to the last bit, as an effect that idles gives it) */
++static void listen(const uint32_t *e, int n) { int i; for (i = 0; i < 40000 && n; i++) { const int p = k_dice_part(&a); wait_ms(10); if (p == 1 || p == 2 || p == 5) { static uint32_t k; uint32_t q[4]; int t; for (t = 0; t < 4; t++) q[t] = e[t] + (e[t] && !still ? (k & 1u) : 0); k++; k_dice_hear(&a, q); n--; } } assert(!n); }
+ static void balance(void)   /* (0.9.5) the faders by ear: a quiet track up, a loud one down, half a dB at a time, then it stays; the hand's is the hand's; the same sound keeps it, another is heard anew */
+ {
+     static const uint32_t E[4] = {3000000, 1000000, 20000, 60000000};
+     int l[4], t, i, was;
+     k_init(&a); wait_ms(100); enter(); pick(1); hit(26, 90); assert(a.dice.on == K_DICE_BOARD && a.dice.made && a.playing);
+     for (t = 0; t < 4; t++) l[t] = lev(t);
++    {   static const uint32_t IDLE[4] = {0, 1664, 5376, 53760}; still = 1; listen(IDLE, 300); still = 0; for (t = 0; t < 4; t++) assert(lev(t) == l[t] && a.dice.al[t].n < 2); }   /* (what an effect leaves standing: no sound) */
+     listen(E, 30); for (t = 0; t < 4; t++) assert(lev(t) == l[t]);   /* (not before it has heard enough) */
+     was = lev(2); for (i = 0; i < 60; i++) { listen(E, 1); assert(lev(2) - was <= 1 && lev(2) >= was); was = lev(2); }
+     assert(lev(2) > l[2] + 8 && lev(3) < l[3] - 8 && lev(0) >= l[0] - 4 && lev(0) <= l[0] + 4 && lev(1) >= l[1] - 4 && lev(1) <= l[1] + 4);
+diff --git a/tests/land_test.c b/tests/land_test.c
+index e98adac..ffabc05 100644
+--- a/tests/land_test.c
++++ b/tests/land_test.c
+@@ -61,21 +61,21 @@ int main(void)
+         k_audio_init(&au, 44100);
+         a.track = 1; a.sound[1] = (KVal)k_engine_find(K_UID('K', 'A', 'N', 'L'));
+         k_open_page(&a, K_PAGE_FX);
+-        frames(2, 1); k_audio_note(&au, 1, 45, 100, 1);
++        frames(2, 1); k_audio_note(&au, 1, 45, 100, 1); k_audio_note(&au, 1, 64, 100, 1); k_audio_note(&au, 1, 88, 100, 1);
+         frames(90, 1); land_keep(none);
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 0, t}); frames(1, 1);
+         assert(differs(none, 170, 220) == 0);   /* (no turn) */
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
+         mid = differs(none, 170, 220); printf("one step: %d points of the band\n", mid);
+-        assert(mid > 300);
++        assert(mid > 100);
+         for (i = 0; i < 10; i++) { k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, i & 1 ? 4 : -4, t}); frames(2, 1); }
+-        frames(4, 1); far = differs(none, 170, 220); printf("turned far: %d\n", far); assert(far > 300);
+-        frames(90, 1); rest = differs(none, 170, 220); printf("a second and a half later: %d\n", rest); assert(rest > 300);   /* (still there) */
++        frames(4, 1); far = differs(none, 170, 220); printf("turned far: %d\n", far); assert(far > 100);
++        frames(90, 1); rest = differs(none, 170, 220); printf("a second and a half later: %d\n", rest); assert(rest > 100);   /* (still there) */
+         frames(120, 1); land_keep(none); frames(3, 1);
+         assert(differs(none, 27, 240) == 0);   /* (gone) */
+-        k_audio_note(&au, 1, 45, 0, 0); frames(400, 1); land_keep(none);
++        k_audio_note(&au, 1, 45, 0, 0); k_audio_note(&au, 1, 64, 0, 0); k_audio_note(&au, 1, 88, 0, 0); frames(400, 1); land_keep(none);
+         k_dispatch(&a, (KAction){K_ACT_PARAM_DELTA, 3, 1, t}); frames(8, 1);
+-        assert(differs(none, 170, 220) < 600);   /* (silent: none, the knob alone) */
++        i = differs(none, 170, 220); printf("silent: %d\n", i); assert(i < 60);   /* (silent: none, the knob alone) */
+     }
+     return 0;
+ }

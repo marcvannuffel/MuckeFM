@@ -516,3 +516,10 @@ The landscape is the whole song, the track in colour; Song Dice in tune; films 0
 - GitHub release v0.9.6 (pre-release), with muckefm-fm1.fwsc.
 - SHA-256 `8cded546e4a4641d5acc17bc6062ecf288385f8d02c33c2d88e547e7194f3e17`.
 - Resource hub: comment posted 2027-01-02, covers 0.9.2 to 0.9.6 (issuecomment-8295294177).
+
+## 0.9.7 (2027-01-02)
+
+Song Dice balanced from the first bar; round, clear knobs with the sound as a low wave behind them, the landscape only on Song Dice's third page.
+- GitHub release v0.9.7 (pre-release), with muckefm-fm1.fwsc.
+- SHA-256 `38aa2750ceb4193ca877d3b6b862e1c443f31f6e32811ae0b5d46285d60167da`.
+- Resource hub: no comment yet (stands at 0.9.6).

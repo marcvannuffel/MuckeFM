@@ -2,7 +2,7 @@
 
 | Part | Version | Where it is set | Counts up when |
 | --- | --- | --- | --- |
-| **MuckeFM firmware** | **0.9.6 Beta** | `VERSION` (the package's identity follows: `FM-1_6633` + `000906`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
+| **MuckeFM firmware** | **0.9.7 Beta** | `VERSION` (the package's identity follows: `FM-1_6633` + `000907`) | a fix or a small feature → 0.1.**1**, a big step (several features, a new way of working) → 0.**2**.0, a break (a song format the old one cannot read) → **1**.0.0 |
 | Mutter | 24 | `plugins/dfam/dfam.c` (`KPlugin`'s third field) | its sound or its values change: + 1 (the installer replaces an older one) |
 | Stier | 20 | `plugins/taurus/taurus.c` | the same |
 | Kiesel | 13 | `plugins/plaits/plaits.c` | the same |
@@ -17,6 +17,7 @@ FM-1 says when it connects and offer the update.
 
 ## History
 
+- **0.9.7** (2027-01-02): Song Dice: every track at its level from the first bar; round, clear knobs, the sound a low wave behind them; less work for the screen while you turn.
 - **0.9.6** (2027-01-02): the sound landscape is the whole song, your track in colour; Song Dice: every rolled sound in tune with the song; new films.
 - **0.9.5** (2027-01-01): the Song Factory: Song Dice on the board, one sound and the song beside it; new genres and sounds, it balances itself; one mixer for the tracks, one for the eight drums, up to +12 dB; the sound and the song as landscapes.
 - **0.9.4** (2026-12-31): Song Dice: the way over to the next song fits the part it comes in at: a roll and a hit into a drop, straight on into a build, softly into a break or a beginning.
